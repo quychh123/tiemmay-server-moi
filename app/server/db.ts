@@ -9,7 +9,18 @@ let _db: ReturnType<typeof drizzle> | null = null;
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      // TiDB Cloud Serverless refuses non-TLS connections ("Connections using
+      // insecure transport are prohibited"). A bare connection string is
+      // parsed by mysql2 with ssl disabled, so pass the ssl option
+      // explicitly. mysql2 rejects boolean `ssl: true` ("SSL profile must
+      // be an object") — it must be an object; rejectUnauthorized stays on
+      // (verified against Node's default CA store, which trusts TiDB Cloud).
+      _db = drizzle({
+        connection: {
+          uri: process.env.DATABASE_URL,
+          ssl: { rejectUnauthorized: true },
+        },
+      });
     } catch {
       console.warn("[Database] Failed to connect");
       _db = null;
