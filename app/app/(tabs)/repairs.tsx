@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -22,6 +23,7 @@ import {
   buildTicketOrderLinks,
   formatDisplayDate,
   formatVnd,
+  isYmd,
   matchesSearch,
   PRODUCT_KIND_LABELS,
   summarizeTicketPayment,
@@ -29,6 +31,8 @@ import {
   TICKET_STATUS_LIST,
   ticketDisplayStatus,
   ticketPartsCost,
+  todayYmd,
+  validateIntakeDate,
   type PaymentMethod,
   type Product,
   type RepairTicket,
@@ -77,6 +81,7 @@ function isPinInventoryProduct(product: Pick<Product, "kind" | "name" | "sku" | 
 }
 
 export default function RepairsScreen() {
+  const router = useRouter();
   const colors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
@@ -97,6 +102,9 @@ export default function RepairsScreen() {
   const [unlockPassword, setUnlockPassword] = useState("");
   const [intake, setIntake] = useState("");
   const [note, setNote] = useState("");
+  // Ngày tiếp nhận: mặc định hôm nay (giờ Sài Gòn, qua todayYmd), cho sửa
+  // về ngày quá khứ để ghi bù (hôm qua nhận máy mà quên ghi).
+  const [intakeDate, setIntakeDate] = useState(todayYmd());
   const [laborFee, setLaborFee] = useState(0);
   const [warrantyMonths, setWarrantyMonths] = useState(3);
   const [warrantyTest7, setWarrantyTest7] = useState(false);
@@ -120,6 +128,11 @@ export default function RepairsScreen() {
   const [returnTarget, setReturnTarget] = useState<RepairTicket | null>(null);
   const [returnIntent, setReturnIntent] = useState<TicketPaymentIntent>("tien_mat");
   const [returnPaidNow, setReturnPaidNow] = useState(0);
+  // N5b (07/12): ngày hẹn trả phần còn lại — chỉ có nghĩa khi trả máy còn
+  // thiếu (trả 1 phần / ghi công nợ); server chỉ giữ dueDate khi đơn liên
+  // kết còn nợ, thu đủ thì tự null. Mẫu ô nhập theo giỏ bán hàng
+  // (sales.tsx: ô "Hạn trả nợ (YYYY-MM-DD, tùy chọn)").
+  const [returnDueDate, setReturnDueDate] = useState("");
 
   // Modal thu thêm / trả trước phiếu
   const [payTarget, setPayTarget] = useState<RepairTicket | null>(null);
@@ -194,6 +207,7 @@ export default function RepairsScreen() {
     setUnlockPassword("");
     setIntake("");
     setNote("");
+    setIntakeDate(todayYmd());
     setLaborFee(0);
     setWarrantyMonths(3);
     setWarrantyTest7(false);
@@ -224,6 +238,7 @@ export default function RepairsScreen() {
     setUnlockPassword(t.unlockPassword || "");
     setIntake(t.intake || "");
     setNote(t.note || "");
+    setIntakeDate(isYmd(t.date) ? t.date : todayYmd());
     setLaborFee(t.laborFee || 0);
     setWarrantyMonths(t.warrantyMonths || 0);
     setWarrantyTest7(Boolean(t.warrantyTest7));
@@ -326,6 +341,15 @@ export default function RepairsScreen() {
       return;
     }
 
+    // Ngày tiếp nhận: để trống thì lấy hôm nay (như server mặc định);
+    // ngày tương lai / sai định dạng thì chặn ngay trên giao diện.
+    const intakeDateYmd = intakeDate.trim() || todayYmd();
+    const intakeDateError = validateIntakeDate(intakeDateYmd);
+    if (intakeDateError) {
+      notify("error", intakeDateError);
+      return;
+    }
+
     // Nếu người dùng đã gõ dở linh kiện ngoài kho nhưng quên bấm "+ Thêm", tự nhắc hoặc tự gom vào
     const finalParts: TicketPart[] = draftParts.map((p) => ({
       id: p.id,
@@ -356,6 +380,7 @@ export default function RepairsScreen() {
         unlockPassword: unlockPassword.trim(),
         intake: intake.trim(),
         note: note.trim(),
+        date: intakeDateYmd,
         parts: finalParts,
         laborFee,
         warrantyMonths,
@@ -371,6 +396,7 @@ export default function RepairsScreen() {
         unlockPassword: unlockPassword.trim(),
         intake: intake.trim(),
         note: note.trim(),
+        date: intakeDateYmd,
         parts: finalParts,
         laborFee,
         warrantyMonths,
@@ -646,6 +672,7 @@ export default function RepairsScreen() {
                         setReturnTarget(t);
                         setReturnIntent("tien_mat");
                         setReturnPaidNow(sum.balanceDue);
+                        setReturnDueDate("");
                       }}
                       style={[styles.actBtn, { backgroundColor: colors.primary }]}
                     >
@@ -653,17 +680,35 @@ export default function RepairsScreen() {
                     </Pressable>
                   ) : null}
 
+                  {/* Vừa #1 (checker 07/12): phiếu đã trả máy mà còn nợ thì
+                      LUÔN có đơn sống (N5b tạo đơn ở checkout) — bấm "Thu nợ"
+                      ở đây gọi addTicketPayment thì server chặn (phiếu đang
+                      gắn đơn trả một phần — thu ở Đơn hàng để không lệch
+                      sổ). Đường thu đúng là Đơn hàng → "Thu nốt nợ" nên nút
+                      này dẫn sang tab Đơn hàng thay vì mở modal thu phiếu.
+                      linkMap chỉ chứa đơn SỐNG (buildTicketOrderLinks đã
+                      nhả link đơn hủy/hoàn). Phiếu chưa trả máy giữ nguyên
+                      nút "Khách trả trước" (chưa có đơn sống). */}
                   {sum.balanceDue > 0 && t.status !== "cancelled" ? (
-                    <Pressable
-                      onPress={() => {
-                        setPayTarget(t);
-                        setPayAmt(sum.balanceDue);
-                        setPayMethod("tien_mat");
-                      }}
-                      style={[styles.actBtn, { backgroundColor: colors.success }]}
-                    >
-                      <Text style={styles.actBtnWhite}>{t.status === "da_tra" ? "Thu nợ" : "Khách trả trước"}</Text>
-                    </Pressable>
+                    t.status === "da_tra" && linkMap.get(t.id) ? (
+                      <Pressable
+                        onPress={() => router.push("/(tabs)/orders")}
+                        style={[styles.actBtn, { backgroundColor: colors.success }]}
+                      >
+                        <Text style={styles.actBtnWhite}>Thu nốt nợ ở Đơn hàng</Text>
+                      </Pressable>
+                    ) : (
+                      <Pressable
+                        onPress={() => {
+                          setPayTarget(t);
+                          setPayAmt(sum.balanceDue);
+                          setPayMethod("tien_mat");
+                        }}
+                        style={[styles.actBtn, { backgroundColor: colors.success }]}
+                      >
+                        <Text style={styles.actBtnWhite}>{t.status === "da_tra" ? "Thu nợ" : "Khách trả trước"}</Text>
+                      </Pressable>
+                    )
                   ) : null}
 
                   {isAdmin && t.status !== "cancelled" ? (
@@ -771,6 +816,25 @@ export default function RepairsScreen() {
                 placeholderTextColor={colors.muted}
                 style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
               />
+              {/* Ngày tiếp nhận: ô nhập ngày dạng text, cùng kiểu ô Hạn trả nợ
+                  (YYYY-MM-DD) ở sales.tsx — app không có DatePicker native. */}
+              <View>
+                <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700", marginBottom: 4 }}>
+                  Ngày tiếp nhận
+                </Text>
+                <TextInput
+                  value={intakeDate}
+                  onChangeText={setIntakeDate}
+                  placeholder="Ngày tiếp nhận (YYYY-MM-DD)"
+                  placeholderTextColor={colors.muted}
+                  style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                />
+                {isYmd(intakeDate.trim()) ? (
+                  <Text style={{ color: colors.muted, fontSize: 11, marginTop: 4 }}>
+                    Ngày ghi trên phiếu: {formatDisplayDate(intakeDate.trim())} · Chọn được ngày đã qua để ghi bù
+                  </Text>
+                ) : null}
+              </View>
 
               {/* KHỐI 2: LINH KIỆN THAY THẾ — PHÂN BIỆT RÕ TRONG KHO & NGOÀI KHO */}
               <View style={[styles.sectionBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
@@ -1129,6 +1193,22 @@ export default function RepairsScreen() {
             {returnIntent !== "cong_no" ? (
               <MoneyInput label="Số tiền khách trả lúc nhận máy" value={returnPaidNow} onChangeValue={setReturnPaidNow} />
             ) : null}
+            {returnTarget &&
+            (returnIntent === "cong_no" ||
+              returnPaidNow <
+                summarizeTicketPayment(returnTarget, dataset?.orders ?? [], dataset?.cash ?? [], linkMap)
+                  .balanceDue) ? (
+              <TextInput
+                value={returnDueDate}
+                onChangeText={setReturnDueDate}
+                placeholder="Hạn trả phần còn lại (YYYY-MM-DD, tùy chọn)"
+                placeholderTextColor={colors.muted}
+                style={[
+                  styles.textInput,
+                  { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+                ]}
+              />
+            ) : null}
             <View style={styles.modalActions}>
               <Pressable onPress={() => setReturnTarget(null)} style={[styles.mBtn, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
@@ -1142,6 +1222,9 @@ export default function RepairsScreen() {
                     status: "da_tra",
                     paymentIntent: returnIntent,
                     paidAmount: returnIntent === "cong_no" ? 0 : returnPaidNow,
+                    // N5b: ngày hẹn chỉ có nghĩa khi còn thiếu — server tự
+                    // null khi thu đủ; gửi rỗng thì null (không hẹn).
+                    dueDate: returnDueDate.trim() ? returnDueDate.trim() : null,
                   });
                   setReturnTarget(null);
                 }}

@@ -26,6 +26,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       Object.entries(palette).forEach(([token, value]) => {
         root.style.setProperty(`--color-${token}`, value);
       });
+      // Nền trang phải khớp tông theme: lúc chuyển tab mà navigator chưa
+      // kịp render (đang tải chunk) thì phần hiện ra là body/html — mặc
+      // định trắng nên lóe trắng chói trên nền tối của app (VC10.1).
+      root.style.backgroundColor = palette.background;
+      document.body.style.backgroundColor = palette.background;
     }
   }, []);
 

@@ -62,6 +62,7 @@ const publicRuntime = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
+  owner: "quy1993s-team",
   version: "1.0.0",
   runtimeVersion: { policy: "appVersion" },
   updates: {
@@ -95,7 +96,11 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    permissions: ["POST_NOTIFICATIONS"],
+    // REQUEST_INSTALL_PACKAGES: nút "Cập nhật" tải APK rồi mở trình cài đặt
+    // Android (cài từ nguồn không xác định). Android 8+ vẫn hỏi người dùng
+    // cho phép riêng cho app này ở lần đầu — quyền này chỉ khai báo, không
+    // tự bật.
+    permissions: ["POST_NOTIFICATIONS", "REQUEST_INSTALL_PACKAGES"],
     intentFilters: [
       {
         action: "VIEW",

@@ -30,17 +30,23 @@ import {
 import { decodeOrDecryptHqBackupNode, encryptHqBackupNode } from "../server/backup-crypto-node";
 
 describe("Tiệm Máy — Lõi tính tiền mới (Single Source of Truth)", () => {
-  it("phân bổ giá vốn qua nhiều đợt trả góp chính xác đến từng 1đ khi thu đủ", () => {
-    // Tổng 1.000.000đ, vốn 333.333đ, thu 3 đợt: 300k + 300k + 400k
+  it("giá vốn ghi đủ vào lần thu thật đầu tiên, các lần sau vốn = 0 (không chia tỷ lệ)", () => {
+    // Tổng 1.000.000đ, vốn 333.333đ, thu 3 đợt: 300k + 300k + 400k.
+    // Linh kiện đã dùng hết lúc trả máy nên lần thu đầu ôm trọn vốn;
+    // thu nốt sau này toàn bộ là lời. Tổng vốn vẫn đúng 333.333đ.
     const alloc = allocateCostAcrossPayments(
       [{ amount: 300_000 }, { amount: 300_000 }, { amount: 400_000 }],
       1_000_000,
       333_333,
     );
     expect(alloc.reduce((s, x) => s + x, 0)).toBe(333_333);
-    expect(alloc[0]).toBe(100_000);
-    expect(alloc[1]).toBe(100_000);
-    expect(alloc[2]).toBe(133_333); // Đợt cuối ôm trọn số dư làm tròn
+    expect(alloc[0]).toBe(333_333); // Lần thu đầu ôm trọn vốn thật
+    expect(alloc[1]).toBe(0); // Thu nốt: toàn bộ là lời, không thêm vốn
+    expect(alloc[2]).toBe(0);
+    // Dòng thu 0đ (ghi công nợ) không ôm vốn — vốn dồn vào lần thu thật đầu.
+    expect(
+      allocateCostAcrossPayments([{ amount: 0 }, { amount: 300_000 }], 1_000_000, 333_333),
+    ).toEqual([0, 333_333]);
   });
 
   it("chỉ áp giảm giá lên máy điện thoại và chặn bảo hành cho mặt hàng <150k hoặc cường lực", () => {
@@ -273,6 +279,93 @@ describe("Tiệm Máy — Lõi tính tiền mới (Single Source of Truth)", () 
     const cust = groupCustomers(orders, tickets, cash);
     expect(debt.totalDebt).toBe(600_000);
     expect(cust.reduce((s, c) => s + c.debt, 0)).toBe(debt.totalDebt);
+  });
+
+  it("CÔNG NỢ CHƯA THU trên Dashboard = tổng nợ toàn thời gian, không đổi khi chuyển tháng (07/12)", () => {
+    // Ca anh chủ báo trên VC12: nợ 200k (phiếu trả 1 phần, tháng trước) chỉ
+    // hiện theo 1 tháng mặc định, chuyển tháng là mất; đơn tháng trước có nợ
+    // cũng không hiện khi xem tháng hiện tại. Luật mới (anh chốt 07/12):
+    // nợ hiện tất cả các tháng, thay luật cũ "Còn nợ lọc theo tháng gốc".
+    const tickets: RepairTicket[] = [
+      {
+        id: "tk-nov",
+        date: "2026-11-25",
+        createdAt: 1,
+        status: "da_tra",
+        model: "iPhone 12",
+        customerName: "Khách Test",
+        customerPhone: "0900000001",
+        intake: "",
+        note: "",
+        partsNote: "",
+        unlockPassword: "",
+        conditionTags: [],
+        accessories: [],
+        parts: [{ name: "Linh kiện", cost: 700_000, sale: 1_700_000, productId: null }],
+        laborFee: 0,
+        price: 1_700_000,
+        warrantyMonths: 0,
+        warrantyTest7: false,
+        warrantyUntil: null,
+        returnDate: "2026-11-28",
+        paidAt: null,
+        method: "tien_mat",
+        rev: 1,
+      } as unknown as RepairTicket,
+    ];
+    const orders: Order[] = [
+      {
+        id: "o_nov",
+        ref: "DH-NOV",
+        date: "2026-11-20",
+        createdAt: 100,
+        customerName: "Khách Test",
+        customerPhone: "0900000002",
+        items: [{ productId: null, sku: "DV", name: "Thay kính", kind: "dich_vu", price: 1_000_000, cost: 300_000, qty: 1, imei: "", color: "" }],
+        total: 1_000_000,
+        method: "tien_mat",
+        note: "",
+        warrantyMonths: 0,
+        touchWarranty: false,
+        status: "partial",
+        rev: 1,
+      },
+      {
+        id: "o_dec",
+        ref: "DH-DEC",
+        date: "2026-12-03",
+        createdAt: 200,
+        customerName: "Khách Test",
+        customerPhone: "0900000003",
+        items: [{ productId: null, sku: "DV", name: "Thay kính", kind: "dich_vu", price: 500_000, cost: 150_000, qty: 1, imei: "", color: "" }],
+        total: 500_000,
+        method: "tien_mat",
+        note: "",
+        warrantyMonths: 0,
+        touchWarranty: false,
+        status: "partial",
+        rev: 1,
+      },
+    ];
+    const cash: CashEntry[] = [
+      { id: "c-tk", kind: "thu", amount: 1_500_000, method: "tien_mat", note: "Trả 1 phần", date: "2026-11-28", ticketId: "tk-nov", ticketPaymentId: "tp1", createdAt: 1 },
+      { id: "c-nov", kind: "thu", amount: 400_000, method: "tien_mat", note: "Trả trước", date: "2026-11-20", orderId: "o_nov", orderPaymentId: "op1", createdAt: 100 },
+      { id: "c-dec", kind: "thu", amount: 200_000, method: "tien_mat", note: "Trả trước", date: "2026-12-03", orderId: "o_dec", orderPaymentId: "op2", createdAt: 200 },
+    ];
+
+    // Tổng nợ toàn thời gian: phiếu 200k + đơn T11 600k + đơn T12 300k = 1.100k
+    expect(computeDebtSummary(orders, tickets, cash).totalDebt).toBe(1_100_000);
+    // Cơ chế lỗi cũ: nợ theo kỳ chỉ đếm tháng được chọn (T12 chỉ còn 300k)
+    expect(computeDebtSummary(orders, tickets, cash, { year: 2026, month: 12 }).totalDebt).toBe(300_000);
+
+    // Dashboard phải hiện cùng 1 tổng nợ ở mọi kỳ
+    expect(computeDashboardSummary([], orders, tickets, cash, { year: 2026, month: 12 }).debtTotal).toBe(1_100_000);
+    expect(computeDashboardSummary([], orders, tickets, cash, { year: 2026, month: 11 }).debtTotal).toBe(1_100_000);
+    expect(computeDashboardSummary([], orders, tickets, cash, { year: 2026, month: "all" }).debtTotal).toBe(1_100_000);
+
+    // Doanh thu/lời vẫn lọc theo kỳ (không bị kéo theo nợ): T12 chỉ thu 200k
+    expect(computeDashboardSummary([], orders, tickets, cash, { year: 2026, month: 12 }).revenue).toBe(200_000);
+    expect(computeDashboardSummary([], orders, tickets, cash, { year: 2026, month: 11 }).revenue).toBe(1_900_000);
   });
 });
 

@@ -252,6 +252,7 @@ export const appRouter = router({
           price: z.number().optional(),
           warrantyMonths: z.number().int().optional(),
           warrantyTest7: z.boolean().optional(),
+          date: z.string().optional(),
         }),
       )
       .mutation(async ({ input }) => updateRepairTicket(input)),

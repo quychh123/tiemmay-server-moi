@@ -23,6 +23,7 @@ import {
   ticketPartsCost,
   todayYmd,
   toIntVnd,
+  validateIntakeDate,
   validateOrderUnrefund,
   type CashCategory,
   type CashEntry,
@@ -894,7 +895,28 @@ export async function checkoutOrder(input: {
     t.linkedOrderId = orderId;
     t.status = "da_tra";
     t.returnDate = t.returnDate || ymd;
-    t.paidAt = ymd;
+    // N5b — đường trả máy qua checkout phải ghi phiếu như đường
+    // updateTicketStatus (server/tiemmay-store.ts): kích hoạt BH theo
+    // warrantyMonths/test7 của phiếu, ghi phương thức + mô hình trả, và
+    // chỉ set paidAt khi thu đủ (trả 1 phần thì paidAt vẫn null để
+    // Sổ quỹ/Đơn hàng còn tính nợ; set paidAt vô điều kiện là sai).
+    if (t.warrantyMonths > 0) {
+      t.warrantyUntil = addMonthsYmd(ymd, t.warrantyMonths);
+    } else if (t.warrantyTest7) {
+      t.warrantyUntil = addDaysYmd(ymd, 7);
+    } else {
+      t.warrantyUntil = null;
+    }
+    t.paymentMethod = input.method;
+    t.method = input.method;
+    if (isPartial) {
+      t.paymentModel = "debt";
+      t.dueDate = isYmd(input.dueDate) ? input.dueDate : null;
+    } else {
+      t.paymentModel = null;
+      t.dueDate = null;
+      t.paidAt = ymd;
+    }
     t.rev += 1;
   }
 
@@ -1356,6 +1378,7 @@ export async function updateRepairTicket(input: {
   price?: number;
   warrantyMonths?: number;
   warrantyTest7?: boolean;
+  date?: string;
 }): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
   return withStoreLock(async () => {
     const state = structuredClone(await loadStoreState());
@@ -1380,6 +1403,15 @@ export async function updateRepairTicket(input: {
     if (input.intake !== undefined) ticket.intake = String(input.intake || "").trim();
     if (input.note !== undefined) ticket.note = String(input.note || "").trim();
     if (input.unlockPassword !== undefined) ticket.unlockPassword = String(input.unlockPassword || "").trim();
+    // Vừa #2 (07/12): sửa ngày tiếp nhận — trước đây router strip `date`
+    // nên không tới được đây. Chặn như PATCH server cũ (BAD_DATE /
+    // FUTURE_DATE): sai định dạng hoặc tương lai thì báo rõ thay vì âm
+    // thầm giữ ngày cũ; hợp lệ thì cập nhật thật.
+    if (input.date !== undefined) {
+      const err = validateIntakeDate(input.date);
+      if (err) throw new Error(err);
+      ticket.date = input.date.trim();
+    }
     if (input.warrantyMonths !== undefined) ticket.warrantyMonths = Math.max(0, toIntVnd(input.warrantyMonths));
     if (input.warrantyTest7 !== undefined) ticket.warrantyTest7 = Boolean(input.warrantyTest7);
 

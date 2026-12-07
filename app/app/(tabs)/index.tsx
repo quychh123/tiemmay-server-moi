@@ -12,6 +12,9 @@ import {
 } from "react-native";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
+import {
+  getInstalledVersionInfo,
+} from "@/lib/app-updates";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
@@ -119,6 +122,9 @@ export default function DashboardScreen() {
             <Text style={{ color: colors.muted, fontSize: 10, marginTop: 2 }} numberOfLines={1}>
               Bấm Cập nhật để kiểm tra và nhận bản mới từ máy chủ
             </Text>
+            <Text style={{ color: colors.muted, fontSize: 10, marginTop: 2 }} numberOfLines={1}>
+              Bản đang dùng: {getInstalledVersionInfo().display}
+            </Text>
           </View>
           <RefreshLatestButton
             color={colors.primary}
@@ -140,7 +146,7 @@ export default function DashboardScreen() {
           <>
             {/* 4 thẻ KPI chính thoáng, dễ đọc ngay lập tức */}
             <View style={[styles.kpiGrid, isWide && styles.kpiGridWide]}>
-              <View style={[styles.kpiCard, { backgroundColor: "#1C2026", borderColor: "#2E3540" }]}>
+              <View style={[styles.kpiCard, isWide && styles.kpiCardWide, { backgroundColor: "#1C2026", borderColor: "#2E3540" }]}>
                 <Text style={styles.kpiLabelDark}>DOANH THU THỰC THU</Text>
                 <Text style={styles.kpiValLight}>{formatVnd(dash.revenue)}</Text>
                 <Text style={styles.kpiSubDark}>
@@ -148,7 +154,7 @@ export default function DashboardScreen() {
                 </Text>
               </View>
 
-              <View style={[styles.kpiCard, { backgroundColor: "#1C2026", borderColor: "#2E3540" }]}>
+              <View style={[styles.kpiCard, isWide && styles.kpiCardWide, { backgroundColor: "#1C2026", borderColor: "#2E3540" }]}>
                 <Text style={styles.kpiLabelDark}>LỜI RÒNG KỲ NÀY</Text>
                 <Text style={[styles.kpiValLight, { color: dash.netProfit >= 0 ? "#4ADE80" : "#F87171" }]}>
                   {formatVnd(dash.netProfit)}
@@ -158,13 +164,13 @@ export default function DashboardScreen() {
                 </Text>
               </View>
 
-              <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={[styles.kpiCard, isWide && styles.kpiCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                 <Text style={[styles.kpiLabel, { color: colors.muted }]}>SỐ DƯ THỰC KÉT</Text>
                 <Text style={[styles.kpiVal, { color: colors.foreground }]}>{formatVnd(dash.cashBalance)}</Text>
                 <Text style={[styles.kpiSub, { color: colors.success }]}>Khớp bút toán kép 100%</Text>
               </View>
 
-              <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={[styles.kpiCard, isWide && styles.kpiCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                 <Text style={[styles.kpiLabel, { color: colors.muted }]}>CÔNG NỢ CHƯA THU</Text>
                 <Text
                   style={[
@@ -174,8 +180,9 @@ export default function DashboardScreen() {
                 >
                   {formatVnd(dash.debtTotal)}
                 </Text>
+                <Text style={[styles.kpiSub, { color: colors.muted }]}>Toàn thời gian</Text>
                 <Text style={[styles.kpiSub, { color: colors.muted }]}>
-                  Chi phí hoạt động: {formatVnd(dash.expenses)}
+                  Chi phí kỳ này: {formatVnd(dash.expenses)}
                 </Text>
               </View>
             </View>
@@ -311,7 +318,11 @@ const styles = StyleSheet.create({
   loadingText: { fontSize: 14 },
   kpiGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   kpiGridWide: { flexWrap: "nowrap" },
-  kpiCard: { flexGrow: 1, flexBasis: "45%", minWidth: 0, borderRadius: 14, borderWidth: 1, padding: 13, gap: 4 },
+  kpiCard: { flexGrow: 1, flexBasis: "45%", flexShrink: 1, minWidth: 0, borderRadius: 14, borderWidth: 1, padding: 13, gap: 4 },
+  // Màn rộng: 4 thẻ chia đều 1 hàng (flexBasis 0 + co lại được). Trước đây
+  // flexBasis 45% × 4 + nowrap + flexShrink 0 (mặc định RN) làm mỗi thẻ
+  // rộng 506px, thẻ CÔNG NỢ rơi ngoài màn hình 1440 mà không cuộn tới được.
+  kpiCardWide: { flexBasis: 0, flexShrink: 1 },
   kpiLabelDark: { color: "#9CA3AF", fontSize: 10, fontWeight: "700", letterSpacing: 0.6 },
   kpiValLight: { color: "#FFFFFF", fontSize: 20, fontWeight: "800", fontVariant: ["tabular-nums"] },
   kpiSubDark: { color: "#CBD5E1", fontSize: 11 },

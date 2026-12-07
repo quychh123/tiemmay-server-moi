@@ -432,6 +432,53 @@ export function formatDisplayDate(ymd: string | null | undefined): string {
   return `${d}/${m}/${y}`;
 }
 
+// Ngày tiếp nhận phiếu: cho ghi bù ngày quá khứ (hôm qua nhận máy mà quên
+// ghi, hôm sau mới ghi), chỉ chặn ngày tương lai. So sánh chuỗi YMD =
+// so sánh ngày nên không cần parse Date (tránh lệch múi giờ).
+// Trả về null khi hợp lệ, câu tiếng Việt khi không hợp lệ.
+export function validateIntakeDate(ymd: string, today: string = todayYmd()): string | null {
+  const v = ymd.trim();
+  if (!isYmd(v)) return "Ngày tiếp nhận không đúng định dạng YYYY-MM-DD.";
+  if (v > today) return "Ngày tiếp nhận không được là ngày tương lai.";
+  return null;
+}
+
+// Ngày trả được phép TRÙNG ngày tiếp nhận (trả >= nhận) — cùng luật server
+// cũ setTicketStatus (server.js:1988 chỉ chặn rd < t.date, bằng nhau thì qua).
+export function isReturnDateOnOrAfterIntake(returnYmd: string, intakeYmd: string): boolean {
+  if (!isYmd(returnYmd) || !isYmd(intakeYmd)) return false;
+  return returnYmd >= intakeYmd;
+}
+
+// Ngày đơn khi thu tiền phiếu qua giỏ (Vừa #1, 07/12): server cũ lấy ngày
+// đơn + dòng thu Sổ quỹ từ `date` trong checkout, mặc định hôm nay khi
+// không gửi. Quy tắc chốt:
+// - Giỏ CHỈ chứa dòng phiếu VÀ mọi phiếu cùng 1 ngày tiếp nhận → trả về
+//   ngày tiếp nhận đó (đơn liên kết + dòng thu quỹ mang ngày phiếu, tiền
+//   tháng 11 không rơi sang tháng 12).
+// - Giỏ HỖN HỢP (phiếu + hàng hóa) HOẶC nhiều phiếu khác ngày nhau → trả
+//   về null = KHÔNG gửi `date` (server mặc định hôm nay = ngày bán thật).
+// Phiếu lạ (không có trong dataset) hoặc ngày phiếu không hợp lệ cũng trả
+// null để không gửi ngày sai lên server. Ngày phiếu tra từ dataset theo
+// ticketId — dòng giỏ không mang sẵn ngày (sales.tsx CartLine không có
+// trường ngày), nên tra dataset là cách duy nhất chắc chắn đúng.
+export function resolvePureTicketCheckoutDate(
+  items: ReadonlyArray<{ ticketId?: string | null; productId?: string | null }>,
+  tickets: ReadonlyArray<{ id: string; date?: string | null }>,
+): string | null {
+  if (!items.length) return null;
+  const byId = new Map(tickets.map((t) => [t.id, t.date ?? null]));
+  let common: string | null = null;
+  for (const it of items) {
+    if (!it.ticketId) return null; // dòng hàng hóa / dịch vụ -> giỏ hỗn hợp
+    const d = byId.get(it.ticketId);
+    if (!d || !isYmd(d)) return null; // phiếu lạ hoặc ngày phiếu không hợp lệ
+    if (common === null) common = d;
+    else if (common !== d) return null; // nhiều phiếu khác ngày nhau
+  }
+  return common;
+}
+
 export function normalizeText(value: unknown): string {
   return String(value ?? "")
     .normalize("NFD")
@@ -917,38 +964,29 @@ export function periodStartMonthKey(period: PeriodFilter): string {
 }
 
 /**
- * Chia giá vốn tỷ lệ chính xác theo từng đợt thu:
- * - Chưa thu đủ: mỗi đợt chịu `round(totalCost * amount / basisTotal)` (kẹp ≤ vốn còn lại).
- * - Đợt cuối khi đã thu đủ (`Σ collected >= basisTotal`): ôm trọn phần vốn còn lại để
- *   `Σ allocatedCost === totalCost` chính xác tuyệt đối đến từng đồng!
+ * Giá vốn ghi đủ vào lần thu thật ĐẦU TIÊN, các lần thu sau vốn = 0:
+ * - Linh kiện đã dùng HẾT lúc trả máy / giao hàng nên vốn không chia tỷ
+ *   lệ theo số tiền đã thu (chia tỷ lệ là sai: phiếu 1.700.000đ vốn
+ *   700.000đ, thu 1.500.000đ thì hiện Gốc 617.647đ · Lời 882.353đ, trong
+ *   khi đúng phải là Gốc 700.000đ · Lời 800.000đ).
+ * - Lần thu thật đầu tiên ôm trọn vốn: lời = đã thu − vốn thật.
+ * - Thu nốt nợ sau này cộng toàn bộ số thu vào lời, không thêm vốn, nên
+ *   tổng lời khi thu đủ = tổng đơn − vốn thật, chính xác đến từng đồng.
+ * - Dòng thu 0đ (ghi công nợ, chưa thu thật) không ôm vốn — vốn dồn vào
+ *   lần thu thật (> 0đ) đầu tiên; chưa thu đồng nào thì chưa ghi vốn.
+ * `basisTotal` giữ lại để khỏi đổi chữ ký 2 chỗ gọi (đơn + phiếu).
  */
 export function allocateCostAcrossPayments(
   payments: Array<{ amount: number }>,
   basisTotal: number,
   totalCost: number,
 ): number[] {
+  void basisTotal;
   if (!payments.length) return [];
   const cost = Math.max(0, toIntVnd(totalCost));
-  const basis = Math.max(0, toIntVnd(basisTotal));
-  if (basis <= 0) {
-    return payments.map((_, idx) => (idx === 0 ? cost : 0));
-  }
-  const sumPaid = payments.reduce((s, p) => s + Math.max(0, toIntVnd(p.amount)), 0);
-  const fullyPaid = sumPaid >= basis;
-  let costRemaining = cost;
-
-  return payments.map((p, idx) => {
-    const isLast = idx === payments.length - 1;
-    if (isLast && fullyPaid) {
-      const alloc = Math.max(0, costRemaining);
-      costRemaining = 0;
-      return alloc;
-    }
-    const raw = Math.round((cost * Math.max(0, toIntVnd(p.amount))) / basis);
-    const alloc = Math.min(costRemaining, Math.max(0, raw));
-    costRemaining -= alloc;
-    return alloc;
-  });
+  const firstRealIdx = payments.findIndex((p) => Math.max(0, toIntVnd(p.amount)) > 0);
+  if (firstRealIdx < 0) return payments.map(() => 0);
+  return payments.map((_, idx) => (idx === firstRealIdx ? cost : 0));
 }
 
 /**
@@ -1564,6 +1602,13 @@ export function computeDashboardSummary(
   period: PeriodFilter,
 ): DashboardSummary {
   const cb = computeCashbookSummary(orders, tickets, cash, period, "collect");
+  // CÔNG NỢ CHƯA THU = tổng nợ còn lại TOÀN THỜI GIAN, không lọc theo kỳ.
+  // Luật mới anh chủ chốt 07/12 (báo trên VC12: nợ chỉ hiện theo 1 tháng
+  // mặc định, chuyển tháng là mất): thay luật cũ "Còn nợ lọc theo tháng
+  // gốc". Dùng lại computeDebtSummary không truyền period (đã dùng sẵn
+  // ở customers.tsx + settings.tsx). Doanh thu/lời vẫn lấy theo kỳ từ cb;
+  // Sổ quỹ giữ "Nợ kỳ này" theo kỳ như nhãn của nó.
+  const debtTotalAllTime = computeDebtSummary(orders, tickets, cash).totalDebt;
   const allJournal = buildJournalEntries(orders, tickets, cash);
 
   // Doanh thu = chỉ tiền thu bán hàng & sửa chữa (không tính thu tay vốn/khác)
@@ -1659,7 +1704,7 @@ export function computeDashboardSummary(
     netProfit: cb.profitNet,
     incomeCash: cb.thu,
     cashBalance: cb.allTimeBalance,
-    debtTotal: cb.debtTotal,
+    debtTotal: debtTotalAllTime,
     orderCount,
     repairCount,
     stockValue,

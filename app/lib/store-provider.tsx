@@ -2,6 +2,9 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import {
+  buildTicketOrderLinks,
+  resolvePureTicketCheckoutDate,
+  summarizeTicketPayment,
   todayYmd,
   type CashCategory,
   type CashbookMonthMode,
@@ -115,6 +118,7 @@ interface StoreContextValue {
     intake?: string;
     note?: string;
     unlockPassword?: string;
+    date?: string;
     parts?: TicketPart[];
     laborFee?: number;
     price?: number;
@@ -320,10 +324,63 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateTicketStatus: StoreContextValue["updateTicketStatus"] = useCallback(
     (input) =>
       runAction(async () => {
+        // N5b (07/12, port từ renderReturnTicketLegacy sang tRPC — xem chú
+        // thích N5b trong cây legacy lib/render-client.ts): trả máy kèm
+        // thu tiền mà phiếu CHƯA có đơn sống thì đi bằng checkout (tạo đơn
+        // liên kết + 1 dòng thu + trả máy) thay vì updateTicketStatus (chỉ
+        // ghi dòng thu gắn phiếu, không tạo đơn → tab Đơn hàng "Trả 1 phần"
+        // hiện 0). Server tRPC checkoutOrder đã làm đủ 3 việc cho dòng
+        // phiếu (tạo đơn partial/paid + dòng thu + setTicketStatus da_tra,
+        // trừ kho linh kiện). Giữ nguyên đường updateTicketStatus khi:
+        // phiếu ĐÃ có đơn sống, đã thu đủ trước đó, đổi trạng thái khác
+        // da_tra, hoặc không có dataset local để kiểm tra link.
+        if (input.status === "da_tra") {
+          const ds = stateQuery.data ?? null;
+          const ticket = ds?.tickets.find((t) => t.id === input.ticketId) ?? null;
+          if (ticket && ds) {
+            const remaining = summarizeTicketPayment(ticket, ds.orders, ds.cash).balanceDue;
+            const intent = input.paymentIntent;
+            const payNow =
+              intent === "cong_no" ? 0 : Math.max(0, Math.floor(Number(input.paidAmount) || 0));
+            if (remaining > 0) {
+              // Guard (d) legacy: thu tiền mà không có phương thức hợp lệ
+              // thì chặn TRƯỚC khi đổi trạng thái.
+              if (payNow > 0 && intent !== "tien_mat" && intent !== "chuyen_khoan") {
+                throw new Error(
+                  "Không thu tiền được: chưa chọn phương thức thu hợp lệ (tiền mặt / chuyển khoản). Phiếu chưa đổi trạng thái — hãy chọn phương thức rồi bấm lại.",
+                );
+              }
+              if (payNow > remaining) {
+                throw new Error(
+                  `Số tiền thu ${payNow.toLocaleString("vi-VN")}đ vượt dư nợ còn lại của phiếu (${remaining.toLocaleString("vi-VN")}đ). Hãy sửa lại số tiền rồi bấm lại — phiếu chưa đổi trạng thái.`,
+                );
+              }
+              const liveOrderId = buildTicketOrderLinks(ds.orders, ds.tickets).get(ticket.id);
+              if (!liveOrderId) {
+                const orderDate = resolvePureTicketCheckoutDate([{ ticketId: ticket.id }], ds.tickets);
+                const res = await checkoutMut.mutateAsync({
+                  items: [{ productId: null, ticketId: ticket.id, price: remaining, qty: 1 }],
+                  customerName: ticket.customerName || "",
+                  customerPhone: ticket.customerPhone || "",
+                  // method cong_no không phải phương thức hợp lệ của
+                  // checkout nên gửi 'tien_mat' (không có tiền chuyển —
+                  // dòng thu 0đ, phương thức thật ghi lúc thu nốt ở tab
+                  // Đơn hàng).
+                  method: intent === "chuyen_khoan" ? "chuyen_khoan" : "tien_mat",
+                  paidAmount: payNow,
+                  dueDate: input.dueDate ?? null,
+                  ...(orderDate ? { date: orderDate } : {}),
+                });
+                utils.tiemmay.getState.setData(undefined, res.state);
+                return;
+              }
+            }
+          }
+        }
         const res = await updateTicketStatusMut.mutateAsync(input);
         utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã cập nhật trạng thái phiếu sửa."),
-    [runAction, updateTicketStatusMut, utils.tiemmay.getState],
+    [checkoutMut, runAction, stateQuery.data, updateTicketStatusMut, utils.tiemmay.getState],
   );
 
   const addTicketPayment: StoreContextValue["addTicketPayment"] = useCallback(

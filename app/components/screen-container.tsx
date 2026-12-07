@@ -1,6 +1,7 @@
 import { View, type ViewProps } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
+import { useColors } from "@/hooks/use-colors";
 import { cn } from "@/lib/utils";
 
 export interface ScreenContainerProps extends ViewProps {
@@ -47,11 +48,17 @@ export function ScreenContainer({
   style,
   ...props
 }: ScreenContainerProps) {
+  const colors = useColors();
   return (
     <View
+      // Nền lấy thẳng từ bảng màu inline (colors.background) thay vì class
+      // Tailwind bg-background: class đó đọc var(--color-background) mà
+      // wrapper của ThemeProvider đang giữ giá trị LIGHT (#F6F5F2) dù app
+      // đang ở dark — nên nền trang sáng chói trong khi thẻ nội dung tối
+      // (VC10.1). Inline thì luôn khớp tông với mọi màu inline khác.
+      style={{ backgroundColor: colors.background }}
       className={cn(
         "flex-1",
-        "bg-background",
         containerClassName
       )}
       {...props}

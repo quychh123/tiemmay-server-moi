@@ -23,6 +23,13 @@ export default function TabLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         headerShown: false,
+        // lazy: false — nạp sẵn cả 5 tab ngay khi vào app. Mặc định lazy
+        // (chỉ mount tab khi bấm lần đầu) khiến lần bấm đầu phải tải chunk
+        // JS của tab đó, trong lúc đó navigator không render gì nên màn
+        // hình chính trắng xóa hoàn toàn (~1s trên máy anh, VC10.1).
+        // Chunk các tab nhỏ (sales 26KB / orders 23KB / repairs 60KB) nên
+        // nạp sẵn ở lúc đăng nhập là rẻ hơn lóe trắng mỗi lần đổi tab.
+        lazy: false,
         tabBarButton: HapticTab,
         tabBarLabelStyle: {
           fontSize: 11,

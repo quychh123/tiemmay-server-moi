@@ -48,7 +48,7 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
       let errorMessage = errorText;
       try {
         const errorJson = JSON.parse(errorText);
-        errorMessage = errorJson.error || errorJson.message || errorText;
+        errorMessage = errorJson.message || errorJson.error || errorText;
       } catch {
         // Not JSON, use text as is
       }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addOrderPayment,
   addTicketPayment,
   cancelTicket,
   cancelOrder,
@@ -13,7 +14,7 @@ import {
   updateRepairTicketStatus,
   upsertProduct,
 } from "../server/tiemmay-store";
-import { buildJournalEntries, summarizeTicketPayment } from "../shared/money-engine";
+import { buildJournalEntries, computeDashboardSummary, summarizeTicketPayment } from "../shared/money-engine";
 
 describe("financial mutation safety", () => {
   it("deletes an unpaid unlinked repair ticket so an incorrect intake can be recreated", async () => {
@@ -242,5 +243,73 @@ describe("financial mutation safety", () => {
     const after = await loadStoreState();
     expect(after.tickets.find((t) => t.id === created.ticket.id)).toEqual(before.tickets.find((t) => t.id === created.ticket.id));
     expect(after.cash.filter((c) => c.ticketId === created.ticket.id && c.kind === "chi")).toHaveLength(0);
+  });
+
+  it("N5b: tra 1 phan qua checkout tao don partial + 1 dong thu, khong dem trung von/thu", async () => {
+    // Ca Be Nhung iPhone 12 (07/12): phieu 1.700.000d, von linh kien
+    // 700.000d, tra 1.500.000d luc nhan may, con thieu 200.000d.
+    // Duong tra may dung checkout (port N5b tu legacy render-client):
+    // 1 goi duy nhat tao du don + dong thu + tra may.
+    const created = await createRepairTicket({
+      model: "TEST-N5B-PARTIAL",
+      date: "2026-11-25",
+      warrantyMonths: 3,
+      parts: [{ name: "Pin", cost: 700_000, sale: 1_700_000, productId: null, src: "ngoai" }],
+      price: 1_700_000,
+    });
+    const result = await checkoutOrder({
+      items: [{ ticketId: created.ticket.id, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 1_500_000,
+      dueDate: "2026-12-15",
+      date: "2026-11-25",
+    });
+    // Don lien ket: partial, dung ngay tiep nhan, giu han tra
+    expect(result.order.status).toBe("partial");
+    expect(result.order.linkedTicketId).toBe(created.ticket.id);
+    expect(result.order.date).toBe("2026-11-25");
+    expect(result.order.dueDate).toBe("2026-12-15");
+    expect(result.order.total).toBe(1_700_000);
+    // Phieu: da tra, CHUA paidAt (con no 200k), BH kich hoat, han tra giu
+    const ticket = result.state.tickets.find((t) => t.id === created.ticket.id)!;
+    expect(ticket.status).toBe("da_tra");
+    expect(ticket.paidAt).toBeNull();
+    expect(ticket.dueDate).toBe("2026-12-15");
+    expect(ticket.warrantyUntil).toBe("2027-02-25");
+    expect(ticket.linkedOrderId).toBe(result.order.id);
+    // Chi dung 1 dong thu 1.500.000d (gan don), khong dong thu gan phieu
+    const cashForOrder = result.state.cash.filter((c) => c.orderId === result.order.id && c.kind === "thu");
+    expect(cashForOrder).toHaveLength(1);
+    expect(cashForOrder[0].amount).toBe(1_500_000);
+    expect(result.state.cash.filter((c) => c.ticketId === created.ticket.id && c.kind === "thu")).toHaveLength(0);
+    // Con no 200k, thu not o Don hang (addTicketPayment chan khi co don partial)
+    expect(summarizeTicketPayment(ticket, result.state.orders, result.state.cash).balanceDue).toBe(200_000);
+    await expect(
+      addTicketPayment({ ticketId: created.ticket.id, amount: 200_000, method: "tien_mat" }),
+    ).rejects.toThrow("Đơn hàng");
+    // Journal: thu 1.500.000d + von 700.000d dung 1 lan (lan thu that dau
+    // om tron von) -> loi ky 800.000d, khong dem trung
+    const entries = buildJournalEntries(result.state.orders, result.state.tickets, result.state.cash);
+    const ticketEntries = entries.filter((e) => e.sourceId === created.ticket.id || e.sourceId === result.order.id);
+    expect(ticketEntries.reduce((sum, e) => sum + e.thu, 0)).toBe(1_500_000);
+    expect(ticketEntries.reduce((sum, e) => sum + (e.cost ?? 0), 0)).toBe(700_000);
+    const dash = computeDashboardSummary(result.state.products, result.state.orders, result.state.tickets, result.state.cash, { year: 2026, month: 11 });
+    expect(dash.revenue).toBe(1_500_000);
+    expect(dash.netProfit).toBe(800_000);
+    // Thu not 200k o Don hang xong: don paid, phieu paidAt co ngay, het no
+    const paid = await addOrderPayment({ orderId: result.order.id, amount: 200_000, method: "tien_mat" });
+    expect(paid.state.orders.find((o) => o.id === result.order.id)?.status).toBe("paid");
+    expect(summarizeTicketPayment(paid.state.tickets.find((t) => t.id === created.ticket.id)!, paid.state.orders, paid.state.cash).balanceDue).toBe(0);
+  });
+
+  it("Vua #2: sua ngay tiep nhan — ngay qua khu duoc, ngay tuong lai bi chan", async () => {
+    const created = await createRepairTicket({ model: "TEST-INTAKE-DATE", price: 100_000, date: "2026-12-01" });
+    expect(created.ticket.date).toBe("2026-12-01");
+    const past = await updateRepairTicket({ ticketId: created.ticket.id, date: "2026-11-28" });
+    expect(past.ticket.date).toBe("2026-11-28");
+    await expect(updateRepairTicket({ ticketId: created.ticket.id, date: "2999-01-01" })).rejects.toThrow("tương lai");
+    await expect(updateRepairTicket({ ticketId: created.ticket.id, date: "28/11/2026" })).rejects.toThrow("định dạng");
+    const after = await loadStoreState();
+    expect(after.tickets.find((t) => t.id === created.ticket.id)?.date).toBe("2026-11-28");
   });
 });
