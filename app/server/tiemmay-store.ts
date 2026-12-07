@@ -1023,6 +1023,81 @@ export async function cancelOrder(input: {
   });
 }
 
+/**
+ * XÓA HẲN ĐƠN (LK3, 07/12 — theo luật anh chốt 06/12 "đơn sai thì xóa
+ * hẳn", đối chiếu app cũ 0749 DELETE /api/orders/:id + deleteOrder).
+ * Chỉ dùng cho ĐƠN GHI NHẦM (có xác nhận ở UI, chỉ ADMIN). Xóa thật bản
+ * ghi đơn + MỌI dòng sổ quỹ gắn orderId đó (thu checkout, thu nợ, chi
+ * hoàn) + hoàn tồn kho khi đơn còn sống (đơn đã hủy/hoàn thì cancel đã
+ * hoàn kho rồi — hoàn nữa là cộng đôi; khác app cũ ở đúng điểm này) +
+ * gỡ link phiếu 2 chiều (linkedOrderId/payOrderId → null).
+ * Phiếu SỐNG TIẾP với tiền trả trước trực tiếp của nó (dòng cash gắn
+ * ticketId, không đụng): phiếu da_tra mất đơn sẽ hiện lại ở Đơn hàng qua
+ * dòng phiếu (buildTicketOnlyOrderRows), đúng như app cũ syncTicketCash
+ * giữ tiền phiếu — không bịa thêm dòng tiền nào. Muốn xóa cả cụm phiếu +
+ * đơn + sổ quỹ thì dùng deleteRepairTicket (Xóa phiếu), không dùng hàm
+ * này. Tiền đã thu thật thì KHÔNG xóa hẳn — dùng Hủy đơn + Hoàn tiền.
+ */
+export async function deleteOrder(input: {
+  orderId: string;
+}): Promise<{ state: StoreDataset; orderId: string; cashIds: string[] }> {
+  return withStoreLock(async () => {
+  const state = structuredClone(await loadStoreState());
+  const order = state.orders.find((o) => o.id === input.orderId);
+  if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Không tìm thấy đơn hàng." });
+
+  const isLive = order.status !== "cancelled" && order.status !== "refunded";
+  // Hoàn tồn kho — y hệt vòng hoàn kho của cancelOrder, chỉ hoàn khi đơn
+  // còn sống.
+  if (isLive) {
+    for (const item of order.items) {
+      if (!item.productId || !isStockTracked(item.kind)) continue;
+      const prod = state.products.find((p) => p.id === item.productId);
+      if (!prod) continue;
+      if (isPhoneKind(prod.kind)) {
+        prod.qty = 1;
+        prod.status = "trong_kho";
+      } else {
+        prod.qty = Math.max(0, toIntVnd(prod.qty)) + Math.max(1, toIntVnd(item.qty, 1));
+        if (prod.qty > 0) prod.status = "trong_kho";
+      }
+      prod.rev += 1;
+    }
+  }
+
+  // Gỡ link phiếu 2 chiều — phiếu sống tiếp, giữ tiền trả trước trực tiếp.
+  // CHK-7 (N-1, 07/12): CHỈ clear khi linkedOrderId/payOrderId trỏ đúng đơn
+  // đang xóa — như cancelOrder đã làm. Mệnh đề cũ `t.id ===
+  // order.linkedTicketId` xóa link ngay cả khi chúng trỏ sang đơn KHÁC còn
+  // sống (phiếu có 2 đơn: xóa đơn cũ làm mất link của đơn mới).
+  for (const t of state.tickets) {
+    if (t.linkedOrderId === order.id || t.payOrderId === order.id) {
+      t.linkedOrderId = null;
+      t.payOrderId = null;
+      t.rev += 1;
+    }
+  }
+
+  const deletedCashIds = state.cash.filter((c) => c.orderId === order.id).map((c) => c.id);
+  state.cash = state.cash.filter((c) => c.orderId !== order.id);
+  state.orders = state.orders.filter((o) => o.id !== order.id);
+
+  // Tomb chỉ để backup/đối soát biết bản ghi này đã xóa hẳn (không hiện UI).
+  state.tomb = {
+    ...(state.tomb ?? {}),
+    [`deleted_order:${order.id}`]: JSON.stringify({
+      deletedAt: Date.now(),
+      ref: order.ref,
+      cashIds: deletedCashIds,
+      reason: "Admin xóa đơn ghi nhầm — xóa hẳn đơn + dòng tiền của đơn (LK3)",
+    }),
+  };
+
+  const saved = await saveStoreState(state);
+  return { state: saved, orderId: order.id, cashIds: deletedCashIds };
+  });
+}
+
 export async function refundOrder(input: {
   orderId: string;
   amount: number;
@@ -1248,10 +1323,10 @@ export async function deleteRepairTicket(input: { ticketId: string }): Promise<{
         order.items.some((item) => item.ticketId === ticket.id),
     );
     const linkedOrderIds = new Set(linkedOrders.map((order) => order.id));
-    const directTicketCash = state.cash.filter(
-      (entry) => entry.ticketId === ticket.id && (!entry.orderId || !linkedOrderIds.has(entry.orderId)),
-    );
 
+    // Chỉ xóa chung đơn THUẦN phiếu (mọi dòng đều là dòng phiếu này).
+    // Đơn gộp thêm hàng độc lập thì không xóa chung — chặn để khỏi xóa
+    // nhầm tiền/hàng của giao dịch khác.
     if (linkedOrders.length > 0) {
       const isTicketOnlyOrder = linkedOrders.every(
         (order) => order.items.length > 0 && order.items.every((item) => item.ticketId === ticket.id),
@@ -1259,15 +1334,23 @@ export async function deleteRepairTicket(input: { ticketId: string }): Promise<{
       if (!isTicketOnlyOrder) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Đơn liên kết có thêm hàng độc lập, không thể xóa chung với phiếu." });
       }
-    } else {
-      const payment = summarizeTicketPayment(ticket, state.orders, state.cash);
-      if (payment.paidTotal > 0 || directTicketCash.length > 0 || ticket.status === "da_tra") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Phiếu đã phát sinh giao dịch, chỉ được Hủy phiếu để giữ audit." });
-      }
     }
 
-    const linkedCash = state.cash.filter((entry) => entry.orderId && linkedOrderIds.has(entry.orderId));
-    const deletedCashIds = [...directTicketCash, ...linkedCash].map((entry) => entry.id);
+    // LK3 (07/12) — XÓA HẲN CẢ CỤM, theo luật anh chốt 06/12 "đơn sai thì
+    // xóa hẳn" + đúng lời hứa ở nút Xóa phiếu (repairs.tsx: "Hệ thống sẽ
+    // xóa phiếu, đơn hàng tự sinh và các dòng sổ quỹ của đơn đó"). Bản cũ
+    // chặn mọi phiếu đã phát sinh giao dịch, và khi xóa được thì chỉ
+    // tombstone phiếu + chuyển đơn sang cancelled + giữ dòng tiền gắn nhãn
+    // audit — trái luật xóa hẳn nên Đơn hàng/Sổ quỹ vẫn thấy dấu vết.
+    // Chỉ dùng cho PHIẾU GHI NHẦM (có xác nhận ở UI, chỉ ADMIN). Tiền đã
+    // thu thật thì dùng Hủy phiếu + Hoàn tiền, không dùng đường này.
+    // Mọi dòng tiền liên đới đều bị xóa thật: dòng thu trực tiếp của phiếu
+    // (ticketId), dòng thu/chi của đơn tự sinh (orderId). Không tạo dòng
+    // tiền mới, không đổi số tiền/lời/nợ của dữ liệu còn lại.
+    const deletedCash = state.cash.filter(
+      (entry) => entry.ticketId === ticket.id || (entry.orderId && linkedOrderIds.has(entry.orderId)),
+    );
+    const deletedCashIds = deletedCash.map((entry) => entry.id);
 
     // Đơn sửa chữa tự sinh đã trừ kho lúc trả máy; xóa cả cụm thì trả lại
     // đúng tồn kho. Đơn đã cancelled/refunded trước đó đã hoàn dòng hàng,
@@ -1315,13 +1398,9 @@ export async function deleteRepairTicket(input: { ticketId: string }): Promise<{
     ticket.pinUsedIds = remainingPinIds.length ? remainingPinIds : null;
     ticket.partUsedIds = remainingPartIds.length ? remainingPartIds : null;
 
-    // Chính sách an toàn tài chính: không giả định caller đã hoàn tiền ngoài
-    // hệ thống. Phiếu bị tombstone, nhưng đơn liên đới chuyển cancelled và
-    // mọi dòng thu/chi được giữ nguyên để đối soát. Hoàn tiền thật dùng luồng
-    // refund riêng, tạo dòng chi audit thay vì xóa dòng thu.
-    const auditPrefix = "Phiếu đã hủy — ";
-    const auditCash = state.cash
-      .filter((entry) => entry.ticketId === ticket.id || (entry.orderId && linkedOrderIds.has(entry.orderId)))
+    // Snapshot dòng tiền trước khi xóa — chỉ để backup/đối soát qua tomb
+    // (tomb không hiện ở UI nào).
+    const auditCash = deletedCash
       .map((entry) => ({
         id: entry.id,
         amount: entry.amount,
@@ -1330,23 +1409,15 @@ export async function deleteRepairTicket(input: { ticketId: string }): Promise<{
         date: entry.date,
         note: entry.note,
       }));
-    for (const order of linkedOrders) {
-      order.statusBeforeCancel = order.status === "partial" ? "partial" : "paid";
-      order.status = "cancelled";
-      order.cancelledAt = Date.now();
-      order.cancelReason = "Hủy do xóa phiếu sửa chữa";
-      order.cancelledBy = "admin";
-      order.linkedTicketId = null;
-      order.rev += 1;
-    }
-    for (const entry of state.cash) {
-      if (entry.ticketId === ticket.id || (entry.orderId && linkedOrderIds.has(entry.orderId))) {
-        if (!entry.note.startsWith(auditPrefix)) entry.note = `${auditPrefix}${entry.note || "Giao dịch liên đới phiếu"}`;
-      }
-    }
+    // Xóa hẳn: phiếu + đơn tự sinh + mọi dòng tiền liên đới biến mất khỏi
+    // state sống (không còn bản ghi cancelled, không còn dòng audit).
+    state.cash = state.cash.filter(
+      (entry) => !(entry.ticketId === ticket.id || (entry.orderId && linkedOrderIds.has(entry.orderId))),
+    );
+    state.orders = state.orders.filter((order) => !linkedOrderIds.has(order.id));
 
-    // Tombstone chỉ dùng cho backup/đối soát; các bản ghi nghiệp vụ vẫn còn
-    // trong snapshot với trạng thái cancelled/ghi chú audit.
+    // Tomb chỉ dùng cho backup/đối soát; các bản ghi nghiệp vụ đã xóa hẳn
+    // khỏi state sống.
     state.tomb = {
       ...(state.tomb ?? {}),
       [`deleted_repair:${ticket.id}`]: JSON.stringify({
@@ -1354,7 +1425,7 @@ export async function deleteRepairTicket(input: { ticketId: string }): Promise<{
         orderIds: [...linkedOrderIds],
         cashIds: deletedCashIds,
         cashRows: auditCash,
-        reason: "Admin xóa phiếu nhập sai và dữ liệu tự sinh liên đới",
+        reason: "Admin xóa phiếu nhập sai — xóa hẳn phiếu + đơn tự sinh + dòng tiền liên đới (LK3)",
       }),
     };
     state.tickets = state.tickets.filter((item) => item.id !== ticket.id);

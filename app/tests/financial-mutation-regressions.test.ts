@@ -23,13 +23,20 @@ describe("financial mutation safety", () => {
     expect(result.state.tickets.some((ticket) => ticket.id === created.ticket.id)).toBe(false);
   });
 
-  it("rejects deleting a repair ticket after money is recorded", async () => {
+  // LK3 (07/12): phiếu ghi nhầm đã thu tiền thì XÓA HẲN cả cụm (phiếu +
+  // dòng tiền trực tiếp biến mất), không còn chặn "phát sinh giao dịch".
+  it("hard-deletes a repair ticket after money is recorded (wrong intake)", async () => {
     const created = await createRepairTicket({ model: "TEST-DELETE-PAID", price: 100_000 });
     await addTicketPayment({ ticketId: created.ticket.id, amount: 10_000, method: "tien_mat" });
-    await expect(deleteRepairTicket({ ticketId: created.ticket.id })).rejects.toThrow("phát sinh giao dịch");
+    const deleted = await deleteRepairTicket({ ticketId: created.ticket.id });
+    expect(deleted.state.tickets.some((ticket) => ticket.id === created.ticket.id)).toBe(false);
+    expect(deleted.state.cash.some((entry) => entry.ticketId === created.ticket.id)).toBe(false);
+    expect(deleted.cashIds.length).toBe(1);
   });
 
-  it("tombstones a returned ticket but keeps its cancelled order and cash audit rows", async () => {
+  // LK3 (07/12): xóa hẳn phiếu đã trả máy — đơn tự sinh + dòng tiền của
+  // đơn biến mất hoàn toàn, không còn bản ghi cancelled hay dòng audit.
+  it("hard-deletes a returned ticket with its generated order and cash rows", async () => {
     const created = await createRepairTicket({ model: "TEST-DELETE-RETURNED", price: 100_000 });
     const checkout = await checkoutOrder({
       items: [{ ticketId: created.ticket.id, qty: 1 }],
@@ -41,10 +48,9 @@ describe("financial mutation safety", () => {
 
     const deleted = await deleteRepairTicket({ ticketId: created.ticket.id });
     expect(deleted.state.tickets.some((ticket) => ticket.id === created.ticket.id)).toBe(false);
-    const keptOrder = deleted.state.orders.find((order) => order.id === checkout.order.id);
-    expect(keptOrder?.status).toBe("cancelled");
-    expect(deleted.state.cash.some((entry) => entry.orderId === checkout.order.id && entry.kind === "thu")).toBe(true);
-    expect(deleted.state.cash.find((entry) => entry.orderId === checkout.order.id)?.note).toMatch(/^Phiếu đã hủy — /);
+    expect(deleted.state.orders.some((order) => order.id === checkout.order.id)).toBe(false);
+    expect(deleted.state.cash.some((entry) => entry.orderId === checkout.order.id)).toBe(false);
+    expect(deleted.state.cash.some((entry) => entry.ticketId === created.ticket.id)).toBe(false);
     expect(deleted.state.tomb?.[`deleted_repair:${created.ticket.id}`]).toBeDefined();
   });
 

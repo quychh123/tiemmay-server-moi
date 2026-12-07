@@ -28,14 +28,13 @@ describe("probe audit-fix deleteRepairTicket", () => {
     const deleted = await deleteRepairTicket({ ticketId: created.ticket.id });
     const after = deleted.state;
     console.log("A AFTER delete pin:", after.products.find((p) => p.id === pin.product.id)?.qty, "screen:", after.products.find((p) => p.id === screen.product.id)?.qty);
-    console.log("A AFTER delete ticket present:", after.tickets.some((t) => t.id === created.ticket.id), "order:", after.orders.find((o) => o.id === checkout.order.id)?.status);
+    console.log("A AFTER delete ticket present:", after.tickets.some((t) => t.id === created.ticket.id), "order present:", after.orders.some((o) => o.id === checkout.order.id));
     console.log("A AFTER delete cash:", JSON.stringify(after.cash.filter((c) => c.orderId === checkout.order.id || c.ticketId === created.ticket.id)));
     console.log("A AFTER delete tomb:", JSON.stringify(after.tomb?.[`deleted_repair:${created.ticket.id}`]));
     expect(after.tickets.some((t) => t.id === created.ticket.id)).toBe(false);
-    expect(after.orders.find((o) => o.id === checkout.order.id)?.status).toBe("cancelled");
-    const thu = after.cash.find((c) => c.orderId === checkout.order.id && c.kind === "thu");
-    expect(thu?.amount).toBe(1_700_000);
-    expect(thu?.note).toMatch(/^Phiếu đã hủy — /);
+    // LK3: xóa hẳn — đơn tự sinh + dòng tiền biến mất, không còn cancelled/audit.
+    expect(after.orders.some((o) => o.id === checkout.order.id)).toBe(false);
+    expect(after.cash.filter((c) => c.orderId === checkout.order.id || c.ticketId === created.ticket.id)).toHaveLength(0);
     expect(after.cash.filter((c) => c.orderId === checkout.order.id && c.kind === "chi")).toHaveLength(0);
     expect(after.products.find((p) => p.id === pin.product.id)?.qty).toBe(3);
     expect(after.products.find((p) => p.id === screen.product.id)?.qty).toBe(3);
@@ -56,7 +55,11 @@ describe("probe audit-fix deleteRepairTicket", () => {
     console.log("B AFTER cancelOrder pin:", mid2.products.find((p) => p.id === pin.product.id)?.qty, "order:", mid2.orders.find((o) => o.id === checkout.order.id)?.status, "ticket:", mid2.tickets.find((t) => t.id === created.ticket.id)?.status);
     const deleted = await deleteRepairTicket({ ticketId: created.ticket.id });
     const after = deleted.state;
-    console.log("B AFTER delete pin:", after.products.find((p) => p.id === pin.product.id)?.qty, "order:", after.orders.find((o) => o.id === checkout.order.id)?.status);
+    console.log("B AFTER delete pin:", after.products.find((p) => p.id === pin.product.id)?.qty, "order present:", after.orders.some((o) => o.id === checkout.order.id));
+    // LK3: đơn đã hủy trước đó thì xóa hẳn cả đơn + dòng tiền; pin chỉ hoàn
+    // 1 lần ở cancelOrder (đã về 3), không cộng đôi thành 4.
     expect(after.products.find((p) => p.id === pin.product.id)?.qty).toBe(3);
+    expect(after.orders.some((o) => o.id === checkout.order.id)).toBe(false);
+    expect(after.cash.filter((c) => c.orderId === checkout.order.id || c.ticketId === created.ticket.id)).toHaveLength(0);
   });
 });

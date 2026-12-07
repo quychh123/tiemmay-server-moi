@@ -898,6 +898,91 @@ export function summarizeTicketPayment(
 }
 
 // ============================================================================
+// 6b. DÒNG ĐƠN TỪ PHIẾU KHÔNG CÓ ĐƠN SỐNG (HIỆN TRONG MÀN ĐƠN HÀNG)
+// ============================================================================
+
+/**
+ * Dòng hiển thị cho 1 khoản thu phiếu chưa có đơn sống — màn Đơn hàng hiện
+ * nó như 1 dòng đơn (chỉ hiển thị, KHÔNG tạo bản ghi đơn, KHÔNG tạo dòng
+ * tiền mới, KHÔNG đổi số tiền/lời/nợ — tiền đã có sẵn trong Sổ quỹ qua
+ * dòng thu gắn phiếu).
+ *
+ * Bối cảnh (07/12, anh chủ chốt): trên app cũ, đơn thu tiền phiếu sinh ra
+ * bằng checkout nên luôn là 1 bản ghi đơn thật trong Đơn hàng. Trên app
+ * mới có 2 đường làm phiếu có tiền mà không có đơn sống:
+ *  - phiếu đã trả đủ bằng trả trước rồi mới trả máy (N5b chỉ đi checkout
+ *    khi còn dư nợ > 0 — trả trước đủ thì remaining = 0 nên trả thẳng,
+ *    không sinh đơn; vd phiếu T4 test 600.000đ);
+ *  - phiếu đã trả máy từ trước mà đơn liên kết đã mất (đơn bị xóa hẳn theo
+ *    quyết riêng 06/12 — vd phiếu Nhung tk_544952db60c3: đã thu đủ
+ *    1.700.000đ qua 2 dòng thu gắn phiếu, linkedOrderId null, không còn
+ *    đơn nào; cùng họ: Trang/Ron/Bắc/... trên staging).
+ * Cả 2 họ đều phải hiện trong Đơn hàng để tra lịch sử, như app cũ.
+ */
+export interface TicketOnlyOrderRow {
+  ticketId: string;
+  /** Nhãn hiển thị (không phải mã đơn thật): "Phiếu · <model>". */
+  ref: string;
+  customerName: string;
+  customerPhone: string;
+  /** Tên dòng hàng hiển thị — cùng mẫu tên dòng phiếu của checkout. */
+  itemName: string;
+  /** Tổng phiếu (ticket.price). */
+  total: number;
+  paidTotal: number;
+  balanceDue: number;
+  status: OrderStatus;
+  refundAmount: number;
+  originYmd: string;
+  createdAt: number;
+}
+
+export function buildTicketOnlyOrderRows(
+  orders: readonly Order[],
+  tickets: readonly RepairTicket[],
+  cash: readonly CashEntry[],
+): TicketOnlyOrderRow[] {
+  const links = buildTicketOrderLinks(orders, tickets);
+  const rows: TicketOnlyOrderRow[] = [];
+  for (const ticket of tickets) {
+    // Chỉ phiếu đã kết thúc (đã trả / đã hủy) — phiếu chưa trả mà khách
+    // trả trước thì tiền trả trước vẫn xem ở tab Sửa chữa; đơn sinh ra
+    // lúc trả máy (N5b checkout) mới vào Đơn hàng.
+    if (ticket.status !== "da_tra" && ticket.status !== "cancelled") continue;
+    if (!(toIntVnd(ticket.price) > 0)) continue; // phiếu 0đ: không có tiền để hiện
+    if (links.has(ticket.id)) continue; // đã có đơn sống: đơn thật đại diện, không nhân đôi
+    const sum = summarizeTicketPayment(ticket, orders, cash, links);
+    // Hiện khi đã thu được tiền, hoặc còn nợ (phiếu đã trả theo công nợ
+    // mà chưa thu đồng nào — vd Ron còn nợ 1.500.000đ).
+    if (!(sum.paidTotal > 0 || (ticket.status === "da_tra" && sum.balanceDue > 0))) continue;
+    const refundAmount = ticket.status === "cancelled" ? toIntVnd(ticket.refundAmount) : 0;
+    const status: OrderStatus =
+      ticket.status === "cancelled"
+        ? refundAmount > 0
+          ? "refunded"
+          : "cancelled"
+        : sum.balanceDue === 0
+          ? "paid"
+          : "partial";
+    rows.push({
+      ticketId: ticket.id,
+      ref: `Phiếu · ${ticket.model || "Sửa chữa"}`,
+      customerName: ticket.customerName || "",
+      customerPhone: ticket.customerPhone || "",
+      itemName: `Sửa chữa: ${ticket.model || ""}`.trim(),
+      total: toIntVnd(ticket.price),
+      paidTotal: sum.paidTotal,
+      balanceDue: sum.balanceDue,
+      status,
+      refundAmount,
+      originYmd: ticketOriginYmd(ticket),
+      createdAt: ticket.createdAt,
+    });
+  }
+  return rows;
+}
+
+// ============================================================================
 // 7. SỔ CÁI HỢP NHẤT (SINGLE SOURCE OF TRUTH CHO MỌI TAB)
 // ============================================================================
 

@@ -1,12 +1,11 @@
 import React, { useState } from "react";
-import { Alert, Linking, Platform, Pressable, StyleSheet, Text } from "react-native";
+import { Alert, Linking, Pressable, StyleSheet, Text } from "react-native";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import {
-  applyAvailableExpoUpdate,
-  checkRenderAppVersion,
-  downloadAndInstallApk,
   formatApkSize,
   getInstalledVersionInfo,
+  performAutomaticUpdate,
+  type ServerAppVersion,
 } from "@/lib/app-updates";
 
 interface RefreshLatestButtonProps {
@@ -18,11 +17,16 @@ interface RefreshLatestButtonProps {
 }
 
 /**
- * Nút "Cập nhật" — đúng luồng app cũ:
- *  bấm -> kiểm tra manifest trên MÁY CHỦ MỚI (/api/tiemmay/version) -> có
- *  bản mới thì hiện version + ghi chú + dung lượng -> tải APK về -> mở
- *  trình cài đặt Android -> cài xong mở app ra MÀN HÌNH MÃ PIN (đăng nhập
- *  + PIN 4 số, màn InternalAuthGate đã có sẵn) -> nhập PIN -> thấy bản mới.
+ * Nút "Cập nhật" — luồng TỰ ĐỘNG như app cũ:
+ *  bấm -> kiểm tra OTA (EAS Updates) -> có bản mới thì TỰ tải + áp bản mới
+ *  -> app tự reload ra MÀN HÌNH MÃ PIN (đăng nhập + PIN 4 số, màn
+ *  InternalAuthGate đã có sẵn) -> nhập PIN -> thấy bản mới. KHÔNG tải APK,
+ *  KHÔNG mở trình cài đặt Android, KHÔNG bắt người dùng bấm "Cài đặt".
+ *
+ *  Chỉ 1 ngoại lệ (hiếm): manifest báo versionCode native mới hơn — tức
+ *  bản mới đổi code native/SDK, OTA không chở được. Khi đó app chỉ hiện
+ *  thông báo + link tải gói mới để cài 1 lần duy nhất; từ lần sau cập nhật
+ *  lại tự động trong app. Trên web thì tải lại trang là có bản mới.
  *
  *  LƯU Ý: `serverUrl` (máy chủ dữ liệu cũ) đã bỏ khỏi props — manifest
  *  cập nhật chỉ nằm trên máy chủ mới, kiểm tra ở đó luôn, không theo
@@ -36,7 +40,6 @@ export function RefreshLatestButton({
   onNativeRefresh,
 }: RefreshLatestButtonProps) {
   const [phase, setPhase] = useState<"idle" | "checking" | "downloading">("idle");
-  const [progress, setProgress] = useState(0);
   const busy = syncing || phase !== "idle";
 
   function updateInfoText(server: {
@@ -56,99 +59,49 @@ export function RefreshLatestButton({
     return lines.join("\n");
   }
 
-  async function installApkFlow(server: {
-    version: string;
-    display?: string;
-    notes?: string;
-    url?: string | null;
-    versionCode?: number | null;
-    size?: number | null;
-    sha256?: string | null;
-  }): Promise<void> {
-    if (Platform.OS === "web") {
-      if (server.url) {
-        Alert.alert("Có bản cập nhật mới", updateInfoText(server), [
-          { text: "Để sau", style: "cancel" as const },
-          { text: "Tải APK", onPress: () => void Linking.openURL(server.url as string).catch(() => undefined) },
-        ]);
-      } else {
-        Alert.alert("Có bản cập nhật mới", `${updateInfoText(server)}\nMáy chủ chưa cung cấp link tải APK.`, [
-          { text: "Đóng", style: "cancel" as const },
-        ]);
-      }
-      return;
-    }
-    if (Platform.OS !== "android") {
-      Alert.alert(
-        "Có bản cập nhật mới",
-        `${updateInfoText(server)}\nThiết bị này không cài được file APK Android.`,
-        [{ text: "Đóng", style: "cancel" as const }],
-      );
-      return;
-    }
-    Alert.alert("Có bản cập nhật mới", updateInfoText(server), [
-      { text: "Để sau", style: "cancel" as const },
-      {
-        text: "Tải & cài đặt",
-        onPress: () => {
-          void (async () => {
-            setPhase("downloading");
-            setProgress(0);
-            try {
-              await downloadAndInstallApk(server, (f) => setProgress(Math.round(f * 100)));
-              // downloadAndInstallApk đã xóa phiên cục bộ TRƯỚC khi mở trình
-              // cài đặt, nên app mở lại sẽ hiện màn hình mã PIN rồi mới thấy
-              // bản mới. Tới đây là người dùng đã quay lại app (hủy cài hoặc
-              // bấm Xong) — nhắc lại bước tiếp theo.
-              Alert.alert(
-                "Đã mở trình cài đặt",
-                "Bấm Cài đặt trên màn hình hệ thống, cài xong mở app lại — app sẽ hiện màn hình mã PIN, nhập PIN xong sẽ thấy bản mới.",
-              );
-            } catch (error) {
-              const message = error instanceof Error ? error.message : "Không tải được bản cập nhật.";
-              Alert.alert("Không cập nhật được", message);
-            } finally {
-              setPhase("idle");
-              setProgress(0);
-            }
-          })();
+  function nativeRequiredAlert(server: ServerAppVersion): void {
+    Alert.alert(
+      "Có bản cập nhật mới",
+      `${updateInfoText(server)}\n\nBản này thay đổi phần hệ thống nên cần cài gói mới 1 lần duy nhất. Từ lần sau, bấm Cập nhật là app tự cập nhật, không cần cài lại.`,
+      [
+        { text: "Để sau", style: "cancel" as const },
+        {
+          text: "Mở link tải",
+          onPress: () => {
+            if (server.url) void Linking.openURL(server.url).catch(() => undefined);
+          },
         },
-      },
-    ]);
+      ],
+    );
   }
 
   async function handleRefresh() {
     if (busy) return;
     setPhase("checking");
     try {
-      if (Platform.OS === "web") {
-        const checked = await checkRenderAppVersion();
-        await onNativeRefresh();
-        if (checked.newer && checked.server) {
-          await installApkFlow(checked.server);
-        } else {
-          Alert.alert(
-            "Đã kiểm tra cập nhật",
-            `Bạn đang dùng bản mới nhất (${getInstalledVersionInfo().display}).`,
-          );
-        }
+      const result = await performAutomaticUpdate((p) => setPhase(p));
+      // OTA đã cập nhật: app tự reload -> màn PIN -> bản mới. Dòng dưới chỉ
+      // chạy được trong môi trường test khi reload bị mock.
+      if (result.status === "updated") return;
+      await onNativeRefresh();
+      if (result.status === "up-to-date") {
+        Alert.alert(
+          "Đã kiểm tra cập nhật",
+          `Bạn đang dùng bản mới nhất (${result.installed.display}).`,
+        );
         return;
       }
-      // OTA lỗi (VD mất mạng, server OTA không tới được) thì BỎ QUA và đi
-      // tiếp sang kiểm tra manifest — manifest sẽ báo lỗi tiếng Việt đúng
-      // (C3) thay vì hiện lỗi thô của expo-updates. OTA chỉ là đường phụ;
-      // đường chính là manifest + APK.
-      let ota: "updated" | "none" | "disabled" = "none";
-      try {
-        ota = await applyAvailableExpoUpdate();
-      } catch {
-        ota = "none";
+      if (result.status === "native-required") {
+        nativeRequiredAlert(result.server);
+        return;
       }
-      if (ota === "updated") return; // App tự reload -> màn PIN -> bản mới.
-      const checked = await checkRenderAppVersion();
-      await onNativeRefresh();
-      if (checked.newer && checked.server) {
-        await installApkFlow(checked.server);
+      // Web: tải lại trang là có bản mới.
+      if (result.newer && result.server) {
+        Alert.alert(
+          "Có bản cập nhật mới",
+          `${updateInfoText(result.server)}\n\nTải lại trang web để nhận bản mới.`,
+          [{ text: "Đóng", style: "cancel" as const }],
+        );
       } else {
         Alert.alert(
           "Đã kiểm tra cập nhật",
@@ -165,13 +118,12 @@ export function RefreshLatestButton({
       Alert.alert("Không kiểm tra được cập nhật", `${message}. Dữ liệu hiện tại đã được làm mới nếu có thể.`);
     } finally {
       setPhase("idle");
-      setProgress(0);
     }
   }
 
   const label =
     phase === "downloading"
-      ? `Đang tải... ${progress}%`
+      ? "Đang tải bản mới..."
       : phase === "checking"
         ? "Đang kiểm tra..."
         : syncing

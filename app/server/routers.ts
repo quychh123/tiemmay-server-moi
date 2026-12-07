@@ -12,6 +12,7 @@ import {
   cancelTicket,
   checkoutOrder,
   createRepairTicket,
+  deleteOrder,
   deleteRepairTicket,
   deleteManualCashEntry,
   exportStoreBackupPayload,
@@ -166,6 +167,16 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ input }) => cancelOrder(input)),
+
+    // LK3 (07/12) — xóa hẳn đơn ghi nhầm (đơn + dòng tiền của đơn biến
+    // mất; phiếu liên kết sống tiếp, gỡ link). Chỉ ADMIN.
+    deleteOrder: internalAdminProcedure
+      .input(
+        z.object({
+          orderId: z.string().min(1),
+        }),
+      )
+      .mutation(async ({ input }) => deleteOrder(input)),
 
     refundOrder: internalAdminProcedure
       .input(

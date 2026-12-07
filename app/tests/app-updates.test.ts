@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // --- Mock native modules (vi.mock hoist -> dùng vi.hoisted) ---------------
+// Port từ cây legacy 07/12 (đợt OTA): bỏ mock expo-file-system /
+// expo-intent-launcher vì luồng tải APK đã xóa hẳn; cây mới không có
+// lib/render-client nên cũng bỏ mock đó (normalizeRenderUrl inline).
 const platformOS = vi.hoisted(() => ({ current: "android" }));
 // Máy build hiện tại là VC14 (EAS autoIncrement 13 -> 14); 2 test
 // checkRenderAppVersion mô hình máy VC11 đã cài thì tự gán "11" trong test.
@@ -17,28 +20,13 @@ const updatesMocks = vi.hoisted(() => ({
   fetchUpdateAsync: vi.fn(async () => {}),
   reloadAsync: vi.fn(async () => {}),
 }));
-const fsMocks = vi.hoisted(() => ({
-  cacheDirectory: "file:///cache/",
-  createDownloadResumable: vi.fn(),
-  getContentUriAsync: vi.fn(async () => "content://expo-files/TiemMay-cap-nhat.apk"),
-  getInfoAsync: vi.fn(async () => ({ exists: true, uri: "file:///cache/TiemMay-cap-nhat.apk", size: 55204354, isDirectory: false, modificationTime: 0 })),
-}));
-const intentMocks = vi.hoisted(() => ({
-  startActivityAsync: vi.fn(async () => ({ resultCode: 0 })),
-}));
 
 vi.mock("react-native", () => ({
   Platform: { get OS() { return platformOS.current; } },
 }));
 
-vi.mock("@/lib/render-client", () => ({
-  normalizeRenderUrl: (input: string) => String(input || "").trim().replace(/\/+$/, ""),
-}));
-
 vi.mock("@/lib/_core/auth", () => authMocks);
 vi.mock("expo-updates", () => updatesMocks);
-vi.mock("expo-file-system/legacy", () => fsMocks);
-vi.mock("expo-intent-launcher", () => intentMocks);
 
 vi.mock("expo-application", () => ({
   get nativeBuildVersion() { return buildVersion.current; },
@@ -48,10 +36,10 @@ import {
   APP_CODE_VERSION,
   applyAvailableExpoUpdate,
   checkRenderAppVersion,
-  downloadAndInstallApk,
   formatApkSize,
   getInstalledVersionInfo,
   isNewerServerVersion,
+  performAutomaticUpdate,
   prepareForUpdateRestart,
 } from "@/lib/app-updates";
 
@@ -70,6 +58,24 @@ const MANIFEST_VC12 = {
   display: "1.0.0 (VC12)",
   notes: "Bản VC12 test.",
   versionCode: 12,
+};
+// Manifest live hiện tại: VC14 = 2026.12.07.2157 (bản đang cài).
+const MANIFEST_VC14 = {
+  ...MANIFEST_VC11,
+  version: "2026.12.07.2157",
+  display: "1.0.0 (VC14)",
+  notes: "Bản VC14.",
+  versionCode: 14,
+  size: 55261030,
+};
+// Bản native giả định sau này (đổi code native -> OTA không chở được).
+const MANIFEST_VC15 = {
+  ...MANIFEST_VC11,
+  version: "2026.12.07.2300",
+  display: "1.0.0 (VC15)",
+  notes: "Bản VC15.",
+  versionCode: 15,
+  size: 55261030,
 };
 
 function mockFetchJson(status: number, body: Record<string, unknown>) {
@@ -139,7 +145,7 @@ describe("checkRenderAppVersion — gọi manifest máy chủ MỚI", () => {
 });
 
 describe("getInstalledVersionInfo / formatApkSize", () => {
-  it("Android VC14 hiện '1.0.0 (VC14)'", () => {
+  it("Android VC14 + OTA 2157 hiện '1.0.0 (VC14)'", () => {
     expect(APP_CODE_VERSION).toBe("2026.12.07.2157");
     expect(getInstalledVersionInfo()).toEqual({
       codeVersion: "2026.12.07.2157",
@@ -175,63 +181,110 @@ describe("applyAvailableExpoUpdate — OTA cũng qua màn PIN", () => {
     expect(authMocks.removeLocalSessionToken).toHaveBeenCalledTimes(1);
     expect(updatesMocks.reloadAsync).toHaveBeenCalledTimes(1);
   });
+  it("có OTA -> báo phase 'downloading' trước khi fetch", async () => {
+    updatesMocks.checkForUpdateAsync.mockResolvedValue({ isAvailable: true });
+    const onPhase = vi.fn();
+    await applyAvailableExpoUpdate(onPhase);
+    expect(onPhase).toHaveBeenCalledWith("downloading");
+  });
   it("web -> 'disabled'", async () => {
     platformOS.current = "web";
     expect(await applyAvailableExpoUpdate()).toBe("disabled");
   });
 });
 
-describe("downloadAndInstallApk — tải + mở trình cài đặt Android", () => {
-  function mockDownloadOk(sizeOnDisk = 55204354, status = 200) {
-    fsMocks.createDownloadResumable.mockReturnValue({
-      downloadAsync: async () => ({ uri: "file:///cache/TiemMay-cap-nhat.apk", status }),
-    });
-    fsMocks.getInfoAsync.mockResolvedValue({ exists: true, uri: "file:///cache/TiemMay-cap-nhat.apk", size: sizeOnDisk, isDirectory: false, modificationTime: 0 });
-  }
-
-  it("tải đủ size -> xóa phiên TRƯỚC khi mở intent VIEW apk", async () => {
-    mockDownloadOk();
-    const order: string[] = [];
-    authMocks.removeLocalSessionToken.mockImplementationOnce(async () => { order.push("clear-session"); });
-    intentMocks.startActivityAsync.mockImplementationOnce(async () => { order.push("intent"); return { resultCode: 0 }; });
-    const r = await downloadAndInstallApk(MANIFEST_VC12);
-    expect(r).toBe("installer-opened");
-    expect(order).toEqual(["clear-session", "intent"]);
-    expect(intentMocks.startActivityAsync).toHaveBeenCalledWith("android.intent.action.VIEW", {
-      data: "content://expo-files/TiemMay-cap-nhat.apk",
-      type: "application/vnd.android.package-archive",
-      flags: 1,
-    });
-    expect(fsMocks.createDownloadResumable).toHaveBeenCalledWith(
-      MANIFEST_VC12.url,
-      "file:///cache/TiemMay-cap-nhat.apk",
-      undefined,
-      expect.any(Function),
-    );
+describe("performAutomaticUpdate — luồng TỰ ĐỘNG, không còn tải APK + cài thủ công", () => {
+  it("có OTA -> 'updated': fetch + xóa phiên + reload, KHÔNG gọi manifest", async () => {
+    updatesMocks.checkForUpdateAsync.mockResolvedValue({ isAvailable: true });
+    const phases: string[] = [];
+    const r = await performAutomaticUpdate((p) => phases.push(p));
+    expect(r).toEqual({ status: "updated" });
+    expect(updatesMocks.fetchUpdateAsync).toHaveBeenCalledTimes(1);
+    expect(authMocks.removeLocalSessionToken).toHaveBeenCalledTimes(1);
+    expect(updatesMocks.reloadAsync).toHaveBeenCalledTimes(1);
+    expect(phases).toEqual(["checking", "downloading"]);
+    expect(updatesMocks.checkForUpdateAsync).toHaveBeenCalledTimes(1);
   });
-  it("size lệch -> throw tiếng Việt, KHÔNG mở intent, KHÔNG xóa phiên", async () => {
-    mockDownloadOk(1000);
-    await expect(downloadAndInstallApk(MANIFEST_VC12)).rejects.toThrow(/không đủ dung lượng/);
-    expect(intentMocks.startActivityAsync).not.toHaveBeenCalled();
+  it("không OTA + manifest VC14 (đang dùng) -> 'up-to-date'", async () => {
+    mockFetchJson(200, MANIFEST_VC14);
+    const r = await performAutomaticUpdate();
+    expect(r.status).toBe("up-to-date");
+    if (r.status === "up-to-date") expect(r.installed.display).toBe("1.0.0 (VC14)");
+    expect(updatesMocks.fetchUpdateAsync).not.toHaveBeenCalled();
     expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
   });
-  it("HTTP != 200 -> throw tiếng Việt", async () => {
-    mockDownloadOk(0, 404);
-    await expect(downloadAndInstallApk(MANIFEST_VC12)).rejects.toThrow(/HTTP 404/);
-    expect(intentMocks.startActivityAsync).not.toHaveBeenCalled();
+  it("không OTA + manifest VC15 (native mới) -> 'native-required', KHÔNG fetch OTA thêm, KHÔNG xóa phiên", async () => {
+    mockFetchJson(200, MANIFEST_VC15);
+    const r = await performAutomaticUpdate();
+    expect(r.status).toBe("native-required");
+    if (r.status === "native-required") expect(r.server.versionCode).toBe(15);
+    expect(updatesMocks.fetchUpdateAsync).not.toHaveBeenCalled();
+    expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
   });
-  it("tải lỗi mạng -> throw tiếng Việt", async () => {
-    fsMocks.createDownloadResumable.mockReturnValue({
-      downloadAsync: async () => { throw new Error("boom"); },
-    });
-    await expect(downloadAndInstallApk(MANIFEST_VC12)).rejects.toThrow(/Không tải được file cập nhật/);
+  it("OTA lỗi mạng -> bỏ qua OTA, manifest quyết định (up-to-date)", async () => {
+    updatesMocks.checkForUpdateAsync.mockRejectedValue(new Error("Network request failed"));
+    mockFetchJson(200, MANIFEST_VC14);
+    const r = await performAutomaticUpdate();
+    expect(r.status).toBe("up-to-date");
+    expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
   });
-  it("không có link https -> throw, không tải", async () => {
-    await expect(downloadAndInstallApk({ ...MANIFEST_VC12, url: null })).rejects.toThrow(/chưa cung cấp link tải/);
-    expect(fsMocks.createDownloadResumable).not.toHaveBeenCalled();
+  it("OTA tắt (isEnabled=false) + manifest VC15 -> 'native-required'", async () => {
+    updatesMocks.isEnabled = false;
+    mockFetchJson(200, MANIFEST_VC15);
+    const r = await performAutomaticUpdate();
+    expect(r.status).toBe("native-required");
+    expect(updatesMocks.checkForUpdateAsync).not.toHaveBeenCalled();
   });
-  it("web -> throw (không cài APK trên web)", async () => {
+  it("OTA lỗi + manifest lỗi -> throw câu tiếng Việt (không báo sai 'bản mới nhất')", async () => {
+    updatesMocks.checkForUpdateAsync.mockRejectedValue(new Error("Network request failed"));
+    globalThis.fetch = vi.fn(async () => { throw new TypeError("Network request failed"); }) as unknown as typeof fetch;
+    await expect(performAutomaticUpdate()).rejects.toThrow(/Không có mạng/);
+  });
+  it("web + manifest VC15 -> {status:'web', newer:true} (tải lại trang là có bản mới)", async () => {
     platformOS.current = "web";
-    await expect(downloadAndInstallApk(MANIFEST_VC12)).rejects.toThrow(/Chỉ cài đặt APK trên Android/);
+    mockFetchJson(200, MANIFEST_VC15);
+    const r = await performAutomaticUpdate();
+    expect(r).toEqual({ status: "web", newer: true, server: expect.objectContaining({ versionCode: 15 }) });
+    expect(updatesMocks.checkForUpdateAsync).not.toHaveBeenCalled();
+  });
+  it("web + manifest VC14 -> {status:'web', newer:false}", async () => {
+    platformOS.current = "web";
+    mockFetchJson(200, MANIFEST_VC14);
+    const r = await performAutomaticUpdate();
+    expect(r.status).toBe("web");
+    if (r.status === "web") expect(r.newer).toBe(false);
+  });
+});
+
+// HỒI QUY 07/12 (xóa luồng tải APK + cài thủ công): hàm downloadAndInstallApk
+// đã xóa hẳn khỏi lib/app-updates.ts — module này không còn import
+// expo-file-system / expo-intent-launcher, nút Cập nhật không còn mở trình
+// cài đặt Android. Hai assert nguồn dưới đây bắt lại nếu ai đó vô tình
+// khôi phục luồng cũ.
+describe("KHÔNG còn luồng tải APK + cài thủ công (assert trên mã nguồn)", () => {
+  it("lib/app-updates.ts + refresh-latest-button.tsx không chứa đường cài APK", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const libSrc = fs.readFileSync(path.resolve(__dirname, "../lib/app-updates.ts"), "utf8");
+    const btnSrc = fs.readFileSync(path.resolve(__dirname, "../components/refresh-latest-button.tsx"), "utf8");
+    for (const src of [libSrc, btnSrc]) {
+      expect(src).not.toContain("downloadAndInstallApk");
+      expect(src).not.toContain("startActivityAsync");
+      expect(src).not.toContain("expo-intent-launcher");
+      expect(src).not.toContain("expo-file-system");
+      expect(src).not.toContain("Tải & cài đặt");
+      expect(src).not.toContain("Đã mở trình cài đặt");
+    }
+    expect(libSrc).toContain("performAutomaticUpdate");
+    expect(libSrc).toContain("applyAvailableExpoUpdate");
+    expect(btnSrc).toContain("performAutomaticUpdate");
+    expect(btnSrc).toContain("native-required");
+  });
+  it("app.config.ts không còn quyền REQUEST_INSTALL_PACKAGES", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const cfg = fs.readFileSync(path.resolve(__dirname, "../app.config.ts"), "utf8");
+    expect(cfg).not.toContain("REQUEST_INSTALL_PACKAGES");
+    expect(cfg).toContain("expo-updates");
   });
 });

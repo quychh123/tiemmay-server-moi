@@ -96,11 +96,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    // REQUEST_INSTALL_PACKAGES: nút "Cập nhật" tải APK rồi mở trình cài đặt
-    // Android (cài từ nguồn không xác định). Android 8+ vẫn hỏi người dùng
-    // cho phép riêng cho app này ở lần đầu — quyền này chỉ khai báo, không
-    // tự bật.
-    permissions: ["POST_NOTIFICATIONS", "REQUEST_INSTALL_PACKAGES"],
+    permissions: ["POST_NOTIFICATIONS"],
     intentFilters: [
       {
         action: "VIEW",

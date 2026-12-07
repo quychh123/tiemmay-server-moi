@@ -71,6 +71,8 @@ interface StoreContextValue {
     note?: string;
   }) => Promise<void>;
   cancelOrder: (input: { orderId: string; reason?: string }) => Promise<void>;
+  // LK3 (07/12) — xóa hẳn đơn ghi nhầm (đơn + dòng tiền của đơn biến mất).
+  deleteOrder: (input: { orderId: string }) => Promise<void>;
   refundOrder: (input: {
     orderId: string;
     amount: number;
@@ -208,6 +210,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const checkoutMut = trpc.tiemmay.checkout.useMutation();
   const addOrderPayMut = trpc.tiemmay.addOrderPayment.useMutation();
   const cancelOrderMut = trpc.tiemmay.cancelOrder.useMutation();
+  const deleteOrderMut = trpc.tiemmay.deleteOrder.useMutation();
   const refundOrderMut = trpc.tiemmay.refundOrder.useMutation();
   const unrefundOrderMut = trpc.tiemmay.unrefundOrder.useMutation();
   const createTicketMut = trpc.tiemmay.createTicket.useMutation();
@@ -283,6 +286,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã hủy đơn hàng và hoàn lại tồn kho."),
     [cancelOrderMut, runAction, utils.tiemmay.getState],
+  );
+
+  const deleteOrder: StoreContextValue["deleteOrder"] = useCallback(
+    (input) =>
+      runAction(async () => {
+        const res = await deleteOrderMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
+      }, "Đã xóa hẳn đơn và các dòng sổ quỹ của đơn."),
+    [deleteOrderMut, runAction, utils.tiemmay.getState],
   );
 
   const refundOrder: StoreContextValue["refundOrder"] = useCallback(
@@ -406,7 +418,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       runAction(async () => {
         const res = await deleteTicketMut.mutateAsync(input);
         utils.tiemmay.getState.setData(undefined, res.state);
-      }, "Đã xóa phiếu và chuyển giao dịch liên đới sang trạng thái hủy để giữ audit."),
+      }, "Đã xóa hẳn phiếu, đơn liên kết và các dòng sổ quỹ liên đới."),
     [deleteTicketMut, runAction, utils.tiemmay.getState],
   );
 
@@ -458,6 +470,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       checkout,
       addOrderPayment,
       cancelOrder,
+      deleteOrder,
       refundOrder,
       unrefundOrder,
       cancelTicket,
@@ -477,6 +490,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       cancelTicket,
       deleteTicket,
       cancelOrder,
+      deleteOrder,
       cashbookMode,
       checkout,
       createTicket,

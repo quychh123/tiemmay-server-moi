@@ -527,11 +527,15 @@ export default function RepairsScreen() {
             const hasDirectTicketCash = (dataset?.cash ?? []).some(
               (entry) => entry.ticketId === t.id && entry.orderId !== linkedOrder?.id,
             );
+            // LK3 (07/12) — xóa hẳn cả cụm theo luật anh chốt 06/12: phiếu
+            // ghi nhầm được xóa cùng đơn tự sinh + dòng tiền liên đới, nên
+            // phiếu đã trả trước / đã trả máy mà chỉ gắn đơn thuần phiếu
+            // vẫn xóa được. Chỉ chặn khi đơn liên kết gộp thêm hàng độc lập
+            // (server chặn lại lần nữa) hoặc phiếu đã hủy.
             const canDeleteTicket =
               isAdmin &&
               t.status !== "cancelled" &&
-              !hasDirectTicketCash &&
-              (linkedOrderIsTicketOnly || (t.status !== "da_tra" && !linkedOrder && sum.paidTotal === 0));
+              (linkedOrderIsTicketOnly || !linkedOrder);
             const partsCost = ticketPartsCost(t.parts);
             const expectedProfit = t.price - partsCost;
             const nextStatusIdx = TICKET_STATUS_LIST.indexOf(t.status) + 1;
@@ -734,7 +738,9 @@ export default function RepairsScreen() {
                           linkedOrderIsTicketOnly ? "Xóa phiếu và dữ liệu tự sinh?" : "Xóa phiếu nhập sai?",
                           linkedOrderIsTicketOnly
                             ? "Phiếu này đã trả máy. Hệ thống sẽ xóa phiếu, đơn hàng tự sinh và các dòng sổ quỹ của đơn đó, đồng thời hoàn lại tồn kho linh kiện. Không xóa đơn có thêm hàng độc lập."
-                            : "Chỉ xóa phiếu chưa thu tiền, chưa liên kết đơn và chưa trả máy.",
+                            : hasDirectTicketCash
+                              ? "Phiếu này đã có tiền trả trước. Hệ thống sẽ xóa hẳn phiếu và các dòng sổ quỹ trả trước của phiếu, đồng thời hoàn lại tồn kho linh kiện. Chỉ dùng cho phiếu ghi nhầm — tiền đã thu thật thì dùng Hủy phiếu + Hoàn tiền."
+                              : "Chỉ xóa phiếu chưa thu tiền, chưa liên kết đơn và chưa trả máy.",
                           [
                             { text: "Giữ lại", style: "cancel" },
                             { text: "Xóa cả cụm", style: "destructive", onPress: () => void deleteTicket({ ticketId: t.id }) },

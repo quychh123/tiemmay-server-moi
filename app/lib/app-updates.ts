@@ -1,7 +1,5 @@
 import { Platform } from "react-native";
 import * as Application from "expo-application";
-import * as FileSystem from "expo-file-system/legacy";
-import * as IntentLauncher from "expo-intent-launcher";
 import * as Updates from "expo-updates";
 import * as Auth from "@/lib/_core/auth";
 
@@ -16,7 +14,7 @@ function normalizeRenderUrl(input: string): string {
 }
 
 // Phải tăng cùng manifest /api/tiemmay/version khi phát hành bản mới.
-// Bản đang cài (VC13, EAS 07/12) = 2026.12.07.2059.
+// Bản đang cài (VC14, EAS 07/12) = 2026.12.07.2157.
 export const APP_CODE_VERSION = "2026.12.07.2157";
 
 // Manifest cập nhật nằm trên MÁY CHỦ MỚI (tiemmay-api), KHÔNG phải máy chủ
@@ -31,10 +29,6 @@ export const APP_CODE_VERSION = "2026.12.07.2157";
 export const UPDATE_API_BASE_URL =
   process.env.EXPO_PUBLIC_UPDATE_BASE_URL || "https://tiemmay-api.onrender.com";
 
-const APK_MIME_TYPE = "application/vnd.android.package-archive";
-// FLAG_GRANT_READ_URI_PERMISSION: cho trình cài đặt đọc file APK qua content:// URI.
-const FLAG_GRANT_READ_URI_PERMISSION = 1;
-const UPDATE_APK_FILENAME = "TiemMay-cap-nhat.apk";
 const CHECK_TIMEOUT_MS = 30_000;
 
 export interface ServerAppVersion {
@@ -171,17 +165,16 @@ export async function checkRenderAppVersion(baseUrl?: string): Promise<{
 }
 
 /**
- * Chuẩn bị cho app khởi động lại / cài đè bản mới theo đúng luồng app cũ:
+ * Chuẩn bị cho app khởi động lại / áp bản mới theo đúng luồng app cũ:
  * bấm Cập nhật -> (tải + áp bản mới) -> app ra MÀN HÌNH MÃ PIN -> nhập PIN
  * -> thấy phiên bản mới. Màn PIN là InternalAuthGate đã có sẵn (đăng nhập
  * tài khoản + PIN 4 số) — KHÔNG viết màn PIN mới. Xóa phiên cục bộ TRƯỚC
- * khi cài/reload để lần mở sau app bắt buộc hiện màn đó.
+ * khi reload để lần mở sau app bắt buộc hiện màn đó.
  *
  * Đánh đổi (ghi rõ cho checker/user): sau cập nhật phải nhập LẠI cả tên
  * đăng nhập + mật khẩu + PIN (không chỉ PIN như app cũ, vì app mới không
  * có màn mở khóa chỉ-PIN). Dữ liệu không mất — dữ liệu nằm trên máy chủ,
- * đăng nhập lại là thấy đủ. Nếu hủy cài đặt giữa chừng thì cũng phải đăng
- * nhập lại.
+ * đăng nhập lại là thấy đủ.
  */
 export async function prepareForUpdateRestart(): Promise<void> {
   await Auth.removeLocalSessionToken();
@@ -190,92 +183,70 @@ export async function prepareForUpdateRestart(): Promise<void> {
   await Auth.clearUserInfo();
 }
 
-export async function applyAvailableExpoUpdate(): Promise<"updated" | "none" | "disabled"> {
+export async function applyAvailableExpoUpdate(
+  onPhase?: (phase: "checking" | "downloading") => void,
+): Promise<"updated" | "none" | "disabled"> {
   if (Platform.OS === "web" || !Updates.isEnabled) return "disabled";
   const result = await Updates.checkForUpdateAsync();
   if (!result.isAvailable) return "none";
+  onPhase?.("downloading");
   await Updates.fetchUpdateAsync();
-  // OTA xong cũng phải qua màn PIN như luồng APK (xem prepareForUpdateRestart).
+  // OTA xong cũng phải qua màn PIN như luồng cũ (xem prepareForUpdateRestart).
   await prepareForUpdateRestart();
   await Updates.reloadAsync();
   return "updated";
 }
 
+export type AutomaticUpdateResult =
+  | { status: "updated" }
+  | { status: "up-to-date"; installed: InstalledVersionInfo }
+  | { status: "native-required"; server: ServerAppVersion }
+  | { status: "web"; newer: boolean; server: ServerAppVersion | null };
+
 /**
- * Tải APK bản mới về cache rồi mở trình cài đặt Android (ACTION_VIEW +
- * content:// URI qua FileProvider của expo-file-system + FLAG_GRANT_READ_URI_
- * PERMISSION) — đúng cách Trung tâm cập nhật cũ tải qua DownloadManager rồi
- * cài qua trình cài đặt Android, chỉ khác là tải trong app thay vì qua app
- * Trung tâm riêng. Cần quyền REQUEST_INSTALL_PACKAGES (app.config.ts);
- * Android vẫn hỏi người dùng cho phép "Cài đặt từ nguồn không xác định"
- * cho app này ở lần đầu.
+ * Luồng cập nhật TỰ ĐỘNG (như app cũ — bấm nút làm mới là tự update):
+ *  bấm Cập nhật -> kiểm tra OTA (EAS Updates) -> có bản mới thì TỰ tải JS
+ *  bundle mới -> xóa phiên cục bộ -> reload -> app ra MÀN HÌNH MÃ PIN
+ *  (đăng nhập + PIN 4 số, màn InternalAuthGate đã có sẵn) -> nhập PIN ->
+ *  thấy version mới. KHÔNG tải APK, KHÔNG mở trình cài đặt Android, KHÔNG
+ *  bắt người dùng bấm "Cài đặt".
+ *
+ *  OTA chỉ đổi được code JS. Khi manifest báo versionCode native mới hơn
+ *  (đổi code native / SDK — hiếm, chỉ khi build APK mới), kết quả là
+ *  "native-required": lúc đó mới cần 1 lần cài gói APK mới, và app chỉ hiện
+ *  link tải chứ không tự tải/cài trong app nữa. Trên web thì tải lại trang
+ *  là có bản mới (kết quả "web").
+ *
+ *  LƯU Ý (07/12): OTA chỉ chạy khi APK đã cài có chứa expo-updates runtime.
+ *  VC13 đã có sẵn (plugin expo-updates trong app.config.ts từ bản gốc,
+ *  channel production, runtimeVersion 1.0.0) nên KHÔNG cần cài lại APK để
+ *  nhận bản OTA này — bấm Cập nhật trên VC13 trở lên là tự update. Từ bản OTA này
+ *  trở đi, mọi cập nhật JS sau đều tự động theo cùng đường này.
  */
-export async function downloadAndInstallApk(
-  server: ServerAppVersion,
-  onProgress?: (fraction: number) => void,
-): Promise<"installer-opened"> {
-  if (Platform.OS !== "android") {
-    throw new Error("Chỉ cài đặt APK trên Android. Trên web, dùng nút Tải APK để tải file về.");
+export async function performAutomaticUpdate(
+  onPhase?: (phase: "checking" | "downloading") => void,
+): Promise<AutomaticUpdateResult> {
+  if (Platform.OS === "web") {
+    const checked = await checkRenderAppVersion();
+    return { status: "web", newer: checked.newer, server: checked.server };
   }
-  const url = typeof server.url === "string" ? server.url.trim() : "";
-  // Chỉ tải qua https — ngoại lệ duy nhất là loopback (127.0.0.1/localhost)
-  // để probe/test local chạy được; bản release luôn dùng link https.
-  const isLoopback = /^http:\/\/(127\.0\.0\.1|localhost)([:/]|$)/i.test(url);
-  if (!/^https:\/\//i.test(url) && !isLoopback) {
-    throw new Error("Máy chủ chưa cung cấp link tải APK bản mới.");
-  }
-  const cacheDir = FileSystem.cacheDirectory;
-  if (!cacheDir) throw new Error("Không truy cập được bộ nhớ tạm để tải bản cập nhật.");
-  const fileUri = `${cacheDir}${UPDATE_APK_FILENAME}`;
-  let downloaded;
+  onPhase?.("checking");
+  // OTA lỗi (VD mất mạng, server OTA không tới được) thì BỎ QUA và đi tiếp
+  // sang kiểm tra manifest — manifest sẽ báo lỗi tiếng Việt đúng thay vì
+  // hiện lỗi thô của expo-updates.
+  let ota: "updated" | "none" | "disabled" = "none";
   try {
-    const task = FileSystem.createDownloadResumable(url, fileUri, undefined, (progress) => {
-      if (typeof progress.totalBytesExpectedToWrite === "number" && progress.totalBytesExpectedToWrite > 0) {
-        onProgress?.(progress.totalBytesWritten / progress.totalBytesExpectedToWrite);
-      }
-    });
-    downloaded = await task.downloadAsync();
+    ota = await applyAvailableExpoUpdate(onPhase);
   } catch {
-    throw new Error("Không tải được file cập nhật. Kiểm tra lại mạng rồi bấm Cập nhật lại.");
+    ota = "none";
   }
-  if (!downloaded) {
-    throw new Error("Tải file cập nhật bị hủy giữa chừng. Bấm Cập nhật lại để tải lại file.");
+  // Có OTA thì applyAvailableExpoUpdate đã reload app (reloadAsync không
+  // trả về trên máy thật) nên dòng này chỉ tới được khi KHÔNG có OTA, OTA
+  // tắt, hoặc OTA lỗi — hoặc trong test khi reload bị mock.
+  if (ota === "updated") return { status: "updated" };
+  const checked = await checkRenderAppVersion();
+  if (checked.newer && checked.server) {
+    return { status: "native-required", server: checked.server };
   }
-  if (downloaded.status !== 200) {
-    throw new Error(`Không tải được file cập nhật (máy chủ trả HTTP ${downloaded.status}). Thử lại sau.`);
-  }
-  // FileSystemDownloadResult không có số byte — kiểm size bằng getInfoAsync
-  // (FileInfo.size) rồi mới so với manifest.size.
-  if (typeof server.size === "number" && server.size > 0) {
-    let info: { exists: boolean; size?: number };
-    try {
-      info = await FileSystem.getInfoAsync(fileUri);
-    } catch {
-      throw new Error("Không kiểm tra được file cập nhật vừa tải. Bấm Cập nhật lại để tải lại file.");
-    }
-    if (!info.exists || info.size !== server.size) {
-      throw new Error("File tải về không đủ dung lượng (lệch với máy chủ). Xóa file lỗi rồi bấm Cập nhật lại.");
-    }
-  }
-  // File đã đủ: xóa phiên cục bộ NGAY TRƯỚC khi mở trình cài đặt (xem
-  // prepareForUpdateRestart). BẮT BUỘC đặt trước startActivityAsync: sau
-  // khi cài, hệ thống kill process cũ — code đặt sau intent sẽ không bao
-  // giờ chạy, app mở lại sẽ vào thẳng Dashboard mà không qua màn PIN.
-  await prepareForUpdateRestart();
-  let contentUri: string;
-  try {
-    contentUri = await FileSystem.getContentUriAsync(fileUri);
-  } catch {
-    throw new Error("Không mở được file cập nhật vừa tải. Bấm Cập nhật lại để tải lại file.");
-  }
-  try {
-    await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
-      data: contentUri,
-      type: APK_MIME_TYPE,
-      flags: FLAG_GRANT_READ_URI_PERMISSION,
-    });
-  } catch {
-    throw new Error("Không mở được trình cài đặt Android. Kiểm tra quyền cài đặt rồi bấm Cập nhật lại.");
-  }
-  return "installer-opened";
+  return { status: "up-to-date", installed: getInstalledVersionInfo() };
 }

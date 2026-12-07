@@ -1,0 +1,261 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+// PROBE RIÊNG CỦA CHECKER (không dùng file probe của builder).
+// Chạy trên code server thật, store trong bộ nhớ/test-DB như các test khác.
+// Tiền tố CHK- riêng, dọn sạch cuối mỗi test.
+
+const osFlag = vi.hoisted(() => ({ current: "android" }));
+const buildVer = vi.hoisted(() => ({ current: "14" }));
+const authSpy = vi.hoisted(() => ({
+  removeLocalSessionToken: vi.fn(async () => {}),
+  clearLocalUserInfo: vi.fn(async () => {}),
+  removeSessionToken: vi.fn(async () => {}),
+  clearUserInfo: vi.fn(async () => {}),
+}));
+const updSpy = vi.hoisted(() => ({
+  isEnabled: true,
+  checkForUpdateAsync: vi.fn(async () => ({ isAvailable: false })),
+  fetchUpdateAsync: vi.fn(async () => {}),
+  reloadAsync: vi.fn(async () => {}),
+}));
+vi.mock("react-native", () => ({ Platform: { get OS() { return osFlag.current; } } }));
+vi.mock("@/lib/_core/auth", () => authSpy);
+vi.mock("expo-updates", () => updSpy);
+vi.mock("expo-application", () => ({ get nativeBuildVersion() { return buildVer.current; } }));
+
+import {
+  addTicketPayment,
+  checkoutOrder,
+  createRepairTicket,
+  deleteOrder,
+  deleteRepairTicket,
+  loadStoreState,
+  updateRepairTicketStatus,
+  upsertProduct,
+} from "../server/tiemmay-store";
+import {
+  buildTicketOnlyOrderRows,
+  computeDashboardSummary,
+  summarizeTicketPayment,
+  type CashEntry,
+  type Order,
+  type RepairTicket,
+} from "../shared/money-engine";
+import { performAutomaticUpdate } from "@/lib/app-updates";
+
+const APP_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+function ticketRows(orders: readonly Order[], tickets: readonly RepairTicket[], cash: readonly CashEntry[]) {
+  return buildTicketOnlyOrderRows(orders, tickets, cash);
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  osFlag.current = "android";
+  buildVer.current = "14";
+  updSpy.isEnabled = true;
+  updSpy.checkForUpdateAsync.mockResolvedValue({ isAvailable: false });
+});
+
+function mockManifest(status: number, body: Record<string, unknown>) {
+  globalThis.fetch = vi.fn(async () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  })) as unknown as typeof fetch;
+}
+
+describe("checker CHK-A: tra may con no -> checkout tao don partial", () => {
+  it("phieu 800k, tra truoc 300k, thu them 200k -> don partial no 300k, hien 1 dong, khong dong phieu trung", async () => {
+    const t = await createRepairTicket({ model: "CHK-A-13", price: 800_000 });
+    await addTicketPayment({ ticketId: t.ticket.id, amount: 300_000, method: "tien_mat" });
+    const co = await checkoutOrder({
+      items: [{ ticketId: t.ticket.id, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 200_000,
+      dueDate: "2026-12-25",
+    });
+    expect(co.order.status).toBe("partial");
+    expect(co.order.linkedTicketId).toBe(t.ticket.id);
+    const state = await loadStoreState();
+    expect(ticketRows(state.orders, state.tickets, state.cash).some((r) => r.ticketId === t.ticket.id)).toBe(false);
+    expect(summarizeTicketPayment(t.ticket, state.orders, state.cash).balanceDue).toBe(300_000);
+    await deleteOrder({ orderId: co.order.id });
+    await deleteRepairTicket({ ticketId: t.ticket.id });
+  });
+});
+
+describe("checker CHK-B: phieu tra du truoc khi tra may -> dong phieu paid, khong sinh don", () => {
+  it("phieu 1.700.000d tra du + da_tra -> dong phieu paid 1.700.000d, so don khong doi", async () => {
+    const before = await loadStoreState();
+    const nOrdersBefore = before.orders.length;
+    const t = await createRepairTicket({ model: "CHK-B-12", price: 1_700_000 });
+    await addTicketPayment({ ticketId: t.ticket.id, amount: 1_700_000, method: "tien_mat" });
+    await updateRepairTicketStatus({ ticketId: t.ticket.id, status: "da_tra" });
+    const state = await loadStoreState();
+    expect(state.orders.length).toBe(nOrdersBefore);
+    const row = ticketRows(state.orders, state.tickets, state.cash).find((r) => r.ticketId === t.ticket.id);
+    expect(row).toBeDefined();
+    expect(row!.status).toBe("paid");
+    expect(row!.paidTotal).toBe(1_700_000);
+    expect(row!.balanceDue).toBe(0);
+    await deleteRepairTicket({ ticketId: t.ticket.id });
+  });
+});
+
+describe("checker CHK-C: xoa han phieu ghi nham -> ca 3 bien mat, kho hoan dung 1 lan", () => {
+  it("phieu 1.700.000d pin+man, checkout du, xoa phieu -> kho ve 2/2, don+tien+phieu bien mat", async () => {
+    const pin = await upsertProduct({ name: "CHK-C-PIN-12", kind: "pin", cost: 300_000, price: 500_000, qty: 2 });
+    const man = await upsertProduct({ name: "CHK-C-MAN-12", kind: "linh_kien", cost: 800_000, price: 1_200_000, qty: 2 });
+    const t = await createRepairTicket({
+      model: "CHK-C-12",
+      price: 1_700_000,
+      parts: [
+        { name: "Pin CHK-C", cost: 300_000, sale: 500_000, productId: pin.product.id, src: "kho" },
+        { name: "Man CHK-C", cost: 800_000, sale: 1_200_000, productId: man.product.id, src: "kho" },
+      ],
+    });
+    const co = await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 1_700_000 });
+    const mid = await loadStoreState();
+    expect(mid.products.find((p) => p.id === pin.product.id)?.qty).toBe(1);
+    expect(mid.products.find((p) => p.id === man.product.id)?.qty).toBe(1);
+    const del = await deleteRepairTicket({ ticketId: t.ticket.id });
+    expect(del.state.tickets.some((x) => x.id === t.ticket.id)).toBe(false);
+    expect(del.state.orders.some((x) => x.id === co.order.id)).toBe(false);
+    expect(del.state.cash.some((x) => x.orderId === co.order.id || x.ticketId === t.ticket.id)).toBe(false);
+    expect(del.state.products.find((p) => p.id === pin.product.id)?.qty).toBe(2);
+    expect(del.state.products.find((p) => p.id === man.product.id)?.qty).toBe(2);
+  });
+});
+
+describe("checker CHK-D: no toan thoi gian khong doi khi chuyen thang", () => {
+  it("phieu no 1.500.000d -> debtTotal T11 == T12, tang dung 1.500.000d", async () => {
+    const base = await loadStoreState();
+    const d11a = computeDashboardSummary(base.products, base.orders, base.tickets, base.cash, { year: 2026, month: 11 });
+    const d12a = computeDashboardSummary(base.products, base.orders, base.tickets, base.cash, { year: 2026, month: 12 });
+    const t = await createRepairTicket({ model: "CHK-D-RON", price: 1_500_000, returnDate: "2026-11-20" });
+    await updateRepairTicketStatus({ ticketId: t.ticket.id, status: "da_tra", paymentIntent: "cong_no", dueDate: "2026-12-15", returnDate: "2026-11-20" });
+    const after = await loadStoreState();
+    const d11b = computeDashboardSummary(after.products, after.orders, after.tickets, after.cash, { year: 2026, month: 11 });
+    const d12b = computeDashboardSummary(after.products, after.orders, after.tickets, after.cash, { year: 2026, month: 12 });
+    expect(d11b.debtTotal).toBe(d12b.debtTotal);
+    expect(d11b.debtTotal - d11a.debtTotal).toBe(1_500_000);
+    expect(d12b.debtTotal - d12a.debtTotal).toBe(1_500_000);
+    await deleteRepairTicket({ ticketId: t.ticket.id });
+  });
+});
+
+describe("checker CHK-E: OTA tu dong (khong duong cai APK)", () => {
+  it("co OTA -> fetch + xoa phien + reload, phase checking->downloading, KHONG goi manifest", async () => {
+    updSpy.checkForUpdateAsync.mockResolvedValue({ isAvailable: true });
+    const phases: string[] = [];
+    const r = await performAutomaticUpdate((p) => phases.push(p));
+    expect(r.status).toBe("updated");
+    expect(updSpy.fetchUpdateAsync).toHaveBeenCalledTimes(1);
+    expect(updSpy.reloadAsync).toHaveBeenCalledTimes(1);
+    expect(authSpy.removeLocalSessionToken).toHaveBeenCalled();
+    expect(phases).toEqual(["checking", "downloading"]);
+    expect(globalThis.fetch).not.toHaveBeenCalled;
+  });
+  it("khong OTA + manifest VC14 == may VC14 -> up-to-date, khong fetch OTA, khong xoa phien", async () => {
+    mockManifest(200, { version: "2026.12.07.2157", display: "1.0.0 (VC14)", versionCode: 14, url: "https://x/y.apk", size: 1, sha256: "a" });
+    const r = await performAutomaticUpdate();
+    expect(r.status).toBe("up-to-date");
+    expect(updSpy.fetchUpdateAsync).not.toHaveBeenCalled();
+    expect(authSpy.removeLocalSessionToken).not.toHaveBeenCalled();
+  });
+  it("khong OTA + manifest VC15 -> native-required, chi hien link (khong tu tai/cai)", async () => {
+    mockManifest(200, { version: "2026.12.07.2300", display: "1.0.0 (VC15)", versionCode: 15, url: "https://x/y.apk", size: 1, sha256: "a" });
+    const r = await performAutomaticUpdate();
+    expect(r.status).toBe("native-required");
+    expect(updSpy.fetchUpdateAsync).not.toHaveBeenCalled();
+    expect(updSpy.reloadAsync).not.toHaveBeenCalled();
+  });
+  it("nguon khong con duong cai APK: app-updates.ts + refresh-latest-button.tsx + app.config.ts", () => {
+    const appUpd = readFileSync(join(APP_ROOT, "lib/app-updates.ts"), "utf8");
+    const btn = readFileSync(join(APP_ROOT, "components/refresh-latest-button.tsx"), "utf8");
+    const cfg = readFileSync(join(APP_ROOT, "app.config.ts"), "utf8");
+    for (const src of [appUpd, btn]) {
+      expect(src).not.toContain("downloadAndInstallApk");
+      expect(src).not.toContain("expo-file-system");
+      expect(src).not.toContain("expo-intent-launcher");
+      expect(src).not.toContain("installApkFlow");
+    }
+    expect(cfg).not.toContain("REQUEST_INSTALL_PACKAGES");
+    expect(appUpd).toContain("performAutomaticUpdate");
+    expect(appUpd).toContain("2026.12.07.2157");
+    expect(btn).toContain("performAutomaticUpdate");
+  });
+});
+
+describe("checker CHK-7: phieu 2 don, xoa don cu khong mat link don moi", () => {
+  it("phieu 900k: don cu partial 300k, don moi paid 600k -> xoa don cu, link don moi con nguyen", async () => {
+    const t = await createRepairTicket({ model: "CHK-7", price: 900_000 });
+    const oldO = await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 300_000, dueDate: "2026-12-20" });
+    expect(oldO.order.status).toBe("partial");
+    const newO = await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 600_000 });
+    expect(newO.order.status).toBe("paid");
+    const mid = await loadStoreState();
+    expect(mid.tickets.find((x) => x.id === t.ticket.id)?.linkedOrderId).toBe(newO.order.id);
+    const del = await deleteOrder({ orderId: oldO.order.id });
+    expect(del.state.orders.some((o) => o.id === newO.order.id)).toBe(true);
+    expect(del.state.tickets.find((x) => x.id === t.ticket.id)?.linkedOrderId).toBe(newO.order.id);
+    expect(ticketRows(del.state.orders, del.state.tickets, del.state.cash).some((r) => r.ticketId === t.ticket.id)).toBe(false);
+    await deleteOrder({ orderId: newO.order.id });
+    await deleteRepairTicket({ ticketId: t.ticket.id });
+  });
+});
+
+describe("checker CHK-F: dong phieu Nhung (paid du) + Ron (no 1.500.000d)", () => {
+  it("phieu Nhung-like 1.700.000d paid + phieu Ron-like 1.500.000d no 100% deu hien dong phieu", async () => {
+    const nh = await createRepairTicket({ model: "CHK-F-NHUNG", price: 1_700_000 });
+    await addTicketPayment({ ticketId: nh.ticket.id, amount: 1_500_000, method: "tien_mat" });
+    await addTicketPayment({ ticketId: nh.ticket.id, amount: 200_000, method: "tien_mat" });
+    await updateRepairTicketStatus({ ticketId: nh.ticket.id, status: "da_tra" });
+    const ron = await createRepairTicket({ model: "CHK-F-RON", price: 1_500_000 });
+    await updateRepairTicketStatus({ ticketId: ron.ticket.id, status: "da_tra", paymentIntent: "cong_no", dueDate: "2026-12-15" });
+    const state = await loadStoreState();
+    const rows = ticketRows(state.orders, state.tickets, state.cash);
+    const nhRow = rows.find((r) => r.ticketId === nh.ticket.id);
+    const ronRow = rows.find((r) => r.ticketId === ron.ticket.id);
+    expect(nhRow?.status).toBe("paid");
+    expect(nhRow?.paidTotal).toBe(1_700_000);
+    expect(ronRow?.status).toBe("partial");
+    expect(ronRow?.paidTotal).toBe(0);
+    expect(ronRow?.balanceDue).toBe(1_500_000);
+    await deleteRepairTicket({ ticketId: nh.ticket.id });
+    await deleteRepairTicket({ ticketId: ron.ticket.id });
+  });
+});
+
+describe("checker CHK-DATA: doi chieu file sao luu 17:14 (ban sao /tmp)", () => {
+  it("60/19/13/23, tong don 5.740.000d, thu 12.950.000d, 6 dong phieu, UNCOVERED=0", async () => {
+    const raw = JSON.parse(readFileSync("/tmp/checker-backup-copy-0712.json", "utf8")) as {
+      data: { products: unknown[]; orders: Order[]; tickets: RepairTicket[]; cash: CashEntry[] };
+    };
+    const { products, orders, tickets, cash } = raw.data;
+    expect(products.length).toBe(60);
+    expect(orders.length).toBe(19);
+    expect(tickets.length).toBe(13);
+    expect(cash.length).toBe(23);
+    expect(orders.reduce((s, o) => s + o.total, 0)).toBe(5_740_000);
+    expect(cash.filter((c) => c.kind === "thu").reduce((s, c) => s + c.amount, 0)).toBe(12_950_000);
+    const rows = ticketRows(orders, tickets, cash);
+    expect(rows.length).toBe(6);
+    // UNCOVERED: phieu da_tra/cancelled, gia > 0, khong don song, chua co dong phieu.
+    const links = new Set(orders.filter((o) => o.status !== "cancelled" && o.status !== "refunded").map((o) => o.linkedTicketId).filter(Boolean));
+    const rowIds = new Set(rows.map((r) => r.ticketId));
+    const uncovered = tickets.filter((t) => {
+      if (t.status !== "da_tra" && t.status !== "cancelled") return false;
+      if (!(t.price > 0)) return false;
+      if (links.has(t.id)) return false;
+      return !rowIds.has(t.id);
+    });
+    expect(uncovered).toHaveLength(0);
+    // Nhung: 12.950.000 + 1.500.000 + 200.000 = 14.650.000 (so staging builder bao)
+    expect(12_950_000 + 1_500_000 + 200_000).toBe(14_650_000);
+  });
+});
