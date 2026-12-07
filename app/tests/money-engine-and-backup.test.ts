@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   allocateCostAcrossPayments,
+  buildJournalEntries,
   calcPhoneDiscount,
   computeCashbookSummary,
   computeDashboardSummary,
@@ -18,6 +19,9 @@ import {
   type StoreDataset,
 } from "../shared/money-engine";
 import {
+  adaptRawOrder,
+  adaptRawProduct,
+  adaptRawTicket,
   createHqBackupPayload,
   isRestoreBlocked,
   mergeDatasetsNonDestructive,
@@ -364,5 +368,211 @@ describe("Sao lưu .hqbak (HQ-ENC v1) & Gộp an toàn không đè dữ liệu",
     const preview = previewBackupReconciliation(current, createHqBackupPayload({ ...current, ...incoming }));
     expect(preview.diffs.products.toAddCount).toBe(1);
     expect(preview.diffs.products.existingDifferentCount).toBe(1);
+  });
+});
+
+describe("Fix 07/12 — (A) adapter giữ đủ dữ liệu + (B) 1 giao dịch = 1 dòng thu, vốn 1 lần", () => {
+  it("(A) adaptRawOrder fallback raw.customer, adaptRawTicket giữ history, adaptRawProduct giữ stickPrice/guestPrice", () => {
+    const order = adaptRawOrder({
+      id: "HQ-1794818006099",
+      ref: "HQ-1794818006099",
+      date: "2026-11-16",
+      createdAt: 1794817901901,
+      customer: "Chú hoàng lộc",
+      customerPhone: "",
+      items: [],
+      total: 330_000,
+      status: "paid",
+    });
+    expect(order?.customerName).toBe("Chú hoàng lộc");
+    const ticket = adaptRawTicket({
+      id: "PH-1",
+      date: "2026-11-16",
+      createdAt: 1,
+      status: "da_tra",
+      model: "Samsung A04",
+      price: 330_000,
+      history: [{ at: 1794993204017, status: "da_tra" }],
+      parts: [{ name: "Pin", cost: 170_000, sale: 330_000, productId: null }],
+    });
+    expect(ticket?.history).toEqual([{ at: 1794993204017, status: "da_tra" }]);
+    const prod = adaptRawProduct({
+      id: "p1",
+      sku: "PK-KK",
+      name: "King Kong",
+      kind: "cuong_luc",
+      cost: 5800,
+      price: 70_000,
+      qty: 1,
+      status: "trong_kho",
+      stickPrice: 70_000,
+      guestPrice: 90_000,
+    });
+    expect(prod?.stickPrice).toBe(70_000);
+    expect(prod?.guestPrice).toBe(90_000);
+  });
+
+  it("(B) đơn legacy + phiếu đã trả có dòng thu thật: chỉ 1 dòng thu 330k, vốn 170k 1 lần (ca Hoàng Lộc)", () => {
+    const ticket = {
+      id: "PH-HL",
+      date: "2026-11-16",
+      createdAt: 1,
+      status: "da_tra",
+      model: "Samsung A04",
+      customerName: "Chú hoàng lộc",
+      customerPhone: "",
+      intake: "",
+      note: "",
+      partsNote: "",
+      unlockPassword: "",
+      conditionTags: [],
+      accessories: [],
+      parts: [{ name: "Pin", cost: 170_000, sale: 330_000, productId: null }],
+      laborFee: 0,
+      price: 330_000,
+      warrantyMonths: 3,
+      warrantyTest7: false,
+      warrantyUntil: null,
+      returnDate: "2026-11-16",
+      paidAt: null,
+      method: "tien_mat",
+      linkedOrderId: "HQ-HL",
+      rev: 1,
+    } as unknown as RepairTicket;
+    const order = {
+      id: "HQ-HL",
+      ref: "HQ-HL",
+      date: "2026-11-16",
+      createdAt: 1,
+      customerName: "Chú hoàng lộc",
+      customerPhone: "",
+      items: [
+        {
+          productId: null,
+          ticketId: "PH-HL",
+          sku: "",
+          name: "Pin",
+          kind: "pin",
+          price: 330_000,
+          cost: 170_000,
+          qty: 1,
+          imei: "",
+          color: "",
+        },
+      ],
+      total: 330_000,
+      method: "tien_mat",
+      note: "",
+      warrantyMonths: 3,
+      touchWarranty: false,
+      linkedTicketId: "PH-HL",
+      status: "paid",
+      rev: 1,
+    } as unknown as Order;
+    const cash = [
+      {
+        id: "cs-HL",
+        kind: "thu",
+        amount: 330_000,
+        method: "tien_mat",
+        note: "Phiếu sửa · Samsung A04",
+        date: "2026-11-16",
+        ticketId: "PH-HL",
+        createdAt: 2,
+      },
+    ] as unknown as CashEntry[];
+    const entries = buildJournalEntries([order], [ticket], cash).filter((e) => e.kind === "thu");
+    expect(entries).toHaveLength(1); // cũ: 2 dòng (derived:order + cash phiếu)
+    expect(entries[0].thu).toBe(330_000);
+    expect(entries[0].cost).toBe(170_000);
+    expect(entries[0].profit).toBe(160_000);
+  });
+
+  it("(B) trả trước 500k + đơn phần còn lại 1.2M (N5b): không trừ nhầm, tổng thu 1.7M vốn 700k", () => {
+    const ticket = {
+      id: "tk-nhung",
+      date: "2026-12-04",
+      createdAt: 1,
+      status: "da_tra",
+      model: "Iphone 12",
+      customerName: "Khách Test",
+      customerPhone: "0900000001",
+      intake: "",
+      note: "",
+      partsNote: "",
+      unlockPassword: "",
+      conditionTags: [],
+      accessories: [],
+      parts: [{ name: "Linh kiện", cost: 700_000, sale: 1_700_000, productId: null }],
+      laborFee: 0,
+      price: 1_700_000,
+      warrantyMonths: 0,
+      warrantyTest7: false,
+      warrantyUntil: null,
+      returnDate: "2026-12-07",
+      paidAt: null,
+      method: "tien_mat",
+      linkedOrderId: "ord-nhung",
+      rev: 1,
+    } as unknown as RepairTicket;
+    const order = {
+      id: "ord-nhung",
+      ref: "DH-nhung",
+      date: "2026-12-07",
+      createdAt: 3,
+      customerName: "Khách Test",
+      customerPhone: "0900000001",
+      items: [
+        {
+          productId: null,
+          ticketId: "tk-nhung",
+          sku: "",
+          name: "Sửa chữa: Iphone 12",
+          kind: "dich_vu",
+          price: 1_200_000,
+          cost: 494_118,
+          qty: 1,
+          imei: "",
+          color: "",
+        },
+      ],
+      total: 1_200_000,
+      costBasisTotal: 1_200_000,
+      method: "tien_mat",
+      note: "",
+      warrantyMonths: 0,
+      touchWarranty: false,
+      linkedTicketId: "tk-nhung",
+      status: "paid",
+      rev: 1,
+    } as unknown as Order;
+    const cash = [
+      {
+        id: "cs-pre",
+        kind: "thu",
+        amount: 500_000,
+        method: "tien_mat",
+        note: "Trả trước phiếu",
+        date: "2026-12-04",
+        ticketId: "tk-nhung",
+        ticketPaymentId: "tp-0",
+        createdAt: 1,
+      },
+      {
+        id: "cs-ord",
+        kind: "thu",
+        amount: 1_200_000,
+        method: "tien_mat",
+        note: "Thu đơn DH-nhung",
+        date: "2026-12-07",
+        orderId: "ord-nhung",
+        createdAt: 4,
+      },
+    ] as unknown as CashEntry[];
+    const entries = buildJournalEntries([order], [ticket], cash).filter((e) => e.kind === "thu");
+    expect(entries).toHaveLength(2);
+    expect(entries.reduce((s, e) => s + e.thu, 0)).toBe(1_700_000);
+    expect(entries.reduce((s, e) => s + (e.cost ?? 0), 0)).toBe(700_000);
+    expect(entries.reduce((s, e) => s + (e.profit ?? 0), 0)).toBe(1_000_000);
   });
 });

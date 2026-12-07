@@ -72,6 +72,10 @@ export interface Product {
   imei: string;
   cost: number;
   price: number;
+  /** Giá dán (cường lực) — giữ nguyên khi nhập sao lưu. */
+  stickPrice?: number;
+  /** Giá bán lẻ cho khách — giữ nguyên khi nhập sao lưu. */
+  guestPrice?: number;
   qty: number;
   status: ProductStatus;
   costIncludesParts?: boolean;
@@ -173,6 +177,8 @@ export interface RepairTicket {
   conditionSummary?: string;
   repairDirection?: string;
   parts: TicketPart[];
+  /** Lịch sử đổi trạng thái [{at: ms, status}] — giữ nguyên khi nhập sao lưu. */
+  history?: Array<{ at: number; status: string }>;
   laborFee: number;
   costTotal: number;
   price: number;
@@ -946,6 +952,47 @@ export function allocateCostAcrossPayments(
 }
 
 /**
+ * Phần trùng giữa dòng phiếu trong đơn và dòng thu thật gắn phiếu (nhánh B):
+ * luật "1 giao dịch = 1 dòng thu, vốn đếm 1 lần" (07/12, mở rộng pool vốn
+ * 07/12 vốn chỉ trừ vốn → nay trừ cả thu trùng).
+ * - Dòng đơn legacy (không có dòng cash riêng) mang NGUYÊN giá phiếu thì
+ *   tiền phiếu đã thu thật là trùng → trừ khỏi dòng suy ra (ca Hoàng Lộc:
+ *   đơn 330k + phiếu thu 330k chỉ tính 330k, vốn 170k chỉ tính 1 lần).
+ * - Dòng đơn checkout N5b chỉ mang PHẦN CÒN LẠI (giá phiếu − trả trước)
+ *   thì không trùng → trừ 0.
+ * Công thức trùng = (phần đơn + phần phiếu) − tổng phiếu, kẹp ≥ 0;
+ * vốn dùng đúng allocateCostAcrossPayments của cây này nên đúng với cả 2
+ * cách chia vốn, và = 0 khi phiếu chưa trả máy (nhánh B chưa ghi vốn).
+ */
+export function linkedTicketOverlap(
+  ticket: RepairTicket,
+  ticketLines: readonly Pick<OrderItem, "price" | "cost" | "paidTicketPrice">[],
+  cash: readonly CashEntry[],
+): { thuOverlap: number; costOverlap: number } {
+  const rows = cash
+    .filter((c) => c.ticketId === ticket.id && c.kind === "thu")
+    .slice()
+    .sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.createdAt || 0) - (b.createdAt || 0));
+  const lineThu = ticketLines.reduce((s, it) => s + toIntVnd(it.paidTicketPrice ?? it.price), 0);
+  const lineCost = ticketLines.reduce((s, it) => s + toIntVnd(it.cost), 0);
+  const ticketPrice = Math.max(0, toIntVnd(ticket.price));
+  const ticketTotalCost = ticketPartsCost(ticket.parts);
+  const thuSum = rows.reduce((s, c) => s + Math.max(0, toIntVnd(c.amount)), 0);
+  const basis = ticket.costBasisTotal && ticket.costBasisTotal > 0 ? toIntVnd(ticket.costBasisTotal) : ticketPrice;
+  const allocated =
+    ticket.status === "da_tra"
+      ? allocateCostAcrossPayments(rows, basis, ticketTotalCost).reduce((s, x) => s + x, 0)
+      : 0;
+  return {
+    thuOverlap: ticketPrice > 0 ? Math.max(0, lineThu + thuSum - ticketPrice) : 0,
+    costOverlap:
+      allocated > 0
+        ? Math.max(0, Math.min(lineCost, lineCost + allocated - ticketTotalCost))
+        : 0,
+  };
+}
+
+/**
  * Xây dựng toàn bộ danh sách JournalEntry từ trạng thái cửa hàng.
  * Mọi con số ở Tổng quan, Sổ quỹ, Khách hàng đều tổng hợp trực tiếp từ mảng này.
  */
@@ -1053,7 +1100,25 @@ export function buildJournalEntries(
 
     const total = Math.max(0, toIntVnd(order.total));
     const basis = order.costBasisTotal && order.costBasisTotal > 0 ? toIntVnd(order.costBasisTotal) : total;
-    const totalCost = orderTotalCost(order);
+    // 1 giao dịch = 1 dòng thu, vốn đếm 1 lần (07/12): phần dòng phiếu đã
+    // có dòng thu thật gắn phiếu thì nhánh B đã tính thu + vốn, nên nhánh A
+    // trừ đúng phần trùng khỏi đơn — cả vốn phân bổ (đơn có dòng cash)
+    // lẫn dòng suy ra (đơn legacy). Thay pool vốn 07/12 (chỉ trừ vốn,
+    // chỉ đúng khi line cost còn nguyên); công thức trùng trong
+    // linkedTicketOverlap đúng cả khi line chỉ mang phần còn lại (N5b).
+    let totalCost = orderTotalCost(order);
+    let derivedThu = total;
+    const seenTicketIds = new Set<string>();
+    for (const it of order.items ?? []) {
+      if (!it.ticketId || seenTicketIds.has(it.ticketId)) continue;
+      seenTicketIds.add(it.ticketId);
+      const t = ticketById.get(it.ticketId);
+      if (!t) continue;
+      const lines = (order.items ?? []).filter((x) => x.ticketId === t.id);
+      const overlap = linkedTicketOverlap(t, lines, cash);
+      totalCost = Math.max(0, totalCost - overlap.costOverlap);
+      derivedThu = Math.max(0, derivedThu - overlap.thuOverlap);
+    }
 
     if (thuRows.length > 0) {
       const allocCosts = allocateCostAcrossPayments(thuRows, basis, totalCost);
@@ -1081,8 +1146,10 @@ export function buildJournalEntries(
           createdAt: c.createdAt || order.createdAt || 0,
         });
       });
-    } else if (order.status === "paid" && (total > 0 || totalCost > 0)) {
+    } else if (order.status === "paid" && (derivedThu > 0 || totalCost > 0)) {
       // Đơn legacy status='paid' chưa có dòng cash riêng → suy 1 dòng chuẩn
+      // (đã trừ phần trùng phiếu có dòng thu thật — derivedThu có thể = 0
+      // thì không suy dòng nữa khi vốn cũng = 0).
       entries.push({
         id: `derived:order:${order.id}`,
         sourceType: "order",
@@ -1092,10 +1159,10 @@ export function buildJournalEntries(
         note: `Đơn ${order.ref}`,
         collectYmd: origin,
         originYmd: origin,
-        thu: total,
+        thu: derivedThu,
         chi: 0,
         cost: totalCost,
-        profit: total - totalCost,
+        profit: derivedThu - totalCost,
         isOperatingExpense: false,
         deletable: false,
         createdAt: order.createdAt || 0,

@@ -95,6 +95,10 @@ export function adaptRawProduct(raw: Record<string, unknown>): Product | null {
     qty: toIntVnd(raw.qty, kind === "cuong_luc" || kind === "sim" ? 1 : 0),
     status,
     costIncludesParts: Boolean(raw.costIncludesParts),
+    stickPrice:
+      raw.stickPrice !== undefined && raw.stickPrice !== null ? toIntVnd(raw.stickPrice) : undefined,
+    guestPrice:
+      raw.guestPrice !== undefined && raw.guestPrice !== null ? toIntVnd(raw.guestPrice) : undefined,
     parts,
     note: str(raw.note) || undefined,
     rev: toIntVnd(raw.rev),
@@ -159,7 +163,7 @@ export function adaptRawOrder(raw: Record<string, unknown>): Order | null {
     ref: str(raw.ref, id),
     date: isYmd(raw.date) ? raw.date : todayYmd(),
     createdAt: toIntVnd(raw.createdAt, Date.now()),
-    customerName: str(raw.customerName),
+    customerName: str(raw.customerName) || str(raw.customer),
     customerPhone: str(raw.customerPhone),
     items,
     total: toIntVnd(raw.total),
@@ -222,7 +226,7 @@ export function adaptRawTicket(raw: Record<string, unknown>): RepairTicket | nul
     model: str(raw.model, "Không rõ đời máy"),
     imei: str(raw.imei),
     color: str(raw.color),
-    customerName: str(raw.customerName),
+    customerName: str(raw.customerName) || str(raw.customer),
     customerPhone: str(raw.customerPhone),
     intake: str(raw.intake),
     note: str(raw.note),
@@ -233,6 +237,14 @@ export function adaptRawTicket(raw: Record<string, unknown>): RepairTicket | nul
     conditionSummary: str(raw.conditionSummary) || undefined,
     repairDirection: str(raw.repairDirection) || undefined,
     parts,
+    history: (() => {
+      if (!Array.isArray(raw.history)) return undefined;
+      const list = raw.history
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+        .map((h) => ({ at: toIntVnd(h.at), status: str(h.status) }))
+        .filter((h) => h.at > 0 && h.status !== "");
+      return list.length > 0 ? list : undefined;
+    })(),
     laborFee: toIntVnd(raw.laborFee),
     costTotal: parts.reduce((s, p) => s + p.cost, 0),
     price: toIntVnd(raw.price),
