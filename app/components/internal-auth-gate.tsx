@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { trpc } from "@/lib/trpc";
+import { useStore } from "@/lib/store-provider";
 import * as Auth from "@/lib/_core/auth";
 import { useColors } from "@/hooks/use-colors";
 
@@ -18,6 +19,7 @@ const Field = (p: any) => <TextInput {...p} placeholderTextColor={LOGIN_MUTED} s
 // nên trình duyệt chặn và app hiện "Failed to fetch".
 export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   const colors = useColors();
+  const { refreshState } = useStore();
   const status = trpc.auth.setupStatus.useQuery(undefined);
   const meLocal = trpc.auth.meLocal.useQuery(undefined, { enabled: false, retry: false });
   const [user, setUser] = useState<Auth.InternalUser | null>(null);
@@ -41,6 +43,10 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
         if (result.data) {
           await Auth.setLocalUserInfo(result.data);
           setUser(result.data);
+          // Phiên đã lưu: token đã có nên nạp dữ liệu ngay — không thì
+          // Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null.
+          // Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số.
+          void refreshState();
         } else {
           await Auth.removeLocalSessionToken();
           await Auth.clearLocalUserInfo();
@@ -53,14 +59,14 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
       if (!cancelled) setReady(true);
     });
     return () => { cancelled = true; };
-  }, [meLocal.refetch]);
+  }, [meLocal.refetch, refreshState]);
 
   useEffect(() => { if (status.data && !status.data.configured) setMode("setup"); }, [status.data]);
   if (!ready || status.isLoading) return <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}><ActivityIndicator color={colors.primary} /></View>;
   if (user) return <View style={{ flex: 1 }}><View style={{ minHeight: 34, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}><Text style={{ color: colors.muted, fontSize: 12 }}>{user.displayName} · {user.role}</Text><Pressable onPress={async () => { try { await logout.mutateAsync(); } finally { await Auth.removeLocalSessionToken(); await Auth.clearLocalUserInfo(); setUser(null); } }}><Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Đăng xuất</Text></Pressable></View>{children}</View>;
 
   const loginPending = submitting || login.isPending;
-  const submitLogin = async () => { if (loginPending) return; setSubmitting(true); try { setError(""); const result = await login.mutateAsync(form); await Auth.setLocalSessionToken(result.token); await Auth.setLocalUserInfo(result.user); setUser(result.user); } catch (e) { setError(e instanceof Error ? e.message : "Đăng nhập thất bại"); } finally { setSubmitting(false); } };
+  const submitLogin = async () => { if (loginPending) return; setSubmitting(true); try { setError(""); const result = await login.mutateAsync(form); await Auth.setLocalSessionToken(result.token); await Auth.setLocalUserInfo(result.user); setUser(result.user); /* Token đã lưu xong mới nạp dữ liệu (header tRPC đọc token theo từng request) — không thì Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null. Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số. */ void refreshState(); } catch (e) { setError(e instanceof Error ? e.message : "Đăng nhập thất bại"); } finally { setSubmitting(false); } };
   const submitSetup = async () => { try { setError(""); await setup.mutateAsync({ admin: { ...form, displayName: "Quản trị viên" }, sales }); setMode("login"); setForm({ username: form.username, password: "", pin: "" }); } catch (e) { setError(e instanceof Error ? e.message : "Không thể khởi tạo tài khoản"); } };
   const input = (key: keyof typeof form) => <Field value={form[key]} onChangeText={(v: string) => setForm((x) => ({ ...x, [key]: v }))} placeholder={key === "pin" ? "PIN 4 số" : key === "password" ? "Mật khẩu (tối thiểu 8 ký tự)" : "Tên đăng nhập"} secureTextEntry={key !== "username"} keyboardType={key === "pin" ? "number-pad" : "default"} autoCapitalize="none" />;
   return <ScrollView style={{ flex: 1, backgroundColor: LOGIN_BG }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24, maxWidth: 520, width: "100%", alignSelf: "center" }}><Text style={{ fontSize: 28, fontWeight: "800", color: LOGIN_TEXT }}>Tiệm Máy</Text><Text style={{ marginTop: 6, color: LOGIN_MUTED }}>{mode === "setup" ? "Khởi tạo đúng 2 tài khoản nội bộ" : "Đăng nhập nội bộ"}</Text>{status.data?.unavailable ? <Text style={{ marginTop: 12, padding: 12, borderRadius: 10, backgroundColor: "#FEF3C7", color: "#92400E" }}>Máy chủ chưa hoàn tất migration đăng nhập. Vui lòng chạy migration auth trên Render rồi bấm Làm mới.</Text> : null}<View style={{ marginTop: 20, padding: 16, borderWidth: 1, borderRadius: 14, borderColor: LOGIN_BORDER, backgroundColor: LOGIN_SURFACE }}><Text style={{ fontWeight: "800", color: LOGIN_TEXT }}>{mode === "setup" ? "ADMIN" : "Tài khoản"}</Text>{input("username")}{input("password")}{input("pin")}{mode === "setup" ? <><Text style={{ fontWeight: "800", color: LOGIN_TEXT, marginTop: 18 }}>SALES</Text><Field value={sales.username} onChangeText={(v: string) => setSales((x) => ({ ...x, username: v }))} placeholder="Tên đăng nhập SALES" autoCapitalize="none" /><Field value={sales.password} onChangeText={(v: string) => setSales((x) => ({ ...x, password: v }))} placeholder="Mật khẩu SALES" secureTextEntry /><Field value={sales.pin} onChangeText={(v: string) => setSales((x) => ({ ...x, pin: v }))} placeholder="PIN SALES 4 số" secureTextEntry keyboardType="number-pad" /></> : null}<Text style={{ color: colors.error, marginTop: 10 }}>{error}</Text><Pressable disabled={mode === "login" && loginPending} onPress={mode === "setup" ? submitSetup : submitLogin} style={{ marginTop: 14, padding: 14, borderRadius: 10, backgroundColor: colors.primary, opacity: mode === "login" && loginPending ? 0.65 : 1 }}><Text style={{ color: "#fff", textAlign: "center", fontWeight: "800" }}>{mode === "setup" ? "Tạo tài khoản" : loginPending ? "Đang đăng nhập..." : "Đăng nhập"}</Text></Pressable>{status.data?.configured ? <Pressable onPress={() => setMode(mode === "login" ? "setup" : "login")}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>{mode === "login" ? "Thiết lập lại?" : "Đã có tài khoản, đăng nhập"}</Text></Pressable> : null}</View></ScrollView>;

@@ -219,14 +219,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const refreshState = useCallback(async () => {
     setSyncing(true);
     try {
-      await utils.tiemmay.getState.invalidate();
+      // getState chạy với enabled:false (không gọi trước khi đăng nhập),
+      // nên invalidate() KHÔNG nạp được dữ liệu: TanStack chỉ refetch
+      // query đang active, còn query disabled thì invalidate là no-op
+      // im lặng (đã kiểm chứng với @tanstack/react-query 5.90.12).
+      // refetch() thì fetch thật kể cả khi query đang disabled — đây là
+      // đường nạp dữ liệu duy nhất sau đăng nhập nội bộ (và cho kéo làm
+      // mới ở các tab). Giữ enabled:false để app mở lên chưa đăng nhập
+      // thì không bắn request 401 vô ích.
+      await stateQuery.refetch();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Không thể đồng bộ dữ liệu.";
       notify("error", msg);
     } finally {
       setSyncing(false);
     }
-  }, [notify, utils.tiemmay.getState]);
+  }, [notify, stateQuery.refetch]);
 
   // Helper bọc mutation (chỉ còn chế độ tRPC máy chủ mới)
   const runAction = useCallback(
