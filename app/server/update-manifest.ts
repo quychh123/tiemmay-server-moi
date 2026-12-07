@@ -9,26 +9,27 @@
 //  - `url` phải là link https tải trực tiếp được file APK; `size` (byte) và
 //    `sha256` phải khớp đúng file đó — app kiểm size sau khi tải.
 //
-// Bản đang quảng cáo: VC12 (bản EAS 07/12, APP_CODE_VERSION 2026.12.07.1955).
-// File APK host ở EAS artifact URL (link công khai của đúng build VC12 — đã
-// kiểm: tải về khớp đúng size 55259182 + SHA-256 dưới đây). KHÔNG host file
+// Bản đang quảng cáo: VC13 (bản EAS 07/12, APP_CODE_VERSION 2026.12.07.2059).
+// File APK host ở EAS artifact URL (link công khai của đúng build VC13 — đã
+// kiểm: tải về khớp đúng size 55261030 + SHA-256 dưới đây). KHÔNG host file
 // APK trong repo (55MB) và KHÔNG dùng máy chủ cũ 0749.
 //
-// Khi có bản mới (VD VC12 từ `eas build`): sửa 5 trường version / display /
+// Khi có bản mới (VD VC13 từ `eas build`): sửa 5 trường version / display /
 // versionCode / url / size / sha256 ở đây rồi push main — Render tự deploy,
 // app bấm "Cập nhật" sẽ nhận diện được ngay, KHÔNG sửa code endpoint.
 export const TIEMMAY_APP_MANIFEST = {
   app: "tiemmay",
   // Stamp = APP_CODE_VERSION của bản build mới (xem app/lib/app-updates.ts).
-  version: "2026.12.07.1955",
-  display: "1.0.0 (VC12)",
-  versionCode: 12,
-  url: "https://expo.dev/artifacts/eas/rDJnkUR-Q4sJQ0m3glmIY4LAitLIVgxUaUISNd2ffeo.apk",
-  size: 55259182,
-  sha256: "4a5a4fb027af6c480600c1ccaf885e2f035bc8723f164fe92c9241a901ed3171",
+  version: "2026.12.07.2059",
+  display: "1.0.0 (VC13)",
+  versionCode: 13,
+  url: "https://expo.dev/artifacts/eas/J94JWPths9CeoGCJYw8KXPi-YiDtMIlyOecodQJvwvo.apk",
+  size: 55261030,
+  sha256: "2231facfd7e15c5454a02cce20386869b6caae6e0a842c36fad9e46dddb82b36",
   notes:
-    "Bản 1.0.0 (VC12) — sửa đường gọi legacy cho chạy với máy chủ cũ 0749 " +
-    "(bán qua giỏ, hủy đơn/sửa phiếu/sửa hàng, trả máy ghi Sổ quỹ, sao lưu).",
+    "Bản 1.0.0 (VC13) — CÔNG NỢ CHƯA THU tính toàn thời gian (không đổi khi " +
+    "chuyển tháng); sửa tràn KPI Windows 1440 (thẻ nợ đã nhìn thấy được); " +
+    "tách nhãn dòng phụ thẻ nợ (nợ toàn thời gian, chi phí theo kỳ).",
 } as const;
 
 export type TiemmayAppManifest = typeof TIEMMAY_APP_MANIFEST;
