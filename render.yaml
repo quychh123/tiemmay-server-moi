@@ -117,8 +117,9 @@ services:
 
   # --- Bản Windows / web (dist-windows) — server mới KHÔNG serve file tĩnh
   # --- (grep express.static trong server/ = 0) nên phải host riêng.
-  - type: static
+  - type: web
     name: tiemmay-web
+    env: static
     rootDir: app
     # EXPO_PUBLIC_API_BASE_URL là biến BUILD-TIME (đóng vào bundle lúc
     # `expo export`): app web gọi tRPC về đúng URL API mới nhờ biến này
