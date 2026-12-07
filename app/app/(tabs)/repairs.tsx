@@ -80,7 +80,7 @@ export default function RepairsScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
-  const { dataset, syncing, isRenderMode, renderConfig, notify, refreshState, createTicket, updateTicket, updateTicketStatus, addTicketPayment, cancelTicket, deleteTicket } = useStore();
+  const { dataset, syncing, notify, refreshState, createTicket, updateTicket, updateTicketStatus, addTicketPayment, cancelTicket, deleteTicket } = useStore();
   const [isAdmin, setIsAdmin] = useState(false);
 
   const [query, setQuery] = useState("");
@@ -401,7 +401,6 @@ export default function RepairsScreen() {
             borderColor={colors.primary}
             backgroundColor={colors.primary + "12"}
             syncing={syncing}
-            serverUrl={renderConfig.baseUrl}
             onNativeRefresh={refreshState}
           />
         </View>
@@ -667,7 +666,7 @@ export default function RepairsScreen() {
                     </Pressable>
                   ) : null}
 
-                  {isAdmin && !isRenderMode && t.status !== "cancelled" ? (
+                  {isAdmin && t.status !== "cancelled" ? (
                     <Pressable
                       disabled={syncing}
                       onPress={() => {

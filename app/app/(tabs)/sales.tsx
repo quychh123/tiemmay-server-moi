@@ -58,7 +58,7 @@ export default function SalesScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 900;
-  const { dataset, checkout, syncing, notify, refreshState, renderConfig } = useStore();
+  const { dataset, checkout, syncing, notify, refreshState } = useStore();
 
   // Trên điện thoại dọc (Android), tách gọn 2 bước: Chọn hàng | Giỏ thanh toán
   const [mobileStep, setMobileStep] = useState<"catalog" | "cart">("catalog");
@@ -718,7 +718,6 @@ export default function SalesScreen() {
             borderColor={colors.border}
             backgroundColor={colors.surface}
             syncing={syncing}
-            serverUrl={renderConfig.baseUrl}
             onNativeRefresh={refreshState}
           />
           {!isWide && cartQtyCount > 0 && mobileStep === "catalog" ? (

@@ -35,7 +35,7 @@ export default function OrdersScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
-  const { dataset, syncing, refreshState, addOrderPayment, cancelOrder, refundOrder, unrefundOrder, renderConfig } = useStore();
+  const { dataset, syncing, refreshState, addOrderPayment, cancelOrder, refundOrder, unrefundOrder } = useStore();
 
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | OrderStatus>("all");
@@ -111,7 +111,6 @@ export default function OrdersScreen() {
             borderColor={colors.border}
             backgroundColor={colors.surface}
             syncing={syncing}
-            serverUrl={renderConfig.baseUrl}
             onNativeRefresh={refreshState}
           />
         </View>

@@ -11,63 +11,6 @@ const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 export type InternalRole = "ADMIN" | "SALES";
 export type InternalPrincipal = { id: number; username: string; displayName: string; role: InternalRole };
 
-function normalizeLegacyUrl(value: string) {
-  const url = String(value || "").trim().replace(/\/+$/, "");
-  if (!url) throw new Error("Vui lòng nhập địa chỉ máy chủ cũ.");
-  if (/^https?:\/\/dashboard\.render\.com/i.test(url) || /dashboard\.render\.com/i.test(url)) {
-    throw new Error("Hãy dùng URL công khai dạng https://ten-server.onrender.com, không dùng link Render Dashboard.");
-  }
-  return /^https?:\/\//i.test(url) ? url : `https://${url}`;
-}
-
-export async function authenticateLegacyRest(baseUrl: string, username: string, password: string) {
-  const root = normalizeLegacyUrl(baseUrl);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 90_000);
-  try {
-    const response = await fetch(`${root}/api/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ username: username.trim(), password, app: "tiemmay" }),
-      signal: controller.signal,
-    });
-    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!response.ok) throw new Error(String(data.error || data.message || `Đăng nhập máy chủ cũ thất bại (HTTP ${response.status}).`));
-    const rawUser = (data.user as Record<string, unknown>) || data;
-    const roles = Array.isArray(rawUser.roles) ? rawUser.roles.map(String) : [];
-    const token = String(data.token || "");
-    if (!token) throw new Error("Máy chủ cũ không trả về token.");
-    return {
-      token,
-      username: String(rawUser.username || username).trim().toLowerCase(),
-      displayName: String(rawUser.name || rawUser.displayName || rawUser.username || username),
-      role: roles.includes("kho") ? ("ADMIN" as const) : ("SALES" as const),
-    };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-export async function ensureLegacyInternalUser(input: { username: string; displayName: string; role: InternalRole; pin: string }) {
-  const db = await getDb();
-  if (!db) throw new Error("Database is not configured");
-  const existing = await db.select().from(internalUsers).where(eq(internalUsers.username, input.username)).limit(1);
-  if (existing[0]) {
-    if (existing[0].role !== input.role || existing[0].displayName !== input.displayName) {
-      await db.update(internalUsers).set({ role: input.role, displayName: input.displayName, active: true }).where(eq(internalUsers.id, existing[0].id));
-    }
-    return existing[0].id;
-  }
-  const inserted = await db.insert(internalUsers).values({
-    username: input.username,
-    displayName: input.displayName,
-    role: input.role,
-    passwordHash: hashSecret(randomBytes(32).toString("hex")),
-    pinHash: hashSecret(input.pin),
-  });
-  return Number(inserted[0].insertId);
-}
-
 function encode(value: Buffer) { return value.toString("base64url"); }
 function decode(value: string) { return Buffer.from(value, "base64url"); }
 

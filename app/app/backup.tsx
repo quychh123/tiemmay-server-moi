@@ -26,7 +26,7 @@ export default function BackupScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
-  const { dataset, isRenderMode, notify, refreshState } = useStore();
+  const { dataset, notify, refreshState } = useStore();
 
   const [exportPass, setExportPass] = useState("");
   const [exportPass2, setExportPass2] = useState("");
@@ -188,13 +188,6 @@ export default function BackupScreen() {
         </View>
 
         {/* Tóm tắt dữ liệu đang có */}
-        {isRenderMode ? (
-          <View style={[styles.panel, { backgroundColor: colors.warning + "18", borderColor: colors.warning }]}>
-            <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "700" }}>
-              Lưu ý: Bạn đang xem dữ liệu từ máy chủ Render. Công cụ Sao lưu & Gộp .hqbak bên dưới thao tác trên Kho MySQL nội bộ của ứng dụng (không ghi đè dữ liệu trên Render).
-            </Text>
-          </View>
-        ) : null}
         <View style={[styles.heroCard, { backgroundColor: "#1C2026" }]}>
           <Text style={styles.heroTitle}>DỮ LIỆU HIỆN TẠI TRONG ỨNG DỤNG</Text>
           <View style={styles.countRow}>

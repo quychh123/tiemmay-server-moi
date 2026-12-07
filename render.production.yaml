@@ -4,8 +4,8 @@
 # Repo mẫu: repo mới chứa toàn bộ thư mục `app/` (package.json, server/,
 # drizzle/, drizzle.config.ts, pnpm-lock.yaml) + file render.yaml này ở gốc.
 # KHÔNG đặt file này vào trong `app/` và KHÔNG dùng lại file render.yaml
-# trong gói 0833 (`render/server/render.yaml`) — file đó là của SERVER CŨ
-# (service `hq-apple-server`, `npm start` → `server/server.js`).
+# trong gói 0833 (`render/server/render.yaml`) — file đó là của MÁY CHỦ CŨ
+# (service máy chủ cũ, `npm start` → `server/server.js`).
 #
 # PHƯƠNG ÁN ĐÃ CHỌN: Render Blueprint native Node (env: node), KHÔNG Dockerfile.
 # Vì sao (đọc code thật 0833):
@@ -59,7 +59,7 @@ services:
     # starter TRẢ PHÍ — sai quyết định "staging: free". Xem RUNBOOK 2.1.
     plan: starter
     # Region — LỰA CHỌN MỚI, không kế thừa từ render.yaml cũ (N-6):
-    # render.yaml cũ của server `hq-apple-server` KHÔNG ghi region nào
+    # render.yaml cũ của máy chủ cũ KHÔNG ghi region nào
     # (Render dùng mặc định). `singapore` được chọn cho lần này vì gần
     # Việt Nam (độ trễ thấp hơn mặc định Oregon) — chưa phải quyết định
     # đã chốt với user. Muốn dùng mặc định của Render thì bỏ dòng này.

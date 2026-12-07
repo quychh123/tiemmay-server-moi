@@ -28,7 +28,7 @@ export default function DashboardScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
-  const { dataset, loading, syncing, period, isRenderMode, renderConfig, refreshState } = useStore();
+  const { dataset, loading, syncing, period, refreshState } = useStore();
 
   const dash = useMemo(() => {
     if (!dataset) return null;
@@ -68,7 +68,7 @@ export default function DashboardScreen() {
     },
     {
       label: "Server Render",
-      sub: isRenderMode ? renderConfig.serverName || "Đã kết nối" : "Kho nội bộ",
+      sub: "Kho nội bộ",
       icon: "gearshape.fill",
       route: "/settings",
     },
@@ -107,7 +107,7 @@ export default function DashboardScreen() {
               <Text style={[styles.subtitle, { color: colors.muted }]} numberOfLines={1}>
                 {cashbookCheck?.reconciled ? "Sổ quỹ khớp 100%" : "Đang kiểm tra sổ quỹ"}
                 {" · "}
-                {isRenderMode ? renderConfig.serverName || "Render" : "Kho nội bộ"}
+                {"Kho nội bộ"}
               </Text>
             </View>
           </View>
@@ -125,7 +125,6 @@ export default function DashboardScreen() {
             borderColor={colors.primary}
             backgroundColor={colors.primary + "12"}
             syncing={syncing}
-            serverUrl={renderConfig.baseUrl}
             onNativeRefresh={refreshState}
           />
         </View>

@@ -26,7 +26,7 @@ import {
   upsertProduct,
 } from "./tiemmay-store";
 import { decodeOrDecryptHqBackupNode, encryptHqBackupNode } from "./backup-crypto-node";
-import { authenticateInternal, authenticateLegacyRest, changeInternalCredentials, createInitialInternalUsers, ensureLegacyInternalUser, getInternalUserCount, issueInternalSession, revokeInternalSession } from "./internal-auth";
+import { authenticateInternal, changeInternalCredentials, createInitialInternalUsers, getInternalUserCount, issueInternalSession, revokeInternalSession } from "./internal-auth";
 
 const paymentMethodEnum = z.enum(["tien_mat", "chuyen_khoan"]);
 const productKindEnum = z.enum([
@@ -84,17 +84,6 @@ export const appRouter = router({
       if (!account) throw new Error("Tên đăng nhập, mật khẩu hoặc PIN không đúng");
       const token = await issueInternalSession(account.id);
       return { token, user: { id: account.id, username: account.username, displayName: account.displayName, role: account.role } };
-    }),
-    loginLegacy: publicProcedure.input(z.object({ baseUrl: z.string().min(8), username: z.string().min(1), password: z.string().min(1), pin: z.string().regex(/^\d{4}$/) })).mutation(async ({ input }) => {
-      try {
-        const legacy = await authenticateLegacyRest(input.baseUrl, input.username, input.password);
-        const userId = await ensureLegacyInternalUser({ username: legacy.username, displayName: legacy.displayName, role: legacy.role, pin: input.pin });
-        const token = await issueInternalSession(userId);
-        return { token, user: { id: userId, username: legacy.username, displayName: legacy.displayName, role: legacy.role } };
-      } catch (error) {
-        console.error("[InternalAuth] Legacy login failed", error);
-        throw new TRPCError({ code: "UNAUTHORIZED", message: error instanceof Error ? error.message : "Đăng nhập tài khoản cũ thất bại." });
-      }
     }),
     me: publicProcedure.query(async ({ ctx }) => {
       if (ctx.internalUser) return ctx.internalUser;

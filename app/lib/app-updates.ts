@@ -1,6 +1,14 @@
 import { Platform } from "react-native";
 import * as Updates from "expo-updates";
-import { normalizeRenderUrl } from "@/lib/render-client";
+
+// Chuyển nguyên từ file lib cũ (đã xóa): hàm thuần chuẩn hóa URL,
+// dùng cho checkRenderAppVersion. Không còn liên quan tới máy chủ cũ.
+function normalizeRenderUrl(input: string): string {
+  let u = String(input || "").trim();
+  if (!u) return "";
+  if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
+  return u.replace(/\/+$/, "");
+}
 
 // Phải tăng cùng manifest /api/tiemmay/version khi phát hành bản JavaScript mới.
 export const APP_CODE_VERSION = "2026.12.06.0755";

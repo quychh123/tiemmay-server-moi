@@ -2,13 +2,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import {
-  normalizeRenderUrl,
-  renderCallJson,
-  renderFetchState,
-  renderLogin,
-  type RenderServerConfig,
-} from "@/lib/render-client";
-import {
   todayYmd,
   type CashCategory,
   type CashbookMonthMode,
@@ -22,15 +15,9 @@ import {
   type TicketStatus,
 } from "@/shared/money-engine";
 
+// Khóa cấu hình máy chủ cũ đã lưu trước đây (nếu có). Không còn code nào
+// đọc khóa này nữa — chỉ xóa cho sạch để nó không bao giờ kích hoạt lại.
 const RENDER_CFG_KEY = "tiemmay.render.config.v1";
-
-const DEFAULT_RENDER_CFG: RenderServerConfig = {
-  enabled: false,
-  serverName: "Tiệm Máy Server Mới",
-  baseUrl: "",
-  username: "",
-  token: null,
-};
 
 interface ToastMessage {
   id: number;
@@ -47,14 +34,10 @@ interface StoreContextValue {
   setPeriod: (p: PeriodFilter) => void;
   cashbookMode: CashbookMonthMode;
   setCashbookMode: (m: CashbookMonthMode) => void;
-  renderConfig: RenderServerConfig;
-  isRenderMode: boolean;
   toast: ToastMessage | null;
   notify: (type: ToastMessage["type"], text: string) => void;
   clearToast: () => void;
   refreshState: () => Promise<void>;
-  connectRenderServer: (baseUrl: string, username: string, password: string, serverName?: string) => Promise<{ username: string; displayName: string; role: "ADMIN" | "SALES" }>;
-  disconnectRenderServer: () => Promise<void>;
 
   // Nghiệp vụ cửa hàng
   checkout: (input: {
@@ -191,10 +174,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     month: Number(nowYmd.slice(5, 7)),
   });
   const [cashbookMode, setCashbookMode] = useState<CashbookMonthMode>("collect");
-  const [renderConfig, setRenderConfig] = useState<RenderServerConfig>(DEFAULT_RENDER_CFG);
-  const [renderDataset, setRenderDataset] = useState<StoreDataset | null>(null);
-  const [renderLoading, setRenderLoading] = useState(false);
-  const [renderError, setRenderError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -215,11 +194,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.removeItem(RENDER_CFG_KEY).catch(() => {});
   }, []);
 
-  const isRenderMode = Boolean(renderConfig.enabled && renderConfig.baseUrl && renderConfig.token);
-
   const stateQuery = trpc.tiemmay.getState.useQuery(undefined, {
-    // Render cũ chỉ có REST; không gọi tRPC trước khi người dùng đăng nhập.
-    // Dữ liệu Render được nạp sau login bằng GET /api/state.
+    // Không gọi tRPC trước khi người dùng đăng nhập.
     enabled: false,
     refetchOnWindowFocus: false,
   });
@@ -242,80 +218,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const refreshState = useCallback(async () => {
     setSyncing(true);
-    setRenderError(null);
     try {
-      if (isRenderMode && renderConfig.token) {
-        setRenderLoading(true);
-        const ds = await renderFetchState(renderConfig.baseUrl, renderConfig.token);
-        setRenderDataset(ds);
-      } else {
-        await utils.tiemmay.getState.invalidate();
-      }
+      await utils.tiemmay.getState.invalidate();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Không thể đồng bộ dữ liệu.";
-      setRenderError(msg);
       notify("error", msg);
     } finally {
-      setRenderLoading(false);
       setSyncing(false);
     }
-  }, [isRenderMode, notify, renderConfig.baseUrl, renderConfig.token, utils.tiemmay.getState]);
-
-  useEffect(() => {
-    if (isRenderMode) {
-      void refreshState();
-    }
-  }, [isRenderMode, refreshState]);
-
-  const connectRenderServer = useCallback(
-    async (baseUrl: string, username: string, password: string, serverName?: string) => {
-      setSyncing(true);
-      setRenderError(null);
-      try {
-        const cleanUrl = normalizeRenderUrl(baseUrl);
-        const cleanName = String(serverName || "").trim() || "Tiệm Máy Server Mới";
-        const { token, user } = await renderLogin(cleanUrl, username, password);
-        const ds = await renderFetchState(cleanUrl, token);
-        const cfg: RenderServerConfig = {
-          enabled: true,
-          serverName: cleanName,
-          baseUrl: cleanUrl,
-          username: user.username,
-          token,
-        };
-        setRenderConfig(cfg);
-        setRenderDataset(ds);
-        await AsyncStorage.setItem(RENDER_CFG_KEY, JSON.stringify(cfg));
-        notify("success", `Đã kết nối ${cleanName} (${cleanUrl}) · ${ds.orders.length} đơn hàng.`);
-        const isAdmin = user.roles.some((role) => ["admin", "kho", "ADMIN"].includes(String(role).toLowerCase()));
-        return {
-          token,
-          username: user.username,
-          displayName: user.username,
-          role: isAdmin ? ("ADMIN" as const) : ("SALES" as const),
-        };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Không thể kết nối máy chủ Render.";
-        setRenderError(msg);
-        notify("error", msg);
-        throw err;
-      } finally {
-        setSyncing(false);
-      }
-    },
-    [notify],
-  );
-
-  const disconnectRenderServer = useCallback(async () => {
-    setRenderConfig(DEFAULT_RENDER_CFG);
-    setRenderDataset(null);
-    setRenderError(null);
-    await AsyncStorage.removeItem(RENDER_CFG_KEY);
-    await utils.tiemmay.getState.invalidate();
-    notify("info", "Đã chuyển về Kho dữ liệu nội bộ (MySQL) của ứng dụng.");
   }, [notify, utils.tiemmay.getState]);
 
-  // Helper bọc mutation cho cả 2 chế độ (Built-in tRPC & Render REST)
+  // Helper bọc mutation (chỉ còn chế độ tRPC máy chủ mới)
   const runAction = useCallback(
     async (fn: () => Promise<void>, okMsg?: string) => {
       setSyncing(true);
@@ -336,254 +249,132 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const checkout: StoreContextValue["checkout"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode && renderConfig.token) {
-          await renderCallJson(renderConfig.baseUrl, renderConfig.token, "/api/checkout", "POST", input);
-          await refreshState();
-        } else {
-          const res = await checkoutMut.mutateAsync(input);
-          utils.tiemmay.getState.setData(undefined, res.state);
-        }
+        const res = await checkoutMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã tạo đơn hàng thành công."),
-    [checkoutMut, isRenderMode, refreshState, renderConfig.baseUrl, renderConfig.token, runAction, utils.tiemmay.getState],
+    [checkoutMut, runAction, utils.tiemmay.getState],
   );
 
   const addOrderPayment: StoreContextValue["addOrderPayment"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode && renderConfig.token) {
-          await renderCallJson(
-            renderConfig.baseUrl,
-            renderConfig.token,
-            `/api/orders/${encodeURIComponent(input.orderId)}/payments`,
-            "POST",
-            input,
-          );
-          await refreshState();
-        } else {
-          const res = await addOrderPayMut.mutateAsync(input);
-          utils.tiemmay.getState.setData(undefined, res.state);
-        }
+        const res = await addOrderPayMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã ghi nhận đợt thu tiền cho đơn."),
-    [addOrderPayMut, isRenderMode, refreshState, renderConfig.baseUrl, renderConfig.token, runAction, utils.tiemmay.getState],
+    [addOrderPayMut, runAction, utils.tiemmay.getState],
   );
 
   const cancelOrder: StoreContextValue["cancelOrder"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode && renderConfig.token) {
-          await renderCallJson(
-            renderConfig.baseUrl,
-            renderConfig.token,
-            `/api/orders/${encodeURIComponent(input.orderId)}/cancel`,
-            "POST",
-            { reason: input.reason },
-          );
-          await refreshState();
-        } else {
-          const res = await cancelOrderMut.mutateAsync(input);
-          utils.tiemmay.getState.setData(undefined, res.state);
-        }
+        const res = await cancelOrderMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã hủy đơn hàng và hoàn lại tồn kho."),
-    [cancelOrderMut, isRenderMode, refreshState, renderConfig.baseUrl, renderConfig.token, runAction, utils.tiemmay.getState],
+    [cancelOrderMut, runAction, utils.tiemmay.getState],
   );
 
   const refundOrder: StoreContextValue["refundOrder"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode && renderConfig.token) {
-          await renderCallJson(
-            renderConfig.baseUrl,
-            renderConfig.token,
-            `/api/orders/${encodeURIComponent(input.orderId)}/refund`,
-            "POST",
-            input,
-          );
-          await refreshState();
-        } else {
-          const res = await refundOrderMut.mutateAsync(input);
-          utils.tiemmay.getState.setData(undefined, res.state);
-        }
+        const res = await refundOrderMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã ghi nhận hoàn tiền vào sổ quỹ."),
-    [isRenderMode, refreshState, refundOrderMut, renderConfig.baseUrl, renderConfig.token, runAction, utils.tiemmay.getState],
+    [refundOrderMut, runAction, utils.tiemmay.getState],
   );
 
   const unrefundOrder: StoreContextValue["unrefundOrder"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode && renderConfig.token) {
-          await renderCallJson(
-            renderConfig.baseUrl,
-            renderConfig.token,
-            `/api/orders/${encodeURIComponent(input.orderId)}/unrefund`,
-            "POST",
-            { expectedRev: input.expectedRev },
-          );
-          await refreshState();
-        } else {
-          const res = await unrefundOrderMut.mutateAsync(input);
-          utils.tiemmay.getState.setData(undefined, res.state);
-        }
+        const res = await unrefundOrderMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã khôi phục đơn hoàn tiền, trừ lại tồn kho & xóa dòng chi hoàn."),
-    [isRenderMode, refreshState, renderConfig.baseUrl, renderConfig.token, runAction, unrefundOrderMut, utils.tiemmay.getState],
+    [runAction, unrefundOrderMut, utils.tiemmay.getState],
   );
 
   const createTicket: StoreContextValue["createTicket"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode && renderConfig.token) {
-          await renderCallJson(renderConfig.baseUrl, renderConfig.token, "/api/tickets", "POST", input);
-          await refreshState();
-        } else {
-          const res = await createTicketMut.mutateAsync(input);
-          utils.tiemmay.getState.setData(undefined, res.state);
-        }
+        const res = await createTicketMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã tiếp nhận phiếu sửa chữa mới."),
-    [createTicketMut, isRenderMode, refreshState, renderConfig.baseUrl, renderConfig.token, runAction, utils.tiemmay.getState],
+    [createTicketMut, runAction, utils.tiemmay.getState],
   );
 
   const updateTicket: StoreContextValue["updateTicket"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode && renderConfig.token) {
-          await renderCallJson(
-            renderConfig.baseUrl,
-            renderConfig.token,
-            `/api/tickets/${encodeURIComponent(input.ticketId)}`,
-            "PUT",
-            input,
-          );
-          await refreshState();
-        } else {
-          const res = await updateTicketMut.mutateAsync(input);
-          utils.tiemmay.getState.setData(undefined, res.state);
-        }
+        const res = await updateTicketMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã cập nhật phiếu sửa chữa & linh kiện."),
-    [isRenderMode, refreshState, renderConfig.baseUrl, renderConfig.token, runAction, updateTicketMut, utils.tiemmay.getState],
+    [runAction, updateTicketMut, utils.tiemmay.getState],
   );
 
   const updateTicketStatus: StoreContextValue["updateTicketStatus"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode && renderConfig.token) {
-          await renderCallJson(
-            renderConfig.baseUrl,
-            renderConfig.token,
-            `/api/tickets/${encodeURIComponent(input.ticketId)}/status`,
-            "POST",
-            input,
-          );
-          await refreshState();
-        } else {
-          const res = await updateTicketStatusMut.mutateAsync(input);
-          utils.tiemmay.getState.setData(undefined, res.state);
-        }
+        const res = await updateTicketStatusMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã cập nhật trạng thái phiếu sửa."),
-    [isRenderMode, refreshState, renderConfig.baseUrl, renderConfig.token, runAction, updateTicketStatusMut, utils.tiemmay.getState],
+    [runAction, updateTicketStatusMut, utils.tiemmay.getState],
   );
 
   const addTicketPayment: StoreContextValue["addTicketPayment"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode && renderConfig.token) {
-          await renderCallJson(
-            renderConfig.baseUrl,
-            renderConfig.token,
-            `/api/tickets/${encodeURIComponent(input.ticketId)}/payments`,
-            "POST",
-            input,
-          );
-          await refreshState();
-        } else {
-          const res = await addTicketPayMut.mutateAsync(input);
-          utils.tiemmay.getState.setData(undefined, res.state);
-        }
+        const res = await addTicketPayMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã ghi nhận thu tiền phiếu sửa."),
-    [addTicketPayMut, isRenderMode, refreshState, renderConfig.baseUrl, renderConfig.token, runAction, utils.tiemmay.getState],
+    [addTicketPayMut, runAction, utils.tiemmay.getState],
   );
 
   const cancelTicket: StoreContextValue["cancelTicket"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode) {
-          throw new Error("API Render hiện tại chưa có chức năng Hủy phiếu. Hãy triển khai server mới trước khi dùng chức năng này.");
-        }
         const res = await cancelTicketMut.mutateAsync(input);
         utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã hủy phiếu, ghi nhận hoàn tiền và hoàn kho."),
-    [cancelTicketMut, isRenderMode, runAction, utils.tiemmay.getState],
+    [cancelTicketMut, runAction, utils.tiemmay.getState],
   );
 
   const deleteTicket: StoreContextValue["deleteTicket"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode) {
-          await renderCallJson(
-            renderConfig.baseUrl,
-            renderConfig.token!,
-            `/api/tickets/${encodeURIComponent(input.ticketId)}`,
-            "DELETE",
-            {},
-          );
-          await refreshState();
-          return;
-        }
         const res = await deleteTicketMut.mutateAsync(input);
         utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã xóa phiếu và chuyển giao dịch liên đới sang trạng thái hủy để giữ audit."),
-    [deleteTicketMut, isRenderMode, refreshState, renderConfig.baseUrl, renderConfig.token, runAction, utils.tiemmay.getState],
+    [deleteTicketMut, runAction, utils.tiemmay.getState],
   );
 
   const upsertProduct: StoreContextValue["upsertProduct"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode && renderConfig.token) {
-          const path = input.id ? `/api/products/${encodeURIComponent(input.id)}` : "/api/products";
-          await renderCallJson(renderConfig.baseUrl, renderConfig.token, path, input.id ? "PUT" : "POST", input);
-          await refreshState();
-        } else {
-          const res = await upsertProductMut.mutateAsync(input);
-          utils.tiemmay.getState.setData(undefined, res.state);
-        }
+        const res = await upsertProductMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
       }, input.id ? "Đã cập nhật sản phẩm." : "Đã thêm sản phẩm vào kho."),
-    [isRenderMode, refreshState, renderConfig.baseUrl, renderConfig.token, runAction, upsertProductMut, utils.tiemmay.getState],
+    [runAction, upsertProductMut, utils.tiemmay.getState],
   );
 
   const addManualCash: StoreContextValue["addManualCash"] = useCallback(
     (input) =>
       runAction(async () => {
-        if (isRenderMode && renderConfig.token) {
-          await renderCallJson(renderConfig.baseUrl, renderConfig.token, "/api/cash", "POST", input);
-          await refreshState();
-        } else {
-          const res = await addManualCashMut.mutateAsync(input);
-          utils.tiemmay.getState.setData(undefined, res.state);
-        }
+        const res = await addManualCashMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã ghi dòng sổ quỹ mới."),
-    [addManualCashMut, isRenderMode, refreshState, renderConfig.baseUrl, renderConfig.token, runAction, utils.tiemmay.getState],
+    [addManualCashMut, runAction, utils.tiemmay.getState],
   );
 
   const deleteManualCash: StoreContextValue["deleteManualCash"] = useCallback(
     (cashId) =>
       runAction(async () => {
-        if (isRenderMode && renderConfig.token) {
-          await renderCallJson(
-            renderConfig.baseUrl,
-            renderConfig.token,
-            `/api/cash/${encodeURIComponent(cashId)}`,
-            "DELETE",
-          );
-          await refreshState();
-        } else {
-          const nextState = await deleteManualCashMut.mutateAsync({ cashId });
-          utils.tiemmay.getState.setData(undefined, nextState);
-        }
+        const nextState = await deleteManualCashMut.mutateAsync({ cashId });
+        utils.tiemmay.getState.setData(undefined, nextState);
       }, "Đã xóa dòng sổ quỹ thủ công."),
-    [deleteManualCashMut, isRenderMode, refreshState, renderConfig.baseUrl, renderConfig.token, runAction, utils.tiemmay.getState],
+    [deleteManualCashMut, runAction, utils.tiemmay.getState],
   );
 
-  const dataset = isRenderMode ? renderDataset : (stateQuery.data ?? null);
-  const loading = isRenderMode ? renderLoading && !renderDataset : stateQuery.isLoading;
-  const error = isRenderMode ? renderError : stateQuery.error?.message ?? null;
+  const dataset = stateQuery.data ?? null;
+  const loading = stateQuery.isLoading;
+  const error = stateQuery.error?.message ?? null;
 
   const value = useMemo<StoreContextValue>(
     () => ({
@@ -595,14 +386,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setPeriod,
       cashbookMode,
       setCashbookMode,
-      renderConfig,
-      isRenderMode,
       toast,
       notify,
       clearToast: () => setToast(null),
       refreshState,
-      connectRenderServer,
-      disconnectRenderServer,
       checkout,
       addOrderPayment,
       cancelOrder,
@@ -627,19 +414,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       cancelOrder,
       cashbookMode,
       checkout,
-      connectRenderServer,
       createTicket,
       dataset,
       deleteManualCash,
-      disconnectRenderServer,
       error,
-      isRenderMode,
       loading,
       notify,
       period,
       refreshState,
       refundOrder,
-      renderConfig,
       syncing,
       toast,
       unrefundOrder,
