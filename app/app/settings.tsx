@@ -1,11 +1,10 @@
 import { useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import {
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -29,17 +28,7 @@ export default function SettingsScreen() {
   const {
     dataset,
     period,
-    renderConfig,
-    isRenderMode,
-    syncing,
-    connectRenderServer,
-    disconnectRenderServer,
   } = useStore();
-
-  const [baseUrl, setBaseUrl] = useState(renderConfig.baseUrl || "https://");
-  const [serverName, setServerName] = useState(renderConfig.serverName || "Tiệm Máy Server Mới");
-  const [username, setUsername] = useState(renderConfig.username || "admin");
-  const [password, setPassword] = useState("");
 
   const audit = useMemo(() => {
     if (!dataset) return null;
@@ -67,77 +56,14 @@ export default function SettingsScreen() {
             <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
           </Pressable>
           <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>
-            Server Render & Đối chiếu
+            Đối chiếu số liệu
           </Text>
         </View>
 
-        {/* Kết nối trực tiếp Server Render của người dùng */}
-        <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.sectionHeader}>
-            <IconSymbol name="icloud.fill" size={20} color={isRenderMode ? colors.success : colors.primary} />
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-              Kết nối máy chủ Render HQ trực tiếp
-            </Text>
-          </View>
-          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>
-            Nhập địa chỉ công khai của dịch vụ Render (`srv-dbia1fss728c73coq24g`, dạng{" "}
-            <Text style={{ fontWeight: "700", color: colors.foreground }}>https://ten-dich-vu.onrender.com</Text>) để đồng bộ trực tiếp toàn bộ đơn, phiếu, tồn kho & sổ quỹ. Hệ thống tự hỗ trợ chờ đánh thức Render (cold-start tối đa 90 giây).
-          </Text>
-
-          <TextInput
-            value={serverName}
-            onChangeText={setServerName}
-            placeholder="Tên server mới (VD: Tiệm Máy Server Mới)"
-            placeholderTextColor={colors.muted}
-            style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
-          />
-          <TextInput
-            value={baseUrl}
-            onChangeText={setBaseUrl}
-            autoCapitalize="none"
-            placeholder="https://tiemmay-server-moi.onrender.com"
-            placeholderTextColor={colors.muted}
-            style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
-          />
-          <View style={styles.twoCol}>
-            <TextInput
-              value={username}
-              onChangeText={setUsername}
-              autoCapitalize="none"
-              placeholder="Tên đăng nhập"
-              placeholderTextColor={colors.muted}
-              style={[styles.textInput, { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
-            />
-            <TextInput
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              placeholder="Mật khẩu"
-              placeholderTextColor={colors.muted}
-              style={[styles.textInput, { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
-            />
-          </View>
-
-          <View style={styles.twoCol}>
-            <Pressable
-              disabled={syncing}
-              onPress={() => connectRenderServer(baseUrl, username, password, serverName).catch(() => {})}
-              style={[styles.primaryBtn, { flex: 1, backgroundColor: colors.primary, opacity: syncing ? 0.65 : 1 }]}
-            >
-              <Text style={styles.primaryBtnText}>
-                {syncing ? "Đang kết nối / đánh thức Render..." : "Đăng nhập & Đồng bộ Render"}
-              </Text>
-            </Pressable>
-            {isRenderMode ? (
-              <Pressable
-                onPress={disconnectRenderServer}
-                style={[styles.outlineBtn, { borderColor: colors.error }]}
-              >
-                <Text style={{ color: colors.error, fontWeight: "700", fontSize: 12 }}>Về kho nội bộ</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
+        {/* Panel "Kết nối máy chủ Render trực tiếp" đã cắt hẳn (07/12):
+            nó cho nhập URL máy chủ cũ rồi fetch thẳng /api/login + /api/state
+            từ trình duyệt — đúng đường gây "Failed to fetch" (CORS).
+            App mới chỉ dùng máy chủ mới qua tRPC, không còn đường này. */}
 
         {/* Bảng tự kiểm toán 5 bất biến toán học */}
         {audit ? (

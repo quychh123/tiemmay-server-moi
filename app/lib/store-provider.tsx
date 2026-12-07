@@ -208,27 +208,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Khôi phục cấu hình kết nối Server Render đã lưu (nếu có)
+  // Đường kết nối máy chủ cũ (legacy Render REST) đã cắt hẳn (07/12).
+  // Xóa cấu hình legacy đã lưu trước đây (nếu có) để nó không bao giờ
+  // tự kích hoạt lại chế độ Render và fetch thẳng máy chủ cũ từ trình duyệt.
   useEffect(() => {
-    let active = true;
-    AsyncStorage.getItem(RENDER_CFG_KEY)
-      .then((raw) => {
-        if (!active || !raw) return;
-        const parsed = JSON.parse(raw) as Partial<RenderServerConfig>;
-        if (parsed.enabled && parsed.baseUrl && parsed.token) {
-          setRenderConfig({
-            enabled: true,
-            serverName: parsed.serverName || "Tiệm Máy Server Mới",
-            baseUrl: normalizeRenderUrl(parsed.baseUrl),
-            username: parsed.username || "",
-            token: parsed.token,
-          });
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
+    AsyncStorage.removeItem(RENDER_CFG_KEY).catch(() => {});
   }, []);
 
   const isRenderMode = Boolean(renderConfig.enabled && renderConfig.baseUrl && renderConfig.token);

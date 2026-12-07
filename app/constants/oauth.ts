@@ -5,7 +5,9 @@ import * as ReactNative from "react-native";
 // Extract scheme from bundle ID (last segment timestamp, prefixed with "manus")
 // e.g., "space.manus.my.app.t20240115103045" -> "manus20240115103045"
 const bundleId = "space.manus.tiemmay.t261950802283976";
-const DEFAULT_NATIVE_API_BASE_URL = "https://hq-apple-server.onrender.com";
+// Fallback khi EXPO_PUBLIC_API_BASE_URL chưa được set lúc build: LUÔN trỏ về
+// máy chủ mới. App mới KHÔNG được phụ thuộc máy chủ cũ dưới bất kỳ hình thức nào.
+const DEFAULT_NATIVE_API_BASE_URL = "https://tiemmay-api.onrender.com";
 const timestamp = bundleId.split(".").pop()?.replace(/^t/, "") ?? "";
 const schemeFromBundleId = `manus${timestamp}`;
 
