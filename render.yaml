@@ -1,0 +1,133 @@
+# render.yaml — Server mới Tiệm Máy (Expo + tRPC), nguồn 0833
+# ============================================================================
+# ĐẶT FILE NÀY Ở GỐC REPO MỚI (cùng cấp với thư mục `app/` của nguồn 0833).
+# Repo mẫu: repo mới chứa toàn bộ thư mục `app/` (package.json, server/,
+# drizzle/, drizzle.config.ts, pnpm-lock.yaml) + file render.yaml này ở gốc.
+# KHÔNG đặt file này vào trong `app/` và KHÔNG dùng lại file render.yaml
+# trong gói 0833 (`render/server/render.yaml`) — file đó là của SERVER CŨ
+# (service `hq-apple-server`, `npm start` → `server/server.js`).
+#
+# PHƯƠNG ÁN ĐÃ CHỌN: Render Blueprint native Node (env: node), KHÔNG Dockerfile.
+# Vì sao (đọc code thật 0833):
+#   - Build server chỉ là 1 lệnh esbuild (`pnpm build` trong package.json:
+#     esbuild server/_core/index.ts --platform=node --packages=external
+#     --bundle --format=esm --outdir=dist), start chỉ là `node dist/index.js`
+#     (`pnpm start` = NODE_ENV=production node dist/index.js). Không có
+#     dependency hệ thống, không có bước build native nào cần Docker.
+#   - Server cũ live 0749 đang chạy đúng mẫu này trên cùng tài khoản
+#     (render.yaml cũ: type web, env node, plan free, npm install / npm start).
+#     Dùng lại mẫu đã chứng minh được, chỉ đổi tên service + lệnh pnpm.
+#   - Dockerfile trong cây cũ mâu thuẫn với render.yaml cũ (một bên nói env
+#     node, một bên nói Docker) mà không rõ live chạy theo bên nào (kế hoạch
+#     05/12 §1.2). Thêm Dockerfile mới chỉ thêm 1 lớp mâu thuẫn nữa.
+#   - Render tự nhận pnpm qua `pnpm-lock.yaml` trong `app/` (Render dùng
+#     đúng package manager theo lockfile). Nếu Render báo không thấy pnpm,
+#     đổi buildCommand thành:
+#       corepack enable && corepack prepare pnpm@9.12.0 --activate &&
+#       pnpm install --frozen-lockfile && pnpm build
+#     (xem RUNBOOK-DEPLOY.md bước 2.4).
+#
+# TÊN SERVICE → URL (Render đặt theo tên, đoán trước được):
+#   - API   : tiemmay-api  → https://tiemmay-api.onrender.com
+#   - Web   : tiemmay-web  → https://tiemmay-web.onrender.com
+#   Nếu 1 trong 2 tên đã bị chiếm, Render sẽ đặt tên khác → URL đổi theo →
+#   PHẢI sửa lại EXPO_PUBLIC_API_BASE_URL (static site) và
+#   EXPO_PACKAGER_PROXY_URL / EXPO_WEB_PREVIEW_URL (API service) cho khớp
+#   URL thật, rồi deploy lại cả 2 service. Ghi URL thật vào checklist.
+#
+# KHÔNG CÓ preDeployCommand CHẠY MIGRATION TỰ ĐỘNG — cố ý. Migration phải
+# chạy tay theo RUNBOOK-DEPLOY.md bước 3 (có bước kiểm tra DATABASE_URL
+# trỏ đúng DB nào + sao lưu .hqbak trước). Chạy `pnpm db:push` tự động
+# mỗi lần deploy sẽ tự áp schema drift chưa ai duyệt. Khi nào quy trình
+# migration đã chạy tay ổn 2–3 lần thì mới cân nhắc bật lại dòng
+# preDeployCommand đã chú thích ở dưới.
+# ============================================================================
+
+services:
+  # --- API server mới (Express + tRPC, port Render cấp qua $PORT) ---
+  - type: web
+    name: tiemmay-api
+    env: node
+    # Plan theo môi trường — ĐỌC KỸ TRƯỚC KHI APPLY BLUEPRINT (V-1):
+    # File này ghi `plan: starter` là plan cho PRODUCTION (API bán hàng
+    # không được ngủ giữa ca; free tier ngủ sau ~15 phút không có request,
+    # lần gọi đầu sau khi ngủ dậy chậm cả chục giây, đăng nhập có thể timeout).
+    # STAGING PHẢI DÙNG `free` (quyết định ở RUNBOOK bước 1): trước khi
+    # apply Blueprint cho staging, sửa `plan: starter` → `plan: free`
+    # trong bản yaml staging (hoặc dùng bản sao render.staging.yaml).
+    # Ai apply đúng file này cho staging mà chưa sửa sẽ tạo service
+    # starter TRẢ PHÍ — sai quyết định "staging: free". Xem RUNBOOK 2.1.
+    plan: free
+    # Region — LỰA CHỌN MỚI, không kế thừa từ render.yaml cũ (N-6):
+    # render.yaml cũ của server `hq-apple-server` KHÔNG ghi region nào
+    # (Render dùng mặc định). `singapore` được chọn cho lần này vì gần
+    # Việt Nam (độ trễ thấp hơn mặc định Oregon) — chưa phải quyết định
+    # đã chốt với user. Muốn dùng mặc định của Render thì bỏ dòng này.
+    region: singapore
+    rootDir: app
+    buildCommand: pnpm install --frozen-lockfile && pnpm build
+    startCommand: node dist/index.js
+    healthCheckPath: /api/health
+    # preDeployCommand: pnpm db:push   # CHƯA BẬT — xem ghi chú đầu file.
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # PORT do Render tự cấp — KHÔNG tự set (code đọc process.env.PORT
+      # và fallback 3000, server/_core/index.ts).
+      # --- BẮT BUỘC: set trên Render Dashboard (sync: false = không ghi
+      # --- giá trị vào repo). Xem .env.example để biết từng biến dùng làm gì.
+      - key: DATABASE_URL
+        sync: false
+      # JWT_SECRET hoặc MANUS_JWT_SECRET — chỉ cần set 1 trong 2
+      # (server/_core/env.ts: cookieSecret = MANUS_JWT_SECRET ?? JWT_SECRET).
+      # Thêm MANUS_JWT_SECRET vào đây (N-1) để người đã có sẵn secret này
+      # từ nền tảng Manus thấy chỗ set; không ghi giá trị thật vào file.
+      - key: JWT_SECRET
+        sync: false
+      - key: MANUS_JWT_SECRET
+        sync: false
+      # --- TÙY CHỌN cho chế độ đăng nhập nội bộ / legacy (xem .env.example):
+      # --- để trống được ở lần deploy đầu; chỉ set khi user chốt dùng.
+      # --- OAUTH_SERVER_URL / MANUS_PROJECT_ID / VITE_APP_ID (N-1): code
+      # --- đọc kèm MANUS_OAUTH_API_URL / MANUS_PROJECT_ID ?? VITE_APP_ID
+      # --- (env.ts) nên liệt kê đủ để người set không phải đoán tên biến.
+      - key: MANUS_OAUTH_API_URL
+        sync: false
+      - key: OAUTH_SERVER_URL
+        sync: false
+      - key: MANUS_PROJECT_ID
+        sync: false
+      - key: VITE_APP_ID
+        sync: false
+      - key: OWNER_OPEN_ID
+        sync: false
+      - key: BUILT_IN_FORGE_API_URL
+        sync: false
+      - key: BUILT_IN_FORGE_API_KEY
+        sync: false
+      # --- CORS cho bản web: server mới CHỈ cho origin trong 2 biến này
+      # --- (server/_core/cors.ts). Origin lạ → 403 origin_not_allowed.
+      # --- Phải trỏ đúng URL static site thật (xem ghi chú tên service).
+      - key: EXPO_PACKAGER_PROXY_URL
+        value: https://tiemmay-web.onrender.com
+      - key: EXPO_WEB_PREVIEW_URL
+        value: https://tiemmay-web.onrender.com
+
+  # --- Bản Windows / web (dist-windows) — server mới KHÔNG serve file tĩnh
+  # --- (grep express.static trong server/ = 0) nên phải host riêng.
+  - type: static
+    name: tiemmay-web
+    rootDir: app
+    # EXPO_PUBLIC_API_BASE_URL là biến BUILD-TIME (đóng vào bundle lúc
+    # `expo export`): app web gọi tRPC về đúng URL API mới nhờ biến này
+    # (constants/oauth.ts → lib/trpc.ts: `${getApiBaseUrl()}/api/trpc`).
+    # Đổi URL API sau này thì PHẢI build lại bundle (không sửa tay được).
+    buildCommand: pnpm install --frozen-lockfile && pnpm build:windows
+    staticPublishPath: dist-windows
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: EXPO_PUBLIC_API_BASE_URL
+        value: https://tiemmay-api.onrender.com

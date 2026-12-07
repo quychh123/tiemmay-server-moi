@@ -1,0 +1,368 @@
+import { describe, expect, it } from "vitest";
+import {
+  allocateCostAcrossPayments,
+  calcPhoneDiscount,
+  computeCashbookSummary,
+  computeDashboardSummary,
+  computeDebtSummary,
+  groupCustomers,
+  isProductSellable,
+  isWarrantyEligible,
+  normalizePhone,
+  summarizeOrderPayment,
+  validateOrderUnrefund,
+  type CashEntry,
+  type Order,
+  type Product,
+  type RepairTicket,
+  type StoreDataset,
+} from "../shared/money-engine";
+import {
+  createHqBackupPayload,
+  isRestoreBlocked,
+  mergeDatasetsNonDestructive,
+  previewBackupReconciliation,
+} from "../shared/backup-codec";
+import { decodeOrDecryptHqBackupNode, encryptHqBackupNode } from "../server/backup-crypto-node";
+
+describe("Tiệm Máy — Lõi tính tiền mới (Single Source of Truth)", () => {
+  it("phân bổ giá vốn qua nhiều đợt trả góp chính xác đến từng 1đ khi thu đủ", () => {
+    // Tổng 1.000.000đ, vốn 333.333đ, thu 3 đợt: 300k + 300k + 400k
+    const alloc = allocateCostAcrossPayments(
+      [{ amount: 300_000 }, { amount: 300_000 }, { amount: 400_000 }],
+      1_000_000,
+      333_333,
+    );
+    expect(alloc.reduce((s, x) => s + x, 0)).toBe(333_333);
+    expect(alloc[0]).toBe(100_000);
+    expect(alloc[1]).toBe(100_000);
+    expect(alloc[2]).toBe(133_333); // Đợt cuối ôm trọn số dư làm tròn
+  });
+
+  it("chỉ áp giảm giá lên máy điện thoại và chặn bảo hành cho mặt hàng <150k hoặc cường lực", () => {
+    expect(calcPhoneDiscount("percent", 10, 10_000_000)?.amount).toBe(1_000_000);
+    expect(calcPhoneDiscount("money", 15_000_000, 10_000_000)?.amount).toBe(10_000_000);
+    expect(calcPhoneDiscount("money", 500_000, 0)).toBeUndefined();
+
+    expect(isWarrantyEligible("may_iphone", 12_000_000)).toBe(true);
+    expect(isWarrantyEligible("phu_kien", 150_000)).toBe(true);
+    expect(isWarrantyEligible("phu_kien", 149_000)).toBe(false);
+    expect(isWarrantyEligible("cuong_luc", 250_000)).toBe(false);
+    expect(isWarrantyEligible("sim", 300_000)).toBe(false);
+  });
+
+  it("cấm bán Pin qua giỏ bán lẻ và chuẩn hóa SĐT Việt Nam chính xác", () => {
+    const pin: Product = {
+      id: "p_pin",
+      sku: "PIN-13",
+      name: "Pin Pisen 13",
+      kind: "pin",
+      model: "iPhone 13",
+      brand: "Pisen",
+      color: "",
+      imei: "",
+      cost: 300_000,
+      price: 550_000,
+      qty: 5,
+      status: "trong_kho",
+      rev: 1,
+      createdAt: 1,
+    };
+    expect(isProductSellable(pin)).toBe(false);
+    expect(normalizePhone("+84 912-345-678")).toBe("0912345678");
+    expect(normalizePhone("840912345678")).toBe("0912345678");
+    expect(normalizePhone("912345678")).toBe("0912345678");
+  });
+
+  it("bút toán kép đơn hoàn tiền: Doanh thu & Lời = 0đ, Số dư két thực tế không bị trừ khống", () => {
+    const orders: Order[] = [
+      {
+        id: "o1",
+        ref: "DH01",
+        date: "2026-12-01",
+        createdAt: 1000,
+        customerName: "Khách A",
+        customerPhone: "0901112222",
+        items: [
+          {
+            productId: "p1",
+            sku: "PK1",
+            name: "Sạc 20W",
+            kind: "phu_kien",
+            price: 500_000,
+            cost: 200_000,
+            qty: 1,
+            imei: "",
+            color: "",
+          },
+        ],
+        total: 500_000,
+        method: "tien_mat",
+        note: "",
+        warrantyMonths: 0,
+        touchWarranty: false,
+        status: "paid",
+        rev: 1,
+      },
+      {
+        id: "o2",
+        ref: "DH02",
+        date: "2026-12-04",
+        createdAt: 2000,
+        customerName: "Khách B",
+        customerPhone: "0903334444",
+        items: [
+          {
+            productId: "p2",
+            sku: "PK2",
+            name: "Tai nghe",
+            kind: "phu_kien",
+            price: 1_500_000,
+            cost: 900_000,
+            qty: 1,
+            imei: "",
+            color: "",
+          },
+        ],
+        total: 1_500_000,
+        method: "tien_mat",
+        note: "",
+        warrantyMonths: 0,
+        touchWarranty: false,
+        status: "refunded",
+        statusBeforeCancel: "paid",
+        refundAmount: 1_500_000,
+        refundDate: "2026-12-05",
+        refundCashId: "c_ref",
+        rev: 3,
+      },
+    ];
+
+    const cash: CashEntry[] = [
+      { id: "c1", kind: "thu", amount: 500_000, method: "tien_mat", note: "Thu DH01", date: "2026-12-01", orderId: "o1", createdAt: 1000 },
+      { id: "c2", kind: "thu", amount: 1_500_000, method: "tien_mat", note: "Thu DH02", date: "2026-12-04", orderId: "o2", createdAt: 2000 },
+      { id: "c_ref", kind: "chi", amount: 1_500_000, method: "tien_mat", note: "Hoàn DH02", date: "2026-12-05", orderId: "o2", createdAt: 3000 },
+    ];
+
+    const period = { year: 2026, month: 12 };
+    const cb = computeCashbookSummary(orders, [], cash, period, "collect");
+    const dash = computeDashboardSummary([], orders, [], cash, period);
+
+    // Doanh thu thuần chỉ tính đơn sống o1 (500k), vốn 200k, lời 300k
+    expect(dash.revenue).toBe(500_000);
+    expect(cb.vonBan).toBe(200_000);
+    expect(cb.profitGross).toBe(300_000);
+    expect(cb.profitNet).toBe(300_000);
+    // Số dư két thực tế = +500k + 1.5M - 1.5M = 500k (KHÔNG bị âm xuống -1.000.000đ!)
+    expect(cb.endBalance).toBe(500_000);
+    expect(cb.allTimeBalance).toBe(500_000);
+    expect(cb.reconciled).toBe(true);
+  });
+
+  it("kiểm tra điều kiện Khôi phục đơn đã hoàn tiền (Unrefund) nguyên tử theo §5", () => {
+    const productInStock: Product = {
+      id: "p_phone",
+      sku: "M-IP14",
+      name: "iPhone 14",
+      kind: "may_iphone",
+      model: "iPhone 14",
+      brand: "Apple",
+      color: "Đen",
+      imei: "350000001",
+      cost: 10_000_000,
+      price: 12_000_000,
+      qty: 1,
+      status: "trong_kho",
+      rev: 2,
+      createdAt: 1,
+    };
+
+    const refundedOrder: Order = {
+      id: "o_ref",
+      ref: "DH99",
+      date: "2026-12-04",
+      createdAt: 100,
+      customerName: "A",
+      customerPhone: "0901",
+      items: [
+        {
+          productId: "p_phone",
+          sku: "M-IP14",
+          name: "iPhone 14",
+          kind: "may_iphone",
+          price: 12_000_000,
+          cost: 10_000_000,
+          qty: 1,
+          imei: "350000001",
+          color: "Đen",
+        },
+      ],
+      total: 12_000_000,
+      method: "tien_mat",
+      note: "",
+      warrantyMonths: 6,
+      touchWarranty: false,
+      status: "refunded",
+      statusBeforeCancel: "paid",
+      refundAmount: 12_000_000,
+      refundCashId: "c_ref_99",
+      rev: 4,
+    };
+
+    const cash: CashEntry[] = [
+      { id: "c_ref_99", kind: "chi", amount: 12_000_000, method: "tien_mat", note: "Hoàn", date: "2026-12-05", orderId: "o_ref", createdAt: 200 },
+    ];
+
+    // Hợp lệ khi máy còn trong kho & đúng rev
+    const ok = validateOrderUnrefund(refundedOrder, [productInStock], cash, 4);
+    expect(ok.ok).toBe(true);
+    if (ok.ok) {
+      expect(ok.restoreStatus).toBe("paid");
+      expect(ok.refundCashId).toBe("c_ref_99");
+      expect(ok.stockDeductions).toHaveLength(1);
+    }
+
+    // Chặn 409 nếu sai rev
+    const badRev = validateOrderUnrefund(refundedOrder, [productInStock], cash, 3);
+    expect(badRev.ok).toBe(false);
+    if (!badRev.ok) expect(badRev.code).toBe("REV_CONFLICT");
+
+    // Chặn 409 nếu máy đã bán lại cho khách khác
+    const soldAgain = { ...productInStock, status: "da_ban" as const, qty: 0 };
+    const noStock = validateOrderUnrefund(refundedOrder, [soldAgain], cash, 4);
+    expect(noStock.ok).toBe(false);
+    if (!noStock.ok) expect(noStock.code).toBe("INSUFFICIENT_STOCK");
+
+    // Chặn 409 nếu đơn có phiếu sửa
+    const ticketOrder: Order = { ...refundedOrder, linkedTicketId: "tk_1" };
+    const hasTicket = validateOrderUnrefund(ticketOrder, [productInStock], cash, 4);
+    expect(hasTicket.ok).toBe(false);
+    if (!hasTicket.ok) expect(hasTicket.code).toBe("TICKET_ORDER_UNRESTORABLE");
+  });
+
+  it("công nợ Sổ quỹ khớp 100% với tổng công nợ Khách hàng khi trả một phần", () => {
+    const orders: Order[] = [
+      {
+        id: "o_part",
+        ref: "DH50",
+        date: "2026-12-03",
+        createdAt: 100,
+        customerName: "Lan",
+        customerPhone: "0987654321",
+        items: [{ productId: null, sku: "DV", name: "Thay kính", kind: "dich_vu", price: 1_000_000, cost: 300_000, qty: 1, imei: "", color: "" }],
+        total: 1_000_000,
+        method: "tien_mat",
+        note: "",
+        warrantyMonths: 0,
+        touchWarranty: false,
+        status: "partial",
+        rev: 1,
+      },
+    ];
+    const tickets: RepairTicket[] = [];
+    const cash: CashEntry[] = [
+      { id: "cp1", kind: "thu", amount: 400_000, method: "tien_mat", note: "Trả trước", date: "2026-12-03", orderId: "o_part", orderPaymentId: "op1", createdAt: 100 },
+    ];
+
+    expect(summarizeOrderPayment(orders[0], cash).balanceDue).toBe(600_000);
+    const debt = computeDebtSummary(orders, tickets, cash);
+    const cust = groupCustomers(orders, tickets, cash);
+    expect(debt.totalDebt).toBe(600_000);
+    expect(cust.reduce((s, c) => s + c.debt, 0)).toBe(debt.totalDebt);
+  });
+});
+
+describe("Sao lưu .hqbak (HQ-ENC v1) & Gộp an toàn không đè dữ liệu", () => {
+  it("mã hóa và giải mã khứ hồi HQ-ENC v1 (PBKDF2-SHA256 + AES-256-GCM) chính xác", () => {
+    const ds: StoreDataset = {
+      rev: 5,
+      storeId: "test_store",
+      storeName: "Tiệm Máy Test",
+      bank: { bin: "970422", account: "123", name: "TEST" },
+      products: [],
+      orders: [],
+      tickets: [],
+      cash: [],
+      tomb: {},
+    };
+    const payload = createHqBackupPayload(ds);
+    const encrypted = encryptHqBackupNode(payload, "2026test");
+    expect(encrypted.format).toBe("HQ-ENC");
+    expect(encrypted.iter).toBe(600_000);
+
+    const decoded = decodeOrDecryptHqBackupNode(JSON.stringify(encrypted), "2026test");
+    expect(decoded.format).toBe("HQ-BACKUP");
+    expect(decoded.storeId).toBe("test_store");
+
+    // Sai mật khẩu phải báo lỗi rõ ràng
+    expect(() => decodeOrDecryptHqBackupNode(JSON.stringify(encrypted), "wrongpass")).toThrow();
+  });
+
+  it("chế độ Gộp an toàn tuyệt đối KHÔNG ghi đè bản ghi đã tồn tại và chỉ thêm bản ghi mới", () => {
+    const curProd: Product = {
+      id: "p1",
+      sku: "SKU1",
+      name: "Bản ghi ĐANG CÓ (phải giữ nguyên)",
+      kind: "phu_kien",
+      model: "",
+      brand: "",
+      color: "",
+      imei: "",
+      cost: 100_000,
+      price: 250_000,
+      qty: 10,
+      status: "trong_kho",
+      rev: 5,
+      createdAt: 1,
+    };
+    const incSameIdDifferentData: Product = {
+      ...curProd,
+      name: "Bản cũ trong file sao lưu (KHÔNG được đè)",
+      price: 199_000,
+      qty: 2,
+      rev: 1,
+    };
+    const incNewProd: Product = {
+      ...curProd,
+      id: "p2",
+      sku: "SKU2",
+      name: "Sản phẩm mới từ file sao lưu",
+    };
+
+    const current: StoreDataset = {
+      rev: 1,
+      storeId: "s",
+      storeName: "S",
+      bank: { bin: "", account: "", name: "" },
+      products: [curProd],
+      orders: [],
+      tickets: [],
+      cash: [],
+    };
+    const incoming = {
+      products: [incSameIdDifferentData, incNewProd],
+      orders: [],
+      tickets: [],
+      cash: [],
+    };
+
+    const merged = mergeDatasetsNonDestructive(current, incoming);
+    expect(merged.products).toHaveLength(2);
+    expect(merged.added.products).toBe(1);
+    expect(merged.skippedExisting.products).toBe(1);
+    // Xác nhận bản ghi p1 giữ nguyên 100% giá trị hiện tại (KHÔNG bị đè!)
+    const p1 = merged.products.find((x) => x.id === "p1")!;
+    expect(p1.name).toBe("Bản ghi ĐANG CÓ (phải giữ nguyên)");
+    expect(p1.price).toBe(250_000);
+    expect(p1.qty).toBe(10);
+
+    // Chốt chặn bảo vệ Replace Guard
+    expect(isRestoreBlocked(12, 5)).toBe(true);
+    expect(isRestoreBlocked(12, 6)).toBe(false);
+
+    // Preview reconciliation
+    const preview = previewBackupReconciliation(current, createHqBackupPayload({ ...current, ...incoming }));
+    expect(preview.diffs.products.toAddCount).toBe(1);
+    expect(preview.diffs.products.existingDifferentCount).toBe(1);
+  });
+});

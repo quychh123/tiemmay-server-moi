@@ -1,0 +1,121 @@
+import React from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useColors } from "@/hooks/use-colors";
+import { useStore } from "@/lib/store-provider";
+import { availableFilterYears } from "@/shared/money-engine";
+
+export function PeriodBar() {
+  const colors = useColors();
+  const { dataset, period, setPeriod } = useStore();
+  const years = availableFilterYears(dataset?.orders ?? [], dataset?.cash ?? []);
+
+  return (
+    <View style={styles.wrap}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+        {years.map((y) => {
+          const active = period.year === y;
+          return (
+            <Pressable
+              key={y}
+              onPress={() => setPeriod({ ...period, year: y })}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: active ? colors.foreground : colors.surface,
+                  borderColor: active ? colors.foreground : colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.chipText, { color: active ? colors.background : colors.foreground }]}>
+                Năm {y}
+              </Text>
+            </Pressable>
+          );
+        })}
+
+        <View style={[styles.sep, { backgroundColor: colors.border }]} />
+
+        <Pressable
+          onPress={() => setPeriod({ ...period, month: "all" })}
+          style={[
+            styles.chip,
+            {
+              backgroundColor: period.month === "all" ? colors.primary : colors.surface,
+              borderColor: period.month === "all" ? colors.primary : colors.border,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.chipText,
+              { color: period.month === "all" ? "#FFFFFF" : colors.foreground },
+            ]}
+          >
+            Cả năm
+          </Text>
+        </Pressable>
+
+        {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
+          const active = period.month === m;
+          return (
+            <Pressable
+              key={m}
+              onPress={() => setPeriod({ ...period, month: m })}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: active ? colors.primary : colors.surface,
+                  borderColor: active ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.chipText, { color: active ? "#FFFFFF" : colors.foreground }]}>
+                Thg {m}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+export function ToastBanner() {
+  const colors = useColors();
+  const { toast, clearToast } = useStore();
+  if (!toast) return null;
+
+  const bg =
+    toast.type === "success"
+      ? colors.success
+      : toast.type === "error"
+        ? colors.error
+        : colors.foreground;
+
+  return (
+    <Pressable onPress={clearToast} style={[styles.toast, { backgroundColor: bg }]}>
+      <Text style={styles.toastText}>{toast.text}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { marginVertical: 6 },
+  row: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2 },
+  chip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  chipText: { fontSize: 12, fontWeight: "600" },
+  sep: { width: 1, height: 18, marginHorizontal: 4 },
+  toast: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  toastText: { color: "#FFFFFF", fontSize: 13, fontWeight: "600" },
+});

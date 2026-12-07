@@ -1,0 +1,534 @@
+/**
+ * shared/backup-codec.ts
+ * -----------------------------------------------------------------------------
+ * Sao lưu & Khôi phục tương thích 100% chuẩn HQ-BACKUP v1 / HQ-ENC v1 (.hqbak)
+ * - Hỗ trợ giải mã & kiểm tra toàn vẹn cấu trúc HQ-BACKUP v1 (và nhận diện file unified cũ).
+ * - Hỗ trợ **Đối chiếu & Xem trước (Reconciliation Preview)** trước khi khôi phục:
+ *   phân loại chính xác từng bảng: Thêm mới / Đã tồn tại giống nhau / Khác nội dung (xung đột).
+ * - Chế độ mặc định **Gộp an toàn — KHÔNG ĐÈ DỮ LIỆU (`merge_safe`)**:
+ *   tuyệt đối giữ nguyên toàn bộ bản ghi đang có trong máy, CHỈ bổ sung bản ghi chưa có ID!
+ * - Chế độ **Thay toàn bộ (`replace`)** có chốt chặn bảo vệ (`restoreBlocked`) nếu tệp nhập
+ *   có ít hơn một nửa số đơn hiện tại (khi cửa hàng có ≥ 10 đơn).
+ */
+
+import { z } from "zod";
+import {
+  computeCashbookSummary,
+  computeDashboardSummary,
+  isYmd,
+  toIntVnd,
+  todayYmd,
+  type CashEntry,
+  type Order,
+  type Product,
+  type RepairTicket,
+  type StoreDataset,
+} from "./money-engine";
+
+export const HQ_BACKUP_FORMAT = "HQ-BACKUP" as const;
+export const HQ_ENC_FORMAT = "HQ-ENC" as const;
+export const HQ_ENC_ITERATIONS = 600_000;
+export const RESTORE_GUARD_MIN_ORDERS = 10;
+
+export const hqEncEnvelopeSchema = z.object({
+  format: z.literal(HQ_ENC_FORMAT),
+  version: z.literal(1),
+  kdf: z.literal("PBKDF2-SHA256"),
+  iter: z.number().int().positive(),
+  salt: z.string().min(8),
+  iv: z.string().min(8),
+  data: z.string().min(8),
+});
+
+export type HqEncEnvelope = z.infer<typeof hqEncEnvelopeSchema>;
+
+const looseRecord = z.record(z.string(), z.unknown());
+
+export const hqBackupPayloadSchema = z.object({
+  format: z.literal(HQ_BACKUP_FORMAT),
+  version: z.literal(1),
+  exportedAt: z.string().min(1),
+  storeId: z.string().optional(),
+  scope: z.string().optional(),
+  data: z.object({
+    products: z.array(looseRecord),
+    orders: z.array(looseRecord),
+    tickets: z.array(looseRecord),
+    cash: z.array(looseRecord),
+    tomb: z.record(z.string(), z.union([z.number(), z.string()])).optional().default({}),
+  }),
+});
+
+export type HqBackupPayload = z.infer<typeof hqBackupPayloadSchema>;
+
+// ============================================================================
+// ADAPTER CHUẨN HÓA DỮ LIỆU THÔ HQ-BACKUP → MÔ HÌNH TIỆM MÁY MỚI
+// ============================================================================
+
+function str(v: unknown, fallback = ""): string {
+  return v === undefined || v === null ? fallback : String(v);
+}
+
+export function adaptRawProduct(raw: Record<string, unknown>): Product | null {
+  const id = str(raw.id);
+  if (!id) return null;
+  const kind = (str(raw.kind, "phu_kien") as Product["kind"]);
+  const status: Product["status"] =
+    raw.status === "da_ban" || raw.status === "het_hang" ? raw.status : "trong_kho";
+  const parts = Array.isArray(raw.parts)
+    ? raw.parts
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+        .map((x) => ({ name: str(x.name), cost: toIntVnd(x.cost) }))
+    : undefined;
+
+  return {
+    id,
+    sku: str(raw.sku),
+    name: str(raw.name, "Sản phẩm"),
+    kind,
+    model: str(raw.model),
+    brand: str(raw.brand),
+    color: str(raw.color),
+    imei: str(raw.imei),
+    cost: toIntVnd(raw.cost),
+    price: toIntVnd(raw.price),
+    qty: toIntVnd(raw.qty, kind === "cuong_luc" || kind === "sim" ? 1 : 0),
+    status,
+    costIncludesParts: Boolean(raw.costIncludesParts),
+    parts,
+    note: str(raw.note) || undefined,
+    rev: toIntVnd(raw.rev),
+    createdAt: toIntVnd(raw.createdAt, Date.now()),
+    updatedAt: raw.updatedAt ? toIntVnd(raw.updatedAt) : undefined,
+  };
+}
+
+export function adaptRawOrder(raw: Record<string, unknown>): Order | null {
+  const id = str(raw.id);
+  if (!id) return null;
+  const status: Order["status"] =
+    raw.status === "cancelled" || raw.status === "refunded" || raw.status === "partial"
+      ? raw.status
+      : "paid";
+  const items = Array.isArray(raw.items)
+    ? raw.items
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+        .map((it) => {
+          const w = it.warranty && typeof it.warranty === "object" ? (it.warranty as Record<string, unknown>) : null;
+          return {
+            productId: it.productId === null || it.productId === undefined ? null : str(it.productId),
+            ticketId: it.ticketId ? str(it.ticketId) : null,
+            sku: str(it.sku),
+            name: str(it.name),
+            kind: str(it.kind, "phu_kien"),
+            price: toIntVnd(it.price),
+            cost: toIntVnd(it.cost),
+            qty: Math.max(1, toIntVnd(it.qty, 1)),
+            imei: str(it.imei),
+            color: str(it.color),
+            paidTicketPrice:
+              it.paidTicketPrice !== undefined && it.paidTicketPrice !== null
+                ? toIntVnd(it.paidTicketPrice)
+                : null,
+            warranty: w
+              ? {
+                  id: str(w.id, "none"),
+                  months: toIntVnd(w.months),
+                  touch: Boolean(w.touch),
+                  label: str(w.label, "Không bảo hành"),
+                }
+              : undefined,
+            warrantyUntil: isYmd(it.warrantyUntil) ? it.warrantyUntil : null,
+          };
+        })
+    : [];
+
+  const discRaw = raw.discount && typeof raw.discount === "object" ? (raw.discount as Record<string, unknown>) : null;
+  const discount =
+    discRaw && toIntVnd(discRaw.amount) > 0
+      ? {
+          mode: (discRaw.mode === "percent" ? "percent" : "money") as "money" | "percent",
+          input: Number(discRaw.input) || 0,
+          amount: toIntVnd(discRaw.amount),
+          phoneSubtotal: toIntVnd(discRaw.phoneSubtotal),
+        }
+      : undefined;
+
+  return {
+    id,
+    ref: str(raw.ref, id),
+    date: isYmd(raw.date) ? raw.date : todayYmd(),
+    createdAt: toIntVnd(raw.createdAt, Date.now()),
+    customerName: str(raw.customerName),
+    customerPhone: str(raw.customerPhone),
+    items,
+    total: toIntVnd(raw.total),
+    costBasisTotal:
+      typeof raw.costBasisTotal === "number" && raw.costBasisTotal > 0
+        ? toIntVnd(raw.costBasisTotal)
+        : undefined,
+    discount,
+    method: str(raw.method, "tien_mat"),
+    note: str(raw.note),
+    warrantyMonths: toIntVnd(raw.warrantyMonths),
+    touchWarranty: Boolean(raw.touchWarranty),
+    cashId: raw.cashId ? str(raw.cashId) : null,
+    linkedTicketId: raw.linkedTicketId ? str(raw.linkedTicketId) : null,
+    status,
+    statusBeforeCancel:
+      raw.statusBeforeCancel === "partial" || raw.statusBeforeCancel === "paid"
+        ? raw.statusBeforeCancel
+        : undefined,
+    dueDate: isYmd(raw.dueDate) ? raw.dueDate : null,
+    cancelledAt: raw.cancelledAt ? toIntVnd(raw.cancelledAt) : undefined,
+    cancelReason: str(raw.cancelReason) || undefined,
+    cancelledBy: str(raw.cancelledBy) || undefined,
+    refundAmount:
+      raw.refundAmount !== undefined && raw.refundAmount !== null ? toIntVnd(raw.refundAmount) : undefined,
+    refundMethod: str(raw.refundMethod) || undefined,
+    refundDate: isYmd(raw.refundDate) ? raw.refundDate : undefined,
+    refundedAt: raw.refundedAt ? toIntVnd(raw.refundedAt) : undefined,
+    refundCashId: raw.refundCashId ? str(raw.refundCashId) : null,
+    restoredAt: raw.restoredAt ? toIntVnd(raw.restoredAt) : undefined,
+    restoredBy: str(raw.restoredBy) || undefined,
+    rev: toIntVnd(raw.rev),
+  };
+}
+
+export function adaptRawTicket(raw: Record<string, unknown>): RepairTicket | null {
+  const id = str(raw.id);
+  if (!id) return null;
+  const validStatuses = ["nhan_may", "dang_kiem_tra", "cho_linh_kien", "dang_sua", "sua_xong", "da_tra", "cancelled"];
+  const status = (validStatuses.includes(str(raw.status)) ? str(raw.status) : "nhan_may") as RepairTicket["status"];
+
+  const parts = Array.isArray(raw.parts)
+    ? raw.parts
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+        .map((p) => ({
+          id: p.id ? str(p.id) : undefined,
+          name: str(p.name),
+          cost: toIntVnd(p.cost),
+          sale: toIntVnd(p.sale),
+          productId: p.productId ? str(p.productId) : null,
+          src: p.src ? str(p.src) : undefined,
+        }))
+    : [];
+
+  return {
+    id,
+    date: isYmd(raw.date) ? raw.date : todayYmd(),
+    createdAt: toIntVnd(raw.createdAt, Date.now()),
+    status,
+    model: str(raw.model, "Không rõ đời máy"),
+    imei: str(raw.imei),
+    color: str(raw.color),
+    customerName: str(raw.customerName),
+    customerPhone: str(raw.customerPhone),
+    intake: str(raw.intake),
+    note: str(raw.note),
+    partsNote: str(raw.partsNote),
+    unlockPassword: str(raw.unlockPassword),
+    conditionTags: Array.isArray(raw.conditionTags) ? raw.conditionTags.map((x) => str(x)) : [],
+    accessories: Array.isArray(raw.accessories) ? raw.accessories.map((x) => str(x)) : [],
+    conditionSummary: str(raw.conditionSummary) || undefined,
+    repairDirection: str(raw.repairDirection) || undefined,
+    parts,
+    laborFee: toIntVnd(raw.laborFee),
+    costTotal: parts.reduce((s, p) => s + p.cost, 0),
+    price: toIntVnd(raw.price),
+    costBasisTotal:
+      typeof raw.costBasisTotal === "number" && raw.costBasisTotal > 0
+        ? toIntVnd(raw.costBasisTotal)
+        : undefined,
+    warrantyMonths: toIntVnd(raw.warrantyMonths),
+    warrantyTest7: Boolean(raw.warrantyTest7),
+    warrantyUntil: isYmd(raw.warrantyUntil) ? raw.warrantyUntil : null,
+    returnDate: isYmd(raw.returnDate) ? raw.returnDate : null,
+    paidAt:
+      typeof raw.paidAt === "number" || typeof raw.paidAt === "string" ? raw.paidAt : null,
+    expectedReturnDate: isYmd(raw.expectedReturnDate) ? raw.expectedReturnDate : null,
+    dueDate: isYmd(raw.dueDate) ? raw.dueDate : null,
+    method: str(raw.method, "tien_mat"),
+    paymentMethod:
+      raw.paymentMethod === "cong_no" || raw.paymentMethod === "tien_mat" || raw.paymentMethod === "chuyen_khoan"
+        ? raw.paymentMethod
+        : undefined,
+    paymentModel: raw.paymentModel === "debt" ? "debt" : null,
+    linkedOrderId: raw.linkedOrderId ? str(raw.linkedOrderId) : null,
+    payOrderId: raw.payOrderId ? str(raw.payOrderId) : null,
+    cashId: raw.cashId ? str(raw.cashId) : null,
+    pinUsedIds: Array.isArray(raw.pinUsedIds) ? raw.pinUsedIds.map((x) => str(x)) : null,
+    partUsedIds: Array.isArray(raw.partUsedIds) ? raw.partUsedIds.map((x) => str(x)) : null,
+    cancelledAt: raw.cancelledAt ? toIntVnd(raw.cancelledAt) : undefined,
+    cancelReason: str(raw.cancelReason) || undefined,
+    cancelledBy: str(raw.cancelledBy) || undefined,
+    refundAmount: raw.refundAmount !== undefined && raw.refundAmount !== null ? toIntVnd(raw.refundAmount) : undefined,
+    refundMethod: str(raw.refundMethod) || undefined,
+    refundDate: isYmd(raw.refundDate) ? raw.refundDate : undefined,
+    refundedAt: raw.refundedAt ? toIntVnd(raw.refundedAt) : undefined,
+    refundCashId: raw.refundCashId ? str(raw.refundCashId) : null,
+    priceBeforeCancel: raw.priceBeforeCancel !== undefined ? toIntVnd(raw.priceBeforeCancel) : undefined,
+    totalCollected: raw.totalCollected !== undefined ? toIntVnd(raw.totalCollected) : undefined,
+    totalRefunded: raw.totalRefunded !== undefined ? toIntVnd(raw.totalRefunded) : undefined,
+    remainingAmount: raw.remainingAmount !== undefined ? toIntVnd(raw.remainingAmount) : undefined,
+    retainedAmount: raw.retainedAmount !== undefined ? toIntVnd(raw.retainedAmount) : undefined,
+    refundedParts: Array.isArray(raw.refundedParts)
+      ? raw.refundedParts
+          .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+          .map((p) => ({ productId: p.productId ? str(p.productId) : null, name: str(p.name), qty: Math.max(0, toIntVnd(p.qty, 1)), note: str(p.note) || undefined }))
+          .filter((p) => Boolean(p.productId) || Boolean(p.name))
+      : undefined,
+    rev: toIntVnd(raw.rev),
+  };
+}
+
+export function adaptRawCash(raw: Record<string, unknown>): CashEntry | null {
+  const id = str(raw.id);
+  if (!id) return null;
+  const kind: CashEntry["kind"] = raw.kind === "chi" ? "chi" : "thu";
+  const validCat = ["operating", "inventory_purchase", "capital", "other"];
+  const category = validCat.includes(str(raw.category)) ? (str(raw.category) as CashEntry["category"]) : undefined;
+
+  return {
+    id,
+    kind,
+    amount: toIntVnd(raw.amount),
+    method: str(raw.method, "tien_mat"),
+    note: str(raw.note),
+    date: isYmd(raw.date) ? raw.date : todayYmd(),
+    category,
+    orderId: raw.orderId ? str(raw.orderId) : null,
+    orderPaymentId: raw.orderPaymentId ? str(raw.orderPaymentId) : null,
+    ticketId: raw.ticketId ? str(raw.ticketId) : null,
+    ticketPaymentId: raw.ticketPaymentId ? str(raw.ticketPaymentId) : null,
+    idemKey: raw.idemKey ? str(raw.idemKey) : undefined,
+    createdAt: toIntVnd(raw.createdAt, Date.now()),
+  };
+}
+
+export function normalizeBackupToDataset(payload: HqBackupPayload): {
+  products: Product[];
+  orders: Order[];
+  tickets: RepairTicket[];
+  cash: CashEntry[];
+  tomb: Record<string, number | string>;
+} {
+  return {
+    products: payload.data.products.map(adaptRawProduct).filter((x): x is Product => x !== null),
+    orders: payload.data.orders.map(adaptRawOrder).filter((x): x is Order => x !== null),
+    tickets: payload.data.tickets.map(adaptRawTicket).filter((x): x is RepairTicket => x !== null),
+    cash: payload.data.cash.map(adaptRawCash).filter((x): x is CashEntry => x !== null),
+    tomb: payload.data.tomb ?? {},
+  };
+}
+
+export function createHqBackupPayload(dataset: StoreDataset): HqBackupPayload {
+  return {
+    format: HQ_BACKUP_FORMAT,
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    storeId: dataset.storeId || "tiemmay",
+    scope: "kho",
+    data: {
+      products: dataset.products as unknown as Record<string, unknown>[],
+      orders: dataset.orders as unknown as Record<string, unknown>[],
+      tickets: dataset.tickets as unknown as Record<string, unknown>[],
+      cash: dataset.cash as unknown as Record<string, unknown>[],
+      tomb: dataset.tomb ?? {},
+    },
+  };
+}
+
+// ============================================================================
+// ĐỐI CHIẾU & GỘP AN TOÀN KHÔNG ĐÈ DỮ LIỆU (MERGE SAFE + RECONCILIATION)
+// ============================================================================
+
+export interface CollectionDiff {
+  label: string;
+  currentCount: number;
+  incomingCount: number;
+  toAddCount: number;
+  existingSameCount: number;
+  existingDifferentCount: number;
+}
+
+export interface BackupReconciliationPreview {
+  exportedAt: string;
+  storeId: string;
+  scope: string;
+  diffs: {
+    products: CollectionDiff;
+    orders: CollectionDiff;
+    tickets: CollectionDiff;
+    cash: CollectionDiff;
+  };
+  /** Chốt chặn khôi phục chế độ Thay toàn bộ khi file có ít hơn 1/2 số đơn hiện tại (hiện tại ≥ 10) */
+  replaceGuardTriggered: boolean;
+  /** Đối chiếu số liệu tài chính của file sao lưu (năm hiện hành / toàn năm 2026) */
+  incomingFinancials: {
+    year: number;
+    revenue: number;
+    grossProfit: number;
+    netProfit: number;
+    thu: number;
+    chiCash: number;
+    vonBan: number;
+    allTimeBalance: number;
+    debtTotal: number;
+    stockValue: number;
+    reconciled: boolean;
+    refundedOrderCount: number;
+    partialOrderCount: number;
+  };
+  /** Đối chiếu tài chính dự kiến SAU KHI GỘP KHÔNG ĐÈ */
+  mergedFinancials: {
+    year: number;
+    revenue: number;
+    grossProfit: number;
+    netProfit: number;
+    allTimeBalance: number;
+    debtTotal: number;
+    stockValue: number;
+    reconciled: boolean;
+  };
+}
+
+function diffCollection<T extends { id: string }>(
+  label: string,
+  current: readonly T[],
+  incoming: readonly T[],
+): CollectionDiff {
+  const curMap = new Map(current.map((x) => [x.id, x]));
+  let toAddCount = 0;
+  let existingSameCount = 0;
+  let existingDifferentCount = 0;
+
+  for (const item of incoming) {
+    const existing = curMap.get(item.id);
+    if (!existing) {
+      toAddCount += 1;
+    } else if (JSON.stringify(existing) === JSON.stringify(item)) {
+      existingSameCount += 1;
+    } else {
+      existingDifferentCount += 1;
+    }
+  }
+
+  return {
+    label,
+    currentCount: current.length,
+    incomingCount: incoming.length,
+    toAddCount,
+    existingSameCount,
+    existingDifferentCount,
+  };
+}
+
+/**
+ * Gộp bản sao lưu theo nguyên tắc **KHÔNG GHI ĐÈ DỮ LIỆU ĐANG CÓ (`merge_safe`)**:
+ * - Mọi bản ghi đã có trong `current` (trùng `id`) đều được GIỮ NGUYÊN 100%.
+ * - Chỉ bổ sung các bản ghi có `id` mới từ tệp sao lưu.
+ * - Không bao giờ xóa bản ghi hiện có bằng tombstone.
+ */
+export function mergeDatasetsNonDestructive(
+  current: Pick<StoreDataset, "products" | "orders" | "tickets" | "cash" | "tomb">,
+  incoming: Pick<StoreDataset, "products" | "orders" | "tickets" | "cash" | "tomb">,
+): {
+  products: Product[];
+  orders: Order[];
+  tickets: RepairTicket[];
+  cash: CashEntry[];
+  tomb: Record<string, number | string>;
+  added: { products: number; orders: number; tickets: number; cash: number };
+  skippedExisting: { products: number; orders: number; tickets: number; cash: number };
+} {
+  const mergeList = <T extends { id: string }>(cur: readonly T[], inc: readonly T[]) => {
+    const seen = new Set(cur.map((x) => x.id));
+    const merged = [...cur];
+    let added = 0;
+    let skipped = 0;
+    for (const item of inc) {
+      if (seen.has(item.id)) {
+        skipped += 1;
+        continue;
+      }
+      seen.add(item.id);
+      merged.push(item);
+      added += 1;
+    }
+    return { merged, added, skipped };
+  };
+
+  const p = mergeList(current.products, incoming.products);
+  const o = mergeList(current.orders, incoming.orders);
+  const t = mergeList(current.tickets, incoming.tickets);
+  const c = mergeList(current.cash, incoming.cash);
+
+  return {
+    products: p.merged,
+    orders: o.merged,
+    tickets: t.merged,
+    cash: c.merged,
+    tomb: { ...(incoming.tomb ?? {}), ...(current.tomb ?? {}) },
+    added: { products: p.added, orders: o.added, tickets: t.added, cash: c.added },
+    skippedExisting: { products: p.skipped, orders: o.skipped, tickets: t.skipped, cash: c.skipped },
+  };
+}
+
+export function isRestoreBlocked(currentOrderCount: number, incomingOrderCount: number): boolean {
+  return currentOrderCount >= RESTORE_GUARD_MIN_ORDERS && incomingOrderCount * 2 < currentOrderCount;
+}
+
+export function previewBackupReconciliation(
+  current: StoreDataset,
+  payload: HqBackupPayload,
+): BackupReconciliationPreview {
+  const incoming = normalizeBackupToDataset(payload);
+  const year = Number(todayYmd().slice(0, 4));
+  const period = { year, month: "all" as const };
+
+  const incCb = computeCashbookSummary(incoming.orders, incoming.tickets, incoming.cash, period, "collect");
+  const incDash = computeDashboardSummary(incoming.products, incoming.orders, incoming.tickets, incoming.cash, period);
+
+  const merged = mergeDatasetsNonDestructive(current, incoming);
+  const mergedCb = computeCashbookSummary(merged.orders, merged.tickets, merged.cash, period, "collect");
+  const mergedDash = computeDashboardSummary(merged.products, merged.orders, merged.tickets, merged.cash, period);
+
+  return {
+    exportedAt: payload.exportedAt,
+    storeId: payload.storeId || "tiemmay",
+    scope: payload.scope || "kho",
+    diffs: {
+      products: diffCollection("Sản phẩm", current.products, incoming.products),
+      orders: diffCollection("Đơn hàng", current.orders, incoming.orders),
+      tickets: diffCollection("Phiếu sửa chữa", current.tickets, incoming.tickets),
+      cash: diffCollection("Dòng sổ quỹ", current.cash, incoming.cash),
+    },
+    replaceGuardTriggered: isRestoreBlocked(current.orders.length, incoming.orders.length),
+    incomingFinancials: {
+      year,
+      revenue: incDash.revenue,
+      grossProfit: incCb.profitGross,
+      netProfit: incCb.profitNet,
+      thu: incCb.thu,
+      chiCash: incCb.chiCash,
+      vonBan: incCb.vonBan,
+      allTimeBalance: incCb.allTimeBalance,
+      debtTotal: incCb.debtTotal,
+      stockValue: incDash.stockValue,
+      reconciled: incCb.reconciled,
+      refundedOrderCount: incoming.orders.filter((o) => o.status === "refunded").length,
+      partialOrderCount: incoming.orders.filter((o) => o.status === "partial").length,
+    },
+    mergedFinancials: {
+      year,
+      revenue: mergedDash.revenue,
+      grossProfit: mergedCb.profitGross,
+      netProfit: mergedCb.profitNet,
+      allTimeBalance: mergedCb.allTimeBalance,
+      debtTotal: mergedCb.debtTotal,
+      stockValue: mergedDash.stockValue,
+      reconciled: mergedCb.reconciled,
+    },
+  };
+}

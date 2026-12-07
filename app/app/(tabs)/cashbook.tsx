@@ -1,0 +1,380 @@
+import React, { useMemo, useState } from "react";
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { ConfirmModal } from "@/components/confirm-modal";
+import { MoneyInput } from "@/components/money-input";
+import { PeriodBar, ToastBanner } from "@/components/period-bar";
+import { ScreenContainer } from "@/components/screen-container";
+import { IconSymbol } from "@/components/ui/icon-symbol";
+import { useColors } from "@/hooks/use-colors";
+import { useStore } from "@/lib/store-provider";
+import {
+  CASH_CATEGORY_LABELS,
+  computeCashbookSummary,
+  formatDisplayDate,
+  formatVnd,
+  type CashCategory,
+  type PaymentMethod,
+} from "@/shared/money-engine";
+
+export default function CashbookScreen() {
+  const colors = useColors();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 860;
+  const {
+    dataset,
+    period,
+    cashbookMode,
+    setCashbookMode,
+    syncing,
+    addManualCash,
+    deleteManualCash,
+  } = useStore();
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [kind, setKind] = useState<"thu" | "chi">("chi");
+  const [amount, setAmount] = useState(0);
+  const [method, setMethod] = useState<PaymentMethod>("tien_mat");
+  const [category, setCategory] = useState<CashCategory>("operating");
+  const [note, setNote] = useState("");
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  // Giữ dòng chi hoàn tiền để sổ quỹ cân và còn audit. Chỉ ẩn dòng thu
+  // gốc của đơn/phiếu đã hủy hoặc hoàn khỏi chế độ giao dịch đang hoạt động.
+  const visibleCash = useMemo(
+    () => {
+      const hiddenOrderIds = new Set(
+        (dataset?.orders ?? [])
+          .filter((o) => o.status === "cancelled" || o.status === "refunded")
+          .map((o) => o.id),
+      );
+      return (dataset?.cash ?? []).filter(
+        (c) => {
+          const hiddenOrder = Boolean(c.orderId && hiddenOrderIds.has(c.orderId));
+          const auditTicket = c.note?.startsWith("Phiếu đã hủy —") === true;
+          return c.kind === "chi" || (!hiddenOrder && !auditTicket);
+        },
+      );
+    },
+    [dataset?.cash, dataset?.orders],
+  );
+
+  const summary = useMemo(() => {
+    if (!dataset) return null;
+    return computeCashbookSummary(dataset.orders, dataset.tickets, visibleCash, period, cashbookMode);
+  }, [cashbookMode, dataset, period, visibleCash]);
+
+  async function handleAddCash() {
+    await addManualCash({ kind, amount, method, category, note });
+    setAddOpen(false);
+    setAmount(0);
+    setNote("");
+  }
+
+  return (
+    <ScreenContainer>
+      <ToastBanner />
+      <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
+        <View style={styles.headerRow}>
+          <Text style={[styles.pageTitle, { color: colors.foreground }]}>Sổ quỹ</Text>
+          <Pressable
+            onPress={() => setAddOpen(true)}
+            style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
+          >
+            <IconSymbol name="plus" size={16} color="#FFFFFF" />
+            <Text style={styles.primaryBtnText}>Ghi thu / chi</Text>
+          </Pressable>
+        </View>
+
+        <PeriodBar />
+
+        {/* Chuyển đổi 2 chế độ tháng: Tháng thu thật vs Tháng đơn gốc */}
+        <View style={[styles.modeBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Pressable
+            onPress={() => setCashbookMode("collect")}
+            style={[
+              styles.modeBtn,
+              { backgroundColor: cashbookMode === "collect" ? colors.foreground : "transparent" },
+            ]}
+          >
+            <Text
+              style={[
+                styles.modeBtnText,
+                { color: cashbookMode === "collect" ? colors.background : colors.foreground },
+              ]}
+            >
+              Theo ngày thu tiền thật
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setCashbookMode("order")}
+            style={[
+              styles.modeBtn,
+              { backgroundColor: cashbookMode === "order" ? colors.foreground : "transparent" },
+            ]}
+          >
+            <Text
+              style={[
+                styles.modeBtnText,
+                { color: cashbookMode === "order" ? colors.background : colors.foreground },
+              ]}
+            >
+              Theo ngày đơn / phiếu gốc
+            </Text>
+          </Pressable>
+        </View>
+
+        {summary ? (
+          <>
+            {/* Bảng tổng hợp 6 chỉ số khớp 100% */}
+            <View style={[styles.heroPanel, { backgroundColor: "#1C2026", borderColor: "#2E3540" }]}>
+              <View style={styles.heroRow}>
+                <View style={styles.heroCell}>
+                  <Text style={styles.heroLbl}>ĐẦU KỲ</Text>
+                  <Text style={styles.heroVal}>{formatVnd(summary.openingBalance)}</Text>
+                </View>
+                <View style={styles.heroCell}>
+                  <Text style={styles.heroLbl}>TỔNG THU</Text>
+                  <Text style={[styles.heroVal, { color: "#34D399" }]}>+{formatVnd(summary.thu)}</Text>
+                </View>
+                <View style={styles.heroCell}>
+                  <Text style={styles.heroLbl}>CHI TIỀN / CK</Text>
+                  <Text style={[styles.heroVal, { color: "#F87171" }]}>−{formatVnd(summary.chiCash)}</Text>
+                </View>
+              </View>
+
+              <View style={styles.divider} />
+
+              <View style={styles.heroRow}>
+                <View style={styles.heroCell}>
+                  <Text style={styles.heroLbl}>CUỐI KỲ (THỰC KÉT)</Text>
+                  <Text style={[styles.heroVal, { color: "#FFFFFF" }]}>{formatVnd(summary.endBalance)}</Text>
+                </View>
+                <View style={styles.heroCell}>
+                  <Text style={styles.heroLbl}>VỐN HÀNG BÁN</Text>
+                  <Text style={styles.heroVal}>{formatVnd(summary.vonBan)}</Text>
+                </View>
+                <View style={styles.heroCell}>
+                  <Text style={styles.heroLbl}>LỜI RÒNG</Text>
+                  <Text style={[styles.heroVal, { color: summary.profitNet >= 0 ? "#34D399" : "#F87171" }]}>
+                    {formatVnd(summary.profitNet)}
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={styles.formulaNote}>
+                {summary.reconciled ? "✓ Khớp tuyệt đối:" : "⚠ Kiểm tra:"} Cuối kỳ ({formatVnd(summary.endBalance)}) = Đầu kỳ ({formatVnd(summary.openingBalance)}) + Thu ({formatVnd(summary.thu)}) − Chi ({formatVnd(summary.chiCash)}) · Nợ kỳ này: {formatVnd(summary.debtTotal)}
+              </Text>
+            </View>
+
+            {/* Danh sách dòng sổ quỹ */}
+            <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+                Chi tiết sổ cái ({summary.entries.length} dòng)
+              </Text>
+              {summary.entries.length === 0 ? (
+                <Text style={{ color: colors.muted, fontSize: 13, paddingVertical: 14 }}>
+                  Chưa có dòng thu/chi nào trong kỳ này.
+                </Text>
+              ) : (
+                summary.entries.map((entry) => {
+                  const displayYmd = cashbookMode === "order" ? entry.originYmd : entry.collectYmd;
+                  return (
+                    <View key={entry.id} style={[styles.entryRow, { borderBottomColor: colors.border }]}>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={[styles.entryNote, { color: colors.foreground }]}>{entry.note}</Text>
+                        <Text style={[styles.entryMeta, { color: colors.muted }]}>
+                          {formatDisplayDate(displayYmd)} ·{" "}
+                          {entry.method === "chuyen_khoan" ? "Chuyển khoản" : "Tiền mặt"}
+                          {entry.category ? ` · ${CASH_CATEGORY_LABELS[entry.category]}` : ""}
+                        </Text>
+                      </View>
+                      <View style={styles.numsCol}>
+                        {entry.thu > 0 ? (
+                          <Text style={[styles.amtText, { color: colors.success }]}>+{formatVnd(entry.thu)}</Text>
+                        ) : null}
+                        {entry.chi > 0 ? (
+                          <Text style={[styles.amtText, { color: colors.error }]}>−{formatVnd(entry.chi)}</Text>
+                        ) : null}
+                        <Text style={[styles.subNum, { color: colors.muted }]}>
+                          Gốc: {entry.cost === null ? "—" : formatVnd(entry.cost)} · Lời:{" "}
+                          {entry.profit === null ? "—" : formatVnd(entry.profit)}
+                        </Text>
+                      </View>
+                      {entry.deletable && entry.cashEntryId ? (
+                        <Pressable
+                          onPress={() => setDeleteId(entry.cashEntryId!)}
+                          style={[styles.delBtn, { borderColor: colors.border }]}
+                        >
+                          <IconSymbol name="trash.fill" size={16} color={colors.error} />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  );
+                })
+              )}
+            </View>
+          </>
+        ) : null}
+      </ScrollView>
+
+      {/* Modal Ghi thu/chi tay */}
+      <Modal visible={addOpen} transparent animationType="fade" onRequestClose={() => setAddOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Ghi phiếu thu / chi thủ công</Text>
+            <View style={styles.twoCol}>
+              {(["chi", "thu"] as const).map((k) => (
+                <Pressable
+                  key={k}
+                  onPress={() => setKind(k)}
+                  style={[
+                    styles.methodBtn,
+                    {
+                      backgroundColor: kind === k ? (k === "thu" ? colors.success : colors.error) : colors.background,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: kind === k ? "#FFFFFF" : colors.foreground, fontWeight: "700" }}>
+                    {k === "thu" ? "+ Khoản thu" : "− Khoản chi"}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <MoneyInput label="Số tiền" value={amount} onChangeValue={setAmount} />
+
+            <View style={styles.twoCol}>
+              {(["tien_mat", "chuyen_khoan"] as PaymentMethod[]).map((m) => (
+                <Pressable
+                  key={m}
+                  onPress={() => setMethod(m)}
+                  style={[
+                    styles.methodBtn,
+                    {
+                      backgroundColor: method === m ? colors.foreground : colors.background,
+                      borderColor: method === m ? colors.foreground : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: method === m ? colors.background : colors.foreground, fontWeight: "700" }}>
+                    {m === "tien_mat" ? "Tiền mặt" : "Chuyển khoản"}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>Phân loại kế toán:</Text>
+              <View style={styles.catGrid}>
+                {(Object.keys(CASH_CATEGORY_LABELS) as CashCategory[]).map((cat) => {
+                  const active = category === cat;
+                  return (
+                    <Pressable
+                      key={cat}
+                      onPress={() => setCategory(cat)}
+                      style={[
+                        styles.catChip,
+                        {
+                          backgroundColor: active ? colors.primary : colors.background,
+                          borderColor: active ? colors.primary : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: active ? "#FFFFFF" : colors.foreground, fontSize: 12, fontWeight: "600" }}>
+                        {CASH_CATEGORY_LABELS[cat]}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <TextInput
+              value={note}
+              onChangeText={setNote}
+              placeholder="Nội dung chi tiết (VD: Tiền điện, nhập linh kiện...)"
+              placeholderTextColor={colors.muted}
+              style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+            />
+
+            <View style={styles.modalActions}>
+              <Pressable onPress={() => setAddOpen(false)} style={[styles.mBtn, { borderColor: colors.border }]}>
+                <Text style={{ color: colors.foreground, fontWeight: "600" }}>Hủy</Text>
+              </Pressable>
+              <Pressable
+                disabled={syncing}
+                onPress={handleAddCash}
+                style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+              >
+                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Lưu sổ quỹ</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <ConfirmModal
+        visible={Boolean(deleteId)}
+        title="Xóa dòng sổ quỹ thủ công?"
+        message="Chỉ các dòng thu/chi ghi tay mới được phép xóa. Hành động này sẽ cập nhật ngay Số dư và Lời ròng."
+        confirmLabel="Xóa dòng này"
+        destructive
+        busy={syncing}
+        onCancel={() => setDeleteId(null)}
+        onConfirm={async () => {
+          if (!deleteId) return;
+          await deleteManualCash(deleteId);
+          setDeleteId(null);
+        }}
+      />
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 16, paddingBottom: 32, gap: 12 },
+  containerWide: { maxWidth: 1120, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
+  headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  pageTitle: { fontSize: 22, fontWeight: "800" },
+  primaryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10 },
+  primaryBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  modeBar: { flexDirection: "row", borderWidth: 1, borderRadius: 12, padding: 4, gap: 4 },
+  modeBtn: { flex: 1, paddingVertical: 9, borderRadius: 9, alignItems: "center" },
+  modeBtnText: { fontSize: 12, fontWeight: "700" },
+  heroPanel: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 12 },
+  heroRow: { flexDirection: "row", gap: 10 },
+  heroCell: { flex: 1 },
+  heroLbl: { color: "#9CA3AF", fontSize: 10, fontWeight: "700", letterSpacing: 0.6 },
+  heroVal: { color: "#F3F4F6", fontSize: 15, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
+  divider: { height: 1, backgroundColor: "#2E3540" },
+  formulaNote: { color: "#D1D5DB", fontSize: 11, lineHeight: 16 },
+  panel: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 },
+  sectionTitle: { fontSize: 15, fontWeight: "700" },
+  entryRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 10 },
+  entryNote: { fontSize: 13, fontWeight: "700" },
+  entryMeta: { fontSize: 11 },
+  numsCol: { alignItems: "flex-end", gap: 2 },
+  amtText: { fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  subNum: { fontSize: 11, fontVariant: ["tabular-nums"] },
+  delBtn: { width: 34, height: 34, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.6)", justifyContent: "center", alignItems: "center", padding: 18 },
+  modalCard: { width: "100%", maxWidth: 460, borderWidth: 1, borderRadius: 16, padding: 18, gap: 12 },
+  modalTitle: { fontSize: 17, fontWeight: "800" },
+  twoCol: { flexDirection: "row", gap: 8 },
+  methodBtn: { flex: 1, height: 42, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  catGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  catChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
+  textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },
+  modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
+  mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+});

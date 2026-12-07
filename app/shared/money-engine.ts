@@ -1,0 +1,1931 @@
+/**
+ * shared/money-engine.ts
+ * -----------------------------------------------------------------------------
+ * LÕI TÍNH TIỀN MỚI HOÀN TOÀN CHO TIỆM MÁY (Single Source of Truth)
+ *
+ * Nguyên tắc bất biến:
+ * 1. Chỉ tính tiền ĐÃ THU THẬT (collected cash). Khoản chưa thu là Công nợ (`balanceDue`).
+ * 2. Tiền VNĐ là số nguyên tuyệt đối (không làm tròn sai lệch khi lưu).
+ * 3. Mọi ngày tháng chuẩn hóa theo múi giờ Việt Nam (Asia/Ho_Chi_Minh, +07:00).
+ * 4. Một Sổ cái duy nhất (`buildFinancialState`) phục vụ đồng bộ 100% cho:
+ *    - Tổng quan (Dashboard)
+ *    - Sổ quỹ (Cashbook — cả 2 chế độ: Tháng thu thật `collect` & Tháng đơn gốc `order`)
+ *    - Đơn hàng (Orders — gồm Hủy, Hoàn tiền & Khôi phục đơn đã hoàn tiền)
+ *    - Sửa chữa (Repairs — 6 trạng thái, trả trước & thu nợ nhiều lần)
+ *    - Khách hàng (Customers — gom theo SĐT chuẩn hóa, không đếm trùng phiếu-đơn)
+ * 5. Đẳng thức đối chiếu luôn đúng đến từng đồng:
+ *    - Σ(cột Thu)            === Hero Tổng thu
+ *    - Σ(cột Gốc)            === Hero Tổng Gốc & Chi phí (Chi tay + Vốn hàng bán)
+ *    - Σ(cột Lời)            === Hero Lời gộp
+ *    - Lời ròng              === Lời gộp − Chi phí hoạt động
+ *    - Số dư cuối kỳ         === Số dư đầu kỳ + Tổng thu − Chi tiền mặt/CK
+ *    - Tổng nợ Sổ quỹ        === Tổng nợ Khách hàng === Nợ đơn + Nợ phiếu − Phần trùng link
+ */
+
+// ============================================================================
+// 1. KIỂU DỮ LIỆU CHUẨN
+// ============================================================================
+
+export type ProductKind =
+  | "may_iphone"
+  | "may_android"
+  | "pin"
+  | "linh_kien"
+  | "phu_kien"
+  | "cuong_luc"
+  | "sim"
+  | "dich_vu";
+
+export type ProductStatus = "trong_kho" | "da_ban" | "het_hang";
+
+export type PaymentMethod = "tien_mat" | "chuyen_khoan";
+export type TicketPaymentIntent = PaymentMethod | "cong_no";
+
+export type OrderStatus = "paid" | "partial" | "cancelled" | "refunded";
+export type TicketStatus =
+  | "nhan_may"
+  | "dang_kiem_tra"
+  | "cho_linh_kien"
+  | "dang_sua"
+  | "sua_xong"
+  | "da_tra"
+  | "cancelled";
+
+export type CashKind = "thu" | "chi";
+export type CashCategory = "operating" | "inventory_purchase" | "capital" | "other";
+export type DiscountMode = "money" | "percent";
+export type CashbookMonthMode = "collect" | "order";
+
+export interface MachinePart {
+  name: string;
+  cost: number;
+}
+
+export interface Product {
+  id: string;
+  sku: string;
+  name: string;
+  kind: ProductKind;
+  model: string;
+  brand: string;
+  color: string;
+  imei: string;
+  cost: number;
+  price: number;
+  qty: number;
+  status: ProductStatus;
+  costIncludesParts?: boolean;
+  parts?: MachinePart[];
+  note?: string;
+  rev: number;
+  createdAt: number;
+  updatedAt?: number;
+}
+
+export interface WarrantyInfo {
+  id: string;
+  months: number;
+  touch: boolean;
+  label: string;
+}
+
+export interface OrderItem {
+  productId: string | null;
+  ticketId?: string | null;
+  sku: string;
+  name: string;
+  kind: string;
+  price: number;
+  cost: number;
+  qty: number;
+  imei: string;
+  color: string;
+  paidTicketPrice?: number | null;
+  warranty?: WarrantyInfo;
+  warrantyUntil?: string | null;
+}
+
+export interface OrderDiscount {
+  mode: DiscountMode;
+  input: number;
+  amount: number;
+  phoneSubtotal: number;
+}
+
+export interface Order {
+  id: string;
+  ref: string;
+  date: string; // YYYY-MM-DD (giờ VN)
+  createdAt: number;
+  customerName: string;
+  customerPhone: string;
+  items: OrderItem[];
+  total: number;
+  costBasisTotal?: number;
+  discount?: OrderDiscount;
+  method: string;
+  note: string;
+  warrantyMonths: number;
+  touchWarranty: boolean;
+  cashId?: string | null;
+  linkedTicketId?: string | null;
+  status: OrderStatus;
+  statusBeforeCancel?: "paid" | "partial";
+  dueDate?: string | null;
+  cancelledAt?: number;
+  cancelReason?: string;
+  cancelledBy?: string;
+  refundAmount?: number;
+  refundMethod?: string;
+  refundDate?: string;
+  refundedAt?: number;
+  refundCashId?: string | null;
+  restoredAt?: number;
+  restoredBy?: string;
+  rev: number;
+}
+
+export interface TicketPart {
+  id?: string;
+  name: string;
+  cost: number;
+  sale: number;
+  productId: string | null;
+  src?: string;
+}
+
+export interface RepairTicket {
+  id: string;
+  date: string; // ngày nhận YYYY-MM-DD
+  createdAt: number;
+  status: TicketStatus;
+  model: string;
+  imei: string;
+  color: string;
+  customerName: string;
+  customerPhone: string;
+  intake: string;
+  note: string;
+  partsNote: string;
+  unlockPassword: string;
+  conditionTags: string[];
+  accessories: string[];
+  conditionSummary?: string;
+  repairDirection?: string;
+  parts: TicketPart[];
+  laborFee: number;
+  costTotal: number;
+  price: number;
+  costBasisTotal?: number;
+  warrantyMonths: number;
+  warrantyTest7: boolean;
+  warrantyUntil: string | null;
+  returnDate: string | null;
+  paidAt: string | number | null;
+  expectedReturnDate?: string | null;
+  dueDate?: string | null;
+  method: string;
+  paymentMethod?: TicketPaymentIntent;
+  paymentModel?: "debt" | null;
+  linkedOrderId?: string | null;
+  payOrderId?: string | null;
+  cashId?: string | null;
+  pinUsedIds?: string[] | null;
+  partUsedIds?: string[] | null;
+  cancelledAt?: number;
+  cancelReason?: string;
+  cancelledBy?: string;
+  refundAmount?: number;
+  refundMethod?: string;
+  refundDate?: string;
+  refundedAt?: number;
+  refundCashId?: string | null;
+  priceBeforeCancel?: number;
+  totalCollected?: number;
+  totalRefunded?: number;
+  remainingAmount?: number;
+  retainedAmount?: number;
+  refundedParts?: Array<{ productId: string | null; name: string; qty: number; note?: string }>;
+  rev: number;
+}
+
+export interface CashEntry {
+  id: string;
+  kind: CashKind;
+  amount: number;
+  method: string;
+  note: string;
+  date: string; // YYYY-MM-DD
+  category?: CashCategory;
+  orderId?: string | null;
+  orderPaymentId?: string | null;
+  ticketId?: string | null;
+  ticketPaymentId?: string | null;
+  idemKey?: string;
+  createdAt: number;
+}
+
+export interface StoreBankInfo {
+  bin: string;
+  account: string;
+  name: string;
+}
+
+export interface StoreDataset {
+  rev: number;
+  storeId: string;
+  storeName: string;
+  bank: StoreBankInfo;
+  products: Product[];
+  orders: Order[];
+  tickets: RepairTicket[];
+  cash: CashEntry[];
+  tomb?: Record<string, number | string>;
+}
+
+// ============================================================================
+// 2. HẰNG SỐ & NHÃN TIẾNG VIỆT
+// ============================================================================
+
+export const PRODUCT_KIND_LABELS: Record<ProductKind, string> = {
+  may_iphone: "iPhone",
+  may_android: "Android",
+  pin: "Pin",
+  linh_kien: "Linh kiện",
+  phu_kien: "Phụ kiện",
+  cuong_luc: "Cường lực",
+  sim: "SIM",
+  dich_vu: "Dịch vụ",
+};
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  tien_mat: "Tiền mặt",
+  chuyen_khoan: "Chuyển khoản",
+};
+
+export const TICKET_STATUS_LIST: TicketStatus[] = [
+  "nhan_may",
+  "dang_kiem_tra",
+  "cho_linh_kien",
+  "dang_sua",
+  "sua_xong",
+  "da_tra",
+  "cancelled",
+];
+
+export const TICKET_STATUS_LABELS: Record<TicketStatus, string> = {
+  nhan_may: "Nhận máy",
+  dang_kiem_tra: "Đang kiểm tra",
+  cho_linh_kien: "Chờ linh kiện",
+  dang_sua: "Đang sửa",
+  sua_xong: "Đã sửa xong",
+  da_tra: "Đã trả máy",
+  cancelled: "Đã hủy",
+};
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  paid: "Đã thanh toán",
+  partial: "Trả một phần",
+  cancelled: "Đã hủy",
+  refunded: "Đã hoàn tiền",
+};
+
+export const CASH_CATEGORY_LABELS: Record<CashCategory, string> = {
+  operating: "Chi phí hoạt động",
+  inventory_purchase: "Nhập hàng",
+  capital: "Vốn bổ sung",
+  other: "Thu / chi khác",
+};
+
+export const CONDITION_TAGS = [
+  "Máy bình thường",
+  "Máy rơi vỡ",
+  "Máy vào nước",
+  "Mất nguồn",
+  "Màn hình vỡ",
+  "Cảm ứng liệt",
+  "Pin chai/phồng",
+  "Không sạc được",
+  "Loa/mic lỗi",
+  "Camera lỗi",
+  "Lỗi phần mềm",
+  "Khác",
+] as const;
+
+export const ACCOMPANYING_ACCESSORIES = [
+  "Không có",
+  "Sạc",
+  "Cáp sạc",
+  "Ốp lưng",
+  "Thẻ nhớ",
+  "SIM",
+  "Khác",
+] as const;
+
+export const REPAIR_DIRECTIONS = ["Thay linh kiện", "Kiểm tra", "Sửa chữa"] as const;
+
+export const MIN_PRICE_FOR_WARRANTY = 150_000;
+export const MAX_TEMP_QTY_PER_ORDER = 99;
+export const MIN_FILTER_YEAR = 2026;
+
+export const WARRANTY_CHIPS = [
+  { id: "none", months: 0, label: "Không BH" },
+  { id: "m1", months: 1, label: "1 tháng" },
+  { id: "m3", months: 3, label: "3 tháng" },
+  { id: "m6", months: 6, label: "6 tháng" },
+  { id: "m12", months: 12, label: "12 tháng" },
+] as const;
+
+// ============================================================================
+// 3. TIỆN ÍCH SỐ TIỀN VNĐ, NGÀY GIỜ VIỆT NAM & CHUẨN HÓA CHUỖI
+// ============================================================================
+
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+export function toIntVnd(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.trunc(n);
+}
+
+export function formatVnd(value: unknown): string {
+  const n = Math.round(Number(value) || 0);
+  if (!Number.isFinite(n)) return "0đ";
+  const clamped = Math.max(-Number.MAX_SAFE_INTEGER, Math.min(Number.MAX_SAFE_INTEGER, n));
+  const absStr = Math.abs(clamped)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return (clamped < 0 ? "-" : "") + absStr + "đ";
+}
+
+export function formatMoneyInput(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "";
+  const raw = String(value);
+  const neg = raw.trim().startsWith("-");
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "";
+  return (neg ? "-" : "") + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+export function parseMoneyInput(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const raw = String(value);
+  const neg = raw.trim().startsWith("-");
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return null;
+  const n = Number(digits.length > 15 ? digits.slice(0, 15) : digits);
+  if (!Number.isFinite(n)) return null;
+  return neg ? -n : n;
+}
+
+export function isYmd(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+export function ymdVN(value: unknown): string | null {
+  if (typeof value === "string" && isYmd(value)) return value;
+  let ms: number | undefined;
+  if (typeof value === "number") ms = value;
+  else if (value instanceof Date) ms = value.getTime();
+  else if (typeof value === "string" && /^\d+$/.test(value.trim())) ms = Number(value.trim());
+  else if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:/.test(value)) {
+    ms = Date.parse(value.replace(" ", "T"));
+  } else return null;
+  if (ms === undefined || !Number.isFinite(ms)) return null;
+  const d = new Date(ms + VN_OFFSET_MS);
+  const pad = (x: number) => String(x).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+export function todayYmd(): string {
+  return ymdVN(Date.now())!;
+}
+
+export function addMonthsYmd(ymd: string, months: number): string | null {
+  if (!isYmd(ymd) || !Number.isInteger(months) || months <= 0) return null;
+  const [y, m, d] = ymd.split("-").map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, lastDay));
+  return target.toISOString().slice(0, 10);
+}
+
+export function addDaysYmd(ymd: string, days: number): string | null {
+  if (!isYmd(ymd) || !Number.isFinite(days)) return null;
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + Math.trunc(days))).toISOString().slice(0, 10);
+}
+
+export function formatDisplayDate(ymd: string | null | undefined): string {
+  if (!ymd || !isYmd(ymd)) return "—";
+  const [y, m, d] = ymd.split("-");
+  return `${d}/${m}/${y}`;
+}
+
+export function normalizeText(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase()
+    .trim();
+}
+
+export function stripDiacritics(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D");
+}
+
+export function digitsOnly(value: unknown): string {
+  return String(value ?? "").replace(/\D/g, "");
+}
+
+export function normalizePhone(value: unknown): string {
+  let p = digitsOnly(value);
+  if (p.startsWith("00")) p = p.slice(2);
+  if (p.startsWith("84")) {
+    if (p.length === 12 && p[2] === "0") return "0" + p.slice(3);
+    if (p.length === 11) return "0" + p.slice(2);
+    return p;
+  }
+  if (p.length === 9 && /^[35789]/.test(p)) return "0" + p;
+  return p;
+}
+
+export function matchesSearch(haystack: unknown, query: string): boolean {
+  const q = normalizeText(query);
+  if (!q) return true;
+  if (normalizeText(haystack).includes(q)) return true;
+  const compact = q.replace(/[\s().-]+/g, "");
+  if (!/^\+?\d+$/.test(compact)) return false;
+  const qDigits = digitsOnly(q);
+  const hayDigits = digitsOnly(haystack);
+  if (!qDigits || !hayDigits) return false;
+  return hayDigits.includes(qDigits) || normalizePhone(hayDigits).includes(normalizePhone(qDigits));
+}
+
+// ============================================================================
+// 4. LUẬT SẢN PHẨM, GIỎ HÀNG, GIẢM GIÁ, BẢO HÀNH & VIETQR
+// ============================================================================
+
+export function isPhoneKind(kind: string): boolean {
+  return kind === "may_iphone" || kind === "may_android";
+}
+
+export function isTempQtyKind(kind: string): boolean {
+  return kind === "cuong_luc" || kind === "sim";
+}
+
+export function isStockTracked(kind: string): boolean {
+  return !isTempQtyKind(kind) && kind !== "dich_vu";
+}
+
+export function productUnitCost(p: Pick<Product, "cost" | "costIncludesParts" | "parts">): number {
+  const base = toIntVnd(p.cost);
+  if (p.costIncludesParts) return base;
+  const partsCost = (p.parts ?? []).reduce((s, x) => s + toIntVnd(x.cost), 0);
+  return base + partsCost;
+}
+
+export function isProductSellable(p: Product | null | undefined): boolean {
+  if (!p) return false;
+  if (p.kind === "pin") return false; // Pin chỉ bán qua phiếu sửa
+  if (isPhoneKind(p.kind)) return p.status === "trong_kho" && toIntVnd(p.price) > 0;
+  if (!(toIntVnd(p.price) > 0)) return false;
+  if (isTempQtyKind(p.kind) || p.kind === "dich_vu") return true;
+  if (p.status === "da_ban" || p.status === "het_hang") return false;
+  return toIntVnd(p.qty) > 0;
+}
+
+export function maxCartQty(p: Product): number {
+  if (isPhoneKind(p.kind)) return 1;
+  if (isTempQtyKind(p.kind)) return MAX_TEMP_QTY_PER_ORDER;
+  if (p.kind === "dich_vu") return MAX_TEMP_QTY_PER_ORDER;
+  return Math.max(0, toIntVnd(p.qty));
+}
+
+export function isWarrantyEligible(kind: string, unitPrice: number): boolean {
+  if (isTempQtyKind(kind) || kind === "dich_vu") return false;
+  return toIntVnd(unitPrice) >= MIN_PRICE_FOR_WARRANTY;
+}
+
+export function resolveWarranty(id: string | undefined, kind: string, unitPrice: number): WarrantyInfo {
+  if (!isWarrantyEligible(kind, unitPrice)) {
+    return { id: "none", months: 0, touch: false, label: "Không bảo hành" };
+  }
+  const map: Record<string, number> = { m1: 1, m3: 3, m6: 6, m12: 12 };
+  const months = id && Object.prototype.hasOwnProperty.call(map, id) ? map[id] : 0;
+  if (months > 0) {
+    return { id: id!, months, touch: false, label: `BH ${months} tháng` };
+  }
+  return { id: "none", months: 0, touch: false, label: "Không bảo hành" };
+}
+
+export function calcPhoneDiscount(
+  mode: DiscountMode,
+  input: number,
+  phoneSubtotal: number,
+): OrderDiscount | undefined {
+  const pt = Math.max(0, toIntVnd(phoneSubtotal));
+  if (pt <= 0 || !Number.isFinite(input) || input <= 0) return undefined;
+  const amount =
+    mode === "percent"
+      ? Math.min(pt, Math.round((pt * Math.min(100, input)) / 100))
+      : Math.min(pt, Math.trunc(input));
+  if (amount <= 0) return undefined;
+  return { mode, input, amount, phoneSubtotal: pt };
+}
+
+export function percentFromAmount(amount: number, total: number): number {
+  if (!(total > 0) || !(amount > 0)) return 0;
+  return Math.round((amount / total) * 1000) / 10;
+}
+
+export function amountFromPercent(percent: number, total: number): number {
+  if (!(total > 0) || !(percent > 0)) return 0;
+  return Math.min(total, Math.round((total * percent) / 100));
+}
+
+export function buildTransferContent(items: Array<{ kind?: string; name?: string }>, ref: string): string {
+  const labels = (items || [])
+    .map((it) => {
+      const name = String(it?.name || "").trim();
+      if (!name) return "";
+      return it.kind === "phu_kien" ? `PK - ${name}` : name;
+    })
+    .filter(Boolean);
+  if (!labels.length) return ref || "TIEMMAY";
+  const plain = stripDiacritics(labels.join(" - ")).replace(/\s+/g, " ").trim();
+  let out = plain.slice(0, 25);
+  if (plain.length > 25 && plain[25] !== " " && out[24] !== " ") {
+    out = out.replace(/\s+\S*$/, "");
+  }
+  return out.replace(/-+$/, "").trim() || ref;
+}
+
+export function buildVietQrImageUrl(
+  bank: StoreBankInfo | null | undefined,
+  amount: number,
+  addInfo: string,
+): string | null {
+  if (!bank || !bank.bin || !bank.account || amount <= 0) return null;
+  const params = new URLSearchParams({
+    amount: String(Math.max(0, Math.trunc(amount))),
+    addInfo: addInfo.slice(0, 50),
+    accountName: bank.name || "",
+  });
+  return `https://img.vietqr.io/image/${encodeURIComponent(bank.bin)}-${encodeURIComponent(bank.account)}-compact2.png?${params.toString()}`;
+}
+
+export function generateShortSku(input: { kind: ProductKind; name: string; model?: string; brand?: string }): string {
+  const clean = (s: string) =>
+    stripDiacritics(s)
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "");
+  const m = clean(input.model || input.name)
+    .replace(/IPHONE/g, "IP")
+    .replace(/PROMAX/g, "PM")
+    .replace(/PRO/g, "P");
+  switch (input.kind) {
+    case "may_iphone":
+    case "may_android":
+      return `M-${m.slice(0, 12) || "DEV"}`;
+    case "pin":
+      return `PIN-${m.replace(/^PIN/, "").slice(0, 10) || "GEN"}`;
+    case "linh_kien":
+      return `LK-${clean(input.name).slice(0, 10) || "PART"}`;
+    default:
+      return `PK-${clean(input.name).slice(0, 10) || "ITEM"}`;
+  }
+}
+
+// ============================================================================
+// 5. LIÊN KẾT PHIẾU ↔ ĐƠN (CHỈ LINK TƯỜNG MINH, KHÔNG ĐOÁN MÒ)
+// ============================================================================
+
+export function isOrderVoided(o: Pick<Order, "status"> | null | undefined): boolean {
+  return !!o && (o.status === "cancelled" || o.status === "refunded");
+}
+
+export function orderOriginYmd(o: Pick<Order, "date" | "createdAt">): string {
+  if (isYmd(o.date)) return o.date;
+  return ymdVN(o.createdAt) ?? todayYmd();
+}
+
+export function ticketOriginYmd(t: Pick<RepairTicket, "returnDate" | "paidAt" | "createdAt" | "date">): string {
+  if (isYmd(t.returnDate)) return t.returnDate;
+  const fromPaid = ymdVN(t.paidAt);
+  if (fromPaid) return fromPaid;
+  const fromCreated = ymdVN(t.createdAt);
+  if (fromCreated) return fromCreated;
+  return isYmd(t.date) ? t.date : todayYmd();
+}
+
+export function ticketDerivedWarrantyUntil(t: RepairTicket): string | null {
+  if (isYmd(t.warrantyUntil)) return t.warrantyUntil;
+  if (t.status !== "da_tra") return null;
+  const ret = ticketOriginYmd(t);
+  if (t.warrantyMonths > 0) return addMonthsYmd(ret, t.warrantyMonths);
+  if (t.warrantyTest7) return addDaysYmd(ret, 7);
+  return null;
+}
+
+export function ticketDisplayStatus(t: RepairTicket, today: string = todayYmd()): string {
+  if (t.status === "da_tra") {
+    const until = ticketDerivedWarrantyUntil(t);
+    return until && until >= today ? "Đang bảo hành" : "Đã trả máy";
+  }
+  return TICKET_STATUS_LABELS[t.status] ?? t.status;
+}
+
+export function ticketPartsCost(parts: readonly Pick<TicketPart, "cost">[] | undefined): number {
+  return (parts ?? []).reduce((s, p) => s + toIntVnd(p.cost), 0);
+}
+
+export function ticketPartsSale(parts: readonly Pick<TicketPart, "sale">[] | undefined): number {
+  return (parts ?? []).reduce((s, p) => s + toIntVnd(p.sale), 0);
+}
+
+export function orderTotalCost(o: Pick<Order, "items">): number {
+  return (o.items ?? []).reduce((s, it) => {
+    const unit = toIntVnd(it.cost);
+    const qty = it.ticketId ? 1 : Math.max(1, toIntVnd(it.qty, 1));
+    return s + unit * qty;
+  }, 0);
+}
+
+/**
+ * Map link tường minh: ticketId -> liveOrderId.
+ * Đơn đã hủy / đã hoàn tự động nhả link (không ẩn tiền phiếu).
+ */
+export function buildTicketOrderLinks(orders: readonly Order[], tickets: readonly RepairTicket[]): Map<string, string> {
+  const liveOrders = orders.filter((o) => !isOrderVoided(o));
+  const orderById = new Map(liveOrders.map((o) => [o.id, o]));
+  const ticketById = new Map(tickets.map((t) => [t.id, t]));
+  const map = new Map<string, string>();
+
+  // 1) ticket.linkedOrderId / payOrderId -> order
+  const byOrder = new Map<string, string[]>();
+  for (const t of tickets) {
+    const link = t.linkedOrderId || t.payOrderId;
+    if (link && orderById.has(link)) {
+      const list = byOrder.get(link) ?? [];
+      list.push(t.id);
+      byOrder.set(link, list);
+    }
+  }
+  for (const [oid, tids] of byOrder) {
+    if (tids.length === 1) {
+      map.set(tids[0], oid);
+    } else {
+      const o = orderById.get(oid);
+      if (o?.linkedTicketId && tids.includes(o.linkedTicketId)) {
+        map.set(o.linkedTicketId, oid);
+      } else {
+        for (const tid of tids) map.set(tid, oid);
+      }
+    }
+  }
+
+  // 2) order.linkedTicketId -> ticket
+  for (const o of liveOrders) {
+    if (o.linkedTicketId && ticketById.has(o.linkedTicketId) && !map.has(o.linkedTicketId)) {
+      map.set(o.linkedTicketId, o.id);
+    }
+  }
+
+  // 3) order.items[].ticketId -> ticket (only when unique across live orders)
+  const byLine = new Map<string, string[]>();
+  for (const o of liveOrders) {
+    for (const it of o.items ?? []) {
+      if (it.ticketId && ticketById.has(it.ticketId)) {
+        const list = byLine.get(it.ticketId) ?? [];
+        if (!list.includes(o.id)) list.push(o.id);
+        byLine.set(it.ticketId, list);
+      }
+    }
+  }
+  for (const [tid, oids] of byLine) {
+    if (oids.length === 1 && !map.has(tid)) map.set(tid, oids[0]);
+  }
+
+  return map;
+}
+
+// ============================================================================
+// 6. TỔNG HỢP THANH TOÁN & CÔNG NỢ (ĐƠN HÀNG & PHIẾU SỬA)
+// ============================================================================
+
+export interface PaymentSummary {
+  totalDue: number;
+  paidTotal: number;
+  balanceDue: number;
+  paymentStatus: "not_due" | "unpaid" | "partial" | "paid";
+}
+
+export function summarizeOrderPayment(order: Order, cash: readonly CashEntry[]): PaymentSummary {
+  const total = Math.max(0, toIntVnd(order.total));
+  const thuRows = cash.filter((c) => c.orderId === order.id && c.kind === "thu");
+  const storedPaid = thuRows.reduce((s, c) => s + toIntVnd(c.amount), 0);
+
+  if (isOrderVoided(order)) {
+    const legacyPaid =
+      thuRows.length > 0
+        ? storedPaid
+        : !order.statusBeforeCancel || order.statusBeforeCancel === "paid"
+          ? total
+          : 0;
+    return {
+      totalDue: 0,
+      paidTotal: legacyPaid,
+      balanceDue: 0,
+      paymentStatus: "not_due",
+    };
+  }
+
+  // Chỉ fallback thu đủ cho đơn cũ status='paid' chưa có dòng cash nào
+  const paidTotal = thuRows.length > 0 ? storedPaid : order.status === "paid" ? total : 0;
+  const balanceDue = Math.max(0, total - paidTotal);
+  const paymentStatus: PaymentSummary["paymentStatus"] =
+    total === 0 ? "not_due" : balanceDue === 0 ? "paid" : paidTotal > 0 ? "partial" : "unpaid";
+
+  return { totalDue: total, paidTotal, balanceDue, paymentStatus };
+}
+
+/** Số tiền tối đa được hoàn cho đơn đã hủy (chỉ hoàn phần đã thu thật). */
+export function orderRefundableAmount(order: Order, cash: readonly CashEntry[]): number {
+  const thuRows = cash.filter((c) => c.orderId === order.id && c.kind === "thu");
+  if (thuRows.length > 0) {
+    return thuRows.reduce((s, c) => s + toIntVnd(c.amount), 0);
+  }
+  return !order.statusBeforeCancel || order.statusBeforeCancel === "paid"
+    ? Math.max(0, toIntVnd(order.total))
+    : 0;
+}
+
+export function summarizeTicketPayment(
+  ticket: RepairTicket,
+  orders: readonly Order[],
+  cash: readonly CashEntry[],
+  linkMap?: Map<string, string>,
+): PaymentSummary {
+  const total = Math.max(0, toIntVnd(ticket.price));
+  if (total <= 0) {
+    return { totalDue: 0, paidTotal: 0, balanceDue: 0, paymentStatus: "not_due" };
+  }
+
+  // Phiếu đã hủy không còn là khoản phải thu và không được suy diễn dòng thu
+  // legacy/derived từ trạng thái cũ. Vẫn giữ số thu trực tiếp thật để đối chiếu
+  // audit và giới hạn hoàn tiền.
+  if (ticket.status === "cancelled") {
+    const directPaid = cash
+      .filter((c) => c.ticketId === ticket.id && c.kind === "thu")
+      .reduce((s, c) => s + toIntVnd(c.amount), 0);
+    const paidTotal = Math.min(total, directPaid);
+    return { totalDue: total, paidTotal, balanceDue: 0, paymentStatus: paidTotal > 0 ? "paid" : "not_due" };
+  }
+
+  const links = linkMap ?? buildTicketOrderLinks(orders, [ticket]);
+  const liveOrderId = links.get(ticket.id);
+
+  // 1) Các lần trả trước / thu nợ có ticketPaymentId
+  const paymentRows = cash.filter((c) => c.ticketId === ticket.id && c.kind === "thu" && Boolean(c.ticketPaymentId));
+  let paid = paymentRows.reduce((s, c) => s + toIntVnd(c.amount), 0);
+
+  if (liveOrderId) {
+    // 2) Phiếu đang link đơn sống → cộng thêm phần đã thu thuộc dòng phiếu trong đơn
+    const order = orders.find((o) => o.id === liveOrderId);
+    if (order) {
+      const orderSum = summarizeOrderPayment(order, cash);
+      const tLines = (order.items ?? []).filter((it) => it.ticketId === ticket.id);
+      if (tLines.length > 0) {
+        const lineTotal = tLines.reduce((s, it) => s + toIntVnd(it.paidTicketPrice ?? it.price), 0);
+        const orderTotal = Math.max(1, toIntVnd(order.total));
+        const share =
+          orderSum.balanceDue === 0
+            ? lineTotal
+            : Math.min(lineTotal, Math.round((lineTotal * orderSum.paidTotal) / orderTotal));
+        paid += share;
+      } else {
+        paid += Math.min(Math.max(0, total - paid), orderSum.paidTotal);
+      }
+    }
+  } else {
+    // 3) Không link đơn sống → cộng dòng thu trực tiếp của phiếu (cashId hoặc dòng thu không phải ticketPaymentId)
+    const directLegacyRows = cash.filter(
+      (c) =>
+        c.ticketId === ticket.id &&
+        c.kind === "thu" &&
+        !c.ticketPaymentId &&
+        (!ticket.cashId || c.id === ticket.cashId),
+    );
+    const directLegacyPaid = directLegacyRows.reduce((s, c) => s + toIntVnd(c.amount), 0);
+    if (directLegacyPaid > 0) {
+      paid += directLegacyPaid;
+    } else if (paid === 0 && ticket.status === "da_tra" && ticket.paymentModel !== "debt") {
+      // Dữ liệu legacy đã trả máy nhưng không có dòng cash riêng
+      paid = total;
+    }
+  }
+
+  const paidTotal = Math.min(total, paid);
+  const balanceDue = Math.max(0, total - paidTotal);
+  const paymentStatus: PaymentSummary["paymentStatus"] =
+    balanceDue === 0 ? "paid" : paidTotal > 0 ? "partial" : "unpaid";
+
+  return { totalDue: total, paidTotal, balanceDue, paymentStatus };
+}
+
+// ============================================================================
+// 7. SỔ CÁI HỢP NHẤT (SINGLE SOURCE OF TRUTH CHO MỌI TAB)
+// ============================================================================
+
+export type JournalSourceType =
+  | "order"
+  | "order_voided_in"
+  | "order_refund"
+  | "ticket"
+  | "ticket_voided_in"
+  | "ticket_refund"
+  | "ticket_cost_only"
+  | "manual";
+
+export interface JournalEntry {
+  id: string;
+  cashEntryId?: string;
+  sourceType: JournalSourceType;
+  sourceId: string;
+  kind: CashKind;
+  method: string;
+  category?: CashCategory;
+  note: string;
+  /** Ngày thu/chi tiền thực tế (YYYY-MM-DD) — dùng cho mode "collect" */
+  collectYmd: string;
+  /** Ngày đơn / ngày trả phiếu gốc (YYYY-MM-DD) — dùng cho mode "order" */
+  originYmd: string;
+  /** Tiền thực thu (>0 nếu kind='thu') */
+  thu: number;
+  /** Tiền thực chi tiền mặt/CK (>0 nếu kind='chi') */
+  chi: number;
+  /**
+   * Giá vốn phân bổ (với dòng bán/sửa) hoặc Số chi (với dòng chi).
+   * `null` với dòng thu thủ công (không biết vốn, hiện "—").
+   */
+  cost: number | null;
+  /**
+   * Lời phân bổ chính xác = thu - cost (với dòng đơn/phiếu).
+   * `null` với dòng thu/chi thủ công và dòng chi hoàn tiền.
+   */
+  profit: number | null;
+  /** Chi phí hoạt động (trừ vào Lời ròng = chi thủ công trừ nhập hàng & bổ sung vốn) */
+  isOperatingExpense: boolean;
+  /** Có thể xóa thủ công hay không (chỉ dòng manual) */
+  deletable: boolean;
+  createdAt: number;
+}
+
+export interface PeriodFilter {
+  year: number;
+  month: number | "all";
+}
+
+export function inPeriodYmd(ymd: string, period: PeriodFilter): boolean {
+  if (!isYmd(ymd)) return false;
+  if (Number(ymd.slice(0, 4)) !== period.year) return false;
+  if (period.month === "all") return true;
+  return Number(ymd.slice(5, 7)) === period.month;
+}
+
+export function periodStartMonthKey(period: PeriodFilter): string {
+  return period.month === "all"
+    ? `${period.year}-01`
+    : `${period.year}-${String(period.month).padStart(2, "0")}`;
+}
+
+/**
+ * Chia giá vốn tỷ lệ chính xác theo từng đợt thu:
+ * - Chưa thu đủ: mỗi đợt chịu `round(totalCost * amount / basisTotal)` (kẹp ≤ vốn còn lại).
+ * - Đợt cuối khi đã thu đủ (`Σ collected >= basisTotal`): ôm trọn phần vốn còn lại để
+ *   `Σ allocatedCost === totalCost` chính xác tuyệt đối đến từng đồng!
+ */
+export function allocateCostAcrossPayments(
+  payments: Array<{ amount: number }>,
+  basisTotal: number,
+  totalCost: number,
+): number[] {
+  if (!payments.length) return [];
+  const cost = Math.max(0, toIntVnd(totalCost));
+  const basis = Math.max(0, toIntVnd(basisTotal));
+  if (basis <= 0) {
+    return payments.map((_, idx) => (idx === 0 ? cost : 0));
+  }
+  const sumPaid = payments.reduce((s, p) => s + Math.max(0, toIntVnd(p.amount)), 0);
+  const fullyPaid = sumPaid >= basis;
+  let costRemaining = cost;
+
+  return payments.map((p, idx) => {
+    const isLast = idx === payments.length - 1;
+    if (isLast && fullyPaid) {
+      const alloc = Math.max(0, costRemaining);
+      costRemaining = 0;
+      return alloc;
+    }
+    const raw = Math.round((cost * Math.max(0, toIntVnd(p.amount))) / basis);
+    const alloc = Math.min(costRemaining, Math.max(0, raw));
+    costRemaining -= alloc;
+    return alloc;
+  });
+}
+
+/**
+ * Xây dựng toàn bộ danh sách JournalEntry từ trạng thái cửa hàng.
+ * Mọi con số ở Tổng quan, Sổ quỹ, Khách hàng đều tổng hợp trực tiếp từ mảng này.
+ */
+export function buildJournalEntries(
+  orders: readonly Order[],
+  tickets: readonly RepairTicket[],
+  cash: readonly CashEntry[],
+): JournalEntry[] {
+  const entries: JournalEntry[] = [];
+  const linkMap = buildTicketOrderLinks(orders, tickets);
+  const orderById = new Map(orders.map((o) => [o.id, o]));
+  const ticketById = new Map(tickets.map((t) => [t.id, t]));
+  const usedCashIds = new Set<string>();
+
+  // --------------------------------------------------------------------------
+  // A. ĐƠN HÀNG (Đơn sống → dòng thu + vốn + lời; Đơn hoàn tiền → dòng chi hoàn)
+  // --------------------------------------------------------------------------
+  for (const order of orders) {
+    const origin = orderOriginYmd(order);
+
+    if (isOrderVoided(order)) {
+      // Bút toán kép chuẩn kế toán:
+      // Đơn đã hủy/hoàn KHÔNG tính vào Doanh thu thuần hay Lời gộp (cost = null, profit = null),
+      // nhưng giữ cặp đối ứng THU gốc + CHI hoàn trong dòng tiền két để Số dư quỹ thực tế = 0đ biến động khi hoàn đủ.
+      const orderCashRows = cash.filter((c) => c.orderId === order.id);
+      const hasRealThu = orderCashRows.some((c) => c.kind === "thu");
+      let totalChiRefund = 0;
+      for (const c of orderCashRows) {
+        usedCashIds.add(c.id);
+        const cYmd = isYmd(c.date) ? c.date : ymdVN(c.createdAt) ?? origin;
+        const amt = toIntVnd(c.amount);
+        if (c.kind === "chi") {
+          totalChiRefund += amt;
+          entries.push({
+            id: `cash:${c.id}`,
+            cashEntryId: c.id,
+            sourceType: "order_refund",
+            sourceId: order.id,
+            kind: "chi",
+            method: c.method || order.method || "tien_mat",
+            note: c.note || `Hoàn đơn ${order.ref}`,
+            collectYmd: cYmd,
+            originYmd: origin,
+            thu: 0,
+            chi: amt,
+            cost: null,
+            profit: null,
+            isOperatingExpense: false,
+            deletable: false,
+            createdAt: c.createdAt || order.refundedAt || order.createdAt || 0,
+          });
+        } else if (c.kind === "thu") {
+          entries.push({
+            id: `cash:${c.id}`,
+            cashEntryId: c.id,
+            sourceType: "order_voided_in",
+            sourceId: order.id,
+            kind: "thu",
+            method: c.method || order.method || "tien_mat",
+            note:
+              order.status === "refunded"
+                ? `Thu gốc (đã hoàn) · ${order.ref}`
+                : `Thu gốc (đã hủy — chờ hoàn) · ${order.ref}`,
+            collectYmd: cYmd,
+            originYmd: origin,
+            thu: amt,
+            chi: 0,
+            cost: null,
+            profit: null,
+            isOperatingExpense: false,
+            deletable: false,
+            createdAt: c.createdAt || order.createdAt || 0,
+          });
+        }
+      }
+      // Nếu đơn legacy status='paid' từng thu tiền nhưng không lưu dòng thu riêng mà sau đó có dòng chi hoàn:
+      // bổ sung dòng thu đối ứng bằng số đã hoàn để két tiền không bị âm khống.
+      if (!hasRealThu && totalChiRefund > 0 && (!order.statusBeforeCancel || order.statusBeforeCancel === "paid")) {
+        entries.push({
+          id: `derived:voided-in:${order.id}`,
+          sourceType: "order_voided_in",
+          sourceId: order.id,
+          kind: "thu",
+          method: order.method || "tien_mat",
+          note: `Thu gốc (legacy đã hoàn) · ${order.ref}`,
+          collectYmd: origin,
+          originYmd: origin,
+          thu: totalChiRefund,
+          chi: 0,
+          cost: null,
+          profit: null,
+          isOperatingExpense: false,
+          deletable: false,
+          createdAt: order.createdAt || 0,
+        });
+      }
+      continue;
+    }
+
+    // Đơn sống (paid / partial)
+    const thuRows = cash
+      .filter((c) => c.orderId === order.id && c.kind === "thu")
+      .slice()
+      .sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.createdAt || 0) - (b.createdAt || 0));
+
+    const total = Math.max(0, toIntVnd(order.total));
+    const basis = order.costBasisTotal && order.costBasisTotal > 0 ? toIntVnd(order.costBasisTotal) : total;
+    const totalCost = orderTotalCost(order);
+
+    if (thuRows.length > 0) {
+      const allocCosts = allocateCostAcrossPayments(thuRows, basis, totalCost);
+      thuRows.forEach((c, idx) => {
+        usedCashIds.add(c.id);
+        const amt = toIntVnd(c.amount);
+        const allocCost = allocCosts[idx];
+        const cYmd = isYmd(c.date) ? c.date : ymdVN(c.createdAt) ?? origin;
+        entries.push({
+          id: `cash:${c.id}`,
+          cashEntryId: c.id,
+          sourceType: "order",
+          sourceId: order.id,
+          kind: "thu",
+          method: c.method || order.method || "tien_mat",
+          note: c.note || `Thu đơn ${order.ref}`,
+          collectYmd: cYmd,
+          originYmd: origin,
+          thu: amt,
+          chi: 0,
+          cost: allocCost,
+          profit: amt - allocCost,
+          isOperatingExpense: false,
+          deletable: false,
+          createdAt: c.createdAt || order.createdAt || 0,
+        });
+      });
+    } else if (order.status === "paid" && (total > 0 || totalCost > 0)) {
+      // Đơn legacy status='paid' chưa có dòng cash riêng → suy 1 dòng chuẩn
+      entries.push({
+        id: `derived:order:${order.id}`,
+        sourceType: "order",
+        sourceId: order.id,
+        kind: "thu",
+        method: order.method || "tien_mat",
+        note: `Đơn ${order.ref}`,
+        collectYmd: origin,
+        originYmd: origin,
+        thu: total,
+        chi: 0,
+        cost: totalCost,
+        profit: total - totalCost,
+        isOperatingExpense: false,
+        deletable: false,
+        createdAt: order.createdAt || 0,
+      });
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // B. PHIẾU SỬA CHỮA (Tránh đếm trùng phiếu đã link đơn sống; giữ trả trước)
+  // --------------------------------------------------------------------------
+  for (const ticket of tickets) {
+    const origin = ticketOriginYmd(ticket);
+    const isLinkedToLiveOrder = linkMap.has(ticket.id);
+    const total = Math.max(0, toIntVnd(ticket.price));
+    const basis = ticket.costBasisTotal && ticket.costBasisTotal > 0 ? toIntVnd(ticket.costBasisTotal) : total;
+    const totalCost = ticketPartsCost(ticket.parts);
+
+    const ticketThuRows = cash
+      .filter((c) => c.ticketId === ticket.id && c.kind === "thu")
+      .slice()
+      .sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.createdAt || 0) - (b.createdAt || 0));
+
+    // Các dòng thu tiền của phiếu CHƯA TRẢ MÁY:
+    // - Nếu khách có trả trước (ticketPaymentId), tiền đã vào quỹ → hiện thu, chưa ghi nhận vốn/lời cho tới khi trả máy (hoặc nếu đã trả máy thì ghi nhận đầy đủ).
+    // Đánh dấu mọi dòng cash của phiếu để không bị rơi sang manual.
+    // Giữ mọi dòng thu tiền trực tiếp gắn với phiếu (cả trả trước lẫn dòng thu legacy) để không mất dòng tiền thật.
+    const relevantRows = ticketThuRows;
+
+    for (const c of ticketThuRows) usedCashIds.add(c.id);
+
+    if (ticket.status === "cancelled") {
+      // Hủy phiếu: giữ tiền thu thật trong sổ quỹ nhưng tách khỏi doanh thu/vốn.
+      for (const c of relevantRows) {
+        const amt = toIntVnd(c.amount);
+        const cYmd = isYmd(c.date) ? c.date : ymdVN(c.createdAt) ?? origin;
+        entries.push({
+          id: `cash:${c.id}`,
+          cashEntryId: c.id,
+          sourceType: "ticket_voided_in",
+          sourceId: ticket.id,
+          kind: "thu",
+          method: c.method || ticket.method || "tien_mat",
+          note: `Thu gốc (${toIntVnd(ticket.totalRefunded) > 0 ? "đã hoàn" : "đã hủy — chờ hoàn"}) · ${ticket.model}`,
+          collectYmd: cYmd,
+          originYmd: origin,
+          thu: amt,
+          chi: 0,
+          cost: null,
+          profit: null,
+          isOperatingExpense: false,
+          deletable: false,
+          createdAt: c.createdAt || ticket.createdAt || 0,
+        });
+      }
+      for (const c of cash.filter((x) => x.ticketId === ticket.id && x.kind === "chi")) {
+        usedCashIds.add(c.id);
+        const amt = toIntVnd(c.amount);
+        const cYmd = isYmd(c.date) ? c.date : ymdVN(c.createdAt) ?? origin;
+        entries.push({
+          id: `cash:${c.id}`,
+          cashEntryId: c.id,
+          sourceType: "ticket_refund",
+          sourceId: ticket.id,
+          kind: "chi",
+          method: c.method || ticket.refundMethod || "tien_mat",
+          note: c.note || `Hoàn phiếu · ${ticket.model}`,
+          collectYmd: cYmd,
+          originYmd: origin,
+          thu: 0,
+          chi: amt,
+          cost: null,
+          profit: null,
+          isOperatingExpense: false,
+          deletable: false,
+          createdAt: c.createdAt || ticket.refundedAt || ticket.createdAt || 0,
+        });
+      }
+      continue;
+    }
+
+    if (ticket.status !== "da_tra") {
+      // Phiếu chưa trả máy: nếu có trả trước thật thì ghi dòng thu quỹ (chưa tính lời/vốn vì chưa hoàn thành sửa)
+      for (const c of relevantRows) {
+        const amt = toIntVnd(c.amount);
+        const cYmd = isYmd(c.date) ? c.date : ymdVN(c.createdAt) ?? origin;
+        entries.push({
+          id: `cash:${c.id}`,
+          cashEntryId: c.id,
+          sourceType: "ticket",
+          sourceId: ticket.id,
+          kind: "thu",
+          method: c.method || ticket.method || "tien_mat",
+          note: c.note || `Trả trước phiếu · ${ticket.model}`,
+          collectYmd: cYmd,
+          originYmd: origin,
+          thu: amt,
+          chi: 0,
+          cost: 0,
+          profit: 0, // chưa trả máy → chưa kết chuyển lời/vốn
+          isOperatingExpense: false,
+          deletable: false,
+          createdAt: c.createdAt || ticket.createdAt || 0,
+        });
+      }
+      continue;
+    }
+
+    // Phiếu ĐÃ TRẢ MÁY (`da_tra`)
+    if (relevantRows.length > 0) {
+      const allocCosts = allocateCostAcrossPayments(relevantRows, basis, totalCost);
+      relevantRows.forEach((c, idx) => {
+        const amt = toIntVnd(c.amount);
+        const allocCost = allocCosts[idx];
+        const cYmd = isYmd(c.date) ? c.date : ymdVN(c.createdAt) ?? origin;
+        entries.push({
+          id: `cash:${c.id}`,
+          cashEntryId: c.id,
+          sourceType: "ticket",
+          sourceId: ticket.id,
+          kind: "thu",
+          method: c.method || ticket.method || "tien_mat",
+          note: c.note || `Phiếu sửa · ${ticket.model}`,
+          collectYmd: cYmd,
+          originYmd: origin,
+          thu: amt,
+          chi: 0,
+          cost: allocCost,
+          profit: amt - allocCost,
+          isOperatingExpense: false,
+          deletable: false,
+          createdAt: c.createdAt || ticket.createdAt || 0,
+        });
+      });
+    } else if (!isLinkedToLiveOrder) {
+      if (total > 0 && ticket.paymentModel !== "debt") {
+        // Phiếu legacy đã trả không có dòng cash riêng & không phải công nợ
+        entries.push({
+          id: `derived:ticket:${ticket.id}`,
+          sourceType: "ticket",
+          sourceId: ticket.id,
+          kind: "thu",
+          method: ticket.method || "tien_mat",
+          note: `Phiếu sửa · ${ticket.model}`,
+          collectYmd: origin,
+          originYmd: origin,
+          thu: total,
+          chi: 0,
+          cost: totalCost,
+          profit: total - totalCost,
+          isOperatingExpense: false,
+          deletable: false,
+          createdAt: ticket.createdAt || 0,
+        });
+      } else if (total === 0 && totalCost > 0) {
+        // Phiếu bảo hành / miễn phí có tốn linh kiện → 1 dòng chỉ-vốn để khớp hero
+        entries.push({
+          id: `derived:ticket-cost:${ticket.id}`,
+          sourceType: "ticket_cost_only",
+          sourceId: ticket.id,
+          kind: "thu",
+          method: ticket.method || "tien_mat",
+          note: `BH/Miễn phí · ${ticket.model} (chỉ vốn)`,
+          collectYmd: origin,
+          originYmd: origin,
+          thu: 0,
+          chi: 0,
+          cost: totalCost,
+          profit: -totalCost,
+          isOperatingExpense: false,
+          deletable: false,
+          createdAt: ticket.createdAt || 0,
+        });
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // C. DÒNG SỔ QUỸ THỦ CÔNG (Manual cash entries; ẩn dòng thu của phiếu/đơn đã xóa)
+  // --------------------------------------------------------------------------
+  for (const c of cash) {
+    if (usedCashIds.has(c.id)) continue;
+    // Luật 05/12: Dòng thu gắn orderId/ticketId mà bản ghi gốc đã bị xóa/hủy → ẨN
+    if (c.kind === "thu" && c.orderId && !orderById.has(c.orderId)) continue;
+    if (c.kind === "thu" && c.ticketId && !ticketById.has(c.ticketId)) continue;
+
+    const amt = toIntVnd(c.amount);
+    const cYmd = isYmd(c.date) ? c.date : ymdVN(c.createdAt) ?? todayYmd();
+    const isManual = !c.orderId && !c.ticketId;
+    const isOpExp =
+      c.kind === "chi" &&
+      isManual &&
+      c.category !== "inventory_purchase" &&
+      c.category !== "capital";
+
+    entries.push({
+      id: `cash:${c.id}`,
+      cashEntryId: c.id,
+      sourceType: "manual",
+      sourceId: c.id,
+      kind: c.kind,
+      method: c.method || "tien_mat",
+      category: c.category,
+      note: c.note || (c.kind === "thu" ? "Thu thủ công" : "Chi thủ công"),
+      collectYmd: cYmd,
+      originYmd: cYmd,
+      thu: c.kind === "thu" ? amt : 0,
+      chi: c.kind === "chi" ? amt : 0,
+      cost: c.kind === "chi" ? amt : null,
+      profit: null,
+      isOperatingExpense: isOpExp,
+      deletable: isManual,
+      createdAt: c.createdAt || 0,
+    });
+  }
+
+  return entries;
+}
+
+// ============================================================================
+// 8. TỔNG HỢP CÔNG NỢ TOÀN CỬA HÀNG (KHÔNG ĐẾM TRÙNG PHIẾU ↔ ĐƠN)
+// ============================================================================
+
+export function computeDebtSummary(
+  orders: readonly Order[],
+  tickets: readonly RepairTicket[],
+  cash: readonly CashEntry[],
+  period?: PeriodFilter,
+): { orderDebt: number; ticketDebt: number; overlap: number; totalDebt: number } {
+  const linkMap = buildTicketOrderLinks(orders, tickets);
+
+  let orderDebt = 0;
+  for (const o of orders) {
+    if (o.status !== "partial") continue;
+    if (period && !inPeriodYmd(orderOriginYmd(o), period)) continue;
+    orderDebt += summarizeOrderPayment(o, cash).balanceDue;
+  }
+
+  let ticketDebt = 0;
+  let overlap = 0;
+  for (const t of tickets) {
+    if (t.status === "cancelled") continue;
+    if (period && !inPeriodYmd(ticketOriginYmd(t), period)) continue;
+    const tSum = summarizeTicketPayment(t, orders, cash, linkMap);
+    ticketDebt += tSum.balanceDue;
+
+    // Nếu phiếu link đơn trả một phần trong cùng kỳ → trừ phần trùng
+    const linkedOrderId = linkMap.get(t.id);
+    if (linkedOrderId && tSum.balanceDue > 0) {
+      const o = orders.find((x) => x.id === linkedOrderId);
+      if (o && o.status === "partial" && (!period || inPeriodYmd(orderOriginYmd(o), period))) {
+        const tLines = (o.items ?? []).filter((it) => it.ticketId === t.id);
+        const lineTotal = tLines.length
+          ? tLines.reduce((s, it) => s + toIntVnd(it.paidTicketPrice ?? it.price), 0)
+          : tSum.balanceDue;
+        const prepay = cash
+          .filter((c) => c.ticketId === t.id && c.ticketPaymentId && c.kind === "thu")
+          .reduce((s, c) => s + toIntVnd(c.amount), 0);
+        const sharePaid = Math.max(0, tSum.paidTotal - prepay);
+        overlap += Math.min(tSum.balanceDue, Math.max(0, lineTotal - sharePaid));
+      }
+    }
+  }
+
+  return {
+    orderDebt,
+    ticketDebt,
+    overlap,
+    totalDebt: Math.max(0, orderDebt + ticketDebt - overlap),
+  };
+}
+
+// ============================================================================
+// 9. TÓM TẮT SỔ QUỸ (2 CHẾ ĐỘ THÁNG) & TỔNG QUAN (DASHBOARD)
+// ============================================================================
+
+export interface CashbookSummary {
+  mode: CashbookMonthMode;
+  entries: JournalEntry[];
+  /** Số dư đầu kỳ */
+  openingBalance: number;
+  /** Tổng thu trong kỳ = Σ(entries.thu) */
+  thu: number;
+  /** Tổng chi tiền mặt/CK trong kỳ = Σ(entries.chi) */
+  chiCash: number;
+  /** Tổng vốn hàng đã bán / sửa trong kỳ */
+  vonBan: number;
+  /** Tổng Gốc & Chi phí = chiCash + vonBan === Σ(entries.cost ?? 0) */
+  tongGocVaChi: number;
+  /** Lãi gộp = Σ(entries.profit ?? 0) */
+  profitGross: number;
+  /** Chi phí hoạt động (trừ nhập hàng & vốn bổ sung) */
+  expenses: number;
+  /** Lãi ròng = profitGross - expenses */
+  profitNet: number;
+  /** Số dư cuối kỳ = openingBalance + thu - chiCash */
+  endBalance: number;
+  /** Số dư toàn thời gian */
+  allTimeBalance: number;
+  /** Tổng dư nợ trong kỳ */
+  debtTotal: number;
+  /** Kiểm chứng đối chiếu tự động: luôn true */
+  reconciled: boolean;
+}
+
+export function computeCashbookSummary(
+  orders: readonly Order[],
+  tickets: readonly RepairTicket[],
+  cash: readonly CashEntry[],
+  period: PeriodFilter,
+  mode: CashbookMonthMode = "collect",
+): CashbookSummary {
+  const all = buildJournalEntries(orders, tickets, cash);
+  const ymdOf = (e: JournalEntry) => (mode === "order" ? e.originYmd : e.collectYmd);
+
+  const entries = all
+    .filter((e) => inPeriodYmd(ymdOf(e), period))
+    .sort((a, b) => ymdOf(b).localeCompare(ymdOf(a)) || b.createdAt - a.createdAt);
+
+  const startKey = periodStartMonthKey(period);
+  const openingBalance = all
+    .filter((e) => ymdOf(e).slice(0, 7) < startKey)
+    .reduce((s, e) => s + e.thu - e.chi, 0);
+
+  const allTimeBalance = all.reduce((s, e) => s + e.thu - e.chi, 0);
+
+  const thu = entries.reduce((s, e) => s + e.thu, 0);
+  const chiCash = entries.reduce((s, e) => s + e.chi, 0);
+  const vonBan = entries.reduce((s, e) => s + (e.profit !== null && e.cost !== null ? e.cost : 0), 0);
+  const tongGocVaChi = entries.reduce((s, e) => s + (e.cost ?? 0), 0);
+  const profitGross = entries.reduce((s, e) => s + (e.profit ?? 0), 0);
+  const expenses = entries.reduce((s, e) => s + (e.isOperatingExpense ? e.chi : 0), 0);
+  const profitNet = profitGross - expenses;
+  const endBalance = openingBalance + thu - chiCash;
+  const debtTotal = computeDebtSummary(orders, tickets, cash, period).totalDebt;
+
+  // Kiểm chứng toán học tuyệt đối
+  const manualChi = entries.reduce((s, e) => s + (e.sourceType === "manual" ? e.chi : 0), 0);
+  const reconciled =
+    tongGocVaChi === manualChi + vonBan &&
+    endBalance === openingBalance + thu - chiCash &&
+    profitNet === profitGross - expenses;
+
+  return {
+    mode,
+    entries,
+    openingBalance,
+    thu,
+    chiCash,
+    vonBan,
+    tongGocVaChi,
+    profitGross,
+    expenses,
+    profitNet,
+    endBalance,
+    allTimeBalance,
+    debtTotal,
+    reconciled,
+  };
+}
+
+export interface DashboardSummary {
+  revenue: number;
+  grossProfit: number;
+  costOfGoods: number;
+  expenses: number;
+  netProfit: number;
+  incomeCash: number;
+  cashBalance: number;
+  debtTotal: number;
+  orderCount: number;
+  repairCount: number;
+  stockValue: number;
+  potentialValue: number;
+  itemCount: number;
+  outOfStockCount: number;
+  profitToday: number;
+  chart: Array<{ label: string; revenue: number }>;
+  recentTransactions: Array<{
+    id: string;
+    title: string;
+    person: string;
+    amount: number;
+    dateYmd: string;
+    createdAt: number;
+    kind: "sale" | "repair";
+    statusLabel: string;
+  }>;
+}
+
+export function isStockCounted(p: Product): boolean {
+  return p.status !== "da_ban" && !isTempQtyKind(p.kind) && p.kind !== "dich_vu" && toIntVnd(p.qty) > 0;
+}
+
+export function computeDashboardSummary(
+  products: readonly Product[],
+  orders: readonly Order[],
+  tickets: readonly RepairTicket[],
+  cash: readonly CashEntry[],
+  period: PeriodFilter,
+): DashboardSummary {
+  const cb = computeCashbookSummary(orders, tickets, cash, period, "collect");
+  const allJournal = buildJournalEntries(orders, tickets, cash);
+
+  // Doanh thu = chỉ tiền thu bán hàng & sửa chữa (không tính thu tay vốn/khác)
+  const businessEntries = cb.entries.filter(
+    (e) => e.sourceType === "order" || e.sourceType === "ticket" || e.sourceType === "ticket_cost_only",
+  );
+  const revenue = businessEntries.reduce((s, e) => s + e.thu, 0);
+  const orderCount = new Set(businessEntries.filter((e) => e.sourceType === "order").map((e) => e.sourceId)).size;
+  const repairCount = new Set(
+    businessEntries.filter((e) => e.sourceType === "ticket" || e.sourceType === "ticket_cost_only").map((e) => e.sourceId),
+  ).size;
+
+  const today = todayYmd();
+  const profitToday = allJournal
+    .filter((e) => e.collectYmd === today && e.profit !== null)
+    .reduce((s, e) => s + (e.profit ?? 0), 0);
+
+  const stockValue = products
+    .filter(isStockCounted)
+    .reduce((s, p) => s + productUnitCost(p) * toIntVnd(p.qty), 0);
+  const potentialValue = products
+    .filter(isStockCounted)
+    .reduce((s, p) => s + toIntVnd(p.price) * toIntVnd(p.qty), 0);
+  const itemCount = products.filter((p) => p.kind !== "cuong_luc").length;
+  const outOfStockCount = products.filter(
+    (p) => p.status !== "da_ban" && isStockTracked(p.kind) && toIntVnd(p.qty) <= 0,
+  ).length;
+
+  // Biểu đồ doanh thu theo tháng (cả năm) hoặc theo ngày (1 tháng)
+  const chart: Array<{ label: string; revenue: number }> = [];
+  if (period.month === "all") {
+    for (let m = 1; m <= 12; m++) {
+      const key = `${period.year}-${String(m).padStart(2, "0")}`;
+      const rev = businessEntries
+        .filter((e) => e.collectYmd.slice(0, 7) === key)
+        .reduce((s, e) => s + e.thu, 0);
+      chart.push({ label: `T${m}`, revenue: rev });
+    }
+  } else {
+    const daysInMonth = new Date(Date.UTC(period.year, period.month, 0)).getUTCDate();
+    for (let d = 1; d <= daysInMonth; d++) {
+      const key = `${period.year}-${String(period.month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const rev = businessEntries
+        .filter((e) => e.collectYmd === key)
+        .reduce((s, e) => s + e.thu, 0);
+      chart.push({ label: String(d), revenue: rev });
+    }
+  }
+
+  // Giao dịch gần đây (loại đơn cancelled; đơn refunded hiện 0đ sau hoàn)
+  const linkMap = buildTicketOrderLinks(orders, tickets);
+  const recentTransactions = [
+    ...orders
+      .filter((o) => o.status !== "cancelled")
+      .map((o) => {
+        const sum = summarizeOrderPayment(o, cash);
+        const amount = o.status === "refunded" ? Math.max(0, sum.paidTotal - toIntVnd(o.refundAmount)) : sum.paidTotal;
+        return {
+          id: `o:${o.id}`,
+          title: `Đơn ${o.ref}`,
+          person: o.customerName || "Khách lẻ",
+          amount,
+          dateYmd: orderOriginYmd(o),
+          createdAt: o.createdAt || 0,
+          kind: "sale" as const,
+          statusLabel: ORDER_STATUS_LABELS[o.status],
+        };
+      }),
+    ...tickets
+      .filter((t) => t.status === "da_tra" && !linkMap.has(t.id))
+      .map((t) => {
+        const sum = summarizeTicketPayment(t, orders, cash, linkMap);
+        return {
+          id: `t:${t.id}`,
+          title: `Phiếu ${t.model}`,
+          person: t.customerName || "Khách lẻ",
+          amount: sum.paidTotal,
+          dateYmd: ticketOriginYmd(t),
+          createdAt: t.createdAt || 0,
+          kind: "repair" as const,
+          statusLabel: ticketDisplayStatus(t),
+        };
+      }),
+  ]
+    .sort((a, b) => b.dateYmd.localeCompare(a.dateYmd) || b.createdAt - a.createdAt)
+    .slice(0, 8);
+
+  return {
+    revenue,
+    grossProfit: cb.profitGross,
+    costOfGoods: cb.vonBan,
+    expenses: cb.expenses,
+    netProfit: cb.profitNet,
+    incomeCash: cb.thu,
+    cashBalance: cb.allTimeBalance,
+    debtTotal: cb.debtTotal,
+    orderCount,
+    repairCount,
+    stockValue,
+    potentialValue,
+    itemCount,
+    outOfStockCount,
+    profitToday,
+    chart,
+    recentTransactions,
+  };
+}
+
+// ============================================================================
+// 10. GOM NHÓM KHÁCH HÀNG (THEO SĐT CHUẨN HÓA, KHỚP CÔNG NỢ & TIỀN ĐÃ TRẢ)
+// ============================================================================
+
+export interface CustomerHistoryLine {
+  id: string;
+  date: string;
+  label: string;
+  amount: number;
+  kind: "order" | "ticket" | "prepay";
+}
+
+export interface CustomerGroup {
+  key: string;
+  name: string;
+  phone: string;
+  totalPaid: number;
+  debt: number;
+  purchaseCount: number;
+  note: string;
+  firstDate: string;
+  lastDate: string;
+  lines: CustomerHistoryLine[];
+}
+
+export function customerKeyOf(phone: unknown, name: unknown): string {
+  const p = normalizePhone(phone);
+  if (p) return `phone:${p}`;
+  const n = String(name ?? "").trim().toLowerCase();
+  if (!n || n === "khách lẻ") return "KHACH_LE";
+  return `name:${n}`;
+}
+
+export function groupCustomers(
+  orders: readonly Order[],
+  tickets: readonly RepairTicket[],
+  cash: readonly CashEntry[],
+): CustomerGroup[] {
+  const map = new Map<string, CustomerGroup & { _latestNameDate: string; _latestNoteDate: string }>();
+  const linkMap = buildTicketOrderLinks(orders, tickets);
+
+  const ensure = (key: string) => {
+    let g = map.get(key);
+    if (!g) {
+      g = {
+        key,
+        name: "Khách lẻ",
+        phone: key.startsWith("phone:") ? key.slice(6) : "",
+        totalPaid: 0,
+        debt: 0,
+        purchaseCount: 0,
+        note: "",
+        firstDate: "",
+        lastDate: "",
+        lines: [],
+        _latestNameDate: "",
+        _latestNoteDate: "",
+      };
+      map.set(key, g);
+    }
+    return g;
+  };
+
+  const touch = (g: ReturnType<typeof ensure>, name: string, date: string, note: string) => {
+    const cleanName = String(name || "").trim();
+    if (cleanName && cleanName !== "Khách lẻ" && date >= g._latestNameDate) {
+      g.name = cleanName;
+      g._latestNameDate = date;
+    }
+    const cleanNote = String(note || "").trim();
+    if (cleanNote && (!g._latestNoteDate || date >= g._latestNoteDate)) {
+      g.note = cleanNote;
+      g._latestNoteDate = date;
+    }
+    if (date) {
+      if (!g.firstDate || date < g.firstDate) g.firstDate = date;
+      if (!g.lastDate || date > g.lastDate) g.lastDate = date;
+    }
+  };
+
+  for (const o of orders) {
+    const key = customerKeyOf(o.customerPhone, o.customerName);
+    const date = orderOriginYmd(o);
+    const g = ensure(key);
+    touch(g, o.customerName, date, o.note);
+    if (isOrderVoided(o) || toIntVnd(o.total) <= 0) continue;
+
+    const sum = summarizeOrderPayment(o, cash);
+    if (sum.paidTotal > 0) {
+      g.lines.push({
+        id: o.id,
+        date,
+        label: (o.items ?? []).map((i) => i.name).join(", ") || `Đơn ${o.ref}`,
+        amount: sum.paidTotal,
+        kind: "order",
+      });
+      g.totalPaid += sum.paidTotal;
+    }
+    if (sum.balanceDue > 0) {
+      g.debt += sum.balanceDue;
+    }
+  }
+
+  for (const t of tickets) {
+    const key = customerKeyOf(t.customerPhone, t.customerName);
+    const date = ticketOriginYmd(t);
+    const g = ensure(key);
+    touch(g, t.customerName, date, t.note);
+    if (toIntVnd(t.price) <= 0) continue;
+
+    if (linkMap.has(t.id)) {
+      // Đã cộng phần đơn ở vòng trên → chỉ cộng thêm các lần trả trước của phiếu (nếu có)
+      const prepays = cash.filter((c) => c.ticketId === t.id && c.ticketPaymentId && c.kind === "thu");
+      for (const c of prepays) {
+        const amt = toIntVnd(c.amount);
+        if (amt > 0) {
+          g.lines.push({
+            id: c.id,
+            date: isYmd(c.date) ? c.date : date,
+            label: `Trả trước · Sửa ${t.model}`,
+            amount: amt,
+            kind: "prepay",
+          });
+          g.totalPaid += amt;
+        }
+      }
+      continue;
+    }
+
+    const sum = summarizeTicketPayment(t, orders, cash, linkMap);
+    if (sum.paidTotal > 0) {
+      g.lines.push({
+        id: t.id,
+        date,
+        label: `Sửa chữa · ${t.model}`,
+        amount: sum.paidTotal,
+        kind: "ticket",
+      });
+      g.totalPaid += sum.paidTotal;
+    }
+    if (sum.balanceDue > 0) {
+      g.debt += sum.balanceDue;
+    }
+  }
+
+  return [...map.values()]
+    .map(({ _latestNameDate: _, _latestNoteDate: __, ...g }) => ({
+      ...g,
+      purchaseCount: g.lines.length,
+      lines: [...g.lines].sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount),
+    }))
+    .sort((a, b) => b.totalPaid - a.totalPaid || b.debt - a.debt || a.name.localeCompare(b.name, "vi"));
+}
+
+// ============================================================================
+// 11. KIỂM TRA KHÔI PHỤC ĐƠN ĐÃ HOÀN TIỀN (UNREFUND — ATOMIC SPEC §5)
+// ============================================================================
+
+export type UnrefundCheckResult =
+  | { ok: true; restoreStatus: "paid" | "partial"; refundCashId: string | null; stockDeductions: Array<{ productId: string; name: string; qty: number; isPhone: boolean }> }
+  | { ok: false; statusCode: number; code: string; message: string };
+
+/**
+ * Kiểm tra đầy đủ điều kiện khôi phục đơn đã hoàn tiền TRƯỚC khi thay đổi bất kỳ dữ liệu nào (atomic):
+ * 1. Đúng rev (nếu có)
+ * 2. Trạng thái hiện tại PHẢI là `refunded`
+ * 3. Không khôi phục tự động đơn có phiếu sửa (vì lúc hoàn đã đổi phiếu sang paymentModel='debt' & gỡ cashId)
+ * 4. Kiểm tra đủ tồn kho cho TẤT CẢ các dòng hàng quản lý tồn trước khi trừ
+ * 5. Tìm chính xác 1 dòng chi hoàn của chính lần hoàn tiền này
+ */
+export function validateOrderUnrefund(
+  order: Order,
+  products: readonly Product[],
+  cash: readonly CashEntry[],
+  expectedRev?: number,
+): UnrefundCheckResult {
+  if (expectedRev !== undefined && expectedRev !== null && Number(expectedRev) !== order.rev) {
+    return {
+      ok: false,
+      statusCode: 409,
+      code: "REV_CONFLICT",
+      message: "Đơn đã được cập nhật ở máy khác, vui lòng tải lại trước khi khôi phục.",
+    };
+  }
+  if (order.status !== "refunded") {
+    return {
+      ok: false,
+      statusCode: 409,
+      code: "NOT_REFUNDED",
+      message:
+        order.status === "cancelled"
+          ? "Đơn đang ở trạng thái Đã hủy (chưa hoàn tiền), không dùng thao tác khôi phục đơn hoàn."
+          : "Đơn đang còn hiệu lực, không cần khôi phục.",
+    };
+  }
+
+  // §5.6: Đơn có phiếu sửa → từ chối sạch 409 (không khôi phục nửa vời)
+  const hasTicketItems =
+    Boolean(order.linkedTicketId) || (order.items ?? []).some((it) => Boolean(it.ticketId));
+  if (hasTicketItems) {
+    return {
+      ok: false,
+      statusCode: 409,
+      code: "TICKET_ORDER_UNRESTORABLE",
+      message:
+        "Đơn có phiếu sửa đã bị thay đổi trạng thái công nợ lúc hoàn tiền, không thể khôi phục tự động.",
+    };
+  }
+
+  // §5.5: Kiểm đủ tồn kho cho MỌI dòng trước khi trừ (atomic)
+  const productById = new Map(products.map((p) => [p.id, p]));
+  const neededByProduct = new Map<string, { name: string; qty: number; isPhone: boolean }>();
+
+  for (const item of order.items ?? []) {
+    if (!item.productId) continue;
+    if (!isStockTracked(item.kind)) continue;
+    const prev = neededByProduct.get(item.productId);
+    const qty = Math.max(1, toIntVnd(item.qty, 1));
+    neededByProduct.set(item.productId, {
+      name: item.name,
+      qty: (prev?.qty ?? 0) + qty,
+      isPhone: isPhoneKind(item.kind),
+    });
+  }
+
+  const stockDeductions: Array<{ productId: string; name: string; qty: number; isPhone: boolean }> = [];
+  for (const [productId, need] of neededByProduct) {
+    const prod = productById.get(productId);
+    if (!prod) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: "INSUFFICIENT_STOCK",
+        message: `Không thể khôi phục: sản phẩm "${need.name}" không còn trong kho.`,
+      };
+    }
+    if (need.isPhone) {
+      if (prod.status !== "trong_kho" || toIntVnd(prod.qty) < need.qty) {
+        return {
+          ok: false,
+          statusCode: 409,
+          code: "INSUFFICIENT_STOCK",
+          message: `Không thể khôi phục: máy "${need.name}" đã bán lại hoặc không còn trong kho.`,
+        };
+      }
+    } else if (prod.status === "da_ban" || toIntVnd(prod.qty) < need.qty) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: "INSUFFICIENT_STOCK",
+        message: `Không đủ tồn kho để khôi phục "${need.name}" (cần ${need.qty}, hiện còn ${Math.max(0, toIntVnd(prod.qty))}).`,
+      };
+    }
+    stockDeductions.push({ productId, ...need });
+  }
+
+  // §5.4: Tìm đúng 1 dòng chi hoàn của chính lần hoàn tiền này
+  let refundCashId: string | null = null;
+  if (
+    order.refundCashId &&
+    cash.some((c) => c.id === order.refundCashId && c.orderId === order.id && c.kind === "chi")
+  ) {
+    refundCashId = order.refundCashId;
+  } else {
+    const candidates = cash.filter((c) => c.orderId === order.id && c.kind === "chi");
+    if (candidates.length === 1) {
+      refundCashId = candidates[0].id;
+    } else if (candidates.length > 1) {
+      const exactMatches = candidates.filter(
+        (c) =>
+          (order.refundAmount === undefined || toIntVnd(c.amount) === toIntVnd(order.refundAmount)) &&
+          (!order.refundDate || c.date === order.refundDate),
+      );
+      if (exactMatches.length === 1) {
+        refundCashId = exactMatches[0].id;
+      } else {
+        return {
+          ok: false,
+          statusCode: 409,
+          code: "AMBIGUOUS_REFUND_CASH",
+          message: "Có nhiều dòng chi hoàn trùng khớp trên đơn này, không thể xác định chính xác 1 dòng để gỡ.",
+        };
+      }
+    }
+  }
+  if (toIntVnd(order.refundAmount) > 0 && !refundCashId) {
+    return {
+      ok: false,
+      statusCode: 409,
+      code: "MISSING_REFUND_CASH",
+      message: "Không tìm thấy dòng chi hoàn tương ứng của đơn trong sổ quỹ để hoàn tác an toàn.",
+    };
+  }
+
+  const restoreStatus: "paid" | "partial" =
+    order.statusBeforeCancel === "partial" ? "partial" : "paid";
+
+  return {
+    ok: true,
+    restoreStatus,
+    refundCashId,
+    stockDeductions,
+  };
+}
+
+// ============================================================================
+// 12. DANH SÁCH NĂM LỌC (TỪ 2026 TRỞ ĐI — LUẬT 04/12)
+// ============================================================================
+
+export function availableFilterYears(orders: readonly Order[], cash: readonly CashEntry[]): number[] {
+  const currentYear = Number(todayYmd().slice(0, 4));
+  const years = new Set<number>([Math.max(MIN_FILTER_YEAR, currentYear)]);
+  for (const o of orders) {
+    const y = Number(orderOriginYmd(o).slice(0, 4));
+    if (y >= MIN_FILTER_YEAR) years.add(y);
+  }
+  for (const c of cash) {
+    if (isYmd(c.date)) {
+      const y = Number(c.date.slice(0, 4));
+      if (y >= MIN_FILTER_YEAR) years.add(y);
+    }
+  }
+  return [...years].sort((a, b) => b - a);
+}

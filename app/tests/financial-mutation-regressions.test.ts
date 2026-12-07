@@ -1,0 +1,246 @@
+import { describe, expect, it } from "vitest";
+import {
+  addTicketPayment,
+  cancelTicket,
+  cancelOrder,
+  checkoutOrder,
+  createRepairTicket,
+  deleteRepairTicket,
+  refundOrder,
+  __setSaveStoreStateTestHook,
+  loadStoreState,
+  updateRepairTicket,
+  updateRepairTicketStatus,
+  upsertProduct,
+} from "../server/tiemmay-store";
+import { buildJournalEntries, summarizeTicketPayment } from "../shared/money-engine";
+
+describe("financial mutation safety", () => {
+  it("deletes an unpaid unlinked repair ticket so an incorrect intake can be recreated", async () => {
+    const created = await createRepairTicket({ model: "TEST-DELETE-EMPTY", price: 100_000 });
+    const result = await deleteRepairTicket({ ticketId: created.ticket.id });
+    expect(result.state.tickets.some((ticket) => ticket.id === created.ticket.id)).toBe(false);
+  });
+
+  it("rejects deleting a repair ticket after money is recorded", async () => {
+    const created = await createRepairTicket({ model: "TEST-DELETE-PAID", price: 100_000 });
+    await addTicketPayment({ ticketId: created.ticket.id, amount: 10_000, method: "tien_mat" });
+    await expect(deleteRepairTicket({ ticketId: created.ticket.id })).rejects.toThrow("phát sinh giao dịch");
+  });
+
+  it("tombstones a returned ticket but keeps its cancelled order and cash audit rows", async () => {
+    const created = await createRepairTicket({ model: "TEST-DELETE-RETURNED", price: 100_000 });
+    const checkout = await checkoutOrder({
+      items: [{ ticketId: created.ticket.id, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 100_000,
+    });
+    expect(checkout.order.linkedTicketId).toBe(created.ticket.id);
+    expect(checkout.state.cash.some((entry) => entry.orderId === checkout.order.id)).toBe(true);
+
+    const deleted = await deleteRepairTicket({ ticketId: created.ticket.id });
+    expect(deleted.state.tickets.some((ticket) => ticket.id === created.ticket.id)).toBe(false);
+    const keptOrder = deleted.state.orders.find((order) => order.id === checkout.order.id);
+    expect(keptOrder?.status).toBe("cancelled");
+    expect(deleted.state.cash.some((entry) => entry.orderId === checkout.order.id && entry.kind === "thu")).toBe(true);
+    expect(deleted.state.cash.find((entry) => entry.orderId === checkout.order.id)?.note).toMatch(/^Phiếu đã hủy — /);
+    expect(deleted.state.tomb?.[`deleted_repair:${created.ticket.id}`]).toBeDefined();
+  });
+
+  it("restores consumed pin and warehouse parts once when deleting a returned ticket", async () => {
+    const pin = await upsertProduct({ name: "TEST-DELETE-PIN", kind: "pin", cost: 300_000, price: 500_000, qty: 2 });
+    const part = await upsertProduct({ name: "TEST-DELETE-SCREEN", kind: "linh_kien", cost: 400_000, price: 700_000, qty: 2 });
+    const created = await createRepairTicket({
+      model: "TEST-DELETE-STOCK",
+      parts: [
+        { name: "Pin", cost: 300_000, sale: 500_000, productId: pin.product.id, src: "kho" },
+        { name: "Màn", cost: 400_000, sale: 700_000, productId: part.product.id, src: "kho" },
+      ],
+      price: 1_200_000,
+    });
+    await checkoutOrder({ items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 1_200_000 });
+    const deleted = await deleteRepairTicket({ ticketId: created.ticket.id });
+    expect(deleted.state.products.find((p) => p.id === pin.product.id)?.qty).toBe(2);
+    expect(deleted.state.products.find((p) => p.id === part.product.id)?.qty).toBe(2);
+    expect(deleted.state.tickets.some((t) => t.id === created.ticket.id)).toBe(false);
+  });
+  it("returns sold accessories to the main warehouse when an order is cancelled and refunded", async () => {
+    const accessory = await upsertProduct({ name: "TEST-RETURN-CHARGER", kind: "phu_kien", cost: 80_000, price: 180_000, qty: 5 });
+    const sold = await checkoutOrder({
+      items: [{ productId: accessory.product.id, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 180_000,
+    });
+    expect(sold.state.products.find((p) => p.id === accessory.product.id)?.qty).toBe(4);
+
+    const cancelled = await cancelOrder({ orderId: sold.order.id, reason: "Khách trả bộ sạc" });
+    expect(cancelled.order.status).toBe("cancelled");
+    expect(cancelled.state.products.find((p) => p.id === accessory.product.id)?.qty).toBe(5);
+
+    const refunded = await refundOrder({ orderId: sold.order.id, amount: 180_000, method: "tien_mat", note: "Hoàn tiền khách trả phụ kiện" });
+    expect(refunded.order.status).toBe("refunded");
+    expect(refunded.state.products.find((p) => p.id === accessory.product.id)?.qty).toBe(5);
+    expect(refunded.state.cash.some((c) => c.orderId === sold.order.id && c.kind === "chi" && c.amount === 180_000)).toBe(true);
+  });
+  it("rejects reducing a repair ticket below money already collected", async () => {
+    const created = await createRepairTicket({ model: "TEST-PRICE", price: 100_000 });
+    await addTicketPayment({ ticketId: created.ticket.id, amount: 70_000, method: "tien_mat" });
+
+    await expect(
+      updateRepairTicket({ ticketId: created.ticket.id, price: 50_000 }),
+    ).rejects.toThrow("đã thu 70.000đ");
+  });
+
+  it("keeps the collected cash row after cancelling an order", async () => {
+    const result = await checkoutOrder({
+      items: [{ name: "TEST-SERVICE", price: 120_000, cost: 0, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 120_000,
+    });
+    const before = result.state.cash.filter((c) => c.orderId === result.order.id && c.kind === "thu");
+    expect(before).toHaveLength(1);
+
+    const cancelled = await cancelOrder({ orderId: result.order.id, reason: "regression test" });
+    const after = cancelled.state.cash.filter((c) => c.orderId === result.order.id && c.kind === "thu");
+    expect(after.map((c) => c.id)).toEqual(before.map((c) => c.id));
+    expect(after.reduce((sum, c) => sum + c.amount, 0)).toBe(120_000);
+  });
+
+  it("does not count a cancelled linked repair order as a second ticket payment", async () => {
+    const ticket = await createRepairTicket({ model: "TEST-LINKED-CANCEL", customerName: "Linked", price: 100_000 });
+    const order = await checkoutOrder({
+      items: [{ ticketId: ticket.ticket.id, qty: 1 }],
+      customerName: "Linked",
+      method: "tien_mat",
+    });
+    const cancelled = await cancelOrder({ orderId: order.order.id, reason: "regression linked" });
+    const linkedTicket = cancelled.state.tickets.find((t) => t.id === ticket.ticket.id)!;
+    const journal = buildJournalEntries(cancelled.state.orders, cancelled.state.tickets, cancelled.state.cash);
+    const ticketDerived = journal.filter((e) => e.sourceType === "ticket" && e.sourceId === linkedTicket.id);
+    const orderCollected = journal.filter((e) => e.sourceId === order.order.id && e.kind === "thu");
+    expect(linkedTicket.paymentModel).toBe("debt");
+    expect(ticketDerived).toHaveLength(0);
+    expect(orderCollected.reduce((sum, e) => sum + e.thu, 0)).toBe(100_000);
+  });
+
+  it("serializes concurrent ticket payments and never over-collects", async () => {
+    const created = await createRepairTicket({ model: "TEST-CONCURRENT", price: 100_000 });
+    const results = await Promise.allSettled([
+      addTicketPayment({ ticketId: created.ticket.id, amount: 60_000, method: "tien_mat" }),
+      addTicketPayment({ ticketId: created.ticket.id, amount: 60_000, method: "tien_mat" }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const successful = results.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<any>;
+    const ticket = successful.value.ticket;
+    const sum = summarizeTicketPayment(ticket, successful.value.state.orders, successful.value.state.cash);
+    expect(sum.paidTotal).toBe(60_000);
+  });
+
+  it("cancels an unpaid ticket without creating a zero-value refund or debt", async () => {
+    const created = await createRepairTicket({ model: "TEST-CANCEL-UNPAID", price: 100_000 });
+    const result = await cancelTicket({ ticketId: created.ticket.id, reason: "khách không sửa" });
+    expect(result.ticket.status).toBe("cancelled");
+    expect(result.ticket.totalCollected).toBe(0);
+    expect(result.ticket.totalRefunded).toBe(0);
+    expect(result.state.cash.filter((c) => c.ticketId === created.ticket.id && c.kind === "chi")).toHaveLength(0);
+    expect(summarizeTicketPayment(result.ticket, result.state.orders, result.state.cash).balanceDue).toBe(0);
+  });
+
+  it("cancels a partially paid ticket with retained amount and one refund journal row", async () => {
+    const created = await createRepairTicket({ model: "TEST-CANCEL-PARTIAL", price: 100_000 });
+    await addTicketPayment({ ticketId: created.ticket.id, amount: 70_000, method: "tien_mat" });
+    const result = await cancelTicket({
+      ticketId: created.ticket.id,
+      refundAmount: 40_000,
+      method: "tien_mat",
+      reason: "khách đổi ý",
+    });
+    expect(result.ticket.totalCollected).toBe(70_000);
+    expect(result.ticket.totalRefunded).toBe(40_000);
+    expect(result.ticket.remainingAmount).toBe(30_000);
+    expect(result.ticket.retainedAmount).toBe(30_000);
+    expect(result.state.cash.filter((c) => c.ticketId === created.ticket.id && c.kind === "chi")).toHaveLength(1);
+    expect(buildJournalEntries(result.state.orders, result.state.tickets, result.state.cash).filter((e) => e.sourceType === "ticket_refund" && e.sourceId === created.ticket.id)).toHaveLength(1);
+    expect(summarizeTicketPayment(result.ticket, result.state.orders, result.state.cash).balanceDue).toBe(0);
+    await expect(cancelTicket({ ticketId: created.ticket.id, refundAmount: 1, method: "tien_mat", reason: "lần hai" })).rejects.toThrow("không hủy lần hai");
+  });
+
+  it("rejects cancelling a ticket while a live order still owns its payment", async () => {
+    const ticket = await createRepairTicket({ model: "TEST-CANCEL-LIVE-LINK", price: 100_000 });
+    const order = await checkoutOrder({ items: [{ ticketId: ticket.ticket.id, qty: 1 }], method: "tien_mat" });
+    await expect(cancelTicket({ ticketId: ticket.ticket.id, reason: "không tiếp tục" })).rejects.toThrow("hủy đơn trước");
+    await cancelOrder({ orderId: order.order.id, reason: "hủy đơn trước" });
+    const result = await cancelTicket({ ticketId: ticket.ticket.id, reason: "đã xử lý đơn" });
+    expect(result.ticket.status).toBe("cancelled");
+    expect(buildJournalEntries(result.state.orders, result.state.tickets, result.state.cash).filter((e) => e.sourceType === "ticket" && e.sourceId === ticket.ticket.id)).toHaveLength(0);
+    expect(buildJournalEntries(result.state.orders, result.state.tickets, result.state.cash).filter((e) => e.sourceType === "order_voided_in" && e.sourceId === order.order.id).reduce((sum, e) => sum + e.thu, 0)).toBe(100_000);
+    expect(summarizeTicketPayment(result.ticket, result.state.orders, result.state.cash).balanceDue).toBe(0);
+  });
+
+  it("cancels a fully paid ticket with zero retained amount", async () => {
+    const created = await createRepairTicket({ model: "TEST-CANCEL-FULL", price: 80_000 });
+    await addTicketPayment({ ticketId: created.ticket.id, amount: 80_000, method: "chuyen_khoan" });
+    const result = await cancelTicket({ ticketId: created.ticket.id, method: "chuyen_khoan", reason: "hoàn đủ" });
+    expect(result.ticket.totalCollected).toBe(80_000);
+    expect(result.ticket.totalRefunded).toBe(80_000);
+    expect(result.ticket.retainedAmount).toBe(0);
+    const entries = buildJournalEntries(result.state.orders, result.state.tickets, result.state.cash).filter((e) => e.sourceId === created.ticket.id);
+    expect(entries.reduce((sum, e) => sum + e.thu - e.chi, 0)).toBe(0);
+  });
+
+  it("restores tracked parts and audits outside parts when cancelling", async () => {
+    const product = await upsertProduct({ name: "TEST-PART-CANCEL", kind: "linh_kien", cost: 20_000, price: 40_000, qty: 2 });
+    const created = await createRepairTicket({
+      model: "TEST-CANCEL-STOCK",
+      parts: [
+        { name: "Trong kho", cost: 20_000, sale: 40_000, productId: product.product.id, src: "kho" },
+        { name: "Hàng ngoài", cost: 10_000, sale: 20_000, productId: null, src: "ngoai" },
+      ],
+      price: 60_000,
+    });
+    const returned = await updateRepairTicketStatus({ ticketId: created.ticket.id, status: "da_tra", paymentIntent: "cong_no" });
+    expect(returned.state.products.find((p) => p.id === product.product.id)?.qty).toBe(1);
+    const cancelled = await cancelTicket({ ticketId: created.ticket.id, reason: "hoàn linh kiện" });
+    expect(cancelled.state.products.find((p) => p.id === product.product.id)?.qty).toBe(2);
+    expect(cancelled.ticket.refundedParts?.some((p) => p.productId === null && p.note === "không hoàn kho (hàng ngoài)")).toBe(true);
+  });
+
+  it("serializes concurrent ticket cancellation to one refund and one success", async () => {
+    const created = await createRepairTicket({ model: "TEST-CANCEL-CONCURRENT", price: 50_000 });
+    await addTicketPayment({ ticketId: created.ticket.id, amount: 50_000, method: "tien_mat" });
+    const results = await Promise.allSettled([
+      cancelTicket({ ticketId: created.ticket.id, method: "tien_mat", reason: "đồng thời A" }),
+      cancelTicket({ ticketId: created.ticket.id, method: "tien_mat", reason: "đồng thời B" }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const successful = results.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<any>;
+    expect(successful.value.state.cash.filter((c: any) => c.ticketId === created.ticket.id && c.kind === "chi")).toHaveLength(1);
+  });
+
+  it("keeps the cancelled ticket reconciliation equation exact", async () => {
+    const created = await createRepairTicket({ model: "TEST-CANCEL-RECON", price: 90_000 });
+    await addTicketPayment({ ticketId: created.ticket.id, amount: 90_000, method: "tien_mat" });
+    const result = await cancelTicket({ ticketId: created.ticket.id, refundAmount: 25_000, method: "tien_mat", reason: "đối chiếu" });
+    const entries = buildJournalEntries(result.state.orders, result.state.tickets, result.state.cash).filter((e) => e.sourceId === created.ticket.id);
+    expect(entries.every((e) => e.thu >= 0 && e.chi >= 0)).toBe(true);
+    expect(entries.reduce((sum, e) => sum + e.thu - e.chi, 0)).toBe(result.ticket.retainedAmount);
+    expect(summarizeTicketPayment(result.ticket, result.state.orders, result.state.cash).balanceDue).toBe(0);
+  });
+
+  it("does not publish a partial cancellation when persistence fails", async () => {
+    const created = await createRepairTicket({ model: "TEST-CANCEL-DB-FAIL", price: 60_000 });
+    await addTicketPayment({ ticketId: created.ticket.id, amount: 60_000, method: "tien_mat" });
+    const before = await loadStoreState();
+    __setSaveStoreStateTestHook(async () => {
+      throw new Error("simulated DB write failure");
+    });
+    try {
+      await expect(cancelTicket({ ticketId: created.ticket.id, method: "tien_mat", reason: "DB lỗi" })).rejects.toThrow("simulated DB write failure");
+    } finally {
+      __setSaveStoreStateTestHook(null);
+    }
+    const after = await loadStoreState();
+    expect(after.tickets.find((t) => t.id === created.ticket.id)).toEqual(before.tickets.find((t) => t.id === created.ticket.id));
+    expect(after.cash.filter((c) => c.ticketId === created.ticket.id && c.kind === "chi")).toHaveLength(0);
+  });
+});

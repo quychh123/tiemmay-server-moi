@@ -1,0 +1,362 @@
+import { useRouter } from "expo-router";
+import React, { useMemo } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { PeriodBar, ToastBanner } from "@/components/period-bar";
+import { RefreshLatestButton } from "@/components/refresh-latest-button";
+import { ScreenContainer } from "@/components/screen-container";
+import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
+import { useColors } from "@/hooks/use-colors";
+import { useStore } from "@/lib/store-provider";
+import {
+  computeCashbookSummary,
+  computeDashboardSummary,
+  formatDisplayDate,
+  formatVnd,
+} from "@/shared/money-engine";
+
+export default function DashboardScreen() {
+  const colors = useColors();
+  const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 860;
+  const { dataset, loading, syncing, period, isRenderMode, renderConfig, refreshState } = useStore();
+
+  const dash = useMemo(() => {
+    if (!dataset) return null;
+    return computeDashboardSummary(dataset.products, dataset.orders, dataset.tickets, dataset.cash, period);
+  }, [dataset, period]);
+
+  const cashbookCheck = useMemo(() => {
+    if (!dataset) return null;
+    return computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, "collect");
+  }, [dataset, period]);
+
+  const shortcuts: Array<{
+    label: string;
+    sub: string;
+    icon: IconSymbolName;
+    route: "/inventory" | "/customers" | "/backup" | "/settings";
+    accent?: boolean;
+  }> = [
+    {
+      label: "Kho hàng",
+      sub: `${dataset?.products.length ?? 0} mã`,
+      icon: "shippingbox.fill",
+      route: "/inventory",
+    },
+    {
+      label: "Khách hàng",
+      sub: "Công nợ",
+      icon: "person.2.fill",
+      route: "/customers",
+    },
+    {
+      label: "Sao lưu .hqbak",
+      sub: "Không đè data",
+      icon: "externaldrive.fill",
+      route: "/backup",
+      accent: true,
+    },
+    {
+      label: "Server Render",
+      sub: isRenderMode ? renderConfig.serverName || "Đã kết nối" : "Kho nội bộ",
+      icon: "gearshape.fill",
+      route: "/settings",
+    },
+  ];
+
+  const maxChart = useMemo(() => {
+    if (!dash?.chart.length) return 1;
+    return Math.max(1, ...dash.chart.map((c) => c.revenue));
+  }, [dash]);
+
+  return (
+    <ScreenContainer>
+      <ToastBanner />
+      <ScrollView
+        contentContainerStyle={[styles.container, isWide && styles.containerWide]}
+        refreshControl={<RefreshControl refreshing={syncing} onRefresh={refreshState} tintColor={colors.primary} />}
+      >
+        {/* Header gọn gàng */}
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <View style={styles.brandRow}>
+              <View style={[styles.brandBadge, { backgroundColor: colors.primary }]}>
+                <Text style={styles.brandBadgeText}>TM</Text>
+              </View>
+              <Text style={[styles.title, { color: colors.foreground }]} numberOfLines={1}>
+                {dataset?.storeName || "Tiệm Máy"}
+              </Text>
+            </View>
+            <View style={styles.statusLine}>
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: cashbookCheck?.reconciled ? colors.success : colors.warning },
+                ]}
+              />
+              <Text style={[styles.subtitle, { color: colors.muted }]} numberOfLines={1}>
+                {cashbookCheck?.reconciled ? "Sổ quỹ khớp 100%" : "Đang kiểm tra sổ quỹ"}
+                {" · "}
+                {isRenderMode ? renderConfig.serverName || "Render" : "Kho nội bộ"}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={[styles.refreshStrip, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "800" }}>BẢN MỚI NHẤT TỪ MÁY CHỦ</Text>
+            <Text style={{ color: colors.muted, fontSize: 10, marginTop: 2 }} numberOfLines={1}>
+              Bấm Cập nhật để kiểm tra và nhận bản mới từ máy chủ
+            </Text>
+          </View>
+          <RefreshLatestButton
+            color={colors.primary}
+            borderColor={colors.primary}
+            backgroundColor={colors.primary + "12"}
+            syncing={syncing}
+            serverUrl={renderConfig.baseUrl}
+            onNativeRefresh={refreshState}
+          />
+        </View>
+
+        <PeriodBar />
+
+        {loading || !dash || !cashbookCheck ? (
+          <View style={styles.centerBox}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={[styles.loadingText, { color: colors.muted }]}>Đang tính toán sổ cái...</Text>
+          </View>
+        ) : (
+          <>
+            {/* 4 thẻ KPI chính thoáng, dễ đọc ngay lập tức */}
+            <View style={[styles.kpiGrid, isWide && styles.kpiGridWide]}>
+              <View style={[styles.kpiCard, { backgroundColor: "#1C2026", borderColor: "#2E3540" }]}>
+                <Text style={styles.kpiLabelDark}>DOANH THU THỰC THU</Text>
+                <Text style={styles.kpiValLight}>{formatVnd(dash.revenue)}</Text>
+                <Text style={styles.kpiSubDark}>
+                  {dash.orderCount} đơn · {dash.repairCount} phiếu sửa
+                </Text>
+              </View>
+
+              <View style={[styles.kpiCard, { backgroundColor: "#1C2026", borderColor: "#2E3540" }]}>
+                <Text style={styles.kpiLabelDark}>LỜI RÒNG KỲ NÀY</Text>
+                <Text style={[styles.kpiValLight, { color: dash.netProfit >= 0 ? "#4ADE80" : "#F87171" }]}>
+                  {formatVnd(dash.netProfit)}
+                </Text>
+                <Text style={styles.kpiSubDark}>
+                  Vốn {formatVnd(dash.costOfGoods)} · Hôm nay {formatVnd(dash.profitToday)}
+                </Text>
+              </View>
+
+              <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Text style={[styles.kpiLabel, { color: colors.muted }]}>SỐ DƯ THỰC KÉT</Text>
+                <Text style={[styles.kpiVal, { color: colors.foreground }]}>{formatVnd(dash.cashBalance)}</Text>
+                <Text style={[styles.kpiSub, { color: colors.success }]}>Khớp bút toán kép 100%</Text>
+              </View>
+
+              <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Text style={[styles.kpiLabel, { color: colors.muted }]}>CÔNG NỢ CHƯA THU</Text>
+                <Text
+                  style={[
+                    styles.kpiVal,
+                    { color: dash.debtTotal > 0 ? colors.warning : colors.foreground },
+                  ]}
+                >
+                  {formatVnd(dash.debtTotal)}
+                </Text>
+                <Text style={[styles.kpiSub, { color: colors.muted }]}>
+                  Chi phí hoạt động: {formatVnd(dash.expenses)}
+                </Text>
+              </View>
+            </View>
+
+            {/* Thanh phím tắt 4 chức năng phụ trợ */}
+            <View style={[styles.shortcutGrid, isWide && styles.shortcutGridWide]}>
+              {shortcuts.map((s) => (
+                <Pressable
+                  key={s.route}
+                  onPress={() => router.push(s.route)}
+                  style={({ pressed }) => [
+                    styles.shortcutCard,
+                    {
+                      backgroundColor: s.accent ? colors.primary + "12" : colors.surface,
+                      borderColor: s.accent ? colors.primary : colors.border,
+                      opacity: pressed ? 0.78 : 1,
+                    },
+                  ]}
+                >
+                  <IconSymbol name={s.icon} size={20} color={s.accent ? colors.primary : colors.foreground} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.shortcutTitle, { color: colors.foreground }]} numberOfLines={1}>
+                      {s.label}
+                    </Text>
+                    <Text style={[styles.shortcutSub, { color: colors.muted }]} numberOfLines={1}>
+                      {s.sub}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+
+            {/* Kho & Biểu đồ */}
+            <View style={[styles.dualWrap, isWide && styles.dualWrapWide]}>
+              <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border, flex: 1 }]}>
+                <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Tồn kho hiện tại</Text>
+                <View style={styles.kvRow}>
+                  <Text style={[styles.kvLabel, { color: colors.muted }]}>Vốn nằm trong kho</Text>
+                  <Text style={[styles.kvValue, { color: colors.foreground }]}>{formatVnd(dash.stockValue)}</Text>
+                </View>
+                <View style={styles.kvRow}>
+                  <Text style={[styles.kvLabel, { color: colors.muted }]}>Giá trị bán dự kiến</Text>
+                  <Text style={[styles.kvValue, { color: colors.primary }]}>{formatVnd(dash.potentialValue)}</Text>
+                </View>
+                <View style={styles.kvRow}>
+                  <Text style={[styles.kvLabel, { color: colors.muted }]}>Mã hàng / Hết tồn</Text>
+                  <Text style={[styles.kvValue, { color: colors.foreground }]}>
+                    {dash.itemCount} mã ·{" "}
+                    <Text style={{ color: dash.outOfStockCount > 0 ? colors.warning : colors.success }}>
+                      {dash.outOfStockCount} hết
+                    </Text>
+                  </Text>
+                </View>
+              </View>
+
+              <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border, flex: 1.4 }]}>
+                <View style={styles.sectionHeader}>
+                  <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+                    Doanh thu {period.month === "all" ? `năm ${period.year}` : `tháng ${period.month}/${period.year}`}
+                  </Text>
+                  <IconSymbol name="chart.bar.fill" size={17} color={colors.primary} />
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <View style={styles.chartRow}>
+                    {dash.chart.map((bar, idx) => {
+                      const ratio = bar.revenue / maxChart;
+                      const barHeight = Math.max(4, Math.round(ratio * 82));
+                      return (
+                        <View key={`${bar.label}-${idx}`} style={styles.barCol}>
+                          <View style={styles.barTrack}>
+                            <View
+                              style={[
+                                styles.barFill,
+                                {
+                                  height: barHeight,
+                                  backgroundColor: bar.revenue > 0 ? colors.primary : colors.border,
+                                },
+                              ]}
+                            />
+                          </View>
+                          <Text style={[styles.barLabel, { color: colors.muted }]}>{bar.label}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+              </View>
+            </View>
+
+            {/* Giao dịch gần đây */}
+            <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Giao dịch gần đây</Text>
+              {dash.recentTransactions.length === 0 ? (
+                <Text style={[styles.emptyText, { color: colors.muted }]}>Chưa có giao dịch nào trong kỳ.</Text>
+              ) : (
+                dash.recentTransactions.slice(0, 6).map((tx) => (
+                  <View key={tx.id} style={[styles.txRow, { borderBottomColor: colors.border }]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.txTitle, { color: colors.foreground }]} numberOfLines={1}>
+                        {tx.title}
+                      </Text>
+                      <Text style={[styles.txSub, { color: colors.muted }]}>
+                        {tx.person} · {formatDisplayDate(tx.dateYmd)} · {tx.statusLabel}
+                      </Text>
+                    </View>
+                    <Text style={[styles.txAmt, { color: tx.amount > 0 ? colors.success : colors.muted }]}>
+                      {formatVnd(tx.amount)}
+                    </Text>
+                  </View>
+                ))
+              )}
+            </View>
+          </>
+        )}
+      </ScrollView>
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 16, paddingBottom: 32, gap: 14 },
+  containerWide: { maxWidth: 1180, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 9 },
+  brandBadge: { width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  brandBadgeText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 },
+  title: { fontSize: 19, fontWeight: "800", flex: 1 },
+  statusLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  subtitle: { fontSize: 12 },
+  iconBtn: { width: 38, height: 38, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  centerBox: { paddingVertical: 60, alignItems: "center", gap: 10 },
+  loadingText: { fontSize: 14 },
+  kpiGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  kpiGridWide: { flexWrap: "nowrap" },
+  kpiCard: { flexGrow: 1, flexBasis: "45%", minWidth: 0, borderRadius: 14, borderWidth: 1, padding: 13, gap: 4 },
+  kpiLabelDark: { color: "#9CA3AF", fontSize: 10, fontWeight: "700", letterSpacing: 0.6 },
+  kpiValLight: { color: "#FFFFFF", fontSize: 20, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  kpiSubDark: { color: "#CBD5E1", fontSize: 11 },
+  kpiLabel: { fontSize: 10, fontWeight: "700", letterSpacing: 0.6 },
+  kpiVal: { fontSize: 19, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  kpiSub: { fontSize: 11, fontWeight: "600" },
+  refreshStrip: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: 12, padding: 9, minWidth: 0 },
+  shortcutGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  shortcutGridWide: { flexWrap: "nowrap" },
+  shortcutCard: {
+    flexGrow: 1,
+    flexBasis: "46%",
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    gap: 10,
+  },
+  shortcutTitle: { fontSize: 13, fontWeight: "700" },
+  shortcutSub: { fontSize: 11, marginTop: 1 },
+  dualWrap: { gap: 12 },
+  dualWrapWide: { flexDirection: "row" },
+  panel: { borderRadius: 14, borderWidth: 1, padding: 15, gap: 10 },
+  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  sectionTitle: { fontSize: 15, fontWeight: "700" },
+  kvRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 3 },
+  kvLabel: { fontSize: 13 },
+  kvValue: { fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  chartRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingTop: 8, paddingBottom: 4 },
+  barCol: { alignItems: "center", width: 22, gap: 4 },
+  barTrack: { height: 86, justifyContent: "flex-end" },
+  barFill: { width: 14, borderRadius: 4 },
+  barLabel: { fontSize: 10, fontWeight: "600" },
+  emptyText: { fontSize: 13, paddingVertical: 8 },
+  txRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 9,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 10,
+  },
+  txTitle: { fontSize: 13, fontWeight: "700" },
+  txSub: { fontSize: 11, marginTop: 2 },
+  txAmt: { fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] },
+});

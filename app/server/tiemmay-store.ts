@@ -1,0 +1,1938 @@
+import crypto from "node:crypto";
+import { TRPCError } from "@trpc/server";
+import { desc, eq, and } from "drizzle-orm";
+import { tmRestoreSnapshots, tmStoreState } from "../drizzle/schema";
+import { getDb } from "./db";
+import {
+  addDaysYmd,
+  addMonthsYmd,
+  buildTicketOrderLinks,
+  buildJournalEntries,
+  calcPhoneDiscount,
+  generateShortSku,
+  isPhoneKind,
+  isProductSellable,
+  isStockTracked,
+  isTempQtyKind,
+  isYmd,
+  orderRefundableAmount,
+  productUnitCost,
+  resolveWarranty,
+  summarizeOrderPayment,
+  summarizeTicketPayment,
+  ticketPartsCost,
+  todayYmd,
+  toIntVnd,
+  validateOrderUnrefund,
+  type CashCategory,
+  type CashEntry,
+  type DiscountMode,
+  type Order,
+  type OrderItem,
+  type PaymentMethod,
+  type Product,
+  type ProductKind,
+  type RepairTicket,
+  type StoreDataset,
+  type TicketPart,
+  type TicketPaymentIntent,
+  type TicketStatus,
+} from "../shared/money-engine";
+import {
+  createHqBackupPayload,
+  isRestoreBlocked,
+  mergeDatasetsNonDestructive,
+  normalizeBackupToDataset,
+  previewBackupReconciliation,
+  type BackupReconciliationPreview,
+  type HqBackupPayload,
+} from "../shared/backup-codec";
+
+const DEFAULT_STORE_KEY = "tiemmay_default";
+
+function makeId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString("hex")}`;
+}
+
+function makeOrderRef(existingOrders: readonly Order[]): string {
+  const num = existingOrders.length + 101;
+  return `DH${String(num).padStart(4, "0")}`;
+}
+
+/**
+ * Dữ liệu mẫu thực tế ban đầu cho Tiệm Máy (không chứa dữ liệu cá nhân thật).
+ * Người dùng có thể dùng thử ngay hoặc kết nối Server Render / Khôi phục tệp .hqbak.
+ */
+function createInitialSeedDataset(): StoreDataset {
+  const today = todayYmd();
+  const prevDay = addDaysYmd(today, -2) ?? today;
+  const prevWeek = addDaysYmd(today, -6) ?? today;
+  const now = Date.now();
+
+  const products: Product[] = [
+    {
+      id: "p_ip14pm",
+      sku: "M-IP14PM256",
+      name: "iPhone 14 Pro Max 256GB",
+      kind: "may_iphone",
+      model: "iPhone 14 Pro Max",
+      brand: "Apple",
+      color: "Tím đậm",
+      imei: "359102881234561",
+      cost: 15_200_000,
+      price: 17_500_000,
+      qty: 1,
+      status: "trong_kho",
+      rev: 1,
+      createdAt: now - 86_400_000 * 10,
+    },
+    {
+      id: "p_ip13p",
+      sku: "M-IP13P128",
+      name: "iPhone 13 Pro 128GB",
+      kind: "may_iphone",
+      model: "iPhone 13 Pro",
+      brand: "Apple",
+      color: "Xanh Sierra",
+      imei: "359102881234562",
+      cost: 10_400_000,
+      price: 12_200_000,
+      qty: 1,
+      status: "trong_kho",
+      rev: 1,
+      createdAt: now - 86_400_000 * 9,
+    },
+    {
+      id: "p_s23u",
+      sku: "M-S23U256",
+      name: "Samsung Galaxy S23 Ultra 256GB",
+      kind: "may_android",
+      model: "S23 Ultra",
+      brand: "Samsung",
+      color: "Đen Phantom",
+      imei: "354901779876543",
+      cost: 12_800_000,
+      price: 14_900_000,
+      qty: 1,
+      status: "trong_kho",
+      rev: 1,
+      createdAt: now - 86_400_000 * 8,
+    },
+    {
+      id: "p_pin13",
+      sku: "PIN-IP13",
+      name: "Pin Pisen iPhone 13 dung lượng chuẩn",
+      kind: "pin",
+      model: "iPhone 13",
+      brand: "Pisen",
+      color: "",
+      imei: "",
+      cost: 290_000,
+      price: 550_000,
+      qty: 6,
+      status: "trong_kho",
+      rev: 1,
+      createdAt: now - 86_400_000 * 7,
+    },
+    {
+      id: "p_pin12pm",
+      sku: "PIN-IP12PM",
+      name: "Pin Pisen iPhone 12 Pro Max",
+      kind: "pin",
+      model: "iPhone 12 Pro Max",
+      brand: "Pisen",
+      color: "",
+      imei: "",
+      cost: 340_000,
+      price: 650_000,
+      qty: 4,
+      status: "trong_kho",
+      rev: 1,
+      createdAt: now - 86_400_000 * 7,
+    },
+    {
+      id: "p_sac20w",
+      sku: "PK-SAC20W",
+      name: "Củ sạc nhanh Apple 20W PD",
+      kind: "phu_kien",
+      model: "20W PD",
+      brand: "Apple",
+      color: "Trắng",
+      imei: "",
+      cost: 180_000,
+      price: 350_000,
+      qty: 12,
+      status: "trong_kho",
+      rev: 1,
+      createdAt: now - 86_400_000 * 6,
+    },
+    {
+      id: "p_cl_ip14",
+      sku: "PK-CLIP14",
+      name: "Kính cường lực KingKong iPhone 14/15",
+      kind: "cuong_luc",
+      model: "iPhone 14/15",
+      brand: "KingKong",
+      color: "Trong suốt",
+      imei: "",
+      cost: 15_000,
+      price: 80_000,
+      qty: 1,
+      status: "trong_kho",
+      rev: 1,
+      createdAt: now - 86_400_000 * 5,
+    },
+    {
+      id: "p_man13",
+      sku: "LK-MAN13OLED",
+      name: "Màn hình OLED iPhone 13 zin ép kính",
+      kind: "linh_kien",
+      model: "iPhone 13",
+      brand: "Zin",
+      color: "Đen",
+      imei: "",
+      cost: 1_850_000,
+      price: 2_650_000,
+      qty: 3,
+      status: "trong_kho",
+      rev: 1,
+      createdAt: now - 86_400_000 * 5,
+    },
+  ];
+
+  const orders: Order[] = [
+    {
+      id: "o_demo_1",
+      ref: "DH0101",
+      date: prevWeek,
+      createdAt: now - 86_400_000 * 6,
+      customerName: "Nguyễn Minh Khoa",
+      customerPhone: "0901234567",
+      items: [
+        {
+          productId: "p_sac20w",
+          sku: "PK-SAC20W",
+          name: "Củ sạc nhanh Apple 20W PD",
+          kind: "phu_kien",
+          price: 350_000,
+          cost: 180_000,
+          qty: 2,
+          imei: "",
+          color: "Trắng",
+          warranty: { id: "m6", months: 6, touch: false, label: "BH 6 tháng" },
+          warrantyUntil: addMonthsYmd(prevWeek, 6),
+        },
+      ],
+      total: 700_000,
+      costBasisTotal: 700_000,
+      method: "chuyen_khoan",
+      note: "Khách mua kèm hộp",
+      warrantyMonths: 6,
+      touchWarranty: false,
+      cashId: "c_demo_1",
+      status: "paid",
+      rev: 1,
+    },
+    {
+      id: "o_demo_2",
+      ref: "DH0102",
+      date: prevDay,
+      createdAt: now - 86_400_000 * 2,
+      customerName: "Trần Thị Lan",
+      customerPhone: "0912345678",
+      items: [
+        {
+          productId: "p_sac20w",
+          sku: "PK-SAC20W",
+          name: "Củ sạc nhanh Apple 20W PD",
+          kind: "phu_kien",
+          price: 350_000,
+          cost: 180_000,
+          qty: 1,
+          imei: "",
+          color: "Trắng",
+        },
+      ],
+      total: 350_000,
+      costBasisTotal: 350_000,
+      method: "tien_mat",
+      note: "Trả trước 200k, còn nợ 150k",
+      warrantyMonths: 0,
+      touchWarranty: false,
+      cashId: "c_demo_2",
+      status: "partial",
+      dueDate: addDaysYmd(today, 5),
+      rev: 1,
+    },
+    {
+      id: "o_demo_3",
+      ref: "DH0103",
+      date: prevDay,
+      createdAt: now - 86_400_000 * 2 + 3_600_000,
+      customerName: "Lê Hoàng Nam",
+      customerPhone: "0988777666",
+      items: [
+        {
+          productId: "p_sac20w",
+          sku: "PK-SAC20W",
+          name: "Củ sạc nhanh Apple 20W PD",
+          kind: "phu_kien",
+          price: 350_000,
+          cost: 180_000,
+          qty: 1,
+          imei: "",
+          color: "Trắng",
+        },
+      ],
+      total: 350_000,
+      costBasisTotal: 350_000,
+      method: "tien_mat",
+      note: "Khách đổi ý — có thể thử Khôi phục đơn đã hoàn tiền",
+      warrantyMonths: 0,
+      touchWarranty: false,
+      cashId: "c_demo_3",
+      status: "refunded",
+      statusBeforeCancel: "paid",
+      cancelledAt: now - 86_400_000,
+      cancelReason: "Khách đổi loại khác",
+      refundAmount: 350_000,
+      refundMethod: "tien_mat",
+      refundDate: today,
+      refundedAt: now - 43_200_000,
+      refundCashId: "c_demo_3_ref",
+      rev: 3,
+    },
+  ];
+
+  const tickets: RepairTicket[] = [
+    {
+      id: "t_demo_1",
+      date: prevDay,
+      createdAt: now - 86_400_000 * 2,
+      status: "da_tra",
+      model: "iPhone 13",
+      imei: "358899001122334",
+      color: "Đen",
+      customerName: "Phạm Văn Hùng",
+      customerPhone: "0933445566",
+      intake: "Pin chai 71%, sập nguồn",
+      note: "Đã thay pin Pisen & test sạc",
+      partsNote: "Pin Pisen iPhone 13",
+      unlockPassword: "",
+      conditionTags: ["Pin chai/phồng"],
+      accessories: ["Không có"],
+      repairDirection: "Thay linh kiện",
+      parts: [
+        {
+          id: "tp_1",
+          name: "Pin Pisen iPhone 13 dung lượng chuẩn",
+          cost: 290_000,
+          sale: 550_000,
+          productId: "p_pin13",
+          src: "kho",
+        },
+      ],
+      laborFee: 100_000,
+      costTotal: 290_000,
+      price: 650_000,
+      costBasisTotal: 650_000,
+      warrantyMonths: 6,
+      warrantyTest7: false,
+      warrantyUntil: addMonthsYmd(prevDay, 6),
+      returnDate: prevDay,
+      paidAt: prevDay,
+      method: "chuyen_khoan",
+      paymentMethod: "chuyen_khoan",
+      cashId: "c_demo_t1",
+      pinUsedIds: ["p_pin13"],
+      rev: 2,
+    },
+    {
+      id: "t_demo_2",
+      date: today,
+      createdAt: now - 7_200_000,
+      status: "dang_sua",
+      model: "iPhone 12 Pro Max",
+      imei: "357766554433221",
+      color: "Vàng",
+      customerName: "Đỗ Thu Hà",
+      customerPhone: "0977889900",
+      intake: "Thay pin + kiểm tra loa trong",
+      note: "Khách hẹn chiều lấy",
+      partsNote: "Pin Pisen 12 Pro Max",
+      unlockPassword: "",
+      conditionTags: ["Pin chai/phồng", "Loa/mic lỗi"],
+      accessories: ["Ốp lưng"],
+      repairDirection: "Thay linh kiện",
+      parts: [
+        {
+          id: "tp_2",
+          name: "Pin Pisen iPhone 12 Pro Max",
+          cost: 340_000,
+          sale: 650_000,
+          productId: "p_pin12pm",
+          src: "kho",
+        },
+      ],
+      laborFee: 150_000,
+      costTotal: 340_000,
+      price: 800_000,
+      warrantyMonths: 6,
+      warrantyTest7: false,
+      warrantyUntil: null,
+      returnDate: null,
+      paidAt: null,
+      expectedReturnDate: today,
+      method: "tien_mat",
+      rev: 1,
+    },
+  ];
+
+  const cash: CashEntry[] = [
+    {
+      id: "c_demo_1",
+      kind: "thu",
+      amount: 700_000,
+      method: "chuyen_khoan",
+      note: "Bán hàng · DH0101 · Nguyễn Minh Khoa",
+      date: prevWeek,
+      orderId: "o_demo_1",
+      createdAt: now - 86_400_000 * 6,
+    },
+    {
+      id: "c_demo_2",
+      kind: "thu",
+      amount: 200_000,
+      method: "tien_mat",
+      note: "Thu 1 phần · DH0102 · Trần Thị Lan",
+      date: prevDay,
+      orderId: "o_demo_2",
+      orderPaymentId: "op_demo_2",
+      createdAt: now - 86_400_000 * 2,
+    },
+    {
+      id: "c_demo_3",
+      kind: "thu",
+      amount: 350_000,
+      method: "tien_mat",
+      note: "Bán hàng · DH0103 · Lê Hoàng Nam",
+      date: prevDay,
+      orderId: "o_demo_3",
+      createdAt: now - 86_400_000 * 2 + 3_600_000,
+    },
+    {
+      id: "c_demo_3_ref",
+      kind: "chi",
+      amount: 350_000,
+      method: "tien_mat",
+      note: "Hoàn tiền đơn DH0103 · Lê Hoàng Nam",
+      date: today,
+      orderId: "o_demo_3",
+      createdAt: now - 43_200_000,
+    },
+    {
+      id: "c_demo_t1",
+      kind: "thu",
+      amount: 650_000,
+      method: "chuyen_khoan",
+      note: "Sửa chữa · iPhone 13 · Phạm Văn Hùng",
+      date: prevDay,
+      ticketId: "t_demo_1",
+      createdAt: now - 86_400_000 * 2,
+    },
+    {
+      id: "c_demo_op1",
+      kind: "chi",
+      amount: 120_000,
+      method: "tien_mat",
+      category: "operating",
+      note: "Keo dán màn hình & cồn vệ sinh quầy",
+      date: today,
+      createdAt: now - 10_800_000,
+    },
+  ];
+
+  return {
+    rev: 1,
+    storeId: DEFAULT_STORE_KEY,
+    storeName: "Tiệm Máy — Quầy Sửa Chữa & Bán Lẻ",
+    bank: {
+      bin: "970422",
+      account: "0901234567",
+      name: "TIEM MAY STORE",
+    },
+    products,
+    orders,
+    tickets,
+    cash,
+    tomb: {},
+  };
+}
+
+// ============================================================================
+// LỚP LƯU TRỮ BỀN VỮNG (MYSQL + FALLBACK BỘ NHỚ)
+// ============================================================================
+
+let memoryState: StoreDataset | null = null;
+let saveStoreStateTestHook: ((next: StoreDataset, storeKey: string) => Promise<StoreDataset>) | null = null;
+let memorySnapshots: Array<{
+  id: string;
+  reason: string;
+  rev: number;
+  summary: { products: number; orders: number; tickets: number; cash: number };
+  dataset: StoreDataset;
+  createdAt: number;
+}> = [];
+
+/** Khóa tuần tự các thao tác ghi trong tiến trình để chống ghi đè đồng thời */
+let mutationQueue: Promise<unknown> = Promise.resolve();
+function withStoreLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = mutationQueue.then(fn, fn);
+  mutationQueue = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+/** Chỉ dùng trong test để mô phỏng lỗi DB trước khi memoryState được cập nhật. */
+export function __setSaveStoreStateTestHook(
+  hook: ((next: StoreDataset, storeKey: string) => Promise<StoreDataset>) | null,
+): void {
+  saveStoreStateTestHook = hook;
+}
+
+export async function loadStoreState(storeKey = DEFAULT_STORE_KEY): Promise<StoreDataset> {
+  const db = await getDb();
+  if (db) {
+    try {
+      const rows = await db
+        .select()
+        .from(tmStoreState)
+        .where(eq(tmStoreState.storeKey, storeKey))
+        .limit(1);
+      if (rows.length > 0) {
+        const parsed = JSON.parse(rows[0].payloadJson) as StoreDataset;
+        parsed.rev = rows[0].rev;
+        memoryState = parsed;
+        return parsed;
+      }
+      const seeded = createInitialSeedDataset();
+      await db.insert(tmStoreState).values({
+        storeKey,
+        rev: seeded.rev,
+        payloadJson: JSON.stringify(seeded),
+      });
+      memoryState = seeded;
+      return seeded;
+    } catch (err) {
+      console.warn("[TiemMayStore] DB read fallback:", err);
+    }
+  }
+  if (!memoryState) {
+    memoryState = createInitialSeedDataset();
+  }
+  return memoryState;
+}
+
+async function saveStoreState(next: StoreDataset, storeKey = DEFAULT_STORE_KEY): Promise<StoreDataset> {
+  const expectedRev = toIntVnd(next.rev, 0);
+  const bumped: StoreDataset = { ...next, rev: expectedRev + 1 };
+  if (saveStoreStateTestHook) return saveStoreStateTestHook(bumped, storeKey);
+  const db = await getDb();
+  if (db) {
+    try {
+      const result = await db
+        .update(tmStoreState)
+        .set({ rev: bumped.rev, payloadJson: JSON.stringify(bumped) })
+        .where(and(eq(tmStoreState.storeKey, storeKey), eq(tmStoreState.rev, expectedRev)));
+      const affectedRows = Number(
+        (result as any)?.affectedRows ?? (Array.isArray(result) ? (result as any)[0]?.affectedRows : 0) ?? 0,
+      );
+      if (!result || affectedRows !== 1) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Dữ liệu đã thay đổi trên thiết bị khác. Vui lòng bấm Làm mới rồi thao tác lại.",
+        });
+      }
+      memoryState = bumped;
+      return bumped;
+    } catch (err) {
+      console.error("[TiemMayStore] DB write failed:", err);
+      throw err;
+    }
+  }
+  // Chế độ không có DATABASE_URL chỉ dành cho local/demo; vẫn giữ hành vi memory.
+  memoryState = bumped;
+  return bumped;
+}
+
+export async function createPreRestoreSnapshot(
+  current: StoreDataset,
+  reason: string,
+  storeKey = DEFAULT_STORE_KEY,
+): Promise<{ id: string; createdAt: number }> {
+  const id = makeId("snap");
+  const createdAt = Date.now();
+  const summary = {
+    products: current.products.length,
+    orders: current.orders.length,
+    tickets: current.tickets.length,
+    cash: current.cash.length,
+  };
+  memorySnapshots = [
+    { id, reason, rev: current.rev, summary, dataset: structuredClone(current), createdAt },
+    ...memorySnapshots,
+  ].slice(0, 15);
+
+  const db = await getDb();
+  if (db) {
+    try {
+      await db.insert(tmRestoreSnapshots).values({
+        id,
+        storeKey,
+        reason: reason.slice(0, 155),
+        rev: current.rev,
+        summaryJson: JSON.stringify(summary),
+        payloadJson: JSON.stringify(current),
+      });
+    } catch (err) {
+      console.warn("[TiemMayStore] Snapshot write fallback:", err);
+    }
+  }
+  return { id, createdAt };
+}
+
+export async function listPreRestoreSnapshots(storeKey = DEFAULT_STORE_KEY): Promise<
+  Array<{
+    id: string;
+    reason: string;
+    rev: number;
+    summary: { products: number; orders: number; tickets: number; cash: number };
+    createdAt: number;
+  }>
+> {
+  const db = await getDb();
+  if (db) {
+    try {
+      const rows = await db
+        .select({
+          id: tmRestoreSnapshots.id,
+          reason: tmRestoreSnapshots.reason,
+          rev: tmRestoreSnapshots.rev,
+          summaryJson: tmRestoreSnapshots.summaryJson,
+          createdAt: tmRestoreSnapshots.createdAt,
+        })
+        .from(tmRestoreSnapshots)
+        .where(eq(tmRestoreSnapshots.storeKey, storeKey))
+        .orderBy(desc(tmRestoreSnapshots.createdAt))
+        .limit(15);
+      return rows.map((r) => ({
+        id: r.id,
+        reason: r.reason,
+        rev: r.rev,
+        summary: JSON.parse(r.summaryJson),
+        createdAt: r.createdAt instanceof Date ? r.createdAt.getTime() : Date.now(),
+      }));
+    } catch (err) {
+      console.warn("[TiemMayStore] Snapshot list fallback:", err);
+    }
+  }
+  return memorySnapshots.map((s) => ({
+    id: s.id,
+    reason: s.reason,
+    rev: s.rev,
+    summary: s.summary,
+    createdAt: s.createdAt,
+  }));
+}
+
+export async function restoreFromSnapshotId(
+  snapshotId: string,
+  storeKey = DEFAULT_STORE_KEY,
+): Promise<StoreDataset> {
+  const current = await loadStoreState(storeKey);
+  let target: StoreDataset | null = null;
+
+  const db = await getDb();
+  if (db) {
+    try {
+      const rows = await db
+        .select()
+        .from(tmRestoreSnapshots)
+        .where(eq(tmRestoreSnapshots.id, snapshotId))
+        .limit(1);
+      if (rows.length > 0) {
+        target = JSON.parse(rows[0].payloadJson) as StoreDataset;
+      }
+    } catch (err) {
+      console.warn("[TiemMayStore] Snapshot load fallback:", err);
+    }
+  }
+  if (!target) {
+    const mem = memorySnapshots.find((s) => s.id === snapshotId);
+    if (mem) target = structuredClone(mem.dataset);
+  }
+  if (!target) {
+    throw new Error("Không tìm thấy bản chụp bảo vệ (snapshot) để hoàn tác.");
+  }
+
+  await createPreRestoreSnapshot(current, `Trước khi hoàn tác snapshot ${snapshotId}`, storeKey);
+  return saveStoreState({ ...target, rev: current.rev }, storeKey);
+}
+
+// ============================================================================
+// NGHIỆP VỤ CỐT LÕI (ATOMIC MUTATIONS)
+// ============================================================================
+
+export async function checkoutOrder(input: {
+  items: Array<{
+    productId?: string | null;
+    ticketId?: string | null;
+    name?: string;
+    price?: number;
+    cost?: number;
+    qty: number;
+    warrantyId?: string;
+  }>;
+  customerName?: string;
+  customerPhone?: string;
+  method: PaymentMethod;
+  note?: string;
+  date?: string;
+  discountMode?: DiscountMode;
+  discountInput?: number;
+  paidAmount?: number;
+  dueDate?: string | null;
+}): Promise<{ state: StoreDataset; order: Order }> {
+  return withStoreLock(async () => {
+  const state = structuredClone(await loadStoreState());
+  if (!input.items.length) throw new Error("Giỏ hàng đang trống.");
+
+  const ymd = isYmd(input.date) ? input.date : todayYmd();
+  const orderItems: OrderItem[] = [];
+  let phoneSubtotal = 0;
+  let otherSubtotal = 0;
+
+  // 1) Kiểm tra tồn kho toàn bộ trước khi trừ (atomic)
+  const needed = new Map<string, number>();
+  for (const req of input.items) {
+    if (req.productId) {
+      const prod = state.products.find((p) => p.id === req.productId);
+      if (!prod) throw new Error("Sản phẩm không tồn tại trong kho.");
+      if (prod.kind === "pin") throw new Error("Pin chỉ được dùng trong phiếu sửa chữa, không bán qua giỏ bán lẻ.");
+      if (!isProductSellable(prod)) throw new Error(`Sản phẩm "${prod.name}" đã hết hàng hoặc không thể bán.`);
+      const qty = isPhoneKind(prod.kind) ? 1 : Math.max(1, toIntVnd(req.qty, 1));
+      if (isStockTracked(prod.kind)) {
+        const totalNeed = (needed.get(prod.id) ?? 0) + qty;
+        if (toIntVnd(prod.qty) < totalNeed) {
+          throw new Error(`Không đủ tồn kho cho "${prod.name}" (cần ${totalNeed}, còn ${prod.qty}).`);
+        }
+        needed.set(prod.id, totalNeed);
+      }
+      const unitPrice = req.price !== undefined && req.price > 0 ? toIntVnd(req.price) : toIntVnd(prod.price);
+      const unitCost = productUnitCost(prod);
+      const warranty = resolveWarranty(req.warrantyId, prod.kind, unitPrice);
+      const warrantyUntil = warranty.months > 0 ? addMonthsYmd(ymd, warranty.months) : null;
+      orderItems.push({
+        productId: prod.id,
+        sku: prod.sku,
+        name: prod.name,
+        kind: prod.kind,
+        price: unitPrice,
+        cost: unitCost,
+        qty,
+        imei: prod.imei,
+        color: prod.color,
+        warranty,
+        warrantyUntil,
+      });
+      if (isPhoneKind(prod.kind)) phoneSubtotal += unitPrice * qty;
+      else otherSubtotal += unitPrice * qty;
+    } else if (req.ticketId) {
+      const ticket = state.tickets.find((t) => t.id === req.ticketId);
+      if (!ticket) throw new Error("Không tìm thấy phiếu sửa.");
+      if (ticket.status === "cancelled") {
+        throw new TRPCError({ code: "CONFLICT", message: `Phiếu đã hủy lúc ${ticket.cancelledAt ? new Date(ticket.cancelledAt).toLocaleString("vi-VN") : "trước đó"} vì ${ticket.cancelReason || "không rõ lý do"}, không thể đưa vào giỏ.` });
+      }
+      const tSum = summarizeTicketPayment(ticket, state.orders, state.cash);
+      if (tSum.balanceDue <= 0) throw new Error("Phiếu sửa này đã thanh toán đủ.");
+      const linePrice = tSum.balanceDue;
+      // Nếu phiếu đã có trả trước, chỉ phân bổ phần vốn còn lại vào đơn để không đếm trùng giá vốn
+      const fullPartsCost = ticketPartsCost(ticket.parts);
+      const prepayAllocatedCost =
+        tSum.paidTotal > 0 && ticket.price > 0
+          ? Math.min(fullPartsCost, Math.round((fullPartsCost * tSum.paidTotal) / ticket.price))
+          : 0;
+      const remainingCost = Math.max(0, fullPartsCost - prepayAllocatedCost);
+      // Nếu phiếu chưa trả máy, cộng dồn nhu cầu tồn kho linh kiện của phiếu vào bước kiểm tồn atomic
+      if (ticket.status !== "da_tra") {
+        for (const tp of ticket.parts) {
+          if (!tp.productId) continue;
+          const p = state.products.find((x) => x.id === tp.productId);
+          if (!p || !isStockTracked(p.kind)) continue;
+          const totalNeed = (needed.get(p.id) ?? 0) + 1;
+          if (toIntVnd(p.qty) < totalNeed) {
+            throw new Error(`Không đủ tồn kho linh kiện "${p.name}" cho phiếu sửa ${ticket.model}.`);
+          }
+          needed.set(p.id, totalNeed);
+        }
+      }
+      orderItems.push({
+        productId: null,
+        ticketId: ticket.id,
+        sku: `SC-${ticket.id.slice(-4).toUpperCase()}`,
+        name: `Sửa chữa: ${ticket.model}`,
+        kind: "dich_vu",
+        price: linePrice,
+        cost: remainingCost,
+        qty: 1,
+        imei: ticket.imei,
+        color: ticket.color,
+        paidTicketPrice: linePrice,
+      });
+      otherSubtotal += linePrice;
+    } else {
+      const name = String(req.name || "").trim();
+      const price = Math.max(0, toIntVnd(req.price));
+      const cost = Math.max(0, toIntVnd(req.cost));
+      const qty = Math.max(1, toIntVnd(req.qty, 1));
+      if (!name || price <= 0) throw new Error("Dịch vụ/hàng ngoài cần tên và đơn giá > 0.");
+      orderItems.push({
+        productId: null,
+        sku: "DV-NGOAI",
+        name,
+        kind: "dich_vu",
+        price,
+        cost,
+        qty,
+        imei: "",
+        color: "",
+      });
+      otherSubtotal += price * qty;
+    }
+  }
+
+  // 2) Tính giảm giá CHỈ áp lên máy điện thoại
+  const discount =
+    input.discountMode && input.discountInput && input.discountInput > 0
+      ? calcPhoneDiscount(input.discountMode, input.discountInput, phoneSubtotal)
+      : undefined;
+  const total = Math.max(0, phoneSubtotal - (discount?.amount ?? 0) + otherSubtotal);
+
+  // 3) Trừ tồn kho an toàn
+  for (const [pid, qty] of needed) {
+    const prod = state.products.find((p) => p.id === pid);
+    if (!prod) continue;
+    prod.qty = Math.max(0, toIntVnd(prod.qty) - qty);
+    if (isPhoneKind(prod.kind)) {
+      prod.status = "da_ban";
+    } else if (prod.qty <= 0) {
+      prod.status = "het_hang";
+    }
+    prod.rev += 1;
+    prod.updatedAt = Date.now();
+  }
+
+  // 4) Tạo đơn & dòng sổ quỹ theo số tiền THỰC THU
+  const paidNow =
+    input.paidAmount === undefined ? total : Math.max(0, Math.min(total, toIntVnd(input.paidAmount)));
+  const isPartial = paidNow < total;
+  const orderId = makeId("ord");
+  const ref = makeOrderRef(state.orders);
+  const now = Date.now();
+  let cashId: string | null = null;
+
+  if (paidNow > 0) {
+    cashId = makeId("cash");
+    state.cash.push({
+      id: cashId,
+      kind: "thu",
+      amount: paidNow,
+      method: input.method,
+      note: `${isPartial ? "Thu 1 phần" : "Bán hàng"} · ${ref}${input.customerName ? ` · ${input.customerName}` : ""}`,
+      date: ymd,
+      orderId,
+      orderPaymentId: isPartial ? makeId("op") : null,
+      createdAt: now,
+    });
+  }
+
+  const maxWarranty = orderItems.reduce((m, it) => Math.max(m, it.warranty?.months ?? 0), 0);
+  const firstTicketItem = orderItems.find((it) => it.ticketId);
+  const order: Order = {
+    id: orderId,
+    ref,
+    date: ymd,
+    createdAt: now,
+    customerName: String(input.customerName || "").trim(),
+    customerPhone: String(input.customerPhone || "").trim(),
+    items: orderItems,
+    total,
+    costBasisTotal: total,
+    discount,
+    method: input.method,
+    note: String(input.note || "").trim(),
+    warrantyMonths: maxWarranty,
+    touchWarranty: false,
+    cashId,
+    linkedTicketId: firstTicketItem?.ticketId ?? null,
+    status: isPartial ? "partial" : "paid",
+    dueDate: isPartial && isYmd(input.dueDate) ? input.dueDate : null,
+    rev: 1,
+  };
+
+  // Nếu đơn thanh toán kèm phiếu sửa → gắn link tường minh và chuyển phiếu sang đã trả máy
+  for (const it of orderItems) {
+    if (!it.ticketId) continue;
+    const t = state.tickets.find((x) => x.id === it.ticketId);
+    if (!t) continue;
+    if (t.status !== "da_tra") {
+      const usedIds = t.parts.map((p) => p.productId).filter((id): id is string => Boolean(id));
+      const pinUsedIds = usedIds.filter((id) => state.products.find((p) => p.id === id)?.kind === "pin");
+      const partUsedIds = usedIds.filter((id) => state.products.find((p) => p.id === id)?.kind !== "pin");
+      t.pinUsedIds = pinUsedIds.length ? pinUsedIds : null;
+      t.partUsedIds = partUsedIds.length ? partUsedIds : null;
+    }
+    t.linkedOrderId = orderId;
+    t.status = "da_tra";
+    t.returnDate = t.returnDate || ymd;
+    t.paidAt = ymd;
+    t.rev += 1;
+  }
+
+  state.orders.push(order);
+  const saved = await saveStoreState(state);
+  return { state: saved, order };
+  });
+}
+
+export async function addOrderPayment(input: {
+  orderId: string;
+  amount: number;
+  method: PaymentMethod;
+  date?: string;
+  note?: string;
+}): Promise<{ state: StoreDataset; order: Order }> {
+  return withStoreLock(async () => {
+  const state = structuredClone(await loadStoreState());
+  const order = state.orders.find((o) => o.id === input.orderId);
+  if (!order) throw new Error("Không tìm thấy đơn hàng.");
+  if (order.status !== "partial") throw new Error("Chỉ đơn trả một phần mới cần thu thêm.");
+
+  const summary = summarizeOrderPayment(order, state.cash);
+  const amt = toIntVnd(input.amount);
+  if (amt <= 0) throw new Error("Số tiền thu thêm phải lớn hơn 0.");
+  if (amt > summary.balanceDue) {
+    throw new Error(`Số tiền thu vượt quá công nợ còn lại (${summary.balanceDue.toLocaleString("vi-VN")}đ).`);
+  }
+
+  const ymd = isYmd(input.date) ? input.date : todayYmd();
+  state.cash.push({
+    id: makeId("cash"),
+    kind: "thu",
+    amount: amt,
+    method: input.method,
+    note: input.note?.trim() || `Thu nợ đơn ${order.ref}${order.customerName ? ` · ${order.customerName}` : ""}`,
+    date: ymd,
+    orderId: order.id,
+    orderPaymentId: makeId("op"),
+    createdAt: Date.now(),
+  });
+
+  if (summary.balanceDue - amt === 0) {
+    order.status = "paid";
+    order.dueDate = null;
+  }
+  order.rev += 1;
+
+  const saved = await saveStoreState(state);
+  return { state: saved, order };
+  });
+}
+
+export async function cancelOrder(input: {
+  orderId: string;
+  reason?: string;
+}): Promise<{ state: StoreDataset; order: Order }> {
+  return withStoreLock(async () => {
+  const state = structuredClone(await loadStoreState());
+  const order = state.orders.find((o) => o.id === input.orderId);
+  if (!order) throw new Error("Không tìm thấy đơn hàng.");
+  if (order.status === "cancelled" || order.status === "refunded") {
+    throw new Error("Đơn hàng đã ở trạng thái hủy hoặc hoàn tiền.");
+  }
+
+  // Lưu trạng thái gốc trước khi hủy (phục vụ hoàn tiền & khôi phục đơn đã hoàn)
+  order.statusBeforeCancel = order.status === "partial" ? "partial" : "paid";
+  order.status = "cancelled";
+  order.cancelledAt = Date.now();
+  order.cancelReason = String(input.reason || "Hủy đơn hàng").trim();
+
+  // Trả tồn kho cho các sản phẩm có theo dõi tồn
+  for (const item of order.items) {
+    if (!item.productId || !isStockTracked(item.kind)) continue;
+    const prod = state.products.find((p) => p.id === item.productId);
+    if (!prod) continue;
+    if (isPhoneKind(prod.kind)) {
+      prod.qty = 1;
+      prod.status = "trong_kho";
+    } else {
+      prod.qty = Math.max(0, toIntVnd(prod.qty)) + Math.max(1, toIntVnd(item.qty, 1));
+      if (prod.qty > 0) prod.status = "trong_kho";
+    }
+    prod.rev += 1;
+  }
+
+  // Nhả link phiếu sửa nếu có
+  for (const t of state.tickets) {
+    if (t.linkedOrderId === order.id || t.payOrderId === order.id) {
+      t.linkedOrderId = null;
+      t.payOrderId = null;
+      // Đơn hủy vẫn giữ dòng thu gốc trong sổ quỹ. Phiếu phải chuyển thành công nợ
+      // tường minh để money-engine không suy diễn legacy "đã trả" thêm một lần.
+      // Không xóa cashId: các khoản trả trước trực tiếp của phiếu vẫn phải giữ nguyên.
+      t.paymentModel = "debt";
+      t.paidAt = null;
+      t.rev += 1;
+    }
+  }
+
+  order.rev += 1;
+  const saved = await saveStoreState(state);
+  return { state: saved, order };
+  });
+}
+
+export async function refundOrder(input: {
+  orderId: string;
+  amount: number;
+  method: PaymentMethod;
+  date?: string;
+  note?: string;
+}): Promise<{ state: StoreDataset; order: Order }> {
+  return withStoreLock(async () => {
+  const state = structuredClone(await loadStoreState());
+  const order = state.orders.find((o) => o.id === input.orderId);
+  if (!order) throw new Error("Không tìm thấy đơn hàng.");
+  if (order.status !== "cancelled") {
+    throw new Error("Cần hủy đơn trước khi ghi nhận hoàn tiền.");
+  }
+
+  const maxRefund = orderRefundableAmount(order, state.cash);
+  const amt = toIntVnd(input.amount);
+  if (amt <= 0) throw new Error("Số tiền hoàn phải lớn hơn 0.");
+  if (amt > maxRefund) {
+    throw new Error(`Không thể hoàn vượt quá số tiền khách đã trả (${maxRefund.toLocaleString("vi-VN")}đ).`);
+  }
+
+  const ymd = isYmd(input.date) ? input.date : todayYmd();
+  const refundCashId = makeId("cash_ref");
+  state.cash.push({
+    id: refundCashId,
+    kind: "chi",
+    amount: amt,
+    method: input.method,
+    note: input.note?.trim() || `Hoàn tiền đơn ${order.ref}${order.customerName ? ` · ${order.customerName}` : ""}`,
+    date: ymd,
+    orderId: order.id,
+    createdAt: Date.now(),
+  });
+
+  order.status = "refunded";
+  order.refundAmount = amt;
+  order.refundMethod = input.method;
+  order.refundDate = ymd;
+  order.refundedAt = Date.now();
+  order.refundCashId = refundCashId;
+  order.rev += 1;
+
+  const saved = await saveStoreState(state);
+  return { state: saved, order };
+  });
+}
+
+/**
+ * KHÔI PHỤC ĐƠN ĐÃ HOÀN TIỀN (UNREFUND — SPEC §5)
+ * Atomic 100%: kiểm tra đủ mọi điều kiện & tồn kho trước khi chạm bất kỳ bảng nào.
+ */
+export async function unrefundOrder(input: {
+  orderId: string;
+  expectedRev?: number;
+  actor?: string;
+}): Promise<{ state: StoreDataset; order: Order }> {
+  return withStoreLock(async () => {
+    const state = structuredClone(await loadStoreState());
+    const order = state.orders.find((o) => o.id === input.orderId);
+    if (!order) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Không tìm thấy đơn hàng." });
+    }
+
+    const check = validateOrderUnrefund(order, state.products, state.cash, input.expectedRev);
+    if (!check.ok) {
+      throw new TRPCError({ code: "CONFLICT", message: check.message });
+    }
+
+    // 1) Trừ lại tồn kho (đã kiểm đủ ở trên nên không bao giờ trừ nửa vời)
+    for (const ded of check.stockDeductions) {
+      const prod = state.products.find((p) => p.id === ded.productId)!;
+      if (ded.isPhone) {
+        prod.qty = Math.max(0, toIntVnd(prod.qty) - ded.qty);
+        prod.status = "da_ban";
+      } else {
+        prod.qty = Math.max(0, toIntVnd(prod.qty) - ded.qty);
+        if (prod.qty === 0) prod.status = "het_hang";
+      }
+      prod.rev += 1;
+      prod.updatedAt = Date.now();
+    }
+
+    // 2) Xóa đúng 1 dòng chi hoàn của chính lần hoàn tiền này
+    if (check.refundCashId) {
+      state.cash = state.cash.filter((c) => c.id !== check.refundCashId);
+    }
+
+    // 3) Khôi phục trạng thái gốc (giữ lại refundAmount/refundDate... làm lịch sử vết)
+    order.status = check.restoreStatus;
+    order.refundCashId = null;
+    order.restoredAt = Date.now();
+    order.restoredBy = input.actor || "admin";
+    order.rev += 1;
+
+    const saved = await saveStoreState(state);
+    return { state: saved, order };
+  });
+}
+
+// ============================================================================
+// PHIẾU SỬA CHỮA (6 TRẠNG THÁI, TRỪ/HOÀN TỒN PIN-LINH KIỆN, THU NỢ)
+// ============================================================================
+
+export async function createRepairTicket(input: {
+  model: string;
+  imei?: string;
+  color?: string;
+  customerName?: string;
+  customerPhone?: string;
+  intake?: string;
+  note?: string;
+  unlockPassword?: string;
+  conditionTags?: string[];
+  accessories?: string[];
+  repairDirection?: string;
+  parts?: TicketPart[];
+  laborFee?: number;
+  price?: number;
+  warrantyMonths?: number;
+  warrantyTest7?: boolean;
+  expectedReturnDate?: string | null;
+  date?: string;
+}): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
+  return withStoreLock(async () => {
+    const state = structuredClone(await loadStoreState());
+    const model = String(input.model || "").trim();
+    if (!model) throw new Error("Vui lòng nhập đời máy.");
+
+    const parts: TicketPart[] = (input.parts ?? [])
+      .filter((p) => String(p.name || "").trim().length > 0)
+      .map((p) => {
+        const isWarehouse = p.src === "kho" || (p.src !== "ngoai" && Boolean(p.productId));
+        const productId = isWarehouse ? p.productId || null : null;
+        return {
+          id: p.id || makeId("tp"),
+          name: String(p.name || "").trim(),
+          cost: Math.max(0, toIntVnd(p.cost)),
+          sale: Math.max(0, toIntVnd(p.sale)),
+          productId,
+          src: productId ? "kho" : "ngoai",
+        };
+      });
+
+    // Luật pin: tối đa 1 pin kho trên 1 phiếu
+    const pinCount = parts.filter((p) => {
+      if (!p.productId) return false;
+      const prod = state.products.find((x) => x.id === p.productId);
+      return prod?.kind === "pin";
+    }).length;
+    if (pinCount > 1) throw new Error("Mỗi phiếu sửa chỉ được chọn tối đa 1 pin trong kho.");
+
+    // Kiểm tra tồn kho dự kiến cho linh kiện trong kho
+    const needed = new Map<string, number>();
+    for (const part of parts) {
+      if (!part.productId) continue;
+      const prod = state.products.find((x) => x.id === part.productId);
+      if (!prod || !isStockTracked(prod.kind)) continue;
+      const cnt = (needed.get(prod.id) ?? 0) + 1;
+      if (toIntVnd(prod.qty) < cnt) {
+        throw new Error(`Linh kiện trong kho "${prod.name}" chỉ còn ${prod.qty}, không đủ chọn ${cnt}.`);
+      }
+      needed.set(prod.id, cnt);
+    }
+
+    const laborFee = Math.max(0, toIntVnd(input.laborFee));
+    const partsSale = parts.reduce((s, p) => s + p.sale, 0);
+    const computedPrice = input.price !== undefined && input.price >= 0 ? toIntVnd(input.price) : partsSale + laborFee;
+    const ymd = isYmd(input.date) ? input.date : todayYmd();
+
+    const ticket: RepairTicket = {
+      id: makeId("tkt"),
+      date: ymd,
+      createdAt: Date.now(),
+      status: "nhan_may",
+      model,
+      imei: String(input.imei || "").trim(),
+      color: String(input.color || "").trim(),
+      customerName: String(input.customerName || "").trim(),
+      customerPhone: String(input.customerPhone || "").trim(),
+      intake: String(input.intake || "").trim(),
+      note: String(input.note || "").trim(),
+      partsNote: parts.map((p) => `${p.src === "kho" ? "[Kho]" : "[Ngoài]"} ${p.name}`).join(", "),
+      unlockPassword: String(input.unlockPassword || "").trim(),
+      conditionTags: input.conditionTags ?? [],
+      accessories: input.accessories ?? [],
+      repairDirection: input.repairDirection || "Sửa chữa",
+      parts,
+      laborFee,
+      costTotal: ticketPartsCost(parts),
+      price: computedPrice,
+      costBasisTotal: computedPrice,
+      warrantyMonths: Math.max(0, toIntVnd(input.warrantyMonths)),
+      warrantyTest7: Boolean(input.warrantyTest7),
+      warrantyUntil: null,
+      returnDate: null,
+      paidAt: null,
+      expectedReturnDate: isYmd(input.expectedReturnDate) ? input.expectedReturnDate : null,
+      method: "tien_mat",
+      rev: 1,
+    };
+
+    state.tickets.push(ticket);
+    const saved = await saveStoreState(state);
+    return { state: saved, ticket };
+  });
+}
+
+export async function deleteRepairTicket(input: { ticketId: string }): Promise<{ state: StoreDataset; ticketId: string; orderIds: string[]; cashIds: string[] }> {
+  return withStoreLock(async () => {
+    const state = structuredClone(await loadStoreState());
+    const ticket = state.tickets.find((item) => item.id === input.ticketId);
+    if (!ticket) throw new TRPCError({ code: "NOT_FOUND", message: "Không tìm thấy phiếu sửa chữa." });
+    if (ticket.status === "cancelled") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Phiếu đã hủy, không xóa cứng để giữ audit." });
+    }
+
+    const linkedOrders = state.orders.filter(
+      (order) =>
+        order.id === ticket.linkedOrderId ||
+        order.id === ticket.payOrderId ||
+        order.linkedTicketId === ticket.id ||
+        order.items.some((item) => item.ticketId === ticket.id),
+    );
+    const linkedOrderIds = new Set(linkedOrders.map((order) => order.id));
+    const directTicketCash = state.cash.filter(
+      (entry) => entry.ticketId === ticket.id && (!entry.orderId || !linkedOrderIds.has(entry.orderId)),
+    );
+
+    if (linkedOrders.length > 0) {
+      const isTicketOnlyOrder = linkedOrders.every(
+        (order) => order.items.length > 0 && order.items.every((item) => item.ticketId === ticket.id),
+      );
+      if (!isTicketOnlyOrder) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Đơn liên kết có thêm hàng độc lập, không thể xóa chung với phiếu." });
+      }
+    } else {
+      const payment = summarizeTicketPayment(ticket, state.orders, state.cash);
+      if (payment.paidTotal > 0 || directTicketCash.length > 0 || ticket.status === "da_tra") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Phiếu đã phát sinh giao dịch, chỉ được Hủy phiếu để giữ audit." });
+      }
+    }
+
+    const linkedCash = state.cash.filter((entry) => entry.orderId && linkedOrderIds.has(entry.orderId));
+    const deletedCashIds = [...directTicketCash, ...linkedCash].map((entry) => entry.id);
+
+    // Đơn sửa chữa tự sinh đã trừ kho lúc trả máy; xóa cả cụm thì trả lại
+    // đúng tồn kho. Đơn đã cancelled/refunded trước đó đã hoàn dòng hàng,
+    // nên không hoàn lại lần hai.
+    for (const order of linkedOrders) {
+      if (order.status === "cancelled" || order.status === "refunded") continue;
+      for (const item of order.items) {
+        if (!item.productId || !isStockTracked(item.kind)) continue;
+        const product = state.products.find((candidate) => candidate.id === item.productId);
+        if (!product) continue;
+        if (isPhoneKind(product.kind)) {
+          product.qty = 1;
+          product.status = "trong_kho";
+        } else {
+          product.qty = Math.max(0, toIntVnd(product.qty)) + Math.max(1, toIntVnd(item.qty, 1));
+          product.status = product.qty > 0 ? "trong_kho" : "het_hang";
+        }
+        product.rev += 1;
+        product.updatedAt = Date.now();
+      }
+    }
+
+    // Dòng phiếu trong đơn thường là dịch vụ (productId = null), nhưng pin
+    // và linh kiện kho đã bị trừ riêng lúc trả máy. Hoàn theo các cờ tiêu thụ
+    // của phiếu, giữ lại ID món bị thiếu để backup/đối soát và xóa cờ khi đã
+    // hoàn đủ, nhờ đó retry/xóa sau hủy đơn không hoàn kho hai lần.
+    const restoreIds = (ids: string[] | null | undefined) => {
+      const remaining: string[] = [];
+      for (const id of ids ?? []) {
+        const product = state.products.find((candidate) => candidate.id === id);
+        if (!product) {
+          remaining.push(id);
+          continue;
+        }
+        product.qty = Math.max(0, toIntVnd(product.qty)) + 1;
+        product.status = product.qty > 0 ? "trong_kho" : "het_hang";
+        product.rev += 1;
+        product.updatedAt = Date.now();
+      }
+      return remaining;
+    };
+    const pinIds = ticket.pinUsedIds ?? [];
+    const remainingPinIds = restoreIds(pinIds);
+    const remainingPartIds = restoreIds(ticket.partUsedIds);
+    ticket.pinUsedIds = remainingPinIds.length ? remainingPinIds : null;
+    ticket.partUsedIds = remainingPartIds.length ? remainingPartIds : null;
+
+    // Chính sách an toàn tài chính: không giả định caller đã hoàn tiền ngoài
+    // hệ thống. Phiếu bị tombstone, nhưng đơn liên đới chuyển cancelled và
+    // mọi dòng thu/chi được giữ nguyên để đối soát. Hoàn tiền thật dùng luồng
+    // refund riêng, tạo dòng chi audit thay vì xóa dòng thu.
+    const auditPrefix = "Phiếu đã hủy — ";
+    const auditCash = state.cash
+      .filter((entry) => entry.ticketId === ticket.id || (entry.orderId && linkedOrderIds.has(entry.orderId)))
+      .map((entry) => ({
+        id: entry.id,
+        amount: entry.amount,
+        kind: entry.kind,
+        method: entry.method,
+        date: entry.date,
+        note: entry.note,
+      }));
+    for (const order of linkedOrders) {
+      order.statusBeforeCancel = order.status === "partial" ? "partial" : "paid";
+      order.status = "cancelled";
+      order.cancelledAt = Date.now();
+      order.cancelReason = "Hủy do xóa phiếu sửa chữa";
+      order.cancelledBy = "admin";
+      order.linkedTicketId = null;
+      order.rev += 1;
+    }
+    for (const entry of state.cash) {
+      if (entry.ticketId === ticket.id || (entry.orderId && linkedOrderIds.has(entry.orderId))) {
+        if (!entry.note.startsWith(auditPrefix)) entry.note = `${auditPrefix}${entry.note || "Giao dịch liên đới phiếu"}`;
+      }
+    }
+
+    // Tombstone chỉ dùng cho backup/đối soát; các bản ghi nghiệp vụ vẫn còn
+    // trong snapshot với trạng thái cancelled/ghi chú audit.
+    state.tomb = {
+      ...(state.tomb ?? {}),
+      [`deleted_repair:${ticket.id}`]: JSON.stringify({
+        deletedAt: Date.now(),
+        orderIds: [...linkedOrderIds],
+        cashIds: deletedCashIds,
+        cashRows: auditCash,
+        reason: "Admin xóa phiếu nhập sai và dữ liệu tự sinh liên đới",
+      }),
+    };
+    state.tickets = state.tickets.filter((item) => item.id !== ticket.id);
+    const saved = await saveStoreState(state);
+    return { state: saved, ticketId: ticket.id, orderIds: [...linkedOrderIds], cashIds: deletedCashIds };
+  });
+}
+
+export async function updateRepairTicket(input: {
+  ticketId: string;
+  model?: string;
+  imei?: string;
+  color?: string;
+  customerName?: string;
+  customerPhone?: string;
+  intake?: string;
+  note?: string;
+  unlockPassword?: string;
+  parts?: TicketPart[];
+  laborFee?: number;
+  price?: number;
+  warrantyMonths?: number;
+  warrantyTest7?: boolean;
+}): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
+  return withStoreLock(async () => {
+    const state = structuredClone(await loadStoreState());
+    const ticket = state.tickets.find((t) => t.id === input.ticketId);
+    if (!ticket) throw new Error("Không tìm thấy phiếu sửa chữa.");
+    if (ticket.status === "cancelled") {
+      throw new TRPCError({ code: "CONFLICT", message: `Phiếu đã hủy lúc ${ticket.cancelledAt ? new Date(ticket.cancelledAt).toLocaleString("vi-VN") : "trước đó"} vì ${ticket.cancelReason || "không rõ lý do"}, không thể sửa.` });
+    }
+    if (ticket.status === "da_tra") {
+      throw new Error("Phiếu đã trả máy và kết sổ không thể sửa danh sách linh kiện.");
+    }
+
+    if (input.model !== undefined) {
+      const m = String(input.model || "").trim();
+      if (!m) throw new Error("Đời máy không được để trống.");
+      ticket.model = m;
+    }
+    if (input.imei !== undefined) ticket.imei = String(input.imei || "").trim();
+    if (input.color !== undefined) ticket.color = String(input.color || "").trim();
+    if (input.customerName !== undefined) ticket.customerName = String(input.customerName || "").trim();
+    if (input.customerPhone !== undefined) ticket.customerPhone = String(input.customerPhone || "").trim();
+    if (input.intake !== undefined) ticket.intake = String(input.intake || "").trim();
+    if (input.note !== undefined) ticket.note = String(input.note || "").trim();
+    if (input.unlockPassword !== undefined) ticket.unlockPassword = String(input.unlockPassword || "").trim();
+    if (input.warrantyMonths !== undefined) ticket.warrantyMonths = Math.max(0, toIntVnd(input.warrantyMonths));
+    if (input.warrantyTest7 !== undefined) ticket.warrantyTest7 = Boolean(input.warrantyTest7);
+
+    if (input.parts !== undefined) {
+      const parts: TicketPart[] = input.parts
+        .filter((p) => String(p.name || "").trim().length > 0)
+        .map((p) => {
+          const isWarehouse = p.src === "kho" || (p.src !== "ngoai" && Boolean(p.productId));
+          const productId = isWarehouse ? p.productId || null : null;
+          return {
+            id: p.id || makeId("tp"),
+            name: String(p.name || "").trim(),
+            cost: Math.max(0, toIntVnd(p.cost)),
+            sale: Math.max(0, toIntVnd(p.sale)),
+            productId,
+            src: productId ? "kho" : "ngoai",
+          };
+        });
+
+      const pinCount = parts.filter((p) => {
+        if (!p.productId) return false;
+        const prod = state.products.find((x) => x.id === p.productId);
+        return prod?.kind === "pin";
+      }).length;
+      if (pinCount > 1) throw new Error("Mỗi phiếu sửa chỉ được chọn tối đa 1 pin trong kho.");
+
+      const needed = new Map<string, number>();
+      for (const part of parts) {
+        if (!part.productId) continue;
+        const prod = state.products.find((x) => x.id === part.productId);
+        if (!prod || !isStockTracked(prod.kind)) continue;
+        const cnt = (needed.get(prod.id) ?? 0) + 1;
+        if (toIntVnd(prod.qty) < cnt) {
+          throw new Error(`Linh kiện trong kho "${prod.name}" chỉ còn ${prod.qty}, không đủ chọn ${cnt}.`);
+        }
+        needed.set(prod.id, cnt);
+      }
+
+      ticket.parts = parts;
+      ticket.partsNote = parts.map((p) => `${p.src === "kho" ? "[Kho]" : "[Ngoài]"} ${p.name}`).join(", ");
+      ticket.costTotal = ticketPartsCost(parts);
+    }
+
+    if (input.laborFee !== undefined) {
+      ticket.laborFee = Math.max(0, toIntVnd(input.laborFee));
+    }
+
+    const partsSale = ticket.parts.reduce((s, p) => s + Math.max(0, toIntVnd(p.sale)), 0);
+    const nextPrice =
+      input.price !== undefined && input.price >= 0 ? toIntVnd(input.price) : partsSale + toIntVnd(ticket.laborFee);
+    const paymentBeforeChange = summarizeTicketPayment(ticket, state.orders, state.cash);
+    if (nextPrice < paymentBeforeChange.paidTotal) {
+      throw new Error(
+        `Không thể giảm giá phiếu xuống ${nextPrice.toLocaleString("vi-VN")}đ vì đã thu ${paymentBeforeChange.paidTotal.toLocaleString("vi-VN")}đ. Hãy hoàn tiền/điều chỉnh rõ ràng trước rồi mới sửa giá.`,
+      );
+    }
+    ticket.price = nextPrice;
+    ticket.costBasisTotal = ticket.price;
+    ticket.rev += 1;
+
+    const saved = await saveStoreState(state);
+    return { state: saved, ticket };
+  });
+}
+
+export async function updateRepairTicketStatus(input: {
+  ticketId: string;
+  status: TicketStatus;
+  paymentIntent?: TicketPaymentIntent;
+  paidAmount?: number;
+  dueDate?: string | null;
+  warrantyMonths?: number;
+  warrantyTest7?: boolean;
+  returnDate?: string;
+}): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
+  return withStoreLock(async () => {
+  const state = structuredClone(await loadStoreState());
+  const ticket = state.tickets.find((t) => t.id === input.ticketId);
+  if (!ticket) throw new Error("Không tìm thấy phiếu sửa.");
+  if (ticket.status === "cancelled") {
+    throw new TRPCError({ code: "CONFLICT", message: `Phiếu đã hủy lúc ${ticket.cancelledAt ? new Date(ticket.cancelledAt).toLocaleString("vi-VN") : "trước đó"} vì ${ticket.cancelReason || "không rõ lý do"}, không thể đổi trạng thái.` });
+  }
+
+  const prevStatus = ticket.status;
+  const nextStatus = input.status;
+  const ymd = isYmd(input.returnDate) ? input.returnDate : todayYmd();
+
+  if (prevStatus === "da_tra" && nextStatus !== "da_tra") {
+    const collected = summarizeTicketPayment(ticket, state.orders, state.cash).paidTotal;
+    if (collected > 0) {
+      throw new TRPCError({ code: "CONFLICT", message: `Phiếu đã thu ${collected.toLocaleString("vi-VN")}đ. Không thể quay trạng thái vì sẽ làm mồ côi dòng tiền; hãy dùng Hủy phiếu và ghi nhận hoàn tiền.` });
+    }
+  }
+
+  // Chuyển sang ĐÃ TRẢ MÁY → trừ kho pin/linh kiện + tạo dòng thu (nếu thu ngay)
+  if (nextStatus === "da_tra" && prevStatus !== "da_tra") {
+    const usedIds: string[] = [];
+    const neededParts = new Map<string, number>();
+    for (const part of ticket.parts) {
+      if (!part.productId) continue;
+      const prod = state.products.find((p) => p.id === part.productId);
+      if (!prod || !isStockTracked(prod.kind)) continue;
+      const nextNeed = (neededParts.get(prod.id) ?? 0) + 1;
+      if (toIntVnd(prod.qty) < nextNeed) {
+        throw new Error(`Không đủ tồn kho cho linh kiện "${prod.name}" khi trả máy.`);
+      }
+      neededParts.set(prod.id, nextNeed);
+      usedIds.push(prod.id);
+    }
+    for (const pid of usedIds) {
+      const prod = state.products.find((p) => p.id === pid)!;
+      prod.qty = Math.max(0, toIntVnd(prod.qty) - 1);
+      if (prod.qty === 0) prod.status = "het_hang";
+      prod.rev += 1;
+    }
+    const pinUsedIds = usedIds.filter((id) => state.products.find((p) => p.id === id)?.kind === "pin");
+    const partUsedIds = usedIds.filter((id) => state.products.find((p) => p.id === id)?.kind !== "pin");
+    ticket.pinUsedIds = pinUsedIds.length ? pinUsedIds : null;
+    ticket.partUsedIds = partUsedIds.length ? partUsedIds : null;
+    ticket.returnDate = ymd;
+    if (input.warrantyMonths !== undefined) ticket.warrantyMonths = Math.max(0, toIntVnd(input.warrantyMonths));
+    if (input.warrantyTest7 !== undefined) ticket.warrantyTest7 = Boolean(input.warrantyTest7);
+    ticket.warrantyUntil =
+      ticket.warrantyMonths > 0
+        ? addMonthsYmd(ymd, ticket.warrantyMonths)
+        : ticket.warrantyTest7
+          ? addDaysYmd(ymd, 7)
+          : null;
+
+    const existingSum = summarizeTicketPayment(ticket, state.orders, state.cash);
+    const remaining = existingSum.balanceDue;
+    const intent = input.paymentIntent ?? "tien_mat";
+    ticket.paymentMethod = intent;
+
+    if (intent === "cong_no") {
+      ticket.paymentModel = "debt";
+      ticket.dueDate = isYmd(input.dueDate) ? input.dueDate : null;
+    } else if (remaining > 0) {
+      const payNow =
+        input.paidAmount === undefined ? remaining : Math.max(0, Math.min(remaining, toIntVnd(input.paidAmount)));
+      ticket.method = intent;
+      if (payNow < remaining) {
+        ticket.paymentModel = "debt";
+        ticket.dueDate = isYmd(input.dueDate) ? input.dueDate : null;
+      } else {
+        ticket.paymentModel = null;
+        ticket.paidAt = ymd;
+      }
+      if (payNow > 0) {
+        const cashId = makeId("cash_t");
+        state.cash.push({
+          id: cashId,
+          kind: "thu",
+          amount: payNow,
+          method: intent,
+          note: `Trả máy sửa · ${ticket.model}${ticket.customerName ? ` · ${ticket.customerName}` : ""}`,
+          date: ymd,
+          ticketId: ticket.id,
+          ticketPaymentId: makeId("tp"),
+          createdAt: Date.now(),
+        });
+        ticket.cashId = ticket.cashId || cashId;
+      }
+    }
+  } else if (prevStatus === "da_tra" && nextStatus !== "da_tra") {
+    // Hoàn tác trạng thái từ Đã trả về trạng thái trước → cộng lại kho linh kiện đã trừ
+    for (const pid of [...(ticket.pinUsedIds ?? []), ...(ticket.partUsedIds ?? [])]) {
+      const prod = state.products.find((p) => p.id === pid);
+      if (!prod) continue;
+      prod.qty = Math.max(0, toIntVnd(prod.qty)) + 1;
+      prod.status = "trong_kho";
+      prod.rev += 1;
+    }
+    ticket.pinUsedIds = null;
+    ticket.partUsedIds = null;
+    ticket.returnDate = null;
+    ticket.warrantyUntil = null;
+  }
+
+  ticket.status = nextStatus;
+  ticket.rev += 1;
+
+  const saved = await saveStoreState(state);
+  return { state: saved, ticket };
+  });
+}
+
+export async function addTicketPayment(input: {
+  ticketId: string;
+  amount: number;
+  method: PaymentMethod;
+  date?: string;
+  note?: string;
+}): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
+  return withStoreLock(async () => {
+  const state = structuredClone(await loadStoreState());
+  const ticket = state.tickets.find((t) => t.id === input.ticketId);
+  if (!ticket) throw new Error("Không tìm thấy phiếu sửa.");
+  if (ticket.status === "cancelled") {
+    throw new TRPCError({ code: "CONFLICT", message: `Phiếu đã hủy lúc ${ticket.cancelledAt ? new Date(ticket.cancelledAt).toLocaleString("vi-VN") : "trước đó"} vì ${ticket.cancelReason || "không rõ lý do"}, không thể thu thêm.` });
+  }
+
+  const linkMap = buildTicketOrderLinks(state.orders, state.tickets);
+  const linkedOrderId = linkMap.get(ticket.id);
+  if (linkedOrderId) {
+    const linkedOrder = state.orders.find((o) => o.id === linkedOrderId);
+    if (linkedOrder && linkedOrder.status === "partial") {
+      throw new Error(
+        `Phiếu này đang gắn với đơn trả một phần ${linkedOrder.ref}. Vui lòng thu nốt công nợ tại tab Đơn hàng để không lệch sổ.`,
+      );
+    }
+  }
+  const sum = summarizeTicketPayment(ticket, state.orders, state.cash, linkMap);
+  const amt = toIntVnd(input.amount);
+  if (amt <= 0) throw new Error("Số tiền thu phải lớn hơn 0.");
+  if (amt > sum.balanceDue) {
+    throw new Error(`Số tiền thu vượt quá số còn thiếu (${sum.balanceDue.toLocaleString("vi-VN")}đ).`);
+  }
+
+  const ymd = isYmd(input.date) ? input.date : todayYmd();
+  state.cash.push({
+    id: makeId("cash_tp"),
+    kind: "thu",
+    amount: amt,
+    method: input.method,
+    note:
+      input.note?.trim() ||
+      `${ticket.status === "da_tra" ? "Thu nợ phiếu" : "Trả trước phiếu"} · ${ticket.model}`,
+    date: ymd,
+    ticketId: ticket.id,
+    ticketPaymentId: makeId("tp"),
+    createdAt: Date.now(),
+  });
+
+  if (sum.balanceDue - amt === 0) {
+    ticket.paidAt = ymd;
+    ticket.dueDate = null;
+  }
+  ticket.rev += 1;
+
+  const saved = await saveStoreState(state);
+  return { state: saved, ticket };
+  });
+}
+
+/** Hủy phiếu nguyên tử: giữ dòng thu, hoàn một phần/toàn bộ, hoàn kho và ghi audit. */
+export async function cancelTicket(input: {
+  ticketId: string;
+  refundAmount?: number;
+  method?: PaymentMethod;
+  reason: string;
+  date?: string;
+  actor?: string;
+}): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
+  return withStoreLock(async () => {
+    const state = structuredClone(await loadStoreState());
+    const ticket = state.tickets.find((t) => t.id === input.ticketId);
+    if (!ticket) throw new TRPCError({ code: "NOT_FOUND", message: "Không tìm thấy phiếu sửa chữa." });
+    if (ticket.status === "cancelled") {
+      throw new TRPCError({ code: "CONFLICT", message: `Phiếu đã hủy lúc ${ticket.cancelledAt ? new Date(ticket.cancelledAt).toLocaleString("vi-VN") : "trước đó"} vì ${ticket.cancelReason || "không rõ lý do"}, không hủy lần hai.` });
+    }
+
+    const links = buildTicketOrderLinks(state.orders, state.tickets);
+    const linkedOrderId = links.get(ticket.id);
+    if (linkedOrderId) {
+      const order = state.orders.find((o) => o.id === linkedOrderId);
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: `Phiếu đang gắn với đơn ${order?.ref || linkedOrderId} còn hiệu lực. Vui lòng hủy đơn trước. Sau khi hủy đơn, phiếu mới được hủy và chỉ tính phần tiền trả trực tiếp cho phiếu, không tính trùng tiền của đơn.`,
+      });
+    }
+
+    const collected = summarizeTicketPayment(ticket, state.orders, state.cash, links).paidTotal;
+    const refund = toIntVnd(input.refundAmount ?? (collected > 0 ? collected : 0));
+    if (collected > 0 && refund <= 0) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Phiếu đã có tiền thu; số tiền hoàn phải lớn hơn 0." });
+    }
+    if (refund > collected) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `Không thể hoàn vượt quá số tiền khách đã trả (${collected.toLocaleString("vi-VN")}đ).` });
+    }
+    const reason = String(input.reason || "").trim();
+    if (!reason) throw new TRPCError({ code: "BAD_REQUEST", message: "Lý do hủy phiếu là bắt buộc." });
+    if (refund > 0 && input.method !== "tien_mat" && input.method !== "chuyen_khoan") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Phương thức hoàn tiền là bắt buộc khi phiếu đã có tiền." });
+    }
+
+    const ymd = isYmd(input.date) ? input.date : todayYmd();
+    const refundCashId = refund > 0 ? makeId("cash_ref") : null;
+    if (refundCashId) {
+      state.cash.push({
+        id: refundCashId,
+        kind: "chi",
+        amount: refund,
+        method: input.method!,
+        note: `Hoàn phiếu ${ticket.model} · ${reason}`,
+        date: ymd,
+        ticketId: ticket.id,
+        createdAt: Date.now(),
+      });
+    }
+
+    const refundedParts: NonNullable<RepairTicket["refundedParts"]> = [];
+    const usedCounts = new Map<string, number>();
+    const consumedIds = [...(ticket.pinUsedIds ?? []), ...(ticket.partUsedIds ?? [])];
+    for (const productId of consumedIds) usedCounts.set(productId, (usedCounts.get(productId) ?? 0) + 1);
+    for (const [productId, qty] of usedCounts) {
+      const product = state.products.find((p) => p.id === productId);
+      if (!product) continue;
+      product.qty = Math.max(0, toIntVnd(product.qty)) + qty;
+      product.status = "trong_kho";
+      product.rev += 1;
+      refundedParts.push({ productId, name: product.name, qty });
+    }
+    for (const part of ticket.parts) {
+      if (!part.productId) {
+        refundedParts.push({ productId: null, name: part.name, qty: 0, note: "không hoàn kho (hàng ngoài)" });
+      }
+    }
+
+    ticket.priceBeforeCancel = toIntVnd(ticket.price);
+    ticket.totalCollected = collected;
+    ticket.totalRefunded = refund;
+    ticket.remainingAmount = Math.max(0, collected - refund);
+    ticket.retainedAmount = ticket.remainingAmount;
+    ticket.refundedParts = refundedParts;
+    ticket.status = "cancelled";
+    ticket.cancelledAt = Date.now();
+    ticket.cancelReason = reason;
+    ticket.cancelledBy = input.actor || "admin";
+    ticket.refundAmount = refund;
+    ticket.refundMethod = refund > 0 ? input.method : undefined;
+    ticket.refundDate = refund > 0 ? ymd : undefined;
+    ticket.refundedAt = refund > 0 ? Date.now() : undefined;
+    ticket.refundCashId = refundCashId;
+    ticket.dueDate = null;
+    ticket.paymentModel = "debt";
+    ticket.rev += 1;
+
+    // Chốt đối ứng trước khi ghi: phiếu hủy chỉ được có tiền thu thật và tối đa
+    // một dòng chi hoàn; số dư tiền phải đúng bằng retainedAmount.
+    const ticketEntries = buildJournalEntries(state.orders, state.tickets, state.cash).filter(
+      (entry) => entry.sourceId === ticket.id && (entry.sourceType === "ticket_voided_in" || entry.sourceType === "ticket_refund"),
+    );
+    const journalThu = ticketEntries.reduce((sum, entry) => sum + entry.thu, 0);
+    const journalChi = ticketEntries.reduce((sum, entry) => sum + entry.chi, 0);
+    const refundRows = ticketEntries.filter((entry) => entry.sourceType === "ticket_refund" && entry.kind === "chi");
+    if (ticketEntries.some((entry) => entry.thu < 0 || entry.chi < 0) || journalThu - journalChi !== ticket.retainedAmount || refundRows.length !== (refund > 0 ? 1 : 0)) {
+      throw new TRPCError({ code: "CONFLICT", message: "Đối ứng thu/chi của phiếu không khớp; hệ thống đã hủy thao tác trước khi ghi dữ liệu." });
+    }
+
+    const saved = await saveStoreState(state);
+    return { state: saved, ticket };
+  });
+}
+
+// ============================================================================
+// KHO HÀNG & SỔ QUỸ THỦ CÔNG
+// ============================================================================
+
+export async function upsertProduct(input: {
+  id?: string;
+  name: string;
+  kind: ProductKind;
+  sku?: string;
+  model?: string;
+  brand?: string;
+  color?: string;
+  imei?: string;
+  cost: number;
+  price: number;
+  qty: number;
+  note?: string;
+}): Promise<{ state: StoreDataset; product: Product }> {
+  return withStoreLock(async () => {
+  const state = structuredClone(await loadStoreState());
+  const name = String(input.name || "").trim();
+  if (!name) throw new Error("Tên sản phẩm không được để trống.");
+
+  const qty = isPhoneKind(input.kind) ? Math.min(1, Math.max(0, toIntVnd(input.qty, 1))) : Math.max(0, toIntVnd(input.qty));
+  const status: Product["status"] =
+    isTempQtyKind(input.kind) || input.kind === "dich_vu"
+      ? "trong_kho"
+      : qty > 0
+        ? "trong_kho"
+        : "het_hang";
+
+  if (input.id) {
+    const existing = state.products.find((p) => p.id === input.id);
+    if (!existing) throw new Error("Không tìm thấy sản phẩm cần sửa.");
+    existing.name = name;
+    existing.kind = input.kind;
+    existing.sku = input.sku?.trim() || existing.sku;
+    existing.model = input.model?.trim() ?? existing.model;
+    existing.brand = input.brand?.trim() ?? existing.brand;
+    existing.color = input.color?.trim() ?? existing.color;
+    existing.imei = input.imei?.trim() ?? existing.imei;
+    existing.cost = Math.max(0, toIntVnd(input.cost));
+    existing.price = Math.max(0, toIntVnd(input.price));
+    existing.qty = qty;
+    existing.status = existing.status === "da_ban" && qty === 0 ? "da_ban" : status;
+    existing.note = input.note?.trim();
+    existing.rev += 1;
+    existing.updatedAt = Date.now();
+    const saved = await saveStoreState(state);
+    return { state: saved, product: existing };
+  }
+
+  const product: Product = {
+    id: makeId("prd"),
+    sku: input.sku?.trim() || generateShortSku({ kind: input.kind, name, model: input.model, brand: input.brand }),
+    name,
+    kind: input.kind,
+    model: String(input.model || "").trim(),
+    brand: String(input.brand || "").trim(),
+    color: String(input.color || "").trim(),
+    imei: String(input.imei || "").trim(),
+    cost: Math.max(0, toIntVnd(input.cost)),
+    price: Math.max(0, toIntVnd(input.price)),
+    qty: isTempQtyKind(input.kind) ? 1 : qty,
+    status,
+    note: input.note?.trim(),
+    rev: 1,
+    createdAt: Date.now(),
+  };
+  state.products.unshift(product);
+  const saved = await saveStoreState(state);
+  return { state: saved, product };
+  });
+}
+
+export async function addManualCashEntry(input: {
+  kind: "thu" | "chi";
+  amount: number;
+  method: PaymentMethod;
+  category: CashCategory;
+  note: string;
+  date?: string;
+}): Promise<{ state: StoreDataset; entry: CashEntry }> {
+  return withStoreLock(async () => {
+  const state = structuredClone(await loadStoreState());
+  const amount = toIntVnd(input.amount);
+  if (amount <= 0) throw new Error("Số tiền phải lớn hơn 0.");
+
+  const entry: CashEntry = {
+    id: makeId("cash_m"),
+    kind: input.kind,
+    amount,
+    method: input.method,
+    category: input.category,
+    note: String(input.note || "").trim() || (input.kind === "thu" ? "Thu thủ công" : "Chi thủ công"),
+    date: isYmd(input.date) ? input.date : todayYmd(),
+    createdAt: Date.now(),
+  };
+  state.cash.push(entry);
+  const saved = await saveStoreState(state);
+  return { state: saved, entry };
+  });
+}
+
+export async function deleteManualCashEntry(cashId: string): Promise<StoreDataset> {
+  return withStoreLock(async () => {
+  const state = structuredClone(await loadStoreState());
+  const target = state.cash.find((c) => c.id === cashId);
+  if (!target) throw new Error("Không tìm thấy dòng sổ quỹ.");
+  if (target.orderId || target.ticketId) {
+    throw new Error("Không được xóa tay dòng sổ quỹ gắn với đơn hàng hoặc phiếu sửa.");
+  }
+  state.cash = state.cash.filter((c) => c.id !== cashId);
+  return saveStoreState(state);
+  });
+}
+
+// ============================================================================
+// SAO LƯU, ĐỐI CHIẾU & KHÔI PHỤC KHÔNG ĐÈ DỮ LIỆU
+// ============================================================================
+
+export async function exportStoreBackupPayload(): Promise<HqBackupPayload> {
+  const state = await loadStoreState();
+  return createHqBackupPayload(state);
+}
+
+export async function previewStoreBackup(payload: HqBackupPayload): Promise<BackupReconciliationPreview> {
+  const current = await loadStoreState();
+  return previewBackupReconciliation(current, payload);
+}
+
+export async function applyStoreBackup(input: {
+  payload: HqBackupPayload;
+  mode: "merge_safe" | "replace";
+  forceReplace?: boolean;
+}): Promise<{
+  state: StoreDataset;
+  snapshotId: string;
+  mode: "merge_safe" | "replace";
+  added: { products: number; orders: number; tickets: number; cash: number };
+  skippedExisting: { products: number; orders: number; tickets: number; cash: number };
+}> {
+  const current = await loadStoreState();
+  const incoming = normalizeBackupToDataset(input.payload);
+
+  if (input.mode === "replace") {
+    if (isRestoreBlocked(current.orders.length, incoming.orders.length) && !input.forceReplace) {
+      throw new Error(
+        `Chốt chặn bảo vệ: Tệp sao lưu chỉ có ${incoming.orders.length} đơn (< 1/2 số đơn hiện tại là ${current.orders.length}). Vui lòng dùng chế độ Gộp an toàn không đè dữ liệu hoặc xác nhận mạnh.`,
+      );
+    }
+    const snap = await createPreRestoreSnapshot(
+      current,
+      `Trước khi thay toàn bộ từ bản sao lưu ${input.payload.exportedAt.slice(0, 10)}`,
+    );
+    const replaced: StoreDataset = {
+      ...current,
+      products: incoming.products,
+      orders: incoming.orders,
+      tickets: incoming.tickets,
+      cash: incoming.cash,
+      tomb: incoming.tomb,
+    };
+    const saved = await saveStoreState(replaced);
+    return {
+      state: saved,
+      snapshotId: snap.id,
+      mode: "replace",
+      added: {
+        products: incoming.products.length,
+        orders: incoming.orders.length,
+        tickets: incoming.tickets.length,
+        cash: incoming.cash.length,
+      },
+      skippedExisting: { products: 0, orders: 0, tickets: 0, cash: 0 },
+    };
+  }
+
+  // CHẾ ĐỘ MẶC ĐỊNH: GỘP AN TOÀN — KHÔNG ĐÈ BẤT KỲ DỮ LIỆU NÀO HIỆN CÓ
+  const snap = await createPreRestoreSnapshot(
+    current,
+    `Trước khi gộp không đè từ bản sao lưu ${input.payload.exportedAt.slice(0, 10)}`,
+  );
+  const merged = mergeDatasetsNonDestructive(current, incoming);
+  const next: StoreDataset = {
+    ...current,
+    products: merged.products,
+    orders: merged.orders,
+    tickets: merged.tickets,
+    cash: merged.cash,
+    tomb: merged.tomb,
+  };
+  const saved = await saveStoreState(next);
+  return {
+    state: saved,
+    snapshotId: snap.id,
+    mode: "merge_safe",
+    added: merged.added,
+    skippedExisting: merged.skippedExisting,
+  };
+}

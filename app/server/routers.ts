@@ -1,0 +1,418 @@
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { getSessionCookieName, getSessionCookieOptions } from "./_core/cookies";
+import { systemRouter } from "./_core/systemRouter";
+import { internalAdminProcedure, internalProcedure, publicProcedure, router } from "./_core/trpc";
+import {
+  addManualCashEntry,
+  addOrderPayment,
+  addTicketPayment,
+  applyStoreBackup,
+  cancelOrder,
+  cancelTicket,
+  checkoutOrder,
+  createRepairTicket,
+  deleteRepairTicket,
+  deleteManualCashEntry,
+  exportStoreBackupPayload,
+  listPreRestoreSnapshots,
+  loadStoreState,
+  previewStoreBackup,
+  refundOrder,
+  restoreFromSnapshotId,
+  unrefundOrder,
+  updateRepairTicket,
+  updateRepairTicketStatus,
+  upsertProduct,
+} from "./tiemmay-store";
+import { decodeOrDecryptHqBackupNode, encryptHqBackupNode } from "./backup-crypto-node";
+import { authenticateInternal, authenticateLegacyRest, changeInternalCredentials, createInitialInternalUsers, ensureLegacyInternalUser, getInternalUserCount, issueInternalSession, revokeInternalSession } from "./internal-auth";
+
+const paymentMethodEnum = z.enum(["tien_mat", "chuyen_khoan"]);
+const productKindEnum = z.enum([
+  "may_iphone",
+  "may_android",
+  "pin",
+  "linh_kien",
+  "phu_kien",
+  "cuong_luc",
+  "sim",
+  "dich_vu",
+]);
+const ticketStatusEnum = z.enum([
+  "nhan_may",
+  "dang_kiem_tra",
+  "cho_linh_kien",
+  "dang_sua",
+  "sua_xong",
+  "da_tra",
+]);
+const cashCategoryEnum = z.enum(["operating", "inventory_purchase", "capital", "other"]);
+
+export const appRouter = router({
+  system: systemRouter,
+  auth: router({
+    setupStatus: publicProcedure.query(async () => {
+      try {
+        return { configured: (await getInternalUserCount()) === 2, unavailable: false };
+      } catch (error) {
+        console.error("[InternalAuth] Database is not ready", error);
+        return { configured: false, unavailable: true };
+      }
+    }),
+    setup: publicProcedure.input(z.object({
+      admin: z.object({ username: z.string().min(3).max(64), displayName: z.string().min(1).max(120), password: z.string().min(8), pin: z.string().regex(/^\d{4}$/) }),
+      sales: z.object({ username: z.string().min(3).max(64), displayName: z.string().min(1).max(120), password: z.string().min(8), pin: z.string().regex(/^\d{4}$/) }),
+    })).mutation(async ({ input }) => {
+      if (input.admin.username.trim().toLowerCase() === input.sales.username.trim().toLowerCase()) throw new Error("Usernames must be different");
+      try {
+        await createInitialInternalUsers([{ ...input.admin, username: input.admin.username.trim().toLowerCase(), role: "ADMIN" }, { ...input.sales, username: input.sales.username.trim().toLowerCase(), role: "SALES" }]);
+      } catch (error) {
+        console.error("[InternalAuth] Setup failed", error);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Cơ sở dữ liệu chưa sẵn sàng. Vui lòng chạy migration auth trên máy chủ." });
+      }
+      return { success: true } as const;
+    }),
+    login: publicProcedure.input(z.object({ username: z.string().min(1), password: z.string().min(1), pin: z.string().regex(/^\d{4}$/) })).mutation(async ({ input, ctx }) => {
+      let account;
+      try {
+        account = await authenticateInternal(input.username.trim().toLowerCase(), input.password, input.pin);
+      } catch (error) {
+        console.error("[InternalAuth] Login query failed", error);
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Cơ sở dữ liệu auth chưa sẵn sàng trên máy chủ." });
+      }
+      if (!account) throw new Error("Tên đăng nhập, mật khẩu hoặc PIN không đúng");
+      const token = await issueInternalSession(account.id);
+      return { token, user: { id: account.id, username: account.username, displayName: account.displayName, role: account.role } };
+    }),
+    loginLegacy: publicProcedure.input(z.object({ baseUrl: z.string().min(8), username: z.string().min(1), password: z.string().min(1), pin: z.string().regex(/^\d{4}$/) })).mutation(async ({ input }) => {
+      try {
+        const legacy = await authenticateLegacyRest(input.baseUrl, input.username, input.password);
+        const userId = await ensureLegacyInternalUser({ username: legacy.username, displayName: legacy.displayName, role: legacy.role, pin: input.pin });
+        const token = await issueInternalSession(userId);
+        return { token, user: { id: userId, username: legacy.username, displayName: legacy.displayName, role: legacy.role } };
+      } catch (error) {
+        console.error("[InternalAuth] Legacy login failed", error);
+        throw new TRPCError({ code: "UNAUTHORIZED", message: error instanceof Error ? error.message : "Đăng nhập tài khoản cũ thất bại." });
+      }
+    }),
+    me: publicProcedure.query(async ({ ctx }) => {
+      if (ctx.internalUser) return ctx.internalUser;
+      return ctx.user;
+    }),
+    meLocal: publicProcedure.query(async ({ ctx }) => ctx.internalUser),
+    logout: publicProcedure.mutation(async ({ ctx }) => {
+      const authHeader = ctx.req.headers.authorization || ctx.req.headers.Authorization;
+      const token = typeof authHeader === "string" && authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
+      await revokeInternalSession(token);
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.clearCookie(getSessionCookieName(ctx.req), {
+        ...cookieOptions,
+        maxAge: -1,
+      });
+      return { success: true } as const;
+    }),
+    changeCredentials: internalProcedure.input(z.object({
+      currentPassword: z.string(),
+      currentPin: z.string().regex(/^\d{4}$/),
+      password: z.string().min(8).optional(),
+      pin: z.string().regex(/^\d{4}$/).optional(),
+    })).mutation(async ({ ctx, input }) => {
+      if (!ctx.internalUser) throw new Error("Internal login required");
+      const ok = await changeInternalCredentials(ctx.internalUser.id, input.currentPassword, input.currentPin, input.password, input.pin);
+      if (!ok) throw new Error("Thông tin hiện tại không đúng");
+      return { success: true } as const;
+    }),
+  }),
+
+  tiemmay: router({
+    getState: internalProcedure.query(async () => {
+      return loadStoreState();
+    }),
+
+    checkout: internalProcedure
+      .input(
+        z.object({
+          items: z.array(
+            z.object({
+              productId: z.string().nullable().optional(),
+              ticketId: z.string().nullable().optional(),
+              name: z.string().optional(),
+              price: z.number().optional(),
+              cost: z.number().optional(),
+              qty: z.number().int().positive(),
+              warrantyId: z.string().optional(),
+            }),
+          ),
+          customerName: z.string().optional(),
+          customerPhone: z.string().optional(),
+          method: paymentMethodEnum,
+          note: z.string().optional(),
+          date: z.string().optional(),
+          discountMode: z.enum(["money", "percent"]).optional(),
+          discountInput: z.number().optional(),
+          paidAmount: z.number().optional(),
+          dueDate: z.string().nullable().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => checkoutOrder(input)),
+
+    addOrderPayment: internalProcedure
+      .input(
+        z.object({
+          orderId: z.string().min(1),
+          amount: z.number().positive(),
+          method: paymentMethodEnum,
+          date: z.string().optional(),
+          note: z.string().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => addOrderPayment(input)),
+
+    cancelOrder: internalAdminProcedure
+      .input(
+        z.object({
+          orderId: z.string().min(1),
+          reason: z.string().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => cancelOrder(input)),
+
+    refundOrder: internalAdminProcedure
+      .input(
+        z.object({
+          orderId: z.string().min(1),
+          amount: z.number().positive(),
+          method: paymentMethodEnum,
+          date: z.string().optional(),
+          note: z.string().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => refundOrder(input)),
+
+    unrefundOrder: internalAdminProcedure
+      .input(
+        z.object({
+          orderId: z.string().min(1),
+          expectedRev: z.number().int().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => unrefundOrder(input)),
+
+    createTicket: internalAdminProcedure
+      .input(
+        z.object({
+          model: z.string().min(1),
+          imei: z.string().optional(),
+          color: z.string().optional(),
+          customerName: z.string().optional(),
+          customerPhone: z.string().optional(),
+          intake: z.string().optional(),
+          note: z.string().optional(),
+          unlockPassword: z.string().optional(),
+          conditionTags: z.array(z.string()).optional(),
+          accessories: z.array(z.string()).optional(),
+          repairDirection: z.string().optional(),
+          parts: z
+            .array(
+              z.object({
+                id: z.string().optional(),
+                name: z.string(),
+                cost: z.number(),
+                sale: z.number(),
+                productId: z.string().nullable(),
+                src: z.string().optional(),
+              }),
+            )
+            .optional(),
+          laborFee: z.number().optional(),
+          price: z.number().optional(),
+          warrantyMonths: z.number().int().optional(),
+          warrantyTest7: z.boolean().optional(),
+          expectedReturnDate: z.string().nullable().optional(),
+          date: z.string().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => createRepairTicket(input)),
+
+    updateTicket: internalAdminProcedure
+      .input(
+        z.object({
+          ticketId: z.string().min(1),
+          model: z.string().min(1).optional(),
+          imei: z.string().optional(),
+          color: z.string().optional(),
+          customerName: z.string().optional(),
+          customerPhone: z.string().optional(),
+          intake: z.string().optional(),
+          note: z.string().optional(),
+          unlockPassword: z.string().optional(),
+          parts: z
+            .array(
+              z.object({
+                id: z.string().optional(),
+                name: z.string(),
+                cost: z.number(),
+                sale: z.number(),
+                productId: z.string().nullable(),
+                src: z.string().optional(),
+              }),
+            )
+            .optional(),
+          laborFee: z.number().optional(),
+          price: z.number().optional(),
+          warrantyMonths: z.number().int().optional(),
+          warrantyTest7: z.boolean().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => updateRepairTicket(input)),
+
+    updateTicketStatus: internalAdminProcedure
+      .input(
+        z.object({
+          ticketId: z.string().min(1),
+          status: ticketStatusEnum,
+          paymentIntent: z.enum(["tien_mat", "chuyen_khoan", "cong_no"]).optional(),
+          paidAmount: z.number().optional(),
+          dueDate: z.string().nullable().optional(),
+          warrantyMonths: z.number().int().optional(),
+          warrantyTest7: z.boolean().optional(),
+          returnDate: z.string().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => updateRepairTicketStatus(input)),
+
+    addTicketPayment: internalAdminProcedure
+      .input(
+        z.object({
+          ticketId: z.string().min(1),
+          amount: z.number().positive(),
+          method: paymentMethodEnum,
+          date: z.string().optional(),
+          note: z.string().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => addTicketPayment(input)),
+
+    deleteTicket: internalAdminProcedure
+      .input(z.object({ ticketId: z.string().min(1) }))
+      .mutation(async ({ input }) => deleteRepairTicket(input)),
+
+    cancelTicket: internalAdminProcedure
+      .input(
+        z.object({
+          ticketId: z.string().min(1),
+          refundAmount: z.number().int().min(0).optional(),
+          method: paymentMethodEnum.optional(),
+          reason: z.string().trim().min(1),
+          date: z.string().optional(),
+        }),
+      )
+      .mutation(async ({ input, ctx }) =>
+        cancelTicket({ ...input, actor: ctx.internalUser?.displayName || ctx.internalUser?.username || "admin" }),
+      ),
+
+    upsertProduct: internalAdminProcedure
+      .input(
+        z.object({
+          id: z.string().optional(),
+          name: z.string().min(1),
+          kind: productKindEnum,
+          sku: z.string().optional(),
+          model: z.string().optional(),
+          brand: z.string().optional(),
+          color: z.string().optional(),
+          imei: z.string().optional(),
+          cost: z.number().min(0),
+          price: z.number().min(0),
+          qty: z.number().int().min(0),
+          note: z.string().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => upsertProduct(input)),
+
+    addManualCash: internalAdminProcedure
+      .input(
+        z.object({
+          kind: z.enum(["thu", "chi"]),
+          amount: z.number().positive(),
+          method: paymentMethodEnum,
+          category: cashCategoryEnum,
+          note: z.string(),
+          date: z.string().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => addManualCashEntry(input)),
+
+    deleteManualCash: internalAdminProcedure
+      .input(z.object({ cashId: z.string().min(1) }))
+      .mutation(async ({ input }) => deleteManualCashEntry(input.cashId)),
+
+    // =========================================================================
+    // SAO LƯU & KHÔI PHỤC (.HQBAK MÃ HÓA + JSON) + ĐỐI CHIẾU + SNAPSHOT HOÀN TÁC
+    // =========================================================================
+    exportBackup: internalAdminProcedure
+      .input(
+        z.object({
+          password: z.string().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => {
+        const payload = await exportStoreBackupPayload();
+        if (input.password && input.password.trim().length > 0) {
+          const encrypted = encryptHqBackupNode(payload, input.password);
+          return {
+            encrypted: true,
+            filename: `sao-luu-${payload.exportedAt.slice(0, 10)}.hqbak`,
+            content: JSON.stringify(encrypted),
+            exportedAt: payload.exportedAt,
+          };
+        }
+        return {
+          encrypted: false,
+          filename: `sao-luu-${payload.exportedAt.slice(0, 10)}.json`,
+          content: JSON.stringify(payload, null, 2),
+          exportedAt: payload.exportedAt,
+        };
+      }),
+
+    previewBackup: internalAdminProcedure
+      .input(
+        z.object({
+          rawText: z.string().min(2),
+          password: z.string().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => {
+        const payload = decodeOrDecryptHqBackupNode(input.rawText, input.password);
+        const preview = await previewStoreBackup(payload);
+        return preview;
+      }),
+
+    applyBackup: internalAdminProcedure
+      .input(
+        z.object({
+          rawText: z.string().min(2),
+          password: z.string().optional(),
+          mode: z.enum(["merge_safe", "replace"]).default("merge_safe"),
+          forceReplace: z.boolean().optional(),
+        }),
+      )
+      .mutation(async ({ input }) => {
+        const payload = decodeOrDecryptHqBackupNode(input.rawText, input.password);
+        return applyStoreBackup({
+          payload,
+          mode: input.mode,
+          forceReplace: input.forceReplace,
+        });
+      }),
+
+    listSnapshots: internalAdminProcedure.query(async () => listPreRestoreSnapshots()),
+
+    restoreSnapshot: internalAdminProcedure
+      .input(z.object({ snapshotId: z.string().min(1) }))
+      .mutation(async ({ input }) => restoreFromSnapshotId(input.snapshotId)),
+  }),
+});
+
+export type AppRouter = typeof appRouter;

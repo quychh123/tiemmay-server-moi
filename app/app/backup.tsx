@@ -1,0 +1,588 @@
+import { useRouter } from "expo-router";
+import React, { useRef, useState } from "react";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { ConfirmModal } from "@/components/confirm-modal";
+import { ToastBanner } from "@/components/period-bar";
+import { ScreenContainer } from "@/components/screen-container";
+import { IconSymbol } from "@/components/ui/icon-symbol";
+import { useColors } from "@/hooks/use-colors";
+import { useStore } from "@/lib/store-provider";
+import { trpc } from "@/lib/trpc";
+import type { BackupReconciliationPreview } from "@/shared/backup-codec";
+import { formatVnd } from "@/shared/money-engine";
+
+export default function BackupScreen() {
+  const colors = useColors();
+  const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 860;
+  const { dataset, isRenderMode, notify, refreshState } = useStore();
+
+  const [exportPass, setExportPass] = useState("");
+  const [exportPass2, setExportPass2] = useState("");
+  const [lastExportText, setLastExportText] = useState<{ filename: string; content: string } | null>(null);
+
+  const [rawBackupText, setRawBackupText] = useState("");
+  const [selectedFileName, setSelectedFileName] = useState("");
+  const [restorePass, setRestorePass] = useState("");
+  const [preview, setPreview] = useState<BackupReconciliationPreview | null>(null);
+  const [restoreMode, setRestoreMode] = useState<"merge_safe" | "replace">("merge_safe");
+  const [replacePhrase, setReplacePhrase] = useState("");
+  const [confirmApplyOpen, setConfirmApplyOpen] = useState(false);
+  const [confirmSnapId, setConfirmSnapId] = useState<string | null>(null);
+  const webFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const exportMut = trpc.tiemmay.exportBackup.useMutation();
+  const previewMut = trpc.tiemmay.previewBackup.useMutation();
+  const applyMut = trpc.tiemmay.applyBackup.useMutation();
+  const snapshotsQuery = trpc.tiemmay.listSnapshots.useQuery();
+  const restoreSnapMut = trpc.tiemmay.restoreSnapshot.useMutation();
+  const utils = trpc.useUtils();
+
+  function triggerWebDownload(filename: string, content: string) {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const blob = new Blob([content], { type: "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleExport(encrypted: boolean) {
+    if (encrypted) {
+      if (exportPass.length < 4) {
+        notify("error", "Mật khẩu tệp .hqbak cần tối thiểu 4 ký tự.");
+        return;
+      }
+      if (exportPass !== exportPass2) {
+        notify("error", "Hai lần nhập mật khẩu chưa khớp.");
+        return;
+      }
+    }
+    try {
+      const res = await exportMut.mutateAsync({
+        password: encrypted ? exportPass : undefined,
+      });
+      setLastExportText({ filename: res.filename, content: res.content });
+      if (Platform.OS === "web") {
+        triggerWebDownload(res.filename, res.content);
+        notify("success", `Đã tải xuống tệp sao lưu ${res.filename}.`);
+      } else {
+        await Share.share({
+          title: res.filename,
+          message: res.content,
+        });
+        notify("success", `Đã xuất tệp ${res.filename}.`);
+      }
+      setExportPass("");
+      setExportPass2("");
+    } catch (err) {
+      notify("error", err instanceof Error ? err.message : "Không thể xuất tệp sao lưu.");
+    }
+  }
+
+  function handleWebFilePick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSelectedFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      setRawBackupText(String(reader.result || ""));
+      setPreview(null);
+      notify("info", `Đã đọc tệp ${file.name}. Nhập mật khẩu (nếu là .hqbak) rồi bấm "Giải mã & Đối chiếu".`);
+    };
+    reader.readAsText(file, "utf-8");
+  }
+
+  async function handlePreview() {
+    if (!rawBackupText.trim()) {
+      notify("error", "Vui lòng chọn tệp .hqbak / .json hoặc dán nội dung tệp sao lưu.");
+      return;
+    }
+    try {
+      const res = await previewMut.mutateAsync({
+        rawText: rawBackupText.trim(),
+        password: restorePass || undefined,
+      });
+      setPreview(res);
+      setRestoreMode("merge_safe");
+      notify("success", "Giải mã và đối chiếu thành công! Kiểm tra bảng chênh lệch trước khi khôi phục.");
+    } catch (err) {
+      setPreview(null);
+      notify("error", err instanceof Error ? err.message : "Giải mã tệp sao lưu thất bại.");
+    }
+  }
+
+  async function handleApplyRestore() {
+    if (!rawBackupText.trim()) return;
+    const needsPhrase = restoreMode === "replace" && Boolean(preview?.replaceGuardTriggered);
+    if (needsPhrase && replacePhrase.trim().toUpperCase() !== "THAY TOÀN BỘ") {
+      setConfirmApplyOpen(false);
+      notify("error", 'Vui lòng gõ chính xác "THAY TOÀN BỘ" để vượt chốt chặn bảo vệ.');
+      return;
+    }
+    try {
+      const res = await applyMut.mutateAsync({
+        rawText: rawBackupText.trim(),
+        password: restorePass || undefined,
+        mode: restoreMode,
+        forceReplace: needsPhrase && replacePhrase.trim().toUpperCase() === "THAY TOÀN BỘ",
+      });
+      utils.tiemmay.getState.setData(undefined, res.state);
+      await utils.tiemmay.listSnapshots.invalidate();
+      await refreshState();
+      setConfirmApplyOpen(false);
+      setPreview(null);
+      setReplacePhrase("");
+      const totalAdded = res.added.products + res.added.orders + res.added.tickets + res.added.cash;
+      const totalKept =
+        res.skippedExisting.products +
+        res.skippedExisting.orders +
+        res.skippedExisting.tickets +
+        res.skippedExisting.cash;
+      notify(
+        "success",
+        res.mode === "merge_safe"
+          ? `Gộp an toàn xong! Đã thêm ${totalAdded} bản ghi mới, giữ nguyên không đè ${totalKept} bản ghi đang có (Snapshot bảo vệ: ${res.snapshotId}).`
+          : `Đã khôi phục toàn bộ dữ liệu (Snapshot bảo vệ trước đó: ${res.snapshotId}).`,
+      );
+    } catch (err) {
+      setConfirmApplyOpen(false);
+      notify("error", err instanceof Error ? err.message : "Khôi phục thất bại.");
+    }
+  }
+
+  const busy = exportMut.isPending || previewMut.isPending || applyMut.isPending || restoreSnapMut.isPending;
+
+  return (
+    <ScreenContainer>
+      <ToastBanner />
+      <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
+        <View style={styles.headerRow}>
+          <Pressable
+            onPress={() => router.back()}
+            style={[styles.backBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
+          >
+            <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.pageTitle, { color: colors.foreground }]}>Sao lưu & Khôi phục (.hqbak)</Text>
+            <Text style={{ color: colors.muted, fontSize: 12 }}>
+              Tương thích 100% chuẩn HQ-ENC v1 (PBKDF2-SHA256 + AES-256-GCM) · Chế độ Gộp KHÔNG đè dữ liệu
+            </Text>
+          </View>
+        </View>
+
+        {/* Tóm tắt dữ liệu đang có */}
+        {isRenderMode ? (
+          <View style={[styles.panel, { backgroundColor: colors.warning + "18", borderColor: colors.warning }]}>
+            <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "700" }}>
+              Lưu ý: Bạn đang xem dữ liệu từ máy chủ Render. Công cụ Sao lưu & Gộp .hqbak bên dưới thao tác trên Kho MySQL nội bộ của ứng dụng (không ghi đè dữ liệu trên Render).
+            </Text>
+          </View>
+        ) : null}
+        <View style={[styles.heroCard, { backgroundColor: "#1C2026" }]}>
+          <Text style={styles.heroTitle}>DỮ LIỆU HIỆN TẠI TRONG ỨNG DỤNG</Text>
+          <View style={styles.countRow}>
+            <View style={styles.countItem}>
+              <Text style={styles.countVal}>{dataset?.products.length ?? 0}</Text>
+              <Text style={styles.countLbl}>Sản phẩm</Text>
+            </View>
+            <View style={styles.countItem}>
+              <Text style={styles.countVal}>{dataset?.orders.length ?? 0}</Text>
+              <Text style={styles.countLbl}>Đơn hàng</Text>
+            </View>
+            <View style={styles.countItem}>
+              <Text style={styles.countVal}>{dataset?.tickets.length ?? 0}</Text>
+              <Text style={styles.countLbl}>Phiếu sửa</Text>
+            </View>
+            <View style={styles.countItem}>
+              <Text style={styles.countVal}>{dataset?.cash.length ?? 0}</Text>
+              <Text style={styles.countLbl}>Sổ quỹ</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* KHỐI 1: NHẬP, ĐỐI CHIẾU & KHÔI PHỤC KHÔNG ĐÈ DỮ LIỆU */}
+        <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
+          <View style={styles.sectionHeader}>
+            <IconSymbol name="square.and.arrow.down" size={20} color={colors.primary} />
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+              1. Đối chiếu & Khôi phục từ tệp .hqbak / .json
+            </Text>
+          </View>
+          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>
+            Mặc định bật chế độ <Text style={{ color: colors.success, fontWeight: "700" }}>Gộp an toàn — KHÔNG đè dữ liệu</Text>: toàn bộ bản ghi đang có trong máy được giữ nguyên 100%, chỉ bổ sung bản ghi chưa tồn tại và luôn tự chụp Snapshot bảo vệ trước khi áp dụng.
+          </Text>
+
+          {Platform.OS === "web" ? (
+            <View style={styles.filePickerRow}>
+              <input
+                ref={webFileInputRef}
+                type="file"
+                accept=".hqbak,.json,application/json"
+                onChange={handleWebFilePick}
+                style={{ display: "none" }}
+              />
+              <Pressable
+                onPress={() => webFileInputRef.current?.click()}
+                style={[styles.pickBtn, { backgroundColor: colors.foreground }]}
+              >
+                <IconSymbol name="square.and.arrow.up" size={16} color={colors.background} />
+                <Text style={{ color: colors.background, fontWeight: "700", fontSize: 13 }}>
+                  Chọn tệp .hqbak / .json từ máy tính
+                </Text>
+              </Pressable>
+              {selectedFileName ? (
+                <Text style={{ color: colors.success, fontSize: 12, fontWeight: "700" }}>
+                  ✓ {selectedFileName}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+
+          <TextInput
+            value={rawBackupText}
+            onChangeText={(t) => {
+              setRawBackupText(t);
+              setPreview(null);
+            }}
+            multiline
+            numberOfLines={4}
+            placeholder="Hoặc dán trực tiếp nội dung tệp .hqbak / .json vào đây..."
+            placeholderTextColor={colors.muted}
+            style={[
+              styles.textArea,
+              { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+            ]}
+          />
+
+          <View style={styles.twoCol}>
+            <TextInput
+              value={restorePass}
+              onChangeText={setRestorePass}
+              secureTextEntry
+              placeholder="Mật khẩu giải mã .hqbak (để trống nếu JSON)"
+              placeholderTextColor={colors.muted}
+              style={[
+                styles.textInput,
+                { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+              ]}
+            />
+            <Pressable
+              disabled={busy}
+              onPress={handlePreview}
+              style={[styles.actionBtn, { backgroundColor: colors.primary, opacity: busy ? 0.65 : 1 }]}
+            >
+              <Text style={styles.actionBtnText}>
+                {previewMut.isPending ? "Đang giải mã..." : "Giải mã & Đối chiếu"}
+              </Text>
+            </Pressable>
+          </View>
+
+          {/* KẾT QUẢ ĐỐI CHIẾU & CHỌN CHẾ ĐỘ KHÔI PHỤC */}
+          {preview ? (
+            <View style={[styles.previewBox, { backgroundColor: colors.background, borderColor: colors.success }]}>
+              <Text style={[styles.previewTitle, { color: colors.success }]}>
+                ✓ Đã giải mã & đối chiếu tệp sao lưu ({preview.exportedAt.slice(0, 10)} · phạm vi: {preview.scope})
+              </Text>
+
+              {/* Bảng đối chiếu từng bảng */}
+              <View style={styles.diffTable}>
+                {(["products", "orders", "tickets", "cash"] as const).map((key) => {
+                  const d = preview.diffs[key];
+                  return (
+                    <View key={key} style={[styles.diffRow, { borderBottomColor: colors.border }]}>
+                      <Text style={[styles.diffLabel, { color: colors.foreground }]}>{d.label}</Text>
+                      <Text style={[styles.diffNums, { color: colors.muted }]}>
+                        Hiện có {d.currentCount} · Trong tệp {d.incomingCount}
+                      </Text>
+                      <Text style={{ color: colors.success, fontSize: 12, fontWeight: "700" }}>
+                        +{d.toAddCount} mới · Giữ nguyên {d.existingSameCount + d.existingDifferentCount}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+
+              {/* Đối chiếu tài chính của tệp sao lưu */}
+              <View style={[styles.finBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>
+                  Kiểm toán tài chính tệp sao lưu (Năm {preview.incomingFinancials.year}):
+                </Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>
+                  Doanh thu thuần: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.revenue)}</Text> · Lời ròng:{" "}
+                  <Text style={{ color: colors.success, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.netProfit)}</Text>
+                </Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>
+                  Số dư két thực: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.allTimeBalance)}</Text> · Công nợ:{" "}
+                  <Text style={{ color: colors.warning, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.debtTotal)}</Text> · Kho:{" "}
+                  <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.stockValue)}</Text>
+                </Text>
+                <Text style={{ color: colors.success, fontSize: 11, fontWeight: "700" }}>
+                  {preview.incomingFinancials.reconciled
+                    ? "✓ 100% đẳng thức kế toán Sổ quỹ — Khách hàng — Đơn hoàn tiền đều khớp tuyệt đối."
+                    : "⚠ Có sai lệch cần kiểm tra."}
+                </Text>
+              </View>
+
+              {/* Chọn chế độ khôi phục */}
+              <View style={styles.twoCol}>
+                <Pressable
+                  onPress={() => setRestoreMode("merge_safe")}
+                  style={[
+                    styles.modeCard,
+                    {
+                      borderColor: restoreMode === "merge_safe" ? colors.success : colors.border,
+                      backgroundColor: restoreMode === "merge_safe" ? colors.success + "18" : colors.surface,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 13 }}>
+                    Gộp an toàn (Khuyên dùng)
+                  </Text>
+                  <Text style={{ color: colors.muted, fontSize: 11, marginTop: 2 }}>
+                    KHÔNG đè bất kỳ dữ liệu nào hiện có. Chỉ thêm bản ghi mới chưa có ID.
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setRestoreMode("replace")}
+                  style={[
+                    styles.modeCard,
+                    {
+                      borderColor: restoreMode === "replace" ? colors.error : colors.border,
+                      backgroundColor: restoreMode === "replace" ? colors.error + "16" : colors.surface,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 13 }}>
+                    Thay toàn bộ dữ liệu
+                  </Text>
+                  <Text style={{ color: colors.muted, fontSize: 11, marginTop: 2 }}>
+                    Thay 4 bảng bằng tệp sao lưu (có chụp Snapshot hoàn tác trước đó).
+                  </Text>
+                </Pressable>
+              </View>
+
+              {restoreMode === "replace" && preview.replaceGuardTriggered ? (
+                <View style={{ gap: 6 }}>
+                  <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>
+                    ⚠ Chốt chặn bảo vệ: Tệp sao lưu có ít hơn một nửa số đơn hiện tại. Nên dùng chế độ Gộp an toàn! Nếu vẫn muốn thay toàn bộ, hãy gõ chính xác: THAY TOÀN BỘ
+                  </Text>
+                  <TextInput
+                    value={replacePhrase}
+                    onChangeText={setReplacePhrase}
+                    placeholder='Gõ "THAY TOÀN BỘ" để mở khóa nút thay toàn bộ'
+                    placeholderTextColor={colors.muted}
+                    style={[
+                      styles.textInput,
+                      { color: colors.foreground, borderColor: colors.error, backgroundColor: colors.surface },
+                    ]}
+                  />
+                </View>
+              ) : null}
+
+              <Pressable
+                disabled={
+                  busy ||
+                  (restoreMode === "replace" &&
+                    preview.replaceGuardTriggered &&
+                    replacePhrase.trim().toUpperCase() !== "THAY TOÀN BỘ")
+                }
+                onPress={() => setConfirmApplyOpen(true)}
+                style={[
+                  styles.applyBtn,
+                  {
+                    backgroundColor: restoreMode === "merge_safe" ? colors.success : colors.error,
+                    opacity:
+                      busy ||
+                      (restoreMode === "replace" &&
+                        preview.replaceGuardTriggered &&
+                        replacePhrase.trim().toUpperCase() !== "THAY TOÀN BỘ")
+                        ? 0.45
+                        : 1,
+                  },
+                ]}
+              >
+                <Text style={styles.actionBtnText}>
+                  {restoreMode === "merge_safe"
+                    ? "Thực hiện Gộp an toàn (KHÔNG đè dữ liệu)"
+                    : "Thực hiện Thay toàn bộ dữ liệu"}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+
+        {/* KHỐI 2: XUẤT TỆP SAO LƯU MÃ HÓA .HQBAK */}
+        <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.sectionHeader}>
+            <IconSymbol name="lock.fill" size={19} color={colors.foreground} />
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+              2. Xuất tệp sao lưu mới (.hqbak mã hóa hoặc .json)
+            </Text>
+          </View>
+          <View style={styles.twoCol}>
+            <TextInput
+              value={exportPass}
+              onChangeText={setExportPass}
+              secureTextEntry
+              placeholder="Đặt mật khẩu (≥ 4 ký tự)"
+              placeholderTextColor={colors.muted}
+              style={[
+                styles.textInput,
+                { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+              ]}
+            />
+            <TextInput
+              value={exportPass2}
+              onChangeText={setExportPass2}
+              secureTextEntry
+              placeholder="Nhập lại mật khẩu"
+              placeholderTextColor={colors.muted}
+              style={[
+                styles.textInput,
+                { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+              ]}
+            />
+          </View>
+          <View style={styles.twoCol}>
+            <Pressable
+              disabled={busy}
+              onPress={() => handleExport(true)}
+              style={[styles.actionBtn, { flex: 1, backgroundColor: colors.foreground }]}
+            >
+              <Text style={[styles.actionBtnText, { color: colors.background }]}>
+                Xuất tệp .hqbak (Mã hóa)
+              </Text>
+            </Pressable>
+            <Pressable
+              disabled={busy}
+              onPress={() => handleExport(false)}
+              style={[styles.outlineBtn, { borderColor: colors.border }]}
+            >
+              <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>Xuất .json</Text>
+            </Pressable>
+          </View>
+          {lastExportText ? (
+            <Text style={{ color: colors.success, fontSize: 12 }}>
+              ✓ Đã tạo {lastExportText.filename} ({lastExportText.content.length.toLocaleString("vi-VN")} ký tự).
+            </Text>
+          ) : null}
+        </View>
+
+        {/* KHỐI 3: LỊCH SỬ SNAPSHOT HOÀN TÁC */}
+        <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+            3. Bản chụp bảo vệ trước khôi phục (Snapshot hoàn tác 1 chạm)
+          </Text>
+          {(snapshotsQuery.data ?? []).length === 0 ? (
+            <Text style={{ color: colors.muted, fontSize: 13 }}>
+              Chưa có bản chụp nào. Mỗi lần bạn khôi phục hoặc gộp dữ liệu, hệ thống sẽ tự chụp 1 bản bảo vệ tại đây.
+            </Text>
+          ) : (
+            (snapshotsQuery.data ?? []).map((snap) => (
+              <View key={snap.id} style={[styles.snapRow, { borderBottomColor: colors.border }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>{snap.reason}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 11 }}>
+                    {new Date(snap.createdAt).toLocaleString("vi-VN")} · {snap.summary.products} SP ·{" "}
+                    {snap.summary.orders} đơn · {snap.summary.tickets} phiếu · {snap.summary.cash} quỹ
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => setConfirmSnapId(snap.id)}
+                  style={[styles.outlineBtn, { borderColor: colors.primary }]}
+                >
+                  <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Hoàn tác</Text>
+                </Pressable>
+              </View>
+            ))
+          )}
+        </View>
+      </ScrollView>
+
+      <ConfirmModal
+        visible={confirmApplyOpen}
+        title={restoreMode === "merge_safe" ? "Xác nhận Gộp an toàn không đè dữ liệu?" : "Xác nhận Thay toàn bộ dữ liệu?"}
+        message={
+          restoreMode === "merge_safe"
+            ? "Hệ thống sẽ tự chụp Snapshot bảo vệ trạng thái hiện tại, giữ nguyên 100% bản ghi đang có và chỉ thêm các bản ghi chưa có ID từ tệp sao lưu."
+            : "Toàn bộ 4 bảng hiện tại sẽ được thay bằng tệp sao lưu. Hệ thống tự chụp 1 Snapshot trước khi thay để bạn có thể hoàn tác bất cứ lúc nào."
+        }
+        confirmLabel={restoreMode === "merge_safe" ? "Gộp an toàn" : "Thay toàn bộ"}
+        destructive={restoreMode === "replace"}
+        busy={applyMut.isPending}
+        onCancel={() => setConfirmApplyOpen(false)}
+        onConfirm={handleApplyRestore}
+      />
+
+      <ConfirmModal
+        visible={Boolean(confirmSnapId)}
+        title="Hoàn tác về bản chụp bảo vệ?"
+        message="Ứng dụng sẽ khôi phục dữ liệu về đúng thời điểm của bản chụp này (và tự lưu trạng thái hiện tại thành bản chụp mới trước khi quay lại)."
+        confirmLabel="Hoàn tác ngay"
+        busy={restoreSnapMut.isPending}
+        onCancel={() => setConfirmSnapId(null)}
+        onConfirm={async () => {
+          if (!confirmSnapId) return;
+          const next = await restoreSnapMut.mutateAsync({ snapshotId: confirmSnapId });
+          utils.tiemmay.getState.setData(undefined, next);
+          await utils.tiemmay.listSnapshots.invalidate();
+          setConfirmSnapId(null);
+          notify("success", "Đã hoàn tác về bản chụp bảo vệ thành công.");
+        }}
+      />
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 16, paddingBottom: 36, gap: 14 },
+  containerWide: { maxWidth: 1080, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  pageTitle: { fontSize: 21, fontWeight: "800" },
+  heroCard: { borderRadius: 14, padding: 16, gap: 10 },
+  heroTitle: { color: "#9CA3AF", fontSize: 11, fontWeight: "700", letterSpacing: 0.7 },
+  countRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  countItem: { flex: 1, alignItems: "center" },
+  countVal: { color: "#FFFFFF", fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  countLbl: { color: "#D1D5DB", fontSize: 11, marginTop: 2 },
+  panel: { borderWidth: 1, borderRadius: 14, padding: 15, gap: 12 },
+  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sectionTitle: { fontSize: 15, fontWeight: "800", flex: 1 },
+  filePickerRow: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
+  pickBtn: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
+  textArea: { borderWidth: 1, borderRadius: 10, padding: 10, fontSize: 12, minHeight: 84, textAlignVertical: "top" },
+  textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },
+  twoCol: { flexDirection: "row", gap: 8, alignItems: "stretch", flexWrap: "wrap" },
+  actionBtn: { height: 42, paddingHorizontal: 16, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  actionBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  outlineBtn: { height: 42, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  previewBox: { borderWidth: 1.5, borderRadius: 12, padding: 13, gap: 10 },
+  previewTitle: { fontSize: 13, fontWeight: "800" },
+  diffTable: { gap: 6 },
+  diffRow: { paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, gap: 2 },
+  diffLabel: { fontSize: 13, fontWeight: "700" },
+  diffNums: { fontSize: 12 },
+  finBox: { borderWidth: 1, borderRadius: 10, padding: 10, gap: 4 },
+  modeCard: { flex: 1, minWidth: 200, borderWidth: 1.5, borderRadius: 10, padding: 11 },
+  applyBtn: { height: 46, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  snapRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+});

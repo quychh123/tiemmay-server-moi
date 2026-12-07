@@ -1,0 +1,883 @@
+import React, { useMemo, useState } from "react";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { MoneyInput } from "@/components/money-input";
+import { ToastBanner } from "@/components/period-bar";
+import { RefreshLatestButton } from "@/components/refresh-latest-button";
+import { ScreenContainer } from "@/components/screen-container";
+import { IconSymbol } from "@/components/ui/icon-symbol";
+import { VietQrModal } from "@/components/vietqr-modal";
+import { useColors } from "@/hooks/use-colors";
+import { useStore } from "@/lib/store-provider";
+import {
+  amountFromPercent,
+  buildTransferContent,
+  calcPhoneDiscount,
+  formatVnd,
+  isPhoneKind,
+  isProductSellable,
+  isWarrantyEligible,
+  matchesSearch,
+  maxCartQty,
+  percentFromAmount,
+  PRODUCT_KIND_LABELS,
+  WARRANTY_CHIPS,
+  type DiscountMode,
+  type PaymentMethod,
+  type Product,
+} from "@/shared/money-engine";
+
+interface CartLine {
+  key: string;
+  product: Product | null; // null = Dịch vụ nhanh / món ngoài kho
+  name: string;
+  kind: string;
+  price: number;
+  cost: number;
+  qty: number;
+  warrantyId: string;
+}
+
+const SERVICE_PRESETS = [
+  "Thay màn hình",
+  "Dán cường lực",
+  "Ép kính",
+  "Cài phần mềm / Backup",
+  "Nạp SIM / Gói cước",
+  "Vệ sinh máy",
+];
+
+export default function SalesScreen() {
+  const colors = useColors();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 900;
+  const { dataset, checkout, syncing, notify, refreshState, renderConfig } = useStore();
+
+  // Trên điện thoại dọc (Android), tách gọn 2 bước: Chọn hàng | Giỏ thanh toán
+  const [mobileStep, setMobileStep] = useState<"catalog" | "cart">("catalog");
+
+  const [query, setQuery] = useState("");
+  const [kindFilter, setKindFilter] = useState<string>("all");
+  const [cart, setCart] = useState<CartLine[]>([]);
+
+  // Form thêm nhanh Dịch vụ / món ngoài kho (khớp các đơn dich_vu trong sao lưu)
+  const [serviceOpen, setServiceOpen] = useState(false);
+  const [svcName, setSvcName] = useState("");
+  const [svcCost, setSvcCost] = useState(0);
+  const [svcPrice, setSvcPrice] = useState(0);
+
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [note, setNote] = useState("");
+  const [method, setMethod] = useState<PaymentMethod>("tien_mat");
+  const [discountMode, setDiscountMode] = useState<DiscountMode>("money");
+  const [discountMoney, setDiscountMoney] = useState(0);
+  const [discountPercentText, setDiscountPercentText] = useState("");
+  const [partialMode, setPartialMode] = useState(false);
+  const [paidNow, setPaidNow] = useState(0);
+  const [dueDate, setDueDate] = useState("");
+  const [qrOpen, setQrOpen] = useState(false);
+
+  const sellableProducts = useMemo(() => {
+    return (dataset?.products ?? [])
+      .filter(isProductSellable)
+      .filter((p) => (kindFilter === "all" ? true : p.kind === kindFilter))
+      .filter((p) =>
+        matchesSearch(`${p.name} ${p.sku} ${p.imei} ${p.model} ${p.color} ${PRODUCT_KIND_LABELS[p.kind]}`, query),
+      )
+      .slice()
+      .sort((a, b) => {
+        if (a.kind !== "cuong_luc" || b.kind !== "cuong_luc") return 0;
+        return (
+          a.model.localeCompare(b.model, "vi", { numeric: true }) ||
+          a.name.localeCompare(b.name, "vi") ||
+          a.sku.localeCompare(b.sku, "vi")
+        );
+      });
+  }, [dataset?.products, kindFilter, query]);
+
+  const kindCounts = useMemo(() => {
+    const all = (dataset?.products ?? []).filter(isProductSellable);
+    const map: Record<string, number> = { all: all.length };
+    for (const p of all) {
+      map[p.kind] = (map[p.kind] ?? 0) + 1;
+    }
+    return map;
+  }, [dataset?.products]);
+
+  const phoneSubtotal = useMemo(
+    () =>
+      cart
+        .filter((l) => isPhoneKind(l.kind))
+        .reduce((s, l) => s + l.price * l.qty, 0),
+    [cart],
+  );
+
+  const otherSubtotal = useMemo(
+    () =>
+      cart
+        .filter((l) => !isPhoneKind(l.kind))
+        .reduce((s, l) => s + l.price * l.qty, 0),
+    [cart],
+  );
+
+  const totalCost = useMemo(
+    () => cart.reduce((s, l) => s + l.cost * l.qty, 0),
+    [cart],
+  );
+
+  const discount = useMemo(() => {
+    const input = discountMode === "percent" ? Number(discountPercentText) || 0 : discountMoney;
+    return calcPhoneDiscount(discountMode, input, phoneSubtotal);
+  }, [discountMode, discountMoney, discountPercentText, phoneSubtotal]);
+
+  const grandTotal = Math.max(0, phoneSubtotal - (discount?.amount ?? 0) + otherSubtotal);
+  const effectivePaid = partialMode ? Math.min(grandTotal, paidNow) : grandTotal;
+  const remainingDebt = Math.max(0, grandTotal - effectivePaid);
+  const cartQtyCount = useMemo(() => cart.reduce((s, l) => s + l.qty, 0), [cart]);
+
+  function addProductToCart(product: Product) {
+    setCart((prev) => {
+      const idx = prev.findIndex((l) => l.product?.id === product.id);
+      const limit = maxCartQty(product);
+      if (idx >= 0) {
+        const cur = prev[idx];
+        if (cur.qty >= limit) {
+          notify("info", `Đã đạt giới hạn tồn kho (${limit}) cho ${product.name}.`);
+          return prev;
+        }
+        const next = [...prev];
+        next[idx] = { ...cur, qty: cur.qty + 1 };
+        return next;
+      }
+      return [
+        ...prev,
+        {
+          key: `prod_${product.id}`,
+          product,
+          name: product.name,
+          kind: product.kind,
+          price: product.price,
+          cost: product.cost,
+          qty: 1,
+          warrantyId: "none",
+        },
+      ];
+    });
+  }
+
+  function addQuickServiceToCart() {
+    const cleanName = svcName.trim();
+    if (!cleanName) {
+      notify("error", "Vui lòng nhập tên dịch vụ nhanh.");
+      return;
+    }
+    if (svcPrice <= 0) {
+      notify("error", "Giá bán dịch vụ phải lớn hơn 0.");
+      return;
+    }
+    setCart((prev) => [
+      ...prev,
+      {
+        key: `svc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        product: null,
+        name: cleanName,
+        kind: "dich_vu",
+        price: svcPrice,
+        cost: svcCost,
+        qty: 1,
+        warrantyId: "none",
+      },
+    ]);
+    setSvcName("");
+    setSvcCost(0);
+    setSvcPrice(0);
+    setServiceOpen(false);
+    notify("success", `Đã thêm dịch vụ "${cleanName}" vào giỏ.`);
+  }
+
+  function updateQty(key: string, delta: number) {
+    setCart((prev) =>
+      prev
+        .map((l) => {
+          if (l.key !== key) return l;
+          const limit = l.product ? maxCartQty(l.product) : 99;
+          const nextQty = Math.min(limit, l.qty + delta);
+          return { ...l, qty: nextQty };
+        })
+        .filter((l) => l.qty > 0),
+    );
+  }
+
+  function updateWarranty(key: string, warrantyId: string) {
+    setCart((prev) => prev.map((l) => (l.key === key ? { ...l, warrantyId } : l)));
+  }
+
+  function handleChangeDiscountMoney(val: number) {
+    setDiscountMode("money");
+    const clamped = Math.min(phoneSubtotal, Math.max(0, val));
+    setDiscountMoney(clamped);
+    setDiscountPercentText(phoneSubtotal > 0 ? String(percentFromAmount(clamped, phoneSubtotal)) : "");
+  }
+
+  function handleChangeDiscountPercent(txt: string) {
+    setDiscountMode("percent");
+    setDiscountPercentText(txt);
+    const pct = Math.min(100, Math.max(0, Number(txt.replace(",", ".")) || 0));
+    setDiscountMoney(amountFromPercent(pct, phoneSubtotal));
+  }
+
+  async function handleCheckout() {
+    if (!cart.length) {
+      notify("error", "Giỏ hàng đang trống.");
+      return;
+    }
+    await checkout({
+      items: cart.map((l) =>
+        l.product
+          ? {
+              productId: l.product.id,
+              qty: l.qty,
+              warrantyId: l.warrantyId,
+            }
+          : {
+              productId: null,
+              name: l.name,
+              price: l.price,
+              cost: l.cost,
+              qty: l.qty,
+            },
+      ),
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      method,
+      note: note.trim(),
+      discountMode: discount?.mode,
+      discountInput: discount?.input,
+      paidAmount: partialMode ? effectivePaid : grandTotal,
+      dueDate: partialMode && dueDate.trim() ? dueDate.trim() : null,
+    });
+    setCart([]);
+    setCustomerName("");
+    setCustomerPhone("");
+    setNote("");
+    setDiscountMoney(0);
+    setDiscountPercentText("");
+    setPartialMode(false);
+    setPaidNow(0);
+    setDueDate("");
+    setMobileStep("catalog");
+  }
+
+  const transferContent = buildTransferContent(
+    cart.map((l) => ({ kind: l.kind, name: l.name })),
+    "TIEMMAY",
+  );
+
+  // Sắp xếp nhóm theo đúng tần suất bán thực tế trong sao lưu: Phụ kiện · Cường lực · SIM · Máy · Linh kiện
+  const kindChips = [
+    { key: "all", label: "Tất cả" },
+    { key: "phu_kien", label: "Phụ kiện" },
+    { key: "cuong_luc", label: "Cường lực" },
+    { key: "sim", label: "SIM" },
+    { key: "may_iphone", label: "iPhone" },
+    { key: "may_android", label: "Android" },
+    { key: "linh_kien", label: "Linh kiện" },
+  ];
+
+  const catalogBlock = (
+    <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border, flex: 1.25 }]}>
+      <View style={styles.rowBetween}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Chọn hàng & Dịch vụ</Text>
+        <Pressable
+          onPress={() => setServiceOpen((v) => !v)}
+          style={[
+            styles.svcToggleBtn,
+            {
+              backgroundColor: serviceOpen ? "#6366F1" : "#6366F118",
+              borderColor: "#6366F1",
+            },
+          ]}
+        >
+          <IconSymbol name={serviceOpen ? "xmark" : "plus"} size={13} color={serviceOpen ? "#FFFFFF" : "#6366F1"} />
+          <Text style={{ color: serviceOpen ? "#FFFFFF" : "#6366F1", fontSize: 12, fontWeight: "800" }}>
+            Dịch vụ nhanh
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* Khối thêm nhanh Dịch vụ (Giá gốc + Giá bán) */}
+      {serviceOpen ? (
+        <View style={[styles.serviceBox, { backgroundColor: colors.background, borderColor: "#6366F1" }]}>
+          <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "800" }}>
+            Thêm Dịch vụ / Món ngoài kho vào giỏ
+          </Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {SERVICE_PRESETS.map((preset) => (
+              <Pressable
+                key={preset}
+                onPress={() => setSvcName(preset)}
+                style={[styles.presetChip, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              >
+                <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: "600" }}>{preset}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          <TextInput
+            value={svcName}
+            onChangeText={setSvcName}
+            placeholder="Tên dịch vụ (VD: Màn hình JK FHD, Nạp gói SIM...)"
+            placeholderTextColor={colors.muted}
+            style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
+          />
+          <View style={styles.twoCol}>
+            <View style={{ flex: 1 }}>
+              <MoneyInput label="Giá gốc (vốn)" value={svcCost} onChangeValue={setSvcCost} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <MoneyInput label="Giá bán khách" value={svcPrice} onChangeValue={setSvcPrice} />
+            </View>
+          </View>
+          <View style={styles.rowBetween}>
+            <Text style={{ color: svcPrice - svcCost >= 0 ? colors.success : colors.error, fontSize: 12, fontWeight: "700" }}>
+              Lời dự kiến: {formatVnd(svcPrice - svcCost)}
+            </Text>
+            <Pressable onPress={addQuickServiceToCart} style={[styles.smallBtn, { backgroundColor: "#6366F1" }]}>
+              <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>+ Thêm vào giỏ</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
+      <View style={[styles.searchBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+        <IconSymbol name="magnifyingglass" size={17} color={colors.muted} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Tìm phụ kiện, cường lực, SIM, máy, IMEI..."
+          placeholderTextColor={colors.muted}
+          style={[styles.searchInput, { color: colors.foreground }]}
+        />
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+        {kindChips.map((c) => {
+          const active = kindFilter === c.key;
+          const cnt = kindCounts[c.key] ?? 0;
+          return (
+            <Pressable
+              key={c.key}
+              onPress={() => setKindFilter(c.key)}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: active ? colors.primary : colors.background,
+                  borderColor: active ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.chipText, { color: active ? "#FFFFFF" : colors.foreground }]}>
+                {c.label} ({cnt})
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      <View style={styles.productList}>
+        {sellableProducts.length === 0 ? (
+          <Text style={[styles.emptyText, { color: colors.muted }]}>
+            Không có sản phẩm nào trong nhóm này. Bạn có thể bấm "+ Dịch vụ nhanh" ở trên.
+          </Text>
+        ) : (
+          sellableProducts.map((p) => {
+            const inCartQty = cart.find((l) => l.product?.id === p.id)?.qty ?? 0;
+            return (
+              <Pressable
+                key={p.id}
+                onPress={() => addProductToCart(p)}
+                style={({ pressed }) => [
+                  styles.productRow,
+                  {
+                    backgroundColor: inCartQty > 0 ? colors.primary + "0E" : colors.background,
+                    borderColor: inCartQty > 0 ? colors.primary : colors.border,
+                    opacity: pressed ? 0.78 : 1,
+                  },
+                ]}
+              >
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Text style={[styles.prodName, { color: colors.foreground }]} numberOfLines={1}>
+                      {p.name}
+                    </Text>
+                    {inCartQty > 0 ? (
+                      <View style={[styles.inCartPill, { backgroundColor: colors.primary }]}>
+                        <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "800" }}>×{inCartQty}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={[styles.prodMeta, { color: colors.muted }]}>
+                    {PRODUCT_KIND_LABELS[p.kind]}
+                    {p.imei ? ` · IMEI ${p.imei.slice(-6)}` : ""}
+                    {p.kind !== "cuong_luc" && p.kind !== "sim" ? ` · Tồn ${p.qty}` : ""}
+                    {" · Gốc "}
+                    {formatVnd(p.cost)}
+                  </Text>
+                </View>
+                <View style={styles.prodRight}>
+                  <Text style={[styles.prodPrice, { color: colors.primary }]}>{formatVnd(p.price)}</Text>
+                  <View style={[styles.addTag, { backgroundColor: colors.primary }]}>
+                    <Text style={styles.addTagText}>+ Thêm</Text>
+                  </View>
+                </View>
+              </Pressable>
+            );
+          })
+        )}
+      </View>
+    </View>
+  );
+
+  const cartBlock = (
+    <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border, flex: 1 }]}>
+      <View style={styles.rowBetween}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+          Giỏ thanh toán ({cartQtyCount} món)
+        </Text>
+        {cart.length > 0 ? (
+          <Pressable onPress={() => setCart([])}>
+            <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>Xóa giỏ</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {cart.length === 0 ? (
+        <Text style={[styles.emptyText, { color: colors.muted }]}>
+          Chạm vào phụ kiện, cường lực, SIM, máy hoặc bấm "+ Dịch vụ nhanh" để thêm vào đơn.
+        </Text>
+      ) : (
+        <View style={{ gap: 10 }}>
+          {cart.map((line) => {
+            const eligibleWarranty = line.product ? isWarrantyEligible(line.kind, line.price) : false;
+            return (
+              <View
+                key={line.key}
+                style={[styles.cartCard, { backgroundColor: colors.background, borderColor: colors.border }]}
+              >
+                <View style={styles.rowBetween}>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      {!line.product ? (
+                        <View style={[styles.svcBadge, { backgroundColor: "#6366F120", borderColor: "#6366F1" }]}>
+                          <Text style={{ color: "#6366F1", fontSize: 9, fontWeight: "800" }}>DỊCH VỤ</Text>
+                        </View>
+                      ) : null}
+                      <Text style={[styles.prodName, { color: colors.foreground, flex: 1 }]} numberOfLines={1}>
+                        {line.name}
+                      </Text>
+                    </View>
+                    <Text style={[styles.prodMeta, { color: colors.muted }]}>
+                      {formatVnd(line.price)} × {line.qty} ={" "}
+                      <Text style={{ color: colors.foreground, fontWeight: "700" }}>
+                        {formatVnd(line.price * line.qty)}
+                      </Text>
+                      {" · Gốc "}
+                      {formatVnd(line.cost * line.qty)}
+                    </Text>
+                  </View>
+                  <View style={styles.qtyBox}>
+                    <Pressable onPress={() => updateQty(line.key, -1)} style={[styles.qtyBtn, { borderColor: colors.border }]}>
+                      <Text style={{ color: colors.foreground, fontWeight: "800" }}>−</Text>
+                    </Pressable>
+                    <Text style={[styles.qtyVal, { color: colors.foreground }]}>{line.qty}</Text>
+                    <Pressable onPress={() => updateQty(line.key, 1)} style={[styles.qtyBtn, { borderColor: colors.border }]}>
+                      <Text style={{ color: colors.foreground, fontWeight: "800" }}>+</Text>
+                    </Pressable>
+                  </View>
+                </View>
+
+                {eligibleWarranty ? (
+                  <View style={styles.warrantyWrap}>
+                    <Text style={[styles.miniLabel, { color: colors.muted }]}>Bảo hành (≥150k):</Text>
+                    <View style={styles.warrantyRow}>
+                      {WARRANTY_CHIPS.map((w) => {
+                        const active = line.warrantyId === w.id;
+                        return (
+                          <Pressable
+                            key={w.id}
+                            onPress={() => updateWarranty(line.key, w.id)}
+                            style={[
+                              styles.wChip,
+                              {
+                                backgroundColor: active ? colors.foreground : colors.surface,
+                                borderColor: active ? colors.foreground : colors.border,
+                              },
+                            ]}
+                          >
+                            <Text style={[styles.wChipText, { color: active ? colors.background : colors.foreground }]}>
+                              {w.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+
+          {phoneSubtotal > 0 ? (
+            <View style={[styles.subBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+              <Text style={[styles.miniLabel, { color: colors.foreground }]}>
+                Giảm giá riêng cho máy (Tổng máy: {formatVnd(phoneSubtotal)})
+              </Text>
+              <View style={styles.twoCol}>
+                <View style={{ flex: 1 }}>
+                  <MoneyInput label="Giảm tiền (VNĐ)" value={discountMoney} onChangeValue={handleChangeDiscountMoney} />
+                </View>
+                <View style={{ width: 92, gap: 4 }}>
+                  <Text style={[styles.miniLabel, { color: colors.muted }]}>Giảm (%)</Text>
+                  <TextInput
+                    value={discountPercentText}
+                    onChangeText={handleChangeDiscountPercent}
+                    keyboardType="numeric"
+                    placeholder="0"
+                    placeholderTextColor={colors.muted}
+                    style={[
+                      styles.smallInput,
+                      { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface },
+                    ]}
+                  />
+                </View>
+              </View>
+            </View>
+          ) : null}
+
+          <View style={styles.twoCol}>
+            <TextInput
+              value={customerName}
+              onChangeText={setCustomerName}
+              placeholder="Tên khách (tùy chọn)"
+              placeholderTextColor={colors.muted}
+              style={[
+                styles.textInput,
+                { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+              ]}
+            />
+            <TextInput
+              value={customerPhone}
+              onChangeText={setCustomerPhone}
+              keyboardType="phone-pad"
+              placeholder="SĐT khách"
+              placeholderTextColor={colors.muted}
+              style={[
+                styles.textInput,
+                { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+              ]}
+            />
+          </View>
+
+          <TextInput
+            value={note}
+            onChangeText={setNote}
+            placeholder="Ghi chú đơn hàng..."
+            placeholderTextColor={colors.muted}
+            style={[
+              styles.textInput,
+              { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+            ]}
+          />
+
+          <View style={styles.twoCol}>
+            {(["tien_mat", "chuyen_khoan"] as PaymentMethod[]).map((m) => {
+              const active = method === m;
+              return (
+                <Pressable
+                  key={m}
+                  onPress={() => setMethod(m)}
+                  style={[
+                    styles.methodBtn,
+                    {
+                      backgroundColor: active ? colors.foreground : colors.background,
+                      borderColor: active ? colors.foreground : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: active ? colors.background : colors.foreground, fontWeight: "700", fontSize: 13 }}>
+                    {m === "tien_mat" ? "Tiền mặt" : "Chuyển khoản"}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Pressable
+            onPress={() => {
+              setPartialMode((v) => !v);
+              if (!partialMode) setPaidNow(Math.round(grandTotal / 2));
+            }}
+            style={[
+              styles.toggleRow,
+              {
+                borderColor: partialMode ? colors.warning : colors.border,
+                backgroundColor: partialMode ? colors.warning + "18" : colors.background,
+              },
+            ]}
+          >
+            <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>
+              {partialMode ? "✓ Đang bật: Khách trả một phần (ghi nợ)" : "+ Khách trả một phần / ghi nợ"}
+            </Text>
+          </Pressable>
+
+          {partialMode ? (
+            <View style={{ gap: 8 }}>
+              <MoneyInput
+                label="Số tiền khách trả hôm nay"
+                value={paidNow}
+                onChangeValue={setPaidNow}
+                helperText={`Còn nợ ghi sổ: ${formatVnd(remainingDebt)}`}
+              />
+              <TextInput
+                value={dueDate}
+                onChangeText={setDueDate}
+                placeholder="Hạn trả nợ (YYYY-MM-DD, tùy chọn)"
+                placeholderTextColor={colors.muted}
+                style={[
+                  styles.textInput,
+                  { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+                ]}
+              />
+            </View>
+          ) : null}
+
+          <View style={[styles.summaryBox, { backgroundColor: "#1C2026" }]}>
+            {discount ? (
+              <View style={styles.rowBetween}>
+                <Text style={{ color: "#9CA3AF", fontSize: 12 }}>Giảm giá máy</Text>
+                <Text style={{ color: "#FBBF24", fontWeight: "700", fontSize: 13 }}>−{formatVnd(discount.amount)}</Text>
+              </View>
+            ) : null}
+            <View style={styles.rowBetween}>
+              <Text style={{ color: "#D1D5DB", fontSize: 13, fontWeight: "600" }}>Tổng đơn</Text>
+              <Text style={styles.summaryTotal}>{formatVnd(grandTotal)}</Text>
+            </View>
+            <View style={styles.rowBetween}>
+              <Text style={{ color: "#9CA3AF", fontSize: 11 }}>
+                Vốn {formatVnd(totalCost)} · Lời dự kiến {formatVnd(grandTotal - totalCost)}
+              </Text>
+              <Text style={{ color: "#4ADE80", fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+                Thu {formatVnd(effectivePaid)}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.twoCol}>
+            {method === "chuyen_khoan" && effectivePaid > 0 ? (
+              <Pressable
+                onPress={() => setQrOpen(true)}
+                style={[styles.qrBtn, { borderColor: colors.primary, backgroundColor: colors.primary + "16" }]}
+              >
+                <IconSymbol name="qrcode" size={18} color={colors.primary} />
+                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>VietQR</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              disabled={syncing}
+              onPress={handleCheckout}
+              style={({ pressed }) => [
+                styles.checkoutBtn,
+                { flex: 1, backgroundColor: colors.primary, opacity: pressed || syncing ? 0.75 : 1 },
+              ]}
+            >
+              <Text style={styles.checkoutBtnText}>
+                {syncing ? "Đang lưu..." : `Thanh toán ${formatVnd(effectivePaid)}`}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+
+  return (
+    <ScreenContainer>
+      <ToastBanner />
+      <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
+        <View style={styles.rowBetween}>
+          <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Bán hàng nhanh</Text>
+          <RefreshLatestButton
+            color={colors.foreground}
+            borderColor={colors.border}
+            backgroundColor={colors.surface}
+            syncing={syncing}
+            serverUrl={renderConfig.baseUrl}
+            onNativeRefresh={refreshState}
+          />
+          {!isWide && cartQtyCount > 0 && mobileStep === "catalog" ? (
+            <Pressable
+              onPress={() => setMobileStep("cart")}
+              style={[styles.jumpCartBtn, { backgroundColor: colors.primary }]}
+            >
+              <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>
+                Giỏ ({cartQtyCount}) · {formatVnd(grandTotal)} →
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        {/* Thanh chuyển 2 bước gọn gàng trên màn hình dọc Android */}
+        {!isWide ? (
+          <View style={[styles.stepSwitch, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Pressable
+              onPress={() => setMobileStep("catalog")}
+              style={[
+                styles.stepBtn,
+                mobileStep === "catalog" && { backgroundColor: colors.primary },
+              ]}
+            >
+              <Text
+                style={{
+                  color: mobileStep === "catalog" ? "#FFFFFF" : colors.foreground,
+                  fontSize: 12,
+                  fontWeight: "800",
+                }}
+              >
+                1. Chọn hàng & Dịch vụ
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setMobileStep("cart")}
+              style={[
+                styles.stepBtn,
+                mobileStep === "cart" && { backgroundColor: colors.primary },
+              ]}
+            >
+              <Text
+                style={{
+                  color: mobileStep === "cart" ? "#FFFFFF" : colors.foreground,
+                  fontSize: 12,
+                  fontWeight: "800",
+                }}
+              >
+                2. Giỏ thanh toán ({cartQtyCount})
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {isWide ? (
+          <View style={[styles.split, styles.splitWide]}>
+            {catalogBlock}
+            {cartBlock}
+          </View>
+        ) : mobileStep === "catalog" ? (
+          catalogBlock
+        ) : (
+          cartBlock
+        )}
+      </ScrollView>
+
+      <VietQrModal
+        visible={qrOpen}
+        bank={dataset?.bank}
+        amount={effectivePaid}
+        content={transferContent}
+        onClose={() => setQrOpen(false)}
+      />
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 16, paddingBottom: 32, gap: 12 },
+  containerWide: { maxWidth: 1240, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
+  pageTitle: { fontSize: 21, fontWeight: "800" },
+  jumpCartBtn: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999 },
+  stepSwitch: { flexDirection: "row", borderWidth: 1, borderRadius: 12, padding: 4, gap: 4 },
+  stepBtn: { flex: 1, paddingVertical: 9, borderRadius: 9, alignItems: "center" },
+  split: { gap: 14 },
+  splitWide: { flexDirection: "row", alignItems: "flex-start" },
+  panel: { borderRadius: 14, borderWidth: 1, padding: 14, gap: 10 },
+  sectionTitle: { fontSize: 15, fontWeight: "800" },
+  svcToggleBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  serviceBox: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
+  presetChip: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, borderWidth: 1 },
+  smallBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    height: 40,
+    gap: 8,
+  },
+  searchInput: { flex: 1, fontSize: 14 },
+  chipRow: { gap: 6, paddingVertical: 2 },
+  chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
+  chipText: { fontSize: 12, fontWeight: "600" },
+  productList: { gap: 8 },
+  productRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 11,
+    gap: 10,
+  },
+  inCartPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999 },
+  prodName: { fontSize: 14, fontWeight: "700" },
+  prodMeta: { fontSize: 11, marginTop: 2 },
+  prodRight: { alignItems: "flex-end", gap: 4 },
+  prodPrice: { fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  addTag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  addTagText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
+  emptyText: { fontSize: 13, paddingVertical: 14 },
+  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  cartCard: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
+  svcBadge: { paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, borderWidth: 1 },
+  qtyBox: { flexDirection: "row", alignItems: "center", gap: 8 },
+  qtyBtn: { width: 28, height: 28, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  qtyVal: { fontSize: 14, fontWeight: "700", minWidth: 18, textAlign: "center" },
+  warrantyWrap: { gap: 4 },
+  miniLabel: { fontSize: 11, fontWeight: "600" },
+  warrantyRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  wChip: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1 },
+  wChipText: { fontSize: 11, fontWeight: "600" },
+  subBox: { borderWidth: 1, borderRadius: 10, padding: 10, gap: 8 },
+  twoCol: { flexDirection: "row", gap: 8, alignItems: "center" },
+  smallInput: { borderWidth: 1, borderRadius: 10, height: 44, paddingHorizontal: 10, fontSize: 14, fontWeight: "700" },
+  textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },
+  methodBtn: { flex: 1, height: 42, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  toggleRow: { borderWidth: 1, borderRadius: 10, padding: 11 },
+  summaryBox: { borderRadius: 12, padding: 14, gap: 6 },
+  summaryTotal: { color: "#FFFFFF", fontSize: 20, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  qrBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    height: 48,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  checkoutBtn: { height: 48, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  checkoutBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+});
