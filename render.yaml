@@ -65,7 +65,7 @@ services:
     # đã chốt với user. Muốn dùng mặc định của Render thì bỏ dòng này.
     region: singapore
     rootDir: app
-    buildCommand: pnpm install --frozen-lockfile && pnpm build
+    buildCommand: pnpm install --frozen-lockfile && pnpm build && pnpm exec drizzle-kit migrate
     startCommand: node dist/index.js
     healthCheckPath: /api/health
     # preDeployCommand: pnpm db:push   # CHƯA BẬT — xem ghi chú đầu file.
