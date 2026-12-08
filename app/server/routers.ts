@@ -37,7 +37,7 @@ import {
   listTransactions,
   matchIncomingTransaction,
 } from "./bankopenapi";
-import { authenticateInternal, changeInternalCredentials, createInitialInternalUsers, getInternalUserCount, issueInternalSession, revokeInternalSession } from "./internal-auth";
+import { authenticateInternal, changeInternalCredentials, createInitialInternalUsers, getInternalUserCount, isAuthConfigured, issueInternalSession, revokeInternalSession } from "./internal-auth";
 
 const paymentMethodEnum = z.enum(["tien_mat", "chuyen_khoan"]);
 const productKindEnum = z.enum([
@@ -65,7 +65,7 @@ export const appRouter = router({
   auth: router({
     setupStatus: publicProcedure.query(async () => {
       try {
-        return { configured: (await getInternalUserCount()) === 2, unavailable: false };
+        return { configured: isAuthConfigured(await getInternalUserCount()), unavailable: false };
       } catch (error) {
         console.error("[InternalAuth] Database is not ready", error);
         return { configured: false, unavailable: true };
