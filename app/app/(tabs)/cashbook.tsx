@@ -47,30 +47,21 @@ export default function CashbookScreen() {
   const [note, setNote] = useState("");
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
-  // Giữ dòng chi hoàn tiền để sổ quỹ cân và còn audit. Chỉ ẩn dòng thu
-  // gốc của đơn/phiếu đã hủy hoặc hoàn khỏi chế độ giao dịch đang hoạt động.
-  const visibleCash = useMemo(
-    () => {
-      const hiddenOrderIds = new Set(
-        (dataset?.orders ?? [])
-          .filter((o) => o.status === "cancelled" || o.status === "refunded")
-          .map((o) => o.id),
-      );
-      return (dataset?.cash ?? []).filter(
-        (c) => {
-          const hiddenOrder = Boolean(c.orderId && hiddenOrderIds.has(c.orderId));
-          const auditTicket = c.note?.startsWith("Phiếu đã hủy —") === true;
-          return c.kind === "chi" || (!hiddenOrder && !auditTicket);
-        },
-      );
-    },
-    [dataset?.cash, dataset?.orders],
-  );
-
+  // Sổ quỹ tính trên TOÀN BỘ dòng tiền (dataset.cash) — cùng 1 đầu vào với
+  // Dashboard (index.tsx) và settings.tsx, để 1 luật = 1 implementation
+  // trong buildJournalEntries. LỆCH 400K 08/12 (DH0120): màn này từng lọc
+  // bỏ dòng thu của đơn đã hủy/hoàn (visibleCash) mà giữ dòng chi hoàn,
+  // trong khi buildJournalEntries chỉ bù dòng thu đối ứng cho đơn legacy
+  // statusBeforeCancel='paid' — đơn trả 1 phần (statusBeforeCancel=
+  // 'partial') như DH0120 (thu 400k, hoàn 400k) mất luôn chân thu nên
+  // CUỐI KỲ thiếu 400k so với SỐ DƯ THỰC KÉT của Dashboard (dùng cash đủ).
+  // Nhánh đơn hủy/hoàn trong buildJournalEntries đã giữ cặp bút toán kép
+  // THU gốc + CHI hoàn (ghi chú "Thu gốc (đã hoàn)") nên không lọc ở màn
+  // nữa: lọc ở đây là implementation thứ hai, lệch với Dashboard.
   const summary = useMemo(() => {
     if (!dataset) return null;
-    return computeCashbookSummary(dataset.orders, dataset.tickets, visibleCash, period, cashbookMode);
-  }, [cashbookMode, dataset, period, visibleCash]);
+    return computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, cashbookMode);
+  }, [cashbookMode, dataset, period]);
 
   async function handleAddCash() {
     await addManualCash({ kind, amount, method, category, note });

@@ -1191,9 +1191,20 @@ export function buildJournalEntries(
           });
         }
       }
-      // Nếu đơn legacy status='paid' từng thu tiền nhưng không lưu dòng thu riêng mà sau đó có dòng chi hoàn:
+      // Nếu đơn legacy từng thu tiền nhưng không lưu dòng thu riêng mà sau đó có dòng chi hoàn:
       // bổ sung dòng thu đối ứng bằng số đã hoàn để két tiền không bị âm khống.
-      if (!hasRealThu && totalChiRefund > 0 && (!order.statusBeforeCancel || order.statusBeforeCancel === "paid")) {
+      // Áp cho cả đơn trả đủ (statusBeforeCancel='paid') lẫn đơn trả 1 phần
+      // (statusBeforeCancel='partial'): tiền hoàn không bao giờ vượt tiền đã
+      // thu thật, nên thu đối ứng = số đã hoàn là giả định đúng nhất khi
+      // không còn dòng thu gốc. LỆCH 400K 08/12 (DH0120): bản cũ chỉ bù cho
+      // 'paid', đơn 'partial' mất chân thu nên Sổ quỹ thiếu 400k so Dashboard.
+      if (
+        !hasRealThu &&
+        totalChiRefund > 0 &&
+        (!order.statusBeforeCancel ||
+          order.statusBeforeCancel === "paid" ||
+          order.statusBeforeCancel === "partial")
+      ) {
         entries.push({
           id: `derived:voided-in:${order.id}`,
           sourceType: "order_voided_in",

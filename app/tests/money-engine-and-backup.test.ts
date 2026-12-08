@@ -169,6 +169,79 @@ describe("Tiệm Máy — Lõi tính tiền mới (Single Source of Truth)", () 
     expect(cb.reconciled).toBe(true);
   });
 
+  it("LỆCH 400K 08/12 (DH0120): đơn hoàn tiền trả 1 phần — Dashboard = Sổ quỹ cả 2 mode, cả khi mất dòng thu gốc", () => {
+    // Tái hiện đúng ca staging DH0120: đơn 900k, khách trả 1 phần 400k
+    // (statusBeforeCancel='partial'), sau đó hoàn đủ 400k đã thu.
+    // Tiền thật vào-ra bằng nhau nên đóng góp ròng vào két = 0đ.
+    const orders: Order[] = [
+      {
+        id: "o_dh0120",
+        ref: "DH0120",
+        date: "2026-12-07",
+        createdAt: 1000,
+        customerName: "",
+        customerPhone: "",
+        items: [
+          {
+            productId: null,
+            ticketId: "t1",
+            sku: "SC-299C",
+            name: "Sửa chữa: CHECKER-DP iPhone 12",
+            kind: "dich_vu",
+            price: 900_000,
+            cost: 0,
+            qty: 1,
+            imei: "",
+            color: "",
+            paidTicketPrice: 900_000,
+          },
+        ],
+        total: 900_000,
+        costBasisTotal: 900_000,
+        method: "tien_mat",
+        note: "",
+        warrantyMonths: 0,
+        touchWarranty: false,
+        linkedTicketId: "t1",
+        status: "refunded",
+        statusBeforeCancel: "partial",
+        refundAmount: 400_000,
+        refundDate: "2026-12-07",
+        refundCashId: "c_ref",
+        rev: 3,
+      },
+    ];
+    const cashFull: CashEntry[] = [
+      { id: "c_thu", kind: "thu", amount: 400_000, method: "tien_mat", note: "Thu 1 phần · DH0120", date: "2026-12-07", orderId: "o_dh0120", createdAt: 1000 },
+      { id: "c_ref", kind: "chi", amount: 400_000, method: "tien_mat", note: "Hoàn tiền đơn DH0120", date: "2026-12-07", orderId: "o_dh0120", createdAt: 2000 },
+    ];
+    const period = { year: 2026, month: 12 };
+
+    // (1) Đủ dòng tiền thật (đầu vào của Dashboard): két ròng = 0đ,
+    // Dashboard SỐ DƯ THỰC KÉT = Sổ quỹ CUỐI KỲ ở cả 2 mode.
+    const dash = computeDashboardSummary([], orders, [], cashFull, period);
+    const cbCollect = computeCashbookSummary(orders, [], cashFull, period, "collect");
+    const cbOrder = computeCashbookSummary(orders, [], cashFull, period, "order");
+    expect(dash.cashBalance).toBe(0);
+    expect(cbCollect.endBalance).toBe(0);
+    expect(cbOrder.endBalance).toBe(0);
+    expect(cbCollect.allTimeBalance).toBe(0);
+    expect(cbOrder.allTimeBalance).toBe(0);
+    expect(dash.revenue).toBe(0); // đơn hoàn không tính doanh thu
+    expect(cbCollect.profitNet).toBe(0);
+
+    // (2) Dòng thu gốc bị mất khỏi đầu vào (legacy không lưu dòng thu, hoặc
+    // màn Sổ quỹ cũ từng lọc bỏ): nhánh bù trong buildJournalEntries phải
+    // bù đúng 400k cho đơn 'partial' — nếu không, CUỐI KỲ = −400k trong
+    // khi Dashboard (đủ dòng) = 0đ, lệch đúng 400k như live 08/12.
+    const cashNoThu = cashFull.filter((c) => c.id !== "c_thu");
+    const cbLegacyCollect = computeCashbookSummary(orders, [], cashNoThu, period, "collect");
+    const cbLegacyOrder = computeCashbookSummary(orders, [], cashNoThu, period, "order");
+    expect(cbLegacyCollect.endBalance).toBe(0);
+    expect(cbLegacyOrder.endBalance).toBe(0);
+    expect(cbLegacyCollect.allTimeBalance).toBe(0);
+  });
+
   it("kiểm tra điều kiện Khôi phục đơn đã hoàn tiền (Unrefund) nguyên tử theo §5", () => {
     const productInStock: Product = {
       id: "p_phone",
