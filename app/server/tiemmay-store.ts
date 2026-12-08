@@ -1334,6 +1334,49 @@ export async function unrefundOrder(input: {
 // PHIẾU SỬA CHỮA (6 TRẠNG THÁI, TRỪ/HOÀN TỒN PIN-LINH KIỆN, THU NỢ)
 // ============================================================================
 
+// Việc 3 (08/12) — chốt chặn server theo luật cũ (server.js ~1389):
+// part gắn từ kho (có productId) chỉ được là pin hoặc linh kiện. Phụ kiện
+// (dây, bộ sạc, tai nghe...) bán qua giỏ, không gắn vào phiếu sửa.
+// Phiếu CŨ đã có part phụ kiện được giữ nguyên snapshot khi sửa: chỉ chặn
+// part MỚI thêm (id chưa có trong phiếu cũ) — truyền keepPartIds là tập id
+// part cũ của phiếu đang sửa; create thì để trống.
+const WAREHOUSE_TICKET_KINDS = new Set(["pin", "linh_kien"]);
+
+function assertTicketWarehouseParts(
+  parts: Array<{ id?: string; name: string; productId: string | null }>,
+  products: Array<{ id: string; kind: string; name: string }>,
+  keepPartIds: ReadonlySet<string> = new Set(),
+): void {
+  for (const part of parts) {
+    if (!part.productId || (part.id && keepPartIds.has(part.id))) continue;
+    const prod = products.find((x) => x.id === part.productId);
+    if (prod && !WAREHOUSE_TICKET_KINDS.has(prod.kind)) {
+      throw new Error(
+        `Phụ kiện "${prod.name}" không gắn vào phiếu sửa chữa được — chỉ pin và linh kiện trong kho mới gắn được vào phiếu.`,
+      );
+    }
+  }
+}
+
+// Việc 4 (08/12) — giữ luật cũ "Thiếu giá khách" (server.js ~1421) cho
+// part NGOÀI KHO mới thêm: giá thay (giá tính khách) bắt buộc > 0.
+// Giá gốc thì KHÔNG bắt buộc (trống/thiếu = 0, lời = giá thay).
+// Part cũ của phiếu (cùng id) giữ nguyên snapshot, không chặn lại.
+function assertExternalPartSale(
+  parts: Array<{ id?: string; name: string; productId: string | null; sale: number }>,
+  keepPartIds: ReadonlySet<string> = new Set(),
+): void {
+  for (const part of parts) {
+    if (part.productId) continue;
+    if (part.id && keepPartIds.has(part.id)) continue;
+    if (Math.max(0, toIntVnd(part.sale)) <= 0) {
+      throw new Error(
+        `Thiếu giá thay của linh kiện ngoài kho "${part.name}" — vui lòng nhập giá tính khách.`,
+      );
+    }
+  }
+}
+
 export async function createRepairTicket(input: {
   model: string;
   imei?: string;
@@ -1381,6 +1424,12 @@ export async function createRepairTicket(input: {
       return prod?.kind === "pin";
     }).length;
     if (pinCount > 1) throw new Error("Mỗi phiếu sửa chỉ được chọn tối đa 1 pin trong kho.");
+
+    // Việc 3 (08/12): chỉ pin + linh kiện kho mới gắn được vào phiếu.
+    assertTicketWarehouseParts(parts, state.products);
+
+    // Việc 4 (08/12): part ngoài kho mới phải có giá thay (giá khách).
+    assertExternalPartSale(parts);
 
     // Kiểm tra tồn kho dự kiến cho linh kiện trong kho
     const needed = new Map<string, number>();
@@ -1654,6 +1703,13 @@ export async function updateRepairTicket(input: {
         return prod?.kind === "pin";
       }).length;
       if (pinCount > 1) throw new Error("Mỗi phiếu sửa chỉ được chọn tối đa 1 pin trong kho.");
+
+      // Việc 3 (08/12): chỉ pin + linh kiện kho mới gắn được vào phiếu;
+      // part cũ của phiếu (cùng id) giữ nguyên snapshot, chỉ chặn part mới.
+      assertTicketWarehouseParts(parts, state.products, new Set(ticket.parts.map((p) => p.id).filter(Boolean) as string[]));
+
+      // Việc 4 (08/12): part ngoài kho mới phải có giá thay (giá khách).
+      assertExternalPartSale(parts, new Set(ticket.parts.map((p) => p.id).filter(Boolean) as string[]));
 
       const needed = new Map<string, number>();
       for (const part of parts) {

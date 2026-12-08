@@ -32,6 +32,7 @@ import {
   ticketDisplayStatus,
   ticketPartsCost,
   todayYmd,
+  toIntVnd,
   validateIntakeDate,
   type PaymentMethod,
   type Product,
@@ -53,8 +54,8 @@ interface DraftPart {
 }
 
 // Cường lực là hàng/dịch vụ bán nhanh, không phải linh kiện gắn vào phiếu sửa.
-// Chỉ pin, linh kiện và phụ kiện còn lại mới xuất hiện ở tab Trong kho.
-const WAREHOUSE_PART_KINDS = new Set(["pin", "linh_kien", "phu_kien"]);
+// Chỉ pin và linh kiện mới xuất hiện ở tab Trong kho (08/12, việc 3).
+const WAREHOUSE_PART_KINDS = new Set(["pin", "linh_kien"]);
 const WARRANTY_PRESETS = [
   { label: "Không BH", months: 0, test7: false },
   { label: "Test 7 ngày", months: 0, test7: true },
@@ -289,10 +290,11 @@ export default function RepairsScreen() {
 
   function handleSelectWarehouseProduct(prod: Product) {
     setSelectedProdId(prod.id);
-    // Ngoại lệ cũ (server.js:762-767): form phiếu được thấy + tự điền
-    // "Giá gốc lấy từ kho" CHỈ với pin/linh_kien; phụ kiện thì SALES tự
-    // gõ giá gốc như linh kiện ngoài kho (server đã lược cost phụ kiện).
-    setKhoCost(isAdmin || prod.kind === "pin" || prod.kind === "linh_kien" ? prod.cost : 0);
+    // Giá gốc lấy từ kho (08/12, việc 3): tab Trong kho chỉ còn pin +
+    // linh kiện nên mọi món tới được đây đều lấy prod.cost thẳng; nhánh
+    // phụ kiện cũ (SALES khoCost = 0 vì server lược cost phụ kiện) đã bỏ
+    // cùng WAREHOUSE_PART_KINDS.
+    setKhoCost(prod.cost);
     setKhoSale(prod.price);
   }
 
@@ -338,6 +340,12 @@ export default function RepairsScreen() {
     const cleanName = extName.trim();
     if (!cleanName) {
       notify("error", "Vui lòng nhập tên linh kiện ngoài kho.");
+      return;
+    }
+    // Việc 4 (08/12): giá thay (giá khách) bắt buộc — giữ luật cũ
+    // "Thiếu giá khách"; giá gốc thì không bắt buộc (trống = 0đ).
+    if (Math.max(0, toIntVnd(extSale)) <= 0) {
+      notify("error", "Vui lòng nhập giá thay (giá tính khách) cho linh kiện ngoài kho.");
       return;
     }
     setDraftParts((prev) => [
@@ -949,13 +957,11 @@ export default function RepairsScreen() {
                               </Text>
                               <Text style={{ color: active ? "#FFE4D6" : colors.muted, fontSize: 10 }}>
                                 Tồn {prod.qty}
-                                {/* Ngoại lệ cũ (server.js:762-767): chỉ pin/
-                                    linh_kien mới hiện "Giá gốc lấy từ kho"
-                                    với SALES; phụ kiện đã bị lược cost nên
-                                    không hiện Gốc (tránh hiện 0đ gây nhầm). */}
-                                {isAdmin || prod.kind === "pin" || prod.kind === "linh_kien"
-                                  ? ` · Gốc ${formatVnd(prod.cost)}`
-                                  : ""}
+                                {/* Giá gốc lấy từ kho hiện với cả SALES
+                                    (luật cũ server.js:762-767, chỉ pin/
+                                    linh_kien); tab này giờ chỉ còn 2 loại
+                                    đó nên hiện thẳng, không còn nhánh phụ kiện. */}
+                                {` · Gốc ${formatVnd(prod.cost)}`}
                                 {` · Bán ${formatVnd(prod.price)}`}
                               </Text>
                             </Pressable>
@@ -1002,7 +1008,12 @@ export default function RepairsScreen() {
                     />
                     <View style={styles.twoCol}>
                       <View style={{ flex: 1 }}>
-                        <MoneyInput label="Giá gốc (nhập ngoài)" value={extCost} onChangeValue={setExtCost} />
+                        <MoneyInput
+                          label="Giá gốc (nhập ngoài, không bắt buộc)"
+                          value={extCost}
+                          onChangeValue={setExtCost}
+                          helperText="Để trống = 0đ, lời tính theo giá thay"
+                        />
                       </View>
                       <View style={{ flex: 1 }}>
                         <MoneyInput label="Giá thay (tính khách)" value={extSale} onChangeValue={setExtSale} />

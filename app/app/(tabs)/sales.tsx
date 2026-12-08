@@ -28,6 +28,8 @@ import {
   isPhoneKind,
   isProductSellable,
   isWarrantyEligible,
+  compareAccessories,
+  cuongLucTypeLabel,
   matchesSearch,
   maxCartQty,
   percentFromAmount,
@@ -129,12 +131,19 @@ export default function SalesScreen() {
       )
       .slice()
       .sort((a, b) => {
-        if (a.kind !== "cuong_luc" || b.kind !== "cuong_luc") return 0;
-        return (
-          a.model.localeCompare(b.model, "vi", { numeric: true }) ||
-          a.name.localeCompare(b.name, "vi") ||
-          a.sku.localeCompare(b.sku, "vi")
-        );
+        if (a.kind === "cuong_luc" && b.kind === "cuong_luc") {
+          return (
+            a.model.localeCompare(b.model, "vi", { numeric: true }) ||
+            a.name.localeCompare(b.name, "vi") ||
+            a.sku.localeCompare(b.sku, "vi")
+          );
+        }
+        // Việc 2 (08/12): phụ kiện xếp theo nhóm tên (dây -> bộ -> tai
+        // nghe -> sạc dự phòng -> khác); các loại khác giữ thứ tự cũ.
+        if (a.kind === "phu_kien" && b.kind === "phu_kien") {
+          return compareAccessories(a, b);
+        }
+        return 0;
       });
   }, [dataset?.products, kindFilter, query]);
 
@@ -475,6 +484,13 @@ export default function SalesScreen() {
                   </View>
                   <Text style={[styles.prodMeta, { color: colors.muted }]}>
                     {PRODUCT_KIND_LABELS[p.kind]}
+                    {/* Việc 1 (08/12): thẻ cường lực hiện model + loại
+                        (thường/chống nhìn trộm) để phân biệt món cùng tên;
+                        chỉ hiện khi có giá trị, không thừa dấu "·". */}
+                    {p.kind === "cuong_luc" && p.model ? ` · ${p.model}` : ""}
+                    {p.kind === "cuong_luc" && cuongLucTypeLabel(p.type)
+                      ? ` · ${cuongLucTypeLabel(p.type)}`
+                      : ""}
                     {p.imei ? ` · IMEI ${p.imei.slice(-6)}` : ""}
                     {p.kind !== "cuong_luc" && p.kind !== "sim" ? ` · Tồn ${p.qty}` : ""}
                     {isAdmin ? (

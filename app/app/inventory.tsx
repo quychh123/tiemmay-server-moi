@@ -19,6 +19,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
 import {
+  compareAccessories,
   formatVnd,
   isStockCounted,
   matchesSearch,
@@ -58,10 +59,19 @@ export default function InventoryScreen() {
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
 
   const products = useMemo(() => {
-    return (dataset?.products ?? [])
+    const list = (dataset?.products ?? [])
       .filter((p) => p.kind !== "cuong_luc")
       .filter((p) => (kindFilter === "all" ? true : p.kind === kindFilter))
       .filter((p) => matchesSearch(`${p.name} ${p.sku} ${p.imei} ${p.model} ${p.brand}`, query));
+    // Việc 2 (08/12): phụ kiện xếp theo nhóm tên, dùng cùng helper với
+    // Bán nhanh; chỉ áp khi đang xem tất cả hoặc riêng phụ kiện — các
+    // loại khác giữ thứ tự cũ.
+    const sortAccessories = kindFilter === "all" || kindFilter === "phu_kien";
+    if (!sortAccessories) return list;
+    return list.slice().sort((a, b) => {
+      if (a.kind === "phu_kien" && b.kind === "phu_kien") return compareAccessories(a, b);
+      return 0;
+    });
   }, [dataset?.products, kindFilter, query]);
 
   const totals = useMemo(() => {
@@ -206,6 +216,9 @@ export default function InventoryScreen() {
                   <Text style={[styles.prodName, { color: colors.foreground }]}>{p.name}</Text>
                   <Text style={[styles.prodMeta, { color: colors.muted }]}>
                     {PRODUCT_KIND_LABELS[p.kind]} · {p.sku}
+                    {/* Việc 1 (08/12): hiện model khi có giá trị
+                        (vd pin "iPhone 12", màn "iPhone 13"). */}
+                    {p.model ? ` · ${p.model}` : ""}
                     {p.imei ? ` · IMEI ${p.imei}` : ""}
                   </Text>
                   <Text style={[styles.prodMeta, { color: colors.muted }]}>

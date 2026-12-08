@@ -75,6 +75,9 @@ export interface Product {
   imei: string;
   cost: number;
   price: number;
+  /** Loại cường lực từ dữ liệu cũ (sao lưu): "thuong" | "cnt"
+      (chống nhìn trộm). Không có trường nhập mới — chỉ đọc để hiển thị. */
+  type?: string;
   /** Giá dán (cường lực) — giữ nguyên khi nhập sao lưu. */
   stickPrice?: number;
   /** Giá bán lẻ cho khách — giữ nguyên khi nhập sao lưu. */
@@ -266,6 +269,68 @@ export const PRODUCT_KIND_LABELS: Record<ProductKind, string> = {
   sim: "SIM",
   dich_vu: "Dịch vụ",
 };
+
+// Việc 1 (08/12): nhãn loại cường lực từ trường `type` của dữ liệu cũ
+// (sao lưu 07/12): "thuong" = thường, "cnt" = chống nhìn trộm.
+// Không phân biệt hoa/thường; lạ/trống -> "" (không hiện gì).
+export const CUONG_LUC_TYPE_LABELS: Record<string, string> = {
+  thuong: "Thường",
+  cnt: "Chống nhìn trộm",
+};
+
+export function cuongLucTypeLabel(type: string | undefined | null): string {
+  if (!type) return "";
+  return CUONG_LUC_TYPE_LABELS[String(type).trim().toLowerCase()] ?? "";
+}
+
+// Việc 2 (08/12): nhóm con phụ kiện theo TÊN (không thêm trường nhóm,
+// không đổi dữ liệu). Dùng normalizeText sẵn có (không dấu, thường).
+// Thứ tự nhóm: 1 Dây/Cáp -> 2 Bộ sạc -> 3 Tai nghe -> 4 Sạc dự phòng -> 5 Khác.
+export type AccessoryGroup = "Dây/Cáp" | "Bộ sạc" | "Tai nghe" | "Sạc dự phòng" | "Khác";
+
+export const ACCESSORY_GROUP_ORDER: Record<AccessoryGroup, number> = {
+  "Dây/Cáp": 1,
+  "Bộ sạc": 2,
+  "Tai nghe": 3,
+  "Sạc dự phòng": 4,
+  "Khác": 5,
+};
+
+export function accessoryGroupOf(product: Pick<Product, "name">): AccessoryGroup {
+  const n = normalizeText(product.name);
+  if (
+    n.includes("day") ||
+    n.startsWith("usb") ||
+    n.includes("lightning") ||
+    n.includes("type-c") ||
+    n.includes("type c")
+  ) {
+    return "Dây/Cáp";
+  }
+  if (n.includes("bo sac") || (n.includes("sac") && (n.includes("bo") || n.includes("cu") || n.includes("adapter")))) {
+    return "Bộ sạc";
+  }
+  if (n.includes("tai nghe")) return "Tai nghe";
+  if (
+    n.includes("sac du phong") ||
+    n.includes("pin du phong") ||
+    n.includes("power bank") ||
+    n.includes("powerbank")
+  ) {
+    return "Sạc dự phòng";
+  }
+  return "Khác";
+}
+
+// Sort dùng chung cho phụ kiện ở cả 2 màn (Bán nhanh + Kho): nhóm theo
+// thứ tự 1→5, trong nhóm sort theo tên (localeCompare vi, numeric) rồi SKU.
+export function compareAccessories(a: Product, b: Product): number {
+  return (
+    ACCESSORY_GROUP_ORDER[accessoryGroupOf(a)] - ACCESSORY_GROUP_ORDER[accessoryGroupOf(b)] ||
+    a.name.localeCompare(b.name, "vi", { numeric: true }) ||
+    a.sku.localeCompare(b.sku, "vi")
+  );
+}
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   tien_mat: "Tiền mặt",

@@ -16,11 +16,14 @@ function normalizeRenderUrl(input: string): string {
 // Bản baseline VC17 (08/12, đợt đổi tài khoản + khóa PIN + OTA-trước)
 // = 2026.12.08.1459. Đợt này (08/12, sửa lỗi đăng nhập tài khoản mới
 // tạo — trim mật khẩu/PIN + tự kiểm sau khi tạo + khóa autoCapitalize
-// ô mật khẩu form tạo) = 2026.12.08.1853. Manifest GIỮ version
-// 2026.12.08.1346 / VC16 (đợt này JS-only, user VC16 nhận qua OTA) nên
-// stamp này khác version manifest — như mọi đợt trước (VC15: 0804 vs
-// manifest 2157/1346).
-export const APP_CODE_VERSION = "2026.12.08.1853";
+// ô mật khẩu form tạo) = 2026.12.08.1853. Đợt xóa món VC21 = 1959.
+// Đợt này (08/12, 6 việc 1–6: pill giỏ không lỗi — không sửa; phiếu
+// chỉ pin+linh kiện; cường lực hiện model/loại; ngoài kho không bắt
+// giá vốn; phụ kiện xếp theo nhóm tên; bank chỉ kiểm tay) = 2026.12.08.2113.
+// Manifest GIỮ version 2026.12.08.1346 / VC16 (đợt này JS-only, user VC16
+// nhận qua OTA) nên stamp này khác version manifest — như mọi đợt trước
+// (VC15: 0804 vs manifest 2157/1346).
+export const APP_CODE_VERSION = "2026.12.08.2113";
 
 // Manifest cập nhật nằm trên MÁY CHỦ MỚI (tiemmay-api), KHÔNG phải máy chủ
 // dữ liệu (renderConfig.baseUrl = máy chủ cũ 0749). Endpoint
