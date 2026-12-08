@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
   Modal,
@@ -59,6 +60,7 @@ const SERVICE_PRESETS = [
 
 export default function SalesScreen() {
   const colors = useColors();
+  const router = useRouter();
   // SALES không thấy giá vốn/lời (luật cũ): ẩn "Gốc", "Vốn · Lời dự kiến",
   // ô "Giá gốc (vốn)" ở form dịch vụ nhanh. Checkout hàng kho server tự
   // tính vốn từ DB nên ẩn hiển thị không làm sai đơn; dịch vụ nhanh do
@@ -811,6 +813,27 @@ export default function SalesScreen() {
             syncing={syncing}
             onNativeRefresh={refreshState}
           />
+          {/* Đường vào màn Sao lưu cho cả SALES (xem trước) lẫn ADMIN
+              (08/12, V-1 đợt preview-sales: đường vào duy nhất trước đây
+              nằm trong Dashboard bị AdminOnlyGate chặn nên SALES không
+              tới được /backup). Dùng lại icon + route sẵn có. */}
+          <Pressable
+            onPress={() => router.push("/backup")}
+            style={[
+              styles.jumpCartBtn,
+              {
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.surface,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+              },
+            ]}
+          >
+            <IconSymbol name="externaldrive.fill" size={15} color={colors.foreground} />
+            <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "800" }}>Sao lưu</Text>
+          </Pressable>
           {!isWide && cartQtyCount > 0 && mobileStep === "catalog" ? (
             <Pressable
               onPress={() => setMobileStep("cart")}

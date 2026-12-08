@@ -14,7 +14,7 @@ import {
 import { ConfirmModal } from "@/components/confirm-modal";
 import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
-import { AdminOnlyGate } from "@/components/admin-only-gate";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
@@ -28,6 +28,10 @@ export default function BackupScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
   const { dataset, notify, refreshState } = useStore();
+  // Quyền xem khối ADMIN-only (xuất/khôi phục/snapshot) — cùng mẫu
+  // {isAdmin ? ... : null} như sales/orders/repairs. Xem trước thì mở
+  // cho mọi tài khoản đã đăng nhập (xem ghi chú ở return).
+  const { isAdmin } = useIsAdmin();
 
   const [exportPass, setExportPass] = useState("");
   const [exportPass2, setExportPass2] = useState("");
@@ -46,7 +50,9 @@ export default function BackupScreen() {
   const exportMut = trpc.tiemmay.exportBackup.useMutation();
   const previewMut = trpc.tiemmay.previewBackup.useMutation();
   const applyMut = trpc.tiemmay.applyBackup.useMutation();
-  const snapshotsQuery = trpc.tiemmay.listSnapshots.useQuery();
+  // listSnapshots là internalAdminProcedure nên chỉ gọi khi ADMIN —
+  // SALES gọi sẽ bị 403 vô ích (khối snapshot cũng ẩn với SALES).
+  const snapshotsQuery = trpc.tiemmay.listSnapshots.useQuery(undefined, { enabled: isAdmin });
   const restoreSnapMut = trpc.tiemmay.restoreSnapshot.useMutation();
   const utils = trpc.useUtils();
 
@@ -169,9 +175,13 @@ export default function BackupScreen() {
 
   const busy = exportMut.isPending || previewMut.isPending || applyMut.isPending || restoreSnapMut.isPending;
 
-  // Sao lưu/khôi phục chứa doanh thu/lời + dữ liệu tổng nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
+  // Xem trước (chọn file + "Giải mã & Đối chiếu" + bảng đối chiếu) mở
+  // cho mọi tài khoản đã đăng nhập (08/12, V-1 đợt preview-sales):
+  // server đã lọc lời/vốn/tồn về 0 cho SALES qua filterPreviewForRole
+  // nên SALES chỉ thấy 0đ, không lộ. Chỉ KHÔI PHỤC / XUẤT / SNAPSHOT là
+  // ADMIN-only, ẩn theo isAdmin. AdminOnlyGate chặn cả màn nên không
+  // dùng được cho từng khối — màn này không bọc gate nữa.
   return (
-    <AdminOnlyGate>
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
@@ -336,6 +346,10 @@ export default function BackupScreen() {
                 </Text>
               </View>
 
+              {/* Chọn chế độ khôi phục — chỉ ADMIN thấy/bấm được. SALES
+                  chỉ xem trước tới đây (số lời/vốn/tồn server đã lọc về 0). */}
+              {isAdmin ? (
+                <>
               {/* Chọn chế độ khôi phục */}
               <View style={styles.twoCol}>
                 <Pressable
@@ -421,11 +435,18 @@ export default function BackupScreen() {
                     : "Thực hiện Thay toàn bộ dữ liệu"}
                 </Text>
               </Pressable>
+                </>
+              ) : (
+                <Text style={{ color: colors.muted, fontSize: 12 }}>
+                  Tài khoản bán hàng chỉ xem trước được — nút Khôi phục chỉ hiện với tài khoản ADMIN.
+                </Text>
+              )}
             </View>
           ) : null}
         </View>
 
-        {/* KHỐI 2: XUẤT TỆP SAO LƯU MÃ HÓA .HQBAK */}
+        {/* KHỐI 2: XUẤT TỆP SAO LƯU MÃ HÓA .HQBAK — chỉ ADMIN */}
+        {isAdmin ? (
         <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.sectionHeader}>
             <IconSymbol name="lock.fill" size={19} color={colors.foreground} />
@@ -481,8 +502,10 @@ export default function BackupScreen() {
             </Text>
           ) : null}
         </View>
+        ) : null}
 
-        {/* KHỐI 3: LỊCH SỬ SNAPSHOT HOÀN TÁC */}
+        {/* KHỐI 3: LỊCH SỬ SNAPSHOT HOÀN TÁC — chỉ ADMIN */}
+        {isAdmin ? (
         <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
             3. Bản chụp bảo vệ trước khôi phục (Snapshot hoàn tác 1 chạm)
@@ -511,6 +534,7 @@ export default function BackupScreen() {
             ))
           )}
         </View>
+        ) : null}
       </ScrollView>
 
       <ConfirmModal
@@ -545,7 +569,6 @@ export default function BackupScreen() {
         }}
       />
     </ScreenContainer>
-    </AdminOnlyGate>
   );
 }
 
