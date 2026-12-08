@@ -73,7 +73,7 @@ export default function DashboardScreen() {
     },
     {
       label: "Sao lưu .hqbak",
-      sub: "Không đè data",
+      sub: "Không ghi đè dữ liệu",
       icon: "externaldrive.fill",
       route: "/backup",
     },
