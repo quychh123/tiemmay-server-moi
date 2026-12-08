@@ -9,27 +9,27 @@
 //  - `url` phải là link https tải trực tiếp được file APK; `size` (byte) và
 //    `sha256` phải khớp đúng file đó — app kiểm size sau khi tải.
 //
-// Bản đang quảng cáo: VC14 (bản EAS 07/12, APP_CODE_VERSION 2026.12.07.2157).
-// File APK host ở EAS artifact URL (link công khai của đúng build VC14 — đã
-// kiểm: tải về khớp đúng size 54826190 + SHA-256 dưới đây). KHÔNG host file
+// Bản đang quảng cáo: VC15 (bản EAS 08/12, APP_CODE_VERSION 2026.12.08.0804).
+// File APK host ở EAS artifact URL (link công khai của đúng build VC15 — đã
+// kiểm: tải về khớp đúng size 54800746 + SHA-256 dưới đây). KHÔNG host file
 // APK trong repo (55MB) và KHÔNG dùng máy chủ cũ 0749.
 //
-// Khi có bản mới (VD VC14 từ `eas build`): sửa 5 trường version / display /
+// Khi có bản mới (VD VC16 từ `eas build`): sửa 5 trường version / display /
 // versionCode / url / size / sha256 ở đây rồi push main — Render tự deploy,
 // app bấm "Cập nhật" sẽ nhận diện được ngay, KHÔNG sửa code endpoint.
 export const TIEMMAY_APP_MANIFEST = {
   app: "tiemmay",
   // Stamp = APP_CODE_VERSION của bản build mới (xem app/lib/app-updates.ts).
   version: "2026.12.08.0804",
-  display: "1.0.0 (VC14)",
+  display: "1.0.0 (VC15)",
   versionCode: 15,
   url: "https://expo.dev/artifacts/eas/zrW1Llvf1z7qD67Z1Ik7mtvBNGDvzToRAHITnHSvqHk.apk",
   size: 54800746,
   sha256: "8fe50af39e862bb5e1f9dcc258d805692709273d94c1f97eb5a2f2121d7c7c0e",
   notes:
-    "Bản 1.0.0 (VC14) — port fix legacy sang app mới (chạy máy chủ mới): " +
-    "trả 1 phần tạo đơn liên kết (N5b), nợ toàn thời gian, tràn KPI Windows, " +
-    "tách nhãn thẻ nợ, nút Cập nhật tải APK, sửa ngày tiếp nhận.",
+    "Bản 1.0.0 (VC15) — chạy máy chủ mới: " +
+    "fix nút Xóa/Hủy phiếu, fix nút Đăng xuất bị cắt lệch, " +
+    "Bank Open API tạo VietQR + kiểm tra tiền về tay, tách kênh OTA production-moi.",
 } as const;
 
 export type TiemmayAppManifest = typeof TIEMMAY_APP_MANIFEST;
