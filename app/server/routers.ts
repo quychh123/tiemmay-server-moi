@@ -23,6 +23,7 @@ import {
   refundOrder,
   restoreFromSnapshotId,
   stripCostsFromOrder,
+  stripCostsFromTicket,
   unrefundOrder,
   updateRepairTicket,
   updateRepairTicketStatus,
@@ -300,7 +301,10 @@ export const appRouter = router({
       )
       .mutation(async ({ input }) => updateRepairTicketStatus(input)),
 
-    addTicketPayment: internalAdminProcedure
+    // Thu nợ 3 màn (08/12): mở cho SALES thu nợ phiếu ĐÃ TRẢ MÁY (luật chặn
+    // trả trước nằm trong addTicketPayment theo actorRole). State + phiếu
+    // trả về lọc vốn cho SALES như checkout/addOrderPayment.
+    addTicketPayment: internalProcedure
       .input(
         z.object({
           ticketId: z.string().min(1),
@@ -310,7 +314,10 @@ export const appRouter = router({
           note: z.string().optional(),
         }),
       )
-      .mutation(async ({ input }) => addTicketPayment(input)),
+      .mutation(async ({ ctx, input }) => {
+        const res = await addTicketPayment(input, ctx.internalUser?.role);
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
+      }),
 
     deleteTicket: internalAdminProcedure
       .input(z.object({ ticketId: z.string().min(1) }))

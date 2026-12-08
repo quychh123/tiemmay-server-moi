@@ -580,6 +580,21 @@ export function stripCostsFromOrder<T extends { costBasisTotal?: number; items?:
   };
 }
 
+// Phiếu lẻ trả về từ addTicketPayment cũng mang costTotal/parts[].cost —
+// lọc cùng luật với filterStateForRole để SALES không đọc được vốn qua đó.
+export function stripCostsFromTicket<T extends { costTotal?: number; costBasisTotal?: number; parts?: Array<{ cost: number }> }>(
+  ticket: T,
+  role: string | undefined | null,
+): T {
+  if (role === "ADMIN") return ticket;
+  return {
+    ...ticket,
+    costTotal: 0,
+    costBasisTotal: 0,
+    parts: (ticket.parts ?? []).map((p) => ({ ...p, cost: 0 })),
+  };
+}
+
 async function saveStoreState(next: StoreDataset, storeKey = DEFAULT_STORE_KEY): Promise<StoreDataset> {
   const expectedRev = toIntVnd(next.rev, 0);
   const bumped: StoreDataset = { ...next, rev: expectedRev + 1 };
@@ -1717,19 +1732,28 @@ export async function updateRepairTicketStatus(input: {
   });
 }
 
-export async function addTicketPayment(input: {
-  ticketId: string;
-  amount: number;
-  method: PaymentMethod;
-  date?: string;
-  note?: string;
-}): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
+export async function addTicketPayment(
+  input: {
+    ticketId: string;
+    amount: number;
+    method: PaymentMethod;
+    date?: string;
+    note?: string;
+  },
+  // Thu nợ 3 màn (08/12): SALES được thu nợ phiếu ĐÃ TRẢ MÁY, không được
+  // nhận trả trước phiếu chưa trả (giữ ADMIN). Router truyền role từ token;
+  // gọi trực tiếp không kèm role = đường nội bộ cũ, giữ nguyên hành vi.
+  actorRole?: string,
+): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
   return withStoreLock(async () => {
   const state = structuredClone(await loadStoreState());
   const ticket = state.tickets.find((t) => t.id === input.ticketId);
   if (!ticket) throw new Error("Không tìm thấy phiếu sửa.");
   if (ticket.status === "cancelled") {
     throw new TRPCError({ code: "CONFLICT", message: `Phiếu đã hủy lúc ${ticket.cancelledAt ? new Date(ticket.cancelledAt).toLocaleString("vi-VN") : "trước đó"} vì ${ticket.cancelReason || "không rõ lý do"}, không thể thu thêm.` });
+  }
+  if (actorRole && actorRole !== "ADMIN" && ticket.status !== "da_tra") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Chỉ ADMIN được nhận trả trước; nhân viên chỉ thu nợ phiếu đã trả máy." });
   }
 
   const linkMap = buildTicketOrderLinks(state.orders, state.tickets);

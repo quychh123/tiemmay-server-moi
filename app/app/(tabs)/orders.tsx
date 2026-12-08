@@ -327,7 +327,7 @@ export default function OrdersScreen() {
                       </Pressable>
                     ) : null}
 
-                    {row.status === "partial" && row.ticketRow && isAdmin ? (
+                    {row.status === "partial" && row.ticketRow ? (
                       <Pressable
                         onPress={() => {
                           setPayTicketRow(row.ticketRow ?? null);
@@ -342,7 +342,8 @@ export default function OrdersScreen() {
 
                     {/* Hủy/Hoàn/Khôi phục đơn là mutation chỉ-ADMIN trên server
                         (cancelOrder/refundOrder/unrefundOrder) nên ẩn với SALES;
-                        SALES chỉ thu nốt nợ đơn (addOrderPayment) ở trên. */}
+                        SALES chỉ thu nốt nợ (đơn qua addOrderPayment, dòng phiếu
+                        qua addTicketPayment) ở trên. */}
                     {order && isAdmin && (row.status === "paid" || row.status === "partial") ? (
                       <Pressable
                         onPress={() => {

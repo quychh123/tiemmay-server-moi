@@ -87,8 +87,10 @@ export default function RepairsScreen() {
   const isWide = width >= 860;
   const { dataset, syncing, notify, refreshState, createTicket, updateTicket, updateTicketStatus, addTicketPayment, cancelTicket, deleteTicket } = useStore();
   // SALES xem phiếu nhưng KHÔNG thấy giá gốc/lời và không tạo/sửa/trả máy/
-  // thu tiền phiếu (các mutation đó server chỉ cho ADMIN; thu nợ phiếu đã
-  // trả máy thì đi qua tab Đơn hàng). Xem _layout: SALES có tab Sửa chữa.
+  // nhận trả trước (các mutation đó server chỉ cho ADMIN). Thu nợ phiếu đã
+  // trả máy thì SALES được thu ở đây (phiếu mồ côi) hoặc tab Đơn hàng
+  // (phiếu có đơn sống) — server chặn trả trước theo role. Xem _layout:
+  // SALES có tab Sửa chữa.
   const { isAdmin } = useIsAdmin();
 
   const [query, setQuery] = useState("");
@@ -729,7 +731,7 @@ export default function RepairsScreen() {
                       >
                         <Text style={styles.actBtnWhite}>Thu nốt nợ ở Đơn hàng</Text>
                       </Pressable>
-                    ) : isAdmin ? (
+                    ) : t.status === "da_tra" || isAdmin ? (
                       <Pressable
                         onPress={() => {
                           setPayTarget(t);
