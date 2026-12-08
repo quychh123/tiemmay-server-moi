@@ -58,7 +58,10 @@ export type CashbookMonthMode = "collect" | "order";
 
 export interface MachinePart {
   name: string;
-  cost: number;
+  // Luật cũ viewProduct (server.js:758-761): scope ban chỉ nhận {name}
+  // (lược cả cost lẫn giá) nên cost optional ở đây — nơi đọc duy nhất
+  // (productUnitCost) đã dùng toIntVnd(x.cost) nên thiếu cost tính là 0.
+  cost?: number;
 }
 
 export interface Product {

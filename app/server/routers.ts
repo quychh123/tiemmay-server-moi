@@ -23,6 +23,7 @@ import {
   refundOrder,
   restoreFromSnapshotId,
   stripCostsFromOrder,
+  stripCostsFromProduct,
   stripCostsFromTicket,
   unrefundOrder,
   updateRepairTicket,
@@ -190,6 +191,11 @@ export const appRouter = router({
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), order: stripCostsFromOrder(res.order, ctx.internalUser?.role) };
       }),
 
+    // Quyền cũ DELETE /api/orders/:id (server.js:3345, hàm deleteOrder
+    // :1285): nhân viên (scope ban) ĐƯỢC xóa hẳn đơn — còn
+    // "Hủy đơn" mềm (giữ bản ghi + hoàn kho, cancelOrder) là đường mới
+    // sau 0749, không có luật cũ nên GIỮ ADMIN-only. Hoàn tiền / khôi
+    // phục đơn cũng không có trong server cũ → GIỮ ADMIN-only.
     cancelOrder: internalAdminProcedure
       .input(
         z.object({
@@ -200,14 +206,19 @@ export const appRouter = router({
       .mutation(async ({ input }) => cancelOrder(input)),
 
     // LK3 (07/12) — xóa hẳn đơn ghi nhầm (đơn + dòng tiền của đơn biến
-    // mất; phiếu liên kết sống tiếp, gỡ link). Chỉ ADMIN.
-    deleteOrder: internalAdminProcedure
+    // mất; phiếu liên kết sống tiếp, gỡ link). Luật cũ DELETE
+    // /api/orders/:id (server.js:3345): cả 2 scope đều được → mở
+    // cho SALES; state trả về lọc vốn như checkout/addOrderPayment.
+    deleteOrder: internalProcedure
       .input(
         z.object({
           orderId: z.string().min(1),
         }),
       )
-      .mutation(async ({ input }) => deleteOrder(input)),
+      .mutation(async ({ ctx, input }) => {
+        const res = await deleteOrder(input);
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role) };
+      }),
 
     refundOrder: internalAdminProcedure
       .input(
@@ -230,7 +241,9 @@ export const appRouter = router({
       )
       .mutation(async ({ input }) => unrefundOrder(input)),
 
-    createTicket: internalAdminProcedure
+    // Quyền cũ POST /api/tickets (server.js:3358): cả 2 scope đều được
+    // tạo phiếu. State + phiếu trả về lọc vốn theo luật cũ viewTicket.
+    createTicket: internalProcedure
       .input(
         z.object({
           model: z.string().min(1),
@@ -264,9 +277,14 @@ export const appRouter = router({
           date: z.string().optional(),
         }),
       )
-      .mutation(async ({ input }) => createRepairTicket(input)),
+      .mutation(async ({ ctx, input }) => {
+        const res = await createRepairTicket(input);
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
+      }),
 
-    updateTicket: internalAdminProcedure
+    // Quyền cũ PATCH /api/tickets/:id (server.js:3362): cả 2 scope đều
+    // được sửa phiếu.
+    updateTicket: internalProcedure
       .input(
         z.object({
           ticketId: z.string().min(1),
@@ -297,9 +315,14 @@ export const appRouter = router({
           date: z.string().optional(),
         }),
       )
-      .mutation(async ({ input }) => updateRepairTicket(input)),
+      .mutation(async ({ ctx, input }) => {
+        const res = await updateRepairTicket(input);
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
+      }),
 
-    updateTicketStatus: internalAdminProcedure
+    // Quyền cũ POST /api/tickets/:id/status (server.js:3376): cả 2 scope
+    // đều được đổi trạng thái, kể cả trả máy kèm thu tiền.
+    updateTicketStatus: internalProcedure
       .input(
         z.object({
           ticketId: z.string().min(1),
@@ -312,7 +335,10 @@ export const appRouter = router({
           returnDate: z.string().optional(),
         }),
       )
-      .mutation(async ({ input }) => updateRepairTicketStatus(input)),
+      .mutation(async ({ ctx, input }) => {
+        const res = await updateRepairTicketStatus(input);
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
+      }),
 
     // Thu nợ 3 màn (08/12): mở cho SALES thu nợ phiếu ĐÃ TRẢ MÁY (luật chặn
     // trả trước nằm trong addTicketPayment theo actorRole). State + phiếu
@@ -332,10 +358,20 @@ export const appRouter = router({
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
       }),
 
-    deleteTicket: internalAdminProcedure
+    // Quyền cũ DELETE /api/tickets/:id (server.js:3461 + hàm deleteTicket
+    // :2039): cả 2 scope đều được xóa phiếu, nhưng phiếu đã có đơn
+    // thu tiền còn sống thì chặn 409 — luật chặn nằm trong
+    // deleteRepairTicket theo actorRole, router chỉ truyền role.
+    deleteTicket: internalProcedure
       .input(z.object({ ticketId: z.string().min(1) }))
-      .mutation(async ({ input }) => deleteRepairTicket(input)),
+      .mutation(async ({ ctx, input }) => {
+        const res = await deleteRepairTicket({ ticketId: input.ticketId }, ctx.internalUser?.role);
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role) };
+      }),
 
+    // Hủy phiếu kèm hoàn tiền là đường mới sau 0749 (checkpoint hủy
+    // phiếu 05/12), server cũ không có endpoint tương đương → GIỮ
+    // ADMIN-only. Đường hủy kiểu cũ của nhân viên là Xóa phiếu ở trên.
     cancelTicket: internalAdminProcedure
       .input(
         z.object({
@@ -350,7 +386,12 @@ export const appRouter = router({
         cancelTicket({ ...input, actor: ctx.internalUser?.displayName || ctx.internalUser?.username || "admin" }),
       ),
 
-    upsertProduct: internalAdminProcedure
+    // Quyền cũ POST/PATCH/DELETE /api/products (server.js:3259-3314):
+    // tạo + xóa + sửa đủ trường chỉ app Kho; scope ban chỉ được sửa GIÁ
+    // KHÁCH (lược mọi trường khác trước khi ghi) — luật lược nằm trong
+    // upsertProduct theo actorRole, router chỉ truyền role. Tạo mới khi
+    // không có id vẫn chỉ ADMIN (store chặn).
+    upsertProduct: internalProcedure
       .input(
         z.object({
           id: z.string().optional(),
@@ -367,9 +408,15 @@ export const appRouter = router({
           note: z.string().optional(),
         }),
       )
-      .mutation(async ({ input }) => upsertProduct(input)),
+      .mutation(async ({ ctx, input }) => {
+        const res = await upsertProduct(input, ctx.internalUser?.role);
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), product: stripCostsFromProduct(res.product, ctx.internalUser?.role) };
+      }),
 
-    addManualCash: internalAdminProcedure
+    // Quyền cũ POST /api/cash + DELETE /api/cash/:id (server.js:3475-3490):
+    // cả 2 scope đều được ghi/xóa dòng thu chi TAY; dòng gắn đơn/phiếu
+    // thì chặn xóa — luật chặn nằm sẵn trong deleteManualCashEntry.
+    addManualCash: internalProcedure
       .input(
         z.object({
           kind: z.enum(["thu", "chi"]),
@@ -380,23 +427,35 @@ export const appRouter = router({
           date: z.string().optional(),
         }),
       )
-      .mutation(async ({ input }) => addManualCashEntry(input)),
+      .mutation(async ({ ctx, input }) => {
+        const res = await addManualCashEntry(input);
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role) };
+      }),
 
-    deleteManualCash: internalAdminProcedure
+    deleteManualCash: internalProcedure
       .input(z.object({ cashId: z.string().min(1) }))
-      .mutation(async ({ input }) => deleteManualCashEntry(input.cashId)),
+      .mutation(async ({ ctx, input }) => {
+        const next = await deleteManualCashEntry(input.cashId);
+        return filterStateForRole(next, ctx.internalUser?.role);
+      }),
 
     // =========================================================================
     // SAO LƯU & KHÔI PHỤC (.HQBAK MÃ HÓA + JSON) + ĐỐI CHIẾU + SNAPSHOT HOÀN TÁC
     // =========================================================================
-    exportBackup: internalAdminProcedure
+    // Quyền cũ GET /api/backup (server.js:3525): cả 2 scope đều
+    // xuất được sao lưu, file của scope ban đã lược vốn + ghi scope
+    // "ban" — luật lọc nằm trong exportStoreBackupPayload theo role.
+    // Xem trước/khôi phục GIỮ ADMIN-only: xem trước mới trả cả số tài
+    // chính (lời/vốn/tồn) mà bản cũ chỉ trả số đếm; khôi phục cũ đã
+    // requireKhoRole (server.js:3623-3662).
+    exportBackup: internalProcedure
       .input(
         z.object({
           password: z.string().optional(),
         }),
       )
-      .mutation(async ({ input }) => {
-        const payload = await exportStoreBackupPayload();
+      .mutation(async ({ ctx, input }) => {
+        const payload = await exportStoreBackupPayload(ctx.internalUser?.role);
         if (input.password && input.password.trim().length > 0) {
           const encrypted = encryptHqBackupNode(payload, input.password);
           return {

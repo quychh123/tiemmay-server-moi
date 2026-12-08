@@ -533,36 +533,61 @@ export async function loadStoreState(storeKey = DEFAULT_STORE_KEY): Promise<Stor
   return memoryState;
 }
 
-// LỌC GIÁ VỐN THEO ROLE (08/12, đợt tổng thể Dashboard + quyền SALES):
-// Nhân viên SALES chỉ thấy Bán hàng/Đơn hàng/Sửa chữa, KHÔNG thấy giá vốn/lời
-// (luật cũ). getState + mọi mutation trả state mà SALES được gọi (checkout,
-// addOrderPayment) đều phải đi qua đây — nếu không, SALES đọc được cost qua
-// API (49/60 món có cost, đủ item cost của đơn/phiếu), và sau mỗi lần checkout
-// thì cache getState trên máy SALES cũng bị bơm đầy cost trở lại.
-// Chỉ lọc các trường VỐN: product.cost (+ parts[].cost), order.costBasisTotal
-// (+ items[].cost), ticket.costTotal/costBasisTotal (+ parts[].cost). Giá bán,
-// số tiền đã thu/nợ, dòng tiền, thông tin ngân hàng giữ nguyên để SALES vẫn
-// bán hàng, thu nợ và tạo VietQR được. ADMIN trả nguyên vẹn, không lọc.
+// LỌC GIÁ VỐN THEO ROLE (08/12, đợt tổng thể Dashboard + quyền SALES;
+// 09/12 đợt quyền-cũ: khớp Y LUẬT CŨ server 0749, không lược quá tay):
+//  - viewProduct cũ (server.js:750-762): scope ban GIỮ cost cho pin +
+//    linh_kien (form phiếu cần "Giá gốc lấy từ kho" + tự điền ô Giá gốc),
+//    ẩn cost các kind còn lại; linh kiện gắn theo máy chỉ giữ TÊN.
+//  - viewOrder cũ (server.js:768-789): ẩn cost từng dòng đơn; parts
+//    trong dòng (nếu có từ dữ liệu cũ) cũng chỉ giữ tên.
+//  - viewTicket cũ (server.js:793-803): GIỮ nguyên giá gốc + giá thay
+//    từng linh kiện phiếu cho cả 2 scope (form tự gõ giá này), chỉ ẩn
+//    costTotal (tổng vốn phiếu). SALES vẫn thấy giá bán, số tiền đã
+//    thu/nợ, dòng tiền để bán hàng, thu nợ và tạo VietQR.
+//  - stateFor cũ (server.js:901-911): scope ban KHÔNG nhận profitToday /
+//    profitByMonth / costByMonth — StoreDataset mới không mang các số này
+//    (lời tính ở client từ cost đã lọc; Dashboard đã chặn SALES).
+// ADMIN trả nguyên vẹn, không lọc. getState + mọi mutation SALES được
+// gọi đều phải đi qua đây — nếu không, SALES đọc được cost qua API, và
+// sau mỗi lần checkout thì cache getState trên máy SALES cũng bị bơm đầy
+// cost trở lại.
 export function filterStateForRole(state: StoreDataset, role: string | undefined | null): StoreDataset {
   if (role === "ADMIN") return state;
   return {
     ...state,
     products: state.products.map((p) => ({
       ...p,
-      cost: 0,
-      parts: (p.parts ?? []).map((x) => ({ ...x, cost: 0 })),
+      cost: p.kind === "pin" || p.kind === "linh_kien" ? p.cost : 0,
+      parts: (p.parts ?? []).map((x) => ({ name: x.name })),
     })),
     orders: state.orders.map((o) => ({
       ...o,
       costBasisTotal: 0,
-      items: (o.items ?? []).map((it) => ({ ...it, cost: 0 })),
+      items: (o.items ?? []).map((it) => {
+        const itemParts = (it as unknown as { parts?: Array<{ name: string }> }).parts;
+        return {
+          ...it,
+          cost: 0,
+          ...(Array.isArray(itemParts) ? { parts: itemParts.map((x) => ({ name: x.name })) } : {}),
+        };
+      }),
     })),
     tickets: state.tickets.map((t) => ({
       ...t,
       costTotal: 0,
       costBasisTotal: 0,
-      parts: (t.parts ?? []).map((x) => ({ ...x, cost: 0 })),
+      parts: (t.parts ?? []).map((x) => ({ ...x })),
     })),
+  };
+}
+
+// Món lẻ trả về từ upsertProduct — lọc cùng luật cũ viewProduct.
+export function stripCostsFromProduct(product: Product, role: string | undefined | null): Product {
+  if (role === "ADMIN") return product;
+  return {
+    ...product,
+    cost: product.kind === "pin" || product.kind === "linh_kien" ? product.cost : 0,
+    parts: (product.parts ?? []).map((x) => ({ name: x.name })),
   };
 }
 
@@ -576,12 +601,20 @@ export function stripCostsFromOrder<T extends { costBasisTotal?: number; items?:
   return {
     ...order,
     costBasisTotal: 0,
-    items: (order.items ?? []).map((it) => ({ ...it, cost: 0 })),
+    items: (order.items ?? []).map((it) => {
+      const itemParts = (it as unknown as { parts?: Array<{ name: string }> }).parts;
+      return {
+        ...it,
+        cost: 0,
+        ...(Array.isArray(itemParts) ? { parts: itemParts.map((x) => ({ name: x.name })) } : {}),
+      };
+    }),
   };
 }
 
-// Phiếu lẻ trả về từ addTicketPayment cũng mang costTotal/parts[].cost —
-// lọc cùng luật với filterStateForRole để SALES không đọc được vốn qua đó.
+// Phiếu lẻ trả về từ addTicketPayment/createTicket/updateTicket/
+// updateTicketStatus — lọc cùng luật cũ viewTicket: GIỮ nguyên giá gốc +
+// giá thay từng linh kiện (form tự gõ), chỉ ẩn costTotal/costBasisTotal.
 export function stripCostsFromTicket<T extends { costTotal?: number; costBasisTotal?: number; parts?: Array<{ cost: number }> }>(
   ticket: T,
   role: string | undefined | null,
@@ -591,7 +624,7 @@ export function stripCostsFromTicket<T extends { costTotal?: number; costBasisTo
     ...ticket,
     costTotal: 0,
     costBasisTotal: 0,
-    parts: (ticket.parts ?? []).map((p) => ({ ...p, cost: 0 })),
+    parts: (ticket.parts ?? []).map((p) => ({ ...p })),
   };
 }
 
@@ -1368,7 +1401,15 @@ export async function createRepairTicket(input: {
   });
 }
 
-export async function deleteRepairTicket(input: { ticketId: string }): Promise<{ state: StoreDataset; ticketId: string; orderIds: string[]; cashIds: string[] }> {
+export async function deleteRepairTicket(
+  input: { ticketId: string },
+  // Quyền cũ DELETE /api/tickets/:id (server.js:3461 + hàm :2039):
+  // scope ban được xóa phiếu, NHƯNG phiếu đã có đơn thu tiền còn sống thì
+  // chặn 409 TICKET_LINKED. LK3 xóa cả cụm (phiếu + đơn thuần phiếu) nên
+  // SALES chỉ được xóa khi KHÔNG còn đơn liên kết nào; có đơn thì phải
+  // xóa/hủy đơn trước. ADMIN giữ nguyên LK3.
+  actorRole?: string,
+): Promise<{ state: StoreDataset; ticketId: string; orderIds: string[]; cashIds: string[] }> {
   return withStoreLock(async () => {
     const state = structuredClone(await loadStoreState());
     const ticket = state.tickets.find((item) => item.id === input.ticketId);
@@ -1385,6 +1426,10 @@ export async function deleteRepairTicket(input: { ticketId: string }): Promise<{
         order.items.some((item) => item.ticketId === ticket.id),
     );
     const linkedOrderIds = new Set(linkedOrders.map((order) => order.id));
+
+    if (actorRole && actorRole !== "ADMIN" && linkedOrders.length > 0) {
+      throw new TRPCError({ code: "CONFLICT", message: "Phiếu đã có đơn thu tiền, không xóa được" });
+    }
 
     // Chỉ xóa chung đơn THUẦN phiếu (mọi dòng đều là dòng phiếu này).
     // Đơn gộp thêm hàng độc lập thì không xóa chung — chặn để khỏi xóa
@@ -1404,8 +1449,10 @@ export async function deleteRepairTicket(input: { ticketId: string }): Promise<{
     // chặn mọi phiếu đã phát sinh giao dịch, và khi xóa được thì chỉ
     // tombstone phiếu + chuyển đơn sang cancelled + giữ dòng tiền gắn nhãn
     // audit — trái luật xóa hẳn nên Đơn hàng/Sổ quỹ vẫn thấy dấu vết.
-    // Chỉ dùng cho PHIẾU GHI NHẦM (có xác nhận ở UI, chỉ ADMIN). Tiền đã
-    // thu thật thì dùng Hủy phiếu + Hoàn tiền, không dùng đường này.
+    // Chỉ dùng cho PHIẾU GHI NHẦM (có xác nhận ở UI). ADMIN xóa cả cụm;
+    // SALES chỉ xóa được phiếu KHÔNG còn đơn liên kết (chặn 409 ở trên,
+    // đúng luật cũ) — tiền đã thu thật thì dùng Hủy phiếu + Hoàn tiền,
+    // không dùng đường này.
     // Mọi dòng tiền liên đới đều bị xóa thật: dòng thu trực tiếp của phiếu
     // (ticketId), dòng thu/chi của đơn tự sinh (orderId). Không tạo dòng
     // tiền mới, không đổi số tiền/lời/nợ của dữ liệu còn lại.
@@ -1487,7 +1534,7 @@ export async function deleteRepairTicket(input: { ticketId: string }): Promise<{
         orderIds: [...linkedOrderIds],
         cashIds: deletedCashIds,
         cashRows: auditCash,
-        reason: "Admin xóa phiếu nhập sai — xóa hẳn phiếu + đơn tự sinh + dòng tiền liên đới (LK3)",
+        reason: `${actorRole && actorRole !== "ADMIN" ? "Nhân viên" : "Admin"} xóa phiếu nhập sai — xóa hẳn phiếu + đơn tự sinh + dòng tiền liên đới (LK3)`,
       }),
     };
     state.tickets = state.tickets.filter((item) => item.id !== ticket.id);
@@ -1913,20 +1960,28 @@ export async function cancelTicket(input: {
 // KHO HÀNG & SỔ QUỸ THỦ CÔNG
 // ============================================================================
 
-export async function upsertProduct(input: {
-  id?: string;
-  name: string;
-  kind: ProductKind;
-  sku?: string;
-  model?: string;
-  brand?: string;
-  color?: string;
-  imei?: string;
-  cost: number;
-  price: number;
-  qty: number;
-  note?: string;
-}): Promise<{ state: StoreDataset; product: Product }> {
+export async function upsertProduct(
+  input: {
+    id?: string;
+    name: string;
+    kind: ProductKind;
+    sku?: string;
+    model?: string;
+    brand?: string;
+    color?: string;
+    imei?: string;
+    cost: number;
+    price: number;
+    qty: number;
+    note?: string;
+  },
+  // Quyền cũ (server.js:3259-3314): tạo/xóa món + sửa đủ trường chỉ app
+  // Kho; scope ban PATCH chỉ được sửa GIÁ KHÁCH (M-8, để sửa giá món
+  // "Chưa có giá" ngay trên màn Bán hàng) — mọi trường khác lược bỏ
+  // trước khi ghi. Router truyền role từ token; gọi trực tiếp không kèm
+  // role = đường nội bộ cũ, giữ nguyên hành vi (đủ quyền).
+  actorRole?: string,
+): Promise<{ state: StoreDataset; product: Product }> {
   return withStoreLock(async () => {
   const state = structuredClone(await loadStoreState());
   const name = String(input.name || "").trim();
@@ -1943,6 +1998,14 @@ export async function upsertProduct(input: {
   if (input.id) {
     const existing = state.products.find((p) => p.id === input.id);
     if (!existing) throw new Error("Không tìm thấy sản phẩm cần sửa.");
+    if (actorRole && actorRole !== "ADMIN") {
+      // Chỉ sửa giá khách, không đụng tên/kind/cost/tồn/mã — đúng luật cũ.
+      existing.price = Math.max(0, toIntVnd(input.price));
+      existing.rev += 1;
+      existing.updatedAt = Date.now();
+      const saved = await saveStoreState(state);
+      return { state: saved, product: existing };
+    }
     existing.name = name;
     existing.kind = input.kind;
     existing.sku = input.sku?.trim() || existing.sku;
@@ -1961,6 +2024,10 @@ export async function upsertProduct(input: {
     return { state: saved, product: existing };
   }
 
+  if (actorRole && actorRole !== "ADMIN") {
+    // Luật cũ POST /api/products chỉ app Kho — SALES không được tạo món mới.
+    throw new TRPCError({ code: "FORBIDDEN", message: "Chỉ ADMIN được thêm món mới." });
+  }
   const product: Product = {
     id: makeId("prd"),
     sku: input.sku?.trim() || generateShortSku({ kind: input.kind, name, model: input.model, brand: input.brand }),
@@ -2030,9 +2097,13 @@ export async function deleteManualCashEntry(cashId: string): Promise<StoreDatase
 // SAO LƯU, ĐỐI CHIẾU & KHÔI PHỤC KHÔNG ĐÈ DỮ LIỆU
 // ============================================================================
 
-export async function exportStoreBackupPayload(): Promise<HqBackupPayload> {
+export async function exportStoreBackupPayload(role?: string): Promise<HqBackupPayload> {
   const state = await loadStoreState();
-  return createHqBackupPayload(state);
+  // Luật cũ GET /api/backup (server.js:3525 + backupView :2070): scope ban
+  // vẫn xuất được sao lưu, nhưng dữ liệu đã lược vốn theo đúng luật lọc
+  // (pin/linh_kien giữ cost, còn lại ẩn) và file ghi scope "ban".
+  if (role === "ADMIN" || !role) return createHqBackupPayload(state, "kho");
+  return createHqBackupPayload(filterStateForRole(state, role), "ban");
 }
 
 export async function previewStoreBackup(payload: HqBackupPayload): Promise<BackupReconciliationPreview> {

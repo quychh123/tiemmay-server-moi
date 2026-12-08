@@ -334,13 +334,16 @@ export function normalizeBackupToDataset(payload: HqBackupPayload): {
   };
 }
 
-export function createHqBackupPayload(dataset: StoreDataset): HqBackupPayload {
+export function createHqBackupPayload(dataset: StoreDataset, scope: "kho" | "ban" = "kho"): HqBackupPayload {
   return {
     format: HQ_BACKUP_FORMAT,
     version: 1,
     exportedAt: new Date().toISOString(),
     storeId: dataset.storeId || "tiemmay",
-    scope: "kho",
+    // Quyền cũ GET /api/backup (server.js:3533-3545): file của scope ban
+    // ghi scope "ban" để lần khôi phục sau biết đây là file đã lược vốn
+    // (server cũ chặn file ban khôi phục vào cửa hàng trống, BAD_BACKUP).
+    scope,
     data: {
       products: dataset.products as unknown as Record<string, unknown>[],
       orders: dataset.orders as unknown as Record<string, unknown>[],

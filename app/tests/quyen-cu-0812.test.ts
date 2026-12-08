@@ -1,0 +1,246 @@
+import { describe, expect, it } from "vitest";
+import { appRouter } from "../server/routers";
+import {
+  createRepairTicket,
+  deleteRepairTicket,
+  loadStoreState,
+  upsertProduct,
+} from "../server/tiemmay-store";
+
+// Quyền nhân viên Y NHƯ APP CŨ (0749) — đợt quyền-cũ 09/12.
+// Chạy trên store trong bộ nhớ (cùng code server thật) + router tRPC thật
+// (createCaller với ctx SALES/ADMIN giả — chỉ kiểm cổng quyền, không DB).
+// Mọi bản ghi test mang tiền tố TEST-QUYEN-0812; phiếu/đơn/dòng tiền test
+// được xóa hẳn cuối mỗi test (món test ở lại bộ nhớ như các test khác,
+// không có đường xóa món).
+//
+// PHẢI FAIL trên code cũ (main 3b073886):
+//  - QC-1/2/3/4/5/6/7: SALES gọi createTicket/updateTicket/
+//    updateTicketStatus/deleteTicket/deleteOrder/upsertProduct/
+//    addManualCash/exportBackup bị FORBIDDEN (internalAdminProcedure).
+//  - QC-9: SALES thấy cost pin = 0 (luật cũ: GIỮ), cost linh kiện
+//    phiếu = 0 (luật cũ: GIỮ).
+// QC-8 là đối chứng âm — phải chặn cả cũ lẫn mới.
+
+const SALES_CTX = {
+  req: {} as never,
+  res: {} as never,
+  user: null,
+  internalUser: { id: 92, username: "sales-test", displayName: "Sales Test", role: "SALES" as const },
+};
+const ADMIN_CTX = {
+  req: {} as never,
+  res: {} as never,
+  user: null,
+  internalUser: { id: 91, username: "admin-test", displayName: "Admin Test", role: "ADMIN" as const },
+};
+
+const TAG = "TEST-QUYEN-0812";
+
+async function seedProducts() {
+  const state = await loadStoreState();
+  const pin = state.products.find((p) => p.name === `${TAG}-PIN`);
+  const lk = state.products.find((p) => p.name === `${TAG}-LK`);
+  const pk = state.products.find((p) => p.name === `${TAG}-PK`);
+  return {
+    pin: pin ?? (await upsertProduct({ name: `${TAG}-PIN`, kind: "pin", cost: 145_000, price: 250_000, qty: 5 })).product,
+    lk: lk ?? (await upsertProduct({ name: `${TAG}-LK`, kind: "linh_kien", cost: 400_000, price: 700_000, qty: 5 })).product,
+    pk: pk ?? (await upsertProduct({ name: `${TAG}-PK`, kind: "phu_kien", cost: 245_000, price: 550_000, qty: 5 })).product,
+  };
+}
+
+describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
+  it("QC-9: SALES getState — pin/linh_kien GIU cost, phu_kien AN, linh kien phieu GIU cost, costTotal AN", async () => {
+    const { pin, lk, pk } = await seedProducts();
+    const sales = appRouter.createCaller(SALES_CTX);
+    const st = await sales.tiemmay.getState();
+    expect(st.products.find((p) => p.id === pin.id)?.cost).toBe(145_000);
+    expect(st.products.find((p) => p.id === lk.id)?.cost).toBe(400_000);
+    expect(st.products.find((p) => p.id === pk.id)?.cost).toBe(0);
+    expect(st.products.find((p) => p.id === pk.id)?.price).toBe(550_000);
+    // Phiếu có linh kiện: SALES thấy cost từng món, không thấy costTotal.
+    const created = await createRepairTicket({
+      model: `${TAG} IP12`,
+      customerName: TAG,
+      parts: [{ name: "man hinh", cost: 700_000, sale: 1_700_000, productId: null }],
+      laborFee: 0,
+      price: 1_700_000,
+    });
+    try {
+      const st2 = await sales.tiemmay.getState();
+      const t = st2.tickets.find((x) => x.id === created.ticket.id)!;
+      expect(t.parts[0].cost).toBe(700_000);
+      expect(t.parts[0].sale).toBe(1_700_000);
+      expect(t.costTotal).toBe(0);
+    } finally {
+      await deleteRepairTicket({ ticketId: created.ticket.id });
+    }
+  });
+
+  it("QC-1/2: SALES tao + sua + doi trang thai phieu (ke ca tra may ghi no)", async () => {
+    const sales = appRouter.createCaller(SALES_CTX);
+    const created = await sales.tiemmay.createTicket({
+      model: `${TAG} IP12`,
+      customerName: TAG,
+      parts: [{ name: "man hinh", cost: 700_000, sale: 1_700_000, productId: null }],
+      laborFee: 0,
+      price: 1_700_000,
+    });
+    const tid = created.ticket.id;
+    // Phiếu trả về cho SALES vẫn giữ cost từng linh kiện (luật cũ).
+    expect(created.ticket.parts[0].cost).toBe(700_000);
+    expect(created.ticket.costTotal).toBe(0);
+    try {
+      const updated = await sales.tiemmay.updateTicket({ ticketId: tid, note: `${TAG} sua` });
+      expect(updated.ticket.note).toBe(`${TAG} sua`);
+      const moved = await sales.tiemmay.updateTicketStatus({ ticketId: tid, status: "dang_kiem_tra" });
+      expect(moved.ticket.status).toBe("dang_kiem_tra");
+      const returned = await sales.tiemmay.updateTicketStatus({
+        ticketId: tid,
+        status: "da_tra",
+        paymentIntent: "cong_no",
+        dueDate: "2026-12-15",
+      });
+      expect(returned.ticket.status).toBe("da_tra");
+      expect(returned.ticket.paymentModel).toBe("debt");
+    } finally {
+      await deleteRepairTicket({ ticketId: tid });
+    }
+  });
+
+  it("QC-3: SALES xoa duoc phieu KHONG don lien ket; co don song thi 409", async () => {
+    const sales = appRouter.createCaller(SALES_CTX);
+    const admin = appRouter.createCaller(ADMIN_CTX);
+    // Phiếu không đơn: SALES xóa được.
+    const free = await createRepairTicket({ model: `${TAG} IP13`, customerName: TAG, price: 500_000 });
+    const del = await sales.tiemmay.deleteTicket({ ticketId: free.ticket.id });
+    expect(del.state.tickets.some((t) => t.id === free.ticket.id)).toBe(false);
+    // Phiếu có đơn sống (checkout qua giỏ gắn link + trả máy): SALES bị chặn.
+    const linked = await createRepairTicket({ model: `${TAG} IP14`, customerName: TAG, price: 500_000 });
+    const tid = linked.ticket.id;
+    try {
+      await admin.tiemmay.checkout({
+        items: [{ ticketId: tid, qty: 1 }],
+        customerName: TAG,
+        method: "tien_mat",
+        paidAmount: 500_000,
+      });
+      await expect(sales.tiemmay.deleteTicket({ ticketId: tid })).rejects.toThrow("đơn thu tiền");
+      // ADMIN vẫn xóa cả cụm được (LK3) — dọn sạch.
+      const gone = await admin.tiemmay.deleteTicket({ ticketId: tid });
+      expect(gone.state.tickets.some((t) => t.id === tid)).toBe(false);
+    } finally {
+      const st = await loadStoreState();
+      if (st.tickets.some((t) => t.id === tid)) await deleteRepairTicket({ ticketId: tid });
+    }
+  });
+
+  it("QC-4: SALES xoa duoc don (DELETE kieu cu)", async () => {
+    const sales = appRouter.createCaller(SALES_CTX);
+    const admin = appRouter.createCaller(ADMIN_CTX);
+    const made = await admin.tiemmay.checkout({
+      items: [{ name: `${TAG} dich vu`, price: 1000, qty: 1 }],
+      customerName: TAG,
+      method: "tien_mat",
+      paidAmount: 1000,
+    });
+    const oid = made.order.id;
+    const res = await sales.tiemmay.deleteOrder({ orderId: oid });
+    expect(res.state.orders.some((o) => o.id === oid)).toBe(false);
+    expect(res.state.cash.some((c) => c.orderId === oid)).toBe(false);
+  });
+
+  it("QC-5: SALES chi sua duoc GIA BAN; tao moi mon bi chan", async () => {
+    const sales = appRouter.createCaller(SALES_CTX);
+    const { pk } = await seedProducts();
+    const orig = (await loadStoreState()).products.find((p) => p.id === pk.id)!;
+    const res = await sales.tiemmay.upsertProduct({
+      id: pk.id,
+      name: "TEN-DOI-TROM",
+      kind: "phu_kien",
+      sku: orig.sku,
+      model: orig.model,
+      brand: orig.brand,
+      color: orig.color,
+      imei: orig.imei,
+      cost: 999_999,
+      price: orig.price + 1000,
+      qty: 999,
+      note: orig.note,
+    });
+    expect(res.product.price).toBe(orig.price + 1000);
+    const after = (await loadStoreState()).products.find((p) => p.id === pk.id)!;
+    expect(after.price).toBe(orig.price + 1000);
+    expect(after.cost).toBe(orig.cost); // không đổi cost
+    expect(after.name).toBe(orig.name); // không đổi tên
+    expect(after.qty).toBe(orig.qty); // không đổi tồn
+    // Khôi phục giá gốc để test khác không lệch.
+    await upsertProduct({ ...after, price: orig.price });
+    // Tạo mới món → chặn.
+    await expect(
+      sales.tiemmay.upsertProduct({ name: `${TAG} MON-MOI`, kind: "phu_kien", cost: 1000, price: 2000, qty: 1 }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("QC-6: SALES them + xoa duoc dong thu/chi tay; dong gan don/phieu thi chan", async () => {
+    const sales = appRouter.createCaller(SALES_CTX);
+    const admin = appRouter.createCaller(ADMIN_CTX);
+    const added = await sales.tiemmay.addManualCash({
+      kind: "thu",
+      amount: 1000,
+      method: "tien_mat",
+      category: "other",
+      note: `${TAG} thu tay`,
+      date: "2026-12-08",
+    });
+    const cashId = added.entry.id;
+    const gone = await sales.tiemmay.deleteManualCash({ cashId });
+    expect(gone.cash.some((c) => c.id === cashId)).toBe(false);
+    // Dòng gắn đơn (checkout đã thu) thì SALES không xóa tay được.
+    const made = await admin.tiemmay.checkout({
+      items: [{ name: `${TAG} dich vu 2`, price: 2000, qty: 1 }],
+      customerName: TAG,
+      method: "tien_mat",
+      paidAmount: 2000,
+    });
+    const linkedCash = made.order.cashId!;
+    await expect(sales.tiemmay.deleteManualCash({ cashId: linkedCash })).rejects.toThrow("Không được xóa tay");
+    await admin.tiemmay.deleteOrder({ orderId: made.order.id });
+  });
+
+  it("QC-7: SALES xuat duoc sao luu scope ban (luoc von); ADMIN scope kho du von", async () => {
+    const sales = appRouter.createCaller(SALES_CTX);
+    const admin = appRouter.createCaller(ADMIN_CTX);
+    const { pin, pk } = await seedProducts();
+    const sBak = await sales.tiemmay.exportBackup({});
+    const sPayload = JSON.parse(sBak.content) as {
+      scope: string;
+      data: { products: Array<{ id: string; kind: string; cost: number }> };
+    };
+    expect(sPayload.scope).toBe("ban");
+    expect(sPayload.data.products.find((p) => p.id === pin.id)?.cost).toBe(145_000);
+    expect(sPayload.data.products.find((p) => p.id === pk.id)?.cost).toBe(0);
+    const aBak = await admin.tiemmay.exportBackup({});
+    const aPayload = JSON.parse(aBak.content) as {
+      scope: string;
+      data: { products: Array<{ id: string; kind: string; cost: number }> };
+    };
+    expect(aPayload.scope).toBe("kho");
+    expect(aPayload.data.products.find((p) => p.id === pk.id)?.cost).toBe(245_000);
+  });
+
+  it("QC-8 (duong cam): SALES van bi chan huy/hoan/huy-phieu/khoi-phuc", async () => {
+    const sales = appRouter.createCaller(SALES_CTX);
+    await expect(sales.tiemmay.cancelOrder({ orderId: "khong-co" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      sales.tiemmay.refundOrder({ orderId: "khong-co", amount: 1000, method: "tien_mat" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      sales.tiemmay.cancelTicket({ ticketId: "khong-co", reason: TAG }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      sales.tiemmay.applyBackup({ rawText: "{}", mode: "merge_safe" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(sales.tiemmay.listSnapshots()).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterStateForRole, stripCostsFromOrder } from "../server/tiemmay-store";
+import { filterStateForRole, stripCostsFromOrder, stripCostsFromProduct, stripCostsFromTicket } from "../server/tiemmay-store";
 import {
   computeDashboardSummary,
   type Order,
@@ -28,10 +28,14 @@ function product(over: Partial<Product> & { id: string }): Product {
 }
 
 describe("TỔNG THỂ 08/12 — Lọc giá vốn theo role + đếm mã quản tồn", () => {
-  it("SALES: getState không còn giá vốn nhưng giữ giá bán/số tiền", () => {
+  it("SALES: getState lược vốn theo ĐÚNG luật cũ (0749 viewProduct/viewOrder/viewTicket)", () => {
     const state = {
       products: [
         product({ id: "p1", cost: 245_000, price: 550_000, parts: [{ name: "màn", cost: 50_000 }] }),
+        // Ngoại lệ cũ (server.js:762-767): pin + linh_kien GIỮ cost để
+        // form phiếu hiện "Giá gốc lấy từ kho" + tự điền ô Giá gốc.
+        product({ id: "pin1", kind: "pin", cost: 145_000, price: 250_000 }),
+        product({ id: "lk1", kind: "linh_kien", cost: 400_000, price: 700_000 }),
       ],
       orders: [
         {
@@ -92,16 +96,21 @@ describe("TỔNG THỂ 08/12 — Lọc giá vốn theo role + đếm mã quản 
     } as unknown as StoreDataset;
 
     const sales = filterStateForRole(state, "SALES");
+    // Phụ kiện: ẩn cost; linh kiện gắn theo máy chỉ giữ TÊN (luật cũ).
     expect(sales.products[0].cost).toBe(0);
     expect(sales.products[0].price).toBe(550_000); // giá bán giữ nguyên
-    expect(sales.products[0].parts?.[0].cost).toBe(0);
+    expect(sales.products[0].parts).toEqual([{ name: "màn" }]);
+    // Ngoại lệ cũ: pin + linh_kien GIỮ cost.
+    expect(sales.products[1].cost).toBe(145_000);
+    expect(sales.products[2].cost).toBe(400_000);
     expect(sales.orders[0].costBasisTotal).toBe(0);
     expect(sales.orders[0].items[0].cost).toBe(0);
     expect(sales.orders[0].items[0].price).toBe(550_000);
     expect(sales.orders[0].total).toBe(550_000);
+    // Phiếu: chỉ ẩn costTotal; giá gốc + giá thay từng linh kiện GIỮ.
     expect(sales.tickets[0].costTotal).toBe(0);
     expect(sales.tickets[0].costBasisTotal).toBe(0);
-    expect(sales.tickets[0].parts[0].cost).toBe(0);
+    expect(sales.tickets[0].parts[0].cost).toBe(700_000);
     expect(sales.tickets[0].parts[0].sale).toBe(1_700_000);
     expect(sales.tickets[0].price).toBe(1_700_000);
 
@@ -109,6 +118,7 @@ describe("TỔNG THỂ 08/12 — Lọc giá vốn theo role + đếm mã quản 
     expect(filterStateForRole(state, "ADMIN")).toBe(state);
     // Role lạ/không có cũng lọc như SALES (fail-closed).
     expect(filterStateForRole(state, undefined).products[0].cost).toBe(0);
+    expect(filterStateForRole(state, undefined).products[1].cost).toBe(145_000);
 
     // Đơn lẻ từ checkout/addOrderPayment cũng lọc cost.
     const stripped = stripCostsFromOrder(state.orders[0], "SALES");
@@ -116,6 +126,18 @@ describe("TỔNG THỂ 08/12 — Lọc giá vốn theo role + đếm mã quản 
     expect(stripped.items[0].cost).toBe(0);
     expect(stripped.items[0].price).toBe(550_000);
     expect(stripCostsFromOrder(state.orders[0], "ADMIN")).toBe(state.orders[0]);
+
+    // Phiếu/món lẻ từ các mutation mở cho SALES cũng lọc cùng luật.
+    const strippedTicket = stripCostsFromTicket(state.tickets[0], "SALES");
+    expect(strippedTicket.costTotal).toBe(0);
+    expect(strippedTicket.parts[0].cost).toBe(700_000);
+    expect(stripCostsFromTicket(state.tickets[0], "ADMIN")).toBe(state.tickets[0]);
+    const strippedPin = stripCostsFromProduct(state.products[1], "SALES");
+    expect(strippedPin.cost).toBe(145_000); // pin giữ cost
+    const strippedPk = stripCostsFromProduct(state.products[0], "SALES");
+    expect(strippedPk.cost).toBe(0);
+    expect(strippedPk.parts).toEqual([{ name: "màn" }]);
+    expect(stripCostsFromProduct(state.products[0], "ADMIN")).toBe(state.products[0]);
   });
 
   it("Dashboard: 'Mã quản tồn' đếm đúng tập tính tiền (trừ cường lực + SIM), không đếm SIM", () => {

@@ -341,9 +341,12 @@ export default function OrdersScreen() {
                     ) : null}
 
                     {/* Hủy/Hoàn/Khôi phục đơn là mutation chỉ-ADMIN trên server
-                        (cancelOrder/refundOrder/unrefundOrder) nên ẩn với SALES;
-                        SALES chỉ thu nốt nợ (đơn qua addOrderPayment, dòng phiếu
-                        qua addTicketPayment) ở trên. */}
+                        (cancelOrder/refundOrder/unrefundOrder — không có
+                        trong server cũ) nên ẩn với SALES; SALES chỉ thu nốt
+                        nợ (đơn qua addOrderPayment, dòng phiếu qua
+                        addTicketPayment) ở trên. Riêng "Xóa hẳn" là DELETE
+                        đơn kiểu cũ (server.js:3345, cả 2 scope) nên
+                        hiện cho cả SALES. */}
                     {order && isAdmin && (row.status === "paid" || row.status === "partial") ? (
                       <Pressable
                         onPress={() => {
@@ -358,9 +361,10 @@ export default function OrdersScreen() {
 
                     {/* LK3 (07/12) — xóa hẳn đơn ghi nhầm: đơn + mọi dòng sổ
                         quỹ của đơn biến mất, phiếu liên kết (nếu có) sống
-                        tiếp và gỡ link. Chỉ ADMIN. Tiền đã thu thật thì dùng
-                        Hủy đơn + Hoàn tiền, không dùng nút này. */}
-                    {order && isAdmin ? (
+                        tiếp và gỡ link. Luật cũ DELETE /api/orders/:id cho
+                        cả 2 scope nên hiện cho cả SALES. Tiền đã thu thật
+                        thì dùng Hủy đơn + Hoàn tiền, không dùng nút này. */}
+                    {order ? (
                       <Pressable
                         onPress={() => setDeleteTarget(order)}
                         style={[styles.actBtnOutline, { borderColor: colors.error }]}

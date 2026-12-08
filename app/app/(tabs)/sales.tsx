@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import {
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -65,7 +66,7 @@ export default function SalesScreen() {
   const { isAdmin } = useIsAdmin();
   const { width } = useWindowDimensions();
   const isWide = width >= 900;
-  const { dataset, checkout, syncing, notify, refreshState } = useStore();
+  const { dataset, checkout, upsertProduct, syncing, notify, refreshState } = useStore();
 
   // Trên điện thoại dọc (Android), tách gọn 2 bước: Chọn hàng | Giỏ thanh toán
   const [mobileStep, setMobileStep] = useState<"catalog" | "cart">("catalog");
@@ -92,6 +93,13 @@ export default function SalesScreen() {
   const [dueDate, setDueDate] = useState("");
   const [qrOpen, setQrOpen] = useState(false);
 
+  // Sửa giá món "Chưa có giá" ngay trên màn Bán hàng — luật cũ M-8
+  // (PATCH /api/products/:id, server.js:3265-3291): scope ban chỉ được
+  // sửa GIÁ KHÁCH; server lược mọi trường khác (upsertProduct theo
+  // actorRole) nên client gửi đủ field cũng chỉ đổi giá.
+  const [priceEditTarget, setPriceEditTarget] = useState<Product | null>(null);
+  const [priceEditValue, setPriceEditValue] = useState(0);
+
   // Bank Open API — mã VietQR động theo giỏ + kiểm tra tiền về (chỉ tạo mã
   // QR và kiểm tra, KHÔNG tự ghi sổ; ghi sổ vẫn do handleCheckout làm).
   const bankQr = useBankPaymentQr();
@@ -106,7 +114,13 @@ export default function SalesScreen() {
 
   const sellableProducts = useMemo(() => {
     return (dataset?.products ?? [])
-      .filter(isProductSellable)
+      // Món "Chưa có giá" (price 0) vẫn hiện để sửa giá ngay tại đây
+      // (luật cũ M-8) thay vì ẩn hẳn — trừ pin (không bán lẻ qua giỏ).
+      .filter(
+        (p) =>
+          isProductSellable(p) ||
+          (p.price <= 0 && p.kind !== "pin" && p.status === "trong_kho" && p.qty > 0),
+      )
       .filter((p) => (kindFilter === "all" ? true : p.kind === kindFilter))
       .filter((p) =>
         matchesSearch(`${p.name} ${p.sku} ${p.imei} ${p.model} ${p.color} ${PRODUCT_KIND_LABELS[p.kind]}`, query),
@@ -428,7 +442,15 @@ export default function SalesScreen() {
             return (
               <Pressable
                 key={p.id}
-                onPress={() => addProductToCart(p)}
+                onPress={() => {
+                  // Món chưa có giá thì bấm để sửa giá, không thêm vào giỏ.
+                  if (p.price <= 0) {
+                    setPriceEditTarget(p);
+                    setPriceEditValue(0);
+                    return;
+                  }
+                  addProductToCart(p);
+                }}
                 style={({ pressed }) => [
                   styles.productRow,
                   {
@@ -462,10 +484,18 @@ export default function SalesScreen() {
                   </Text>
                 </View>
                 <View style={styles.prodRight}>
-                  <Text style={[styles.prodPrice, { color: colors.primary }]}>{formatVnd(p.price)}</Text>
-                  <View style={[styles.addTag, { backgroundColor: colors.primary }]}>
-                    <Text style={styles.addTagText}>+ Thêm</Text>
-                  </View>
+                  <Text style={[styles.prodPrice, { color: colors.primary }]}>
+                    {p.price > 0 ? formatVnd(p.price) : "Chưa có giá"}
+                  </Text>
+                  {p.price > 0 ? (
+                    <View style={[styles.addTag, { backgroundColor: colors.primary }]}>
+                      <Text style={styles.addTagText}>+ Thêm</Text>
+                    </View>
+                  ) : (
+                    <View style={[styles.addTag, { backgroundColor: colors.warning ?? "#D97706" }]}>
+                      <Text style={styles.addTagText}>Sửa giá</Text>
+                    </View>
+                  )}
                 </View>
               </Pressable>
             );
@@ -862,6 +892,50 @@ export default function SalesScreen() {
           bankQr.reset();
         }}
       />
+
+      {/* Modal sửa giá món "Chưa có giá" (luật cũ M-8): chỉ đổi giá bán
+          khách; server lược mọi trường khác với SALES. */}
+      <Modal visible={Boolean(priceEditTarget)} transparent animationType="fade" onRequestClose={() => setPriceEditTarget(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Sửa giá · {priceEditTarget?.name}</Text>
+            <Text style={{ color: colors.muted, fontSize: 13 }}>
+              Món chưa có giá bán nên chưa thêm vào giỏ được. Nhập giá bán khách rồi lưu.
+            </Text>
+            <MoneyInput label="Giá bán khách" value={priceEditValue} onChangeValue={setPriceEditValue} />
+            <View style={styles.modalActions}>
+              <Pressable onPress={() => setPriceEditTarget(null)} style={[styles.mBtn, { borderColor: colors.border }]}>
+                <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
+              </Pressable>
+              <Pressable
+                disabled={syncing || priceEditValue <= 0}
+                onPress={async () => {
+                  if (!priceEditTarget || priceEditValue <= 0) return;
+                  const p = priceEditTarget;
+                  await upsertProduct({
+                    id: p.id,
+                    name: p.name,
+                    kind: p.kind,
+                    sku: p.sku,
+                    model: p.model,
+                    brand: p.brand,
+                    color: p.color,
+                    imei: p.imei,
+                    cost: p.cost,
+                    price: priceEditValue,
+                    qty: p.qty,
+                    note: p.note,
+                  });
+                  setPriceEditTarget(null);
+                }}
+                style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+              >
+                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Lưu giá</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScreenContainer>
   );
 }
@@ -950,4 +1024,9 @@ const styles = StyleSheet.create({
   },
   checkoutBtn: { height: 48, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   checkoutBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.65)", justifyContent: "center", padding: 14 },
+  modalCard: { width: "100%", maxWidth: 480, borderWidth: 1, borderRadius: 16, padding: 18, gap: 10 },
+  modalTitle: { fontSize: 17, fontWeight: "800" },
+  modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 6 },
+  mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
 });

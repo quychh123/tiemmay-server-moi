@@ -289,7 +289,10 @@ export default function RepairsScreen() {
 
   function handleSelectWarehouseProduct(prod: Product) {
     setSelectedProdId(prod.id);
-    setKhoCost(prod.cost);
+    // Ngoại lệ cũ (server.js:762-767): form phiếu được thấy + tự điền
+    // "Giá gốc lấy từ kho" CHỈ với pin/linh_kien; phụ kiện thì SALES tự
+    // gõ giá gốc như linh kiện ngoài kho (server đã lược cost phụ kiện).
+    setKhoCost(isAdmin || prod.kind === "pin" || prod.kind === "linh_kien" ? prod.cost : 0);
     setKhoSale(prod.price);
   }
 
@@ -460,38 +463,35 @@ export default function RepairsScreen() {
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.pageTitle, { color: colors.foreground }]}>Phiếu sửa chữa</Text>
             <Text style={{ color: colors.muted, fontSize: 12 }}>
-              Phân biệt rõ linh kiện trong kho (tự trừ tồn) và ngoài kho
-              {isAdmin ? " · Kèm giá gốc & giá thay" : ""}
+              Phân biệt rõ linh kiện trong kho (tự trừ tồn) và ngoài kho · Kèm giá gốc &amp; giá thay
             </Text>
           </View>
-          {isAdmin ? (
-            <Pressable onPress={openCreateModal} style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
-              <IconSymbol name="plus" size={16} color="#FFFFFF" />
-              <Text style={styles.primaryBtnText}>Thêm phiếu</Text>
-            </Pressable>
-          ) : null}
+          {/* Quyền cũ POST /api/tickets (server.js:3358): nhân viên được
+              tạo phiếu — nút Thêm phiếu hiện cho cả SALES lẫn ADMIN. */}
+          <Pressable onPress={openCreateModal} style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
+            <IconSymbol name="plus" size={16} color="#FFFFFF" />
+            <Text style={styles.primaryBtnText}>Thêm phiếu</Text>
+          </Pressable>
         </View>
 
-        {isAdmin ? (
-          <Pressable
-            onPress={openCreateModal}
-            style={({ pressed }) => [
-              styles.addTicketBanner,
-              {
-                backgroundColor: colors.primary,
-                borderColor: colors.primary,
-                opacity: pressed ? 0.8 : 1,
-              },
-            ]}
-          >
-            <IconSymbol name="plus" size={19} color="#FFFFFF" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.addTicketBannerTitle}>+ THÊM PHIẾU TIẾP NHẬN</Text>
-              <Text style={styles.addTicketBannerSub}>Nhập máy mới, khách hàng và linh kiện sửa chữa</Text>
-            </View>
-            <IconSymbol name="chevron.right" size={18} color="#FFFFFF" />
-          </Pressable>
-        ) : null}
+        <Pressable
+          onPress={openCreateModal}
+          style={({ pressed }) => [
+            styles.addTicketBanner,
+            {
+              backgroundColor: colors.primary,
+              borderColor: colors.primary,
+              opacity: pressed ? 0.8 : 1,
+            },
+          ]}
+        >
+          <IconSymbol name="plus" size={19} color="#FFFFFF" />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.addTicketBannerTitle}>+ THÊM PHIẾU TIẾP NHẬN</Text>
+            <Text style={styles.addTicketBannerSub}>Nhập máy mới, khách hàng và linh kiện sửa chữa</Text>
+          </View>
+          <IconSymbol name="chevron.right" size={18} color="#FFFFFF" />
+        </Pressable>
 
         <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <IconSymbol name="magnifyingglass" size={18} color={colors.muted} />
@@ -546,15 +546,12 @@ export default function RepairsScreen() {
           {tickets.map((t) => {
             const sum = summarizeTicketPayment(t, dataset?.orders ?? [], dataset?.cash ?? [], linkMap);
             const { linkedOrder, linkedOrderIsTicketOnly, hasDirectTicketCash } = ticketDeleteInfo(t);
-            // LK3 (07/12) — xóa hẳn cả cụm theo luật anh chốt 06/12: phiếu
-            // ghi nhầm được xóa cùng đơn tự sinh + dòng tiền liên đới, nên
-            // phiếu đã trả trước / đã trả máy mà chỉ gắn đơn thuần phiếu
-            // vẫn xóa được. Chỉ chặn khi đơn liên kết gộp thêm hàng độc lập
-            // (server chặn lại lần nữa) hoặc phiếu đã hủy.
+            // Quyền cũ DELETE /api/tickets/:id (server.js:3461 + hàm :2039):
+            // nhân viên được xóa phiếu KHÔNG còn đơn liên kết (có đơn thì
+            // server chặn 409); ADMIN xóa cả cụm đơn thuần phiếu theo LK3.
             const canDeleteTicket =
-              isAdmin &&
               t.status !== "cancelled" &&
-              (linkedOrderIsTicketOnly || !linkedOrder);
+              (isAdmin ? linkedOrderIsTicketOnly || !linkedOrder : !linkedOrder);
             const partsCost = ticketPartsCost(t.parts);
             const expectedProfit = t.price - partsCost;
             const nextStatusIdx = TICKET_STATUS_LIST.indexOf(t.status) + 1;
@@ -599,6 +596,9 @@ export default function RepairsScreen() {
 
                   <View style={{ alignItems: "flex-end", gap: 2 }}>
                     <Text style={[styles.priceText, { color: colors.foreground }]}>{formatVnd(t.price)}</Text>
+                    {/* Luật cũ viewTicket: chỉ ẩn costTotal (tổng vốn
+                        phiếu) ở scope ban — dòng Giá gốc/Lời này giữ
+                        ADMIN-only; giá từng linh kiện hiện ở dưới cho cả 2. */}
                     {isAdmin ? (
                       <Text style={{ color: colors.muted, fontSize: 11 }}>
                         Giá gốc: {formatVnd(partsCost)} · Lời: {formatVnd(expectedProfit)}
@@ -639,22 +639,21 @@ export default function RepairsScreen() {
                             {p.name}
                           </Text>
                           <Text style={{ color: colors.muted, fontSize: 11, fontVariant: ["tabular-nums"] }}>
+                            {/* Luật cũ viewTicket (server.js:793-803): giá
+                                gốc + giá thay từng linh kiện phiếu giữ cho
+                                cả 2 scope — SALES thấy "Gốc → Thay" như
+                                ADMIN; chỉ chênh lời từng món giữ ADMIN. */}
+                            Gốc {formatVnd(p.cost)} → Thay{" "}
+                            <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(p.sale)}</Text>
                             {isAdmin ? (
                               <>
-                                Gốc {formatVnd(p.cost)} → Thay{" "}
-                                <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(p.sale)}</Text>
                                 {" · "}
                                 <Text style={{ color: partProfit >= 0 ? colors.success : colors.error, fontWeight: "700" }}>
                                   {partProfit >= 0 ? "+" : ""}
                                   {formatVnd(partProfit)}
                                 </Text>
                               </>
-                            ) : (
-                              <>
-                                Thay{" "}
-                                <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(p.sale)}</Text>
-                              </>
-                            )}
+                            ) : null}
                           </Text>
                         </View>
                       );
@@ -676,7 +675,9 @@ export default function RepairsScreen() {
                 ) : null}
 
                 <View style={styles.actionRow}>
-                  {isAdmin && t.status !== "da_tra" && t.status !== "cancelled" ? (
+                  {/* Quyền cũ PATCH /api/tickets/:id (server.js:3362): nhân
+                      viên được sửa phiếu/linh kiện. */}
+                  {t.status !== "da_tra" && t.status !== "cancelled" ? (
                     <Pressable
                       disabled={syncing}
                       onPress={() => openEditModal(t)}
@@ -688,7 +689,9 @@ export default function RepairsScreen() {
                     </Pressable>
                   ) : null}
 
-                  {isAdmin && nextStatus && nextStatus !== "da_tra" ? (
+                  {/* Quyền cũ POST /api/tickets/:id/status (server.js:3376):
+                      nhân viên được đổi trạng thái phiếu. */}
+                  {nextStatus && nextStatus !== "da_tra" ? (
                     <Pressable
                       disabled={syncing}
                       onPress={() => updateTicketStatus({ ticketId: t.id, status: nextStatus })}
@@ -700,7 +703,9 @@ export default function RepairsScreen() {
                     </Pressable>
                   ) : null}
 
-                  {isAdmin && t.status !== "da_tra" && t.status !== "cancelled" ? (
+                  {/* Quyền cũ trả máy (setTicketStatus, server.js:1959):
+                      nhân viên được trả máy kèm thu tiền / ghi nợ. */}
+                  {t.status !== "da_tra" && t.status !== "cancelled" ? (
                     <Pressable
                       onPress={() => {
                         setReturnTarget(t);
@@ -745,6 +750,9 @@ export default function RepairsScreen() {
                     ) : null
                   ) : null}
 
+                  {/* Hủy phiếu kèm hoàn tiền là đường mới sau 0749, server
+                      cũ không có endpoint tương đương nên GIỮ ADMIN-only.
+                      Đường hủy kiểu cũ của nhân viên là nút Xóa phiếu. */}
                   {isAdmin && t.status !== "cancelled" ? (
                     <Pressable
                       disabled={syncing}
@@ -940,7 +948,15 @@ export default function RepairsScreen() {
                                 {prod.name}
                               </Text>
                               <Text style={{ color: active ? "#FFE4D6" : colors.muted, fontSize: 10 }}>
-                                Tồn {prod.qty} · Gốc {formatVnd(prod.cost)} · Bán {formatVnd(prod.price)}
+                                Tồn {prod.qty}
+                                {/* Ngoại lệ cũ (server.js:762-767): chỉ pin/
+                                    linh_kien mới hiện "Giá gốc lấy từ kho"
+                                    với SALES; phụ kiện đã bị lược cost nên
+                                    không hiện Gốc (tránh hiện 0đ gây nhầm). */}
+                                {isAdmin || prod.kind === "pin" || prod.kind === "linh_kien"
+                                  ? ` · Gốc ${formatVnd(prod.cost)}`
+                                  : ""}
+                                {` · Bán ${formatVnd(prod.price)}`}
                               </Text>
                             </Pressable>
                           );
