@@ -57,21 +57,28 @@ export async function createInitialInternalUsers(input: Array<{ username: string
   if (!db) throw new Error("Database is not configured");
   const existing = await getInternalUserCount();
   if (existing !== 0) throw new Error("Internal authentication is already configured");
+  // Chuẩn hóa mật khẩu/PIN (trim) y như lúc đăng nhập — xem ghi chú ở
+  // createInternalUser: gõ lệch khoảng trắng lúc tạo mà không trim thì
+  // tài khoản tạo ra không bao giờ đăng nhập được.
   await db.insert(internalUsers).values(input.map((account) => ({
     username: account.username,
     displayName: account.displayName,
     role: account.role,
-    passwordHash: hashSecret(account.password),
-    pinHash: hashSecret(account.pin),
+    passwordHash: hashSecret(account.password.trim()),
+    pinHash: hashSecret(account.pin.trim()),
   })));
 }
 
 export async function authenticateInternal(username: string, password: string, pin: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not configured");
-  const rows = await db.select().from(internalUsers).where(eq(internalUsers.username, username)).limit(1);
+  // Trim mật khẩu/PIN trước khi xác minh: phải khớp đúng cái đã trim
+  // lúc tạo (createInternalUser / createInitialInternalUsers /
+  // migrateLegacyAccount). Username cũng trim + lowercase ở đây để
+  // hàm đúng ngay cả khi gọi trực tiếp, không qua router.
+  const rows = await db.select().from(internalUsers).where(eq(internalUsers.username, username.trim().toLowerCase())).limit(1);
   const account = rows[0];
-  if (!account || !account.active || !verifySecret(password, account.passwordHash) || !verifySecret(pin, account.pinHash)) return null;
+  if (!account || !account.active || !verifySecret(password.trim(), account.passwordHash) || !verifySecret(pin.trim(), account.pinHash)) return null;
   return account;
 }
 
@@ -146,7 +153,8 @@ export async function switchAccountByPin(
     });
   const issueSession = deps.issueSession ?? issueInternalSession;
   const account = await findUser(username);
-  if (!account || !account.active || !verifySecret(input.pin, account.pinHash)) {
+  // PIN trim cho khớp cái đã trim lúc tạo (y authenticateInternal).
+  if (!account || !account.active || !verifySecret(input.pin.trim(), account.pinHash)) {
     throw new Error("Tên đăng nhập hoặc PIN không đúng");
   }
   const token = await issueSession(account.id);
@@ -161,10 +169,14 @@ export async function changeInternalCredentials(userId: number, currentPassword:
   if (!db) throw new Error("Database is not configured");
   const rows = await db.select().from(internalUsers).where(eq(internalUsers.id, userId)).limit(1);
   const account = rows[0];
-  if (!account || !verifySecret(currentPassword, account.passwordHash) || !verifySecret(currentPin, account.pinHash)) return false;
+  // Trim mọi đầu vào y như lúc tạo/đăng nhập; mật khẩu/PIN mới chỉ
+  // toàn khoảng trắng thì coi như không đổi (không ghi hash rỗng).
+  const nextPassword = password?.trim() || undefined;
+  const nextPin = pin?.trim() || undefined;
+  if (!account || !verifySecret(currentPassword.trim(), account.passwordHash) || !verifySecret(currentPin.trim(), account.pinHash)) return false;
   await db.update(internalUsers).set({
-    passwordHash: password ? hashSecret(password) : account.passwordHash,
-    pinHash: pin ? hashSecret(pin) : account.pinHash,
+    passwordHash: nextPassword ? hashSecret(nextPassword) : account.passwordHash,
+    pinHash: nextPin ? hashSecret(nextPin) : account.pinHash,
   }).where(eq(internalUsers.id, userId));
   return true;
 }
@@ -244,9 +256,14 @@ export async function migrateLegacyAccount(
     });
   const existing = await findUser(username);
   if (existing) throw new Error("Tài khoản đã tồn tại trên máy chủ mới");
+  // Trim mật khẩu/PIN trước khi xác minh máy chủ cũ VÀ trước khi lưu:
+  // mật khẩu/PIN lưu vào máy chủ mới phải là bản đã trim, khớp đúng
+  // cái authenticateInternal trim lúc đăng nhập (y createInternalUser).
+  const password = input.password.trim();
+  const pin = input.pin.trim();
   let ok: boolean;
   try {
-    ok = await verifyLegacy(username, input.password);
+    ok = await verifyLegacy(username, password);
   } catch (error) {
     if (error instanceof LegacyServerUnreachableError) throw error;
     throw new LegacyServerUnreachableError();
@@ -256,8 +273,8 @@ export async function migrateLegacyAccount(
     username,
     displayName: "Quản trị viên",
     role: "ADMIN",
-    passwordHash: hashSecret(input.password),
-    pinHash: hashSecret(input.pin),
+    passwordHash: hashSecret(password),
+    pinHash: hashSecret(pin),
   });
   return { success: true, username } as const;
 }
@@ -385,8 +402,18 @@ export async function createInternalUser(
   const username = normalizeInternalUsername(input.username);
   const displayName = input.displayName.trim();
   if (!displayName || displayName.length > 120) throw new Error("Tên hiển thị phải từ 1 đến 120 ký tự");
-  if (typeof input.password !== "string" || input.password.length < 8) throw new Error("Mật khẩu tối thiểu 8 ký tự");
-  if (!/^\d{4}$/.test(input.pin)) throw new Error("PIN phải đúng 4 chữ số");
+  // NGUYÊN NHÂN GỐC lỗi "tài khoản mới tạo không đăng nhập được"
+  // (hqsale, 08/12): mật khẩu/PIN lúc TẠO được băm đúng như gõ, còn lúc
+  // ĐĂNG NHẬP phải gõ lại y hệt mới khớp — gõ lệch 1 ký tự (chữ hoa
+  // đầu do bàn phím tự viết hoa, khoảng trắng thừa do trượt tay) là
+  // tài khoản tạo ra không bao giờ đăng nhập được, mà lúc tạo không
+  // có gì báo hỏng. Sửa: trim mật khẩu/PIN ở CẢ hai đầu (tạo +
+  // authenticateInternal) rồi mới kiểm độ dài / băm / xác minh, để
+  // tạo và đăng nhập không bao giờ lệch nhau vì khoảng trắng.
+  const password = typeof input.password === "string" ? input.password.trim() : "";
+  const pin = typeof input.pin === "string" ? input.pin.trim() : "";
+  if (password.length < 8) throw new Error("Mật khẩu tối thiểu 8 ký tự");
+  if (!/^\d{4}$/.test(pin)) throw new Error("PIN phải đúng 4 chữ số");
   if (input.role !== "ADMIN" && input.role !== "SALES") throw new Error("Vai trò không hợp lệ");
   const existing = await d.findByUsername(username);
   if (existing) throw new Error("Tên đăng nhập đã tồn tại");
@@ -394,10 +421,36 @@ export async function createInternalUser(
     username,
     displayName,
     role: input.role,
-    passwordHash: hashSecret(input.password),
-    pinHash: hashSecret(input.pin),
+    passwordHash: hashSecret(password),
+    pinHash: hashSecret(pin),
   });
+  // Tự kiểm sau khi lưu (08/12): xác minh ngay bằng đúng mật khẩu/PIN
+  // vừa nhận — nếu hash lưu xuống DB không xác minh được (lưu hỏng,
+  // cột active sai) thì XÓA hàng vừa tạo và báo lỗi ngay lúc tạo, chứ
+  // không để lọt 1 tài khoản "tạo xong nhưng không đăng nhập được".
+  if (!storedLoginVerifies(row, password, pin)) {
+    try {
+      await d.deleteUserAndSessions(row.id);
+    } catch {
+      // Đã báo lỗi tạo rồi; hàng lỗi còn sót sẽ thấy ở listUsers.
+    }
+    throw new Error("Không tạo được tài khoản (xác minh sau khi lưu thất bại), vui lòng thử lại");
+  }
   return toPublicInternalUser(row);
+}
+
+// Hàng vừa lưu có đăng nhập được bằng đúng mật khẩu/PIN vừa nhận không.
+// Mọi lỗi (hash sai định dạng, active false) đều là false, không throw.
+function storedLoginVerifies(
+  row: { active: boolean; passwordHash: string; pinHash: string },
+  password: string,
+  pin: string,
+) {
+  try {
+    return row.active !== false && verifySecret(password, row.passwordHash) && verifySecret(pin, row.pinHash);
+  } catch {
+    return false;
+  }
 }
 
 export async function listInternalUsers(deps: ManageUsersDeps = {}) {

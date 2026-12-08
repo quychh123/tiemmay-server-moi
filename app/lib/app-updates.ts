@@ -14,10 +14,13 @@ function normalizeRenderUrl(input: string): string {
 
 // Phải tăng cùng manifest /api/tiemmay/version khi phát hành bản mới.
 // Bản baseline VC17 (08/12, đợt đổi tài khoản + khóa PIN + OTA-trước)
-// = 2026.12.08.1459. Manifest GIỮ version 2026.12.08.1346 / VC16 (đợt
-// này JS-only, user VC16 nhận qua OTA) nên stamp này khác version
-// manifest — như mọi đợt trước (VC15: 0804 vs manifest 2157/1346).
-export const APP_CODE_VERSION = "2026.12.08.1459";
+// = 2026.12.08.1459. Đợt này (08/12, sửa lỗi đăng nhập tài khoản mới
+// tạo — trim mật khẩu/PIN + tự kiểm sau khi tạo + khóa autoCapitalize
+// ô mật khẩu form tạo) = 2026.12.08.1853. Manifest GIỮ version
+// 2026.12.08.1346 / VC16 (đợt này JS-only, user VC16 nhận qua OTA) nên
+// stamp này khác version manifest — như mọi đợt trước (VC15: 0804 vs
+// manifest 2157/1346).
+export const APP_CODE_VERSION = "2026.12.08.1853";
 
 // Manifest cập nhật nằm trên MÁY CHỦ MỚI (tiemmay-api), KHÔNG phải máy chủ
 // dữ liệu (renderConfig.baseUrl = máy chủ cũ 0749). Endpoint

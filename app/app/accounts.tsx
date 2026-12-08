@@ -151,6 +151,12 @@ export default function AccountsScreen() {
                 placeholder="Mật khẩu (≥ 8 ký tự)"
                 placeholderTextColor={colors.muted}
                 secureTextEntry
+                // 08/12 (hqsale): ô mật khẩu form tạo THIẾU autoCapitalize
+                // trong khi form đăng nhập có — bàn phím có thể tự viết hoa
+                // chữ đầu lúc tạo, đăng nhập gõ thường thì không khớp hash
+                // đã lưu. Khóa hẳn ở đây (y form đăng nhập).
+                autoCapitalize="none"
+                autoCorrect={false}
                 style={[inputStyle, { flex: 1, minWidth: 0 }]}
               />
               <TextInput
