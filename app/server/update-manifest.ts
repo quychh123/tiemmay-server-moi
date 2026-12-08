@@ -20,12 +20,12 @@
 export const TIEMMAY_APP_MANIFEST = {
   app: "tiemmay",
   // Stamp = APP_CODE_VERSION của bản build mới (xem app/lib/app-updates.ts).
-  version: "2026.12.08.0804",
-  display: "1.0.0 (VC15)",
-  versionCode: 15,
-  url: "https://expo.dev/artifacts/eas/zrW1Llvf1z7qD67Z1Ik7mtvBNGDvzToRAHITnHSvqHk.apk",
-  size: 54800746,
-  sha256: "8fe50af39e862bb5e1f9dcc258d805692709273d94c1f97eb5a2f2121d7c7c0e",
+  version: "2026.12.08.1346",
+  display: "1.0.0 (VC16)",
+  versionCode: 16,
+  url: "https://expo.dev/artifacts/eas/NOXV8u4wUo_YO6aysrtUmtmpTqBp0lhkgHmrYC8WNPM.apk",
+  size: 54809318,
+  sha256: "c4e844eef88587d0f3f3e0f5981ad8f65676470bb0f324a25940edde648cae73",
   notes:
     "Bản 1.0.0 (VC15) — chạy máy chủ mới: " +
     "fix nút Xóa/Hủy phiếu, fix nút Đăng xuất bị cắt lệch, " +
@@ -33,3 +33,4 @@ export const TIEMMAY_APP_MANIFEST = {
 } as const;
 
 export type TiemmayAppManifest = typeof TIEMMAY_APP_MANIFEST;
+
