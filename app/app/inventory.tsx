@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { MoneyInput } from "@/components/money-input";
+import { ConfirmModal } from "@/components/confirm-modal";
 import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
@@ -35,7 +36,7 @@ export default function InventoryScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
-  const { dataset, syncing, upsertProduct } = useStore();
+  const { dataset, syncing, upsertProduct, deleteProduct } = useStore();
 
   const [query, setQuery] = useState("");
   const [kindFilter, setKindFilter] = useState<"all" | ProductKind>("all");
@@ -52,6 +53,9 @@ export default function InventoryScreen() {
   const [cost, setCost] = useState(0);
   const [price, setPrice] = useState(0);
   const [qtyText, setQtyText] = useState("1");
+
+  // Món đang chờ xác nhận xóa (08/12, đợt xóa món test).
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
 
   const products = useMemo(() => {
     return (dataset?.products ?? [])
@@ -323,6 +327,18 @@ export default function InventoryScreen() {
                 </View>
               </View>
               <View style={styles.modalActions}>
+                {editId ? (
+                  <Pressable
+                    onPress={() => {
+                      const target = products.find((p) => p.id === editId) ?? null;
+                      setEditorOpen(false);
+                      setDeleteTarget(target);
+                    }}
+                    style={[styles.mBtn, { borderColor: colors.error, marginRight: "auto" }]}
+                  >
+                    <Text style={{ color: colors.error, fontWeight: "700" }}>Xóa món</Text>
+                  </Pressable>
+                ) : null}
                 <Pressable onPress={() => setEditorOpen(false)} style={[styles.mBtn, { borderColor: colors.border }]}>
                   <Text style={{ color: colors.foreground, fontWeight: "600" }}>Hủy</Text>
                 </Pressable>
@@ -338,6 +354,21 @@ export default function InventoryScreen() {
           </ScrollView>
         </View>
       </Modal>
+
+      <ConfirmModal
+        visible={Boolean(deleteTarget)}
+        title={`Xóa hẳn món ${deleteTarget?.name || ""}?`}
+        message="Thao tác này sẽ xóa hẳn món khỏi kho, không khôi phục được. Đơn/phiếu đã có món này vẫn giữ tên, giá và số tiền như lúc bán — chỉ không bán lại được món này nữa."
+        confirmLabel="Xóa hẳn món"
+        destructive
+        busy={syncing}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          await deleteProduct({ productId: deleteTarget.id });
+          setDeleteTarget(null);
+        }}
+      />
     </ScreenContainer>
     </AdminOnlyGate>
   );

@@ -2088,6 +2088,46 @@ export async function upsertProduct(
   });
 }
 
+// Xóa hẳn món hàng (08/12, đợt xóa món test "TEST SP SALES 0812").
+// Luật cũ DELETE /api/products/:id (server.js:3292-3314):
+//  - chỉ app Kho (requireKho) -> 403 với scope ban; ở app mới vai trò
+//    ADMIN/SALES thay scope kho/ban nên cổng ADMIN ở router
+//    (internalAdminProcedure) + chặn lại ở đây khi có actorRole.
+//  - không tìm thấy món -> 404.
+//  - KHÔNG chặn món còn trong đơn/phiếu sống (Nhẹ 20, 23/11, quyết có
+//    lý do): đơn/phiếu giữ snapshot tên/giá/vốn nên xóa món không mất dữ
+//    liệu; parseParts giữ snapshot, consumePin chỉ cảnh báo rồi bỏ qua,
+//    restore giữ id tombstone để đối soát. Chặn cứng từng vỡ 2 luồng
+//    thật (P0 #12, Nhẹ 16) nên đã bỏ. Món đã xóa thì không bán lại được:
+//    checkout món mất khỏi kho báo "Sản phẩm không tồn tại trong kho."
+//  - tombstone theo mẫu deleteOrder/deleteRepairTicket (chỉ để
+//    backup/đối soát, không hiện UI); đơn/phiếu/dòng tiền không đụng.
+export async function deleteProduct(
+  input: { productId: string },
+  actorRole?: string,
+): Promise<{ state: StoreDataset; productId: string }> {
+  return withStoreLock(async () => {
+  if (actorRole && actorRole !== "ADMIN") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Chỉ ADMIN được xóa món hàng." });
+  }
+  const state = structuredClone(await loadStoreState());
+  const product = state.products.find((p) => p.id === input.productId);
+  if (!product) throw new TRPCError({ code: "NOT_FOUND", message: "Không tìm thấy món hàng." });
+  state.products = state.products.filter((p) => p.id !== input.productId);
+  state.tomb = {
+    ...(state.tomb ?? {}),
+    [`deleted_product:${product.id}`]: JSON.stringify({
+      deletedAt: Date.now(),
+      name: product.name,
+      sku: product.sku,
+      reason: "Admin xóa hẳn món hàng — xóa hẳn, không khôi phục",
+    }),
+  };
+  const saved = await saveStoreState(state);
+  return { state: saved, productId: product.id };
+  });
+}
+
 export async function addManualCashEntry(input: {
   kind: "thu" | "chi";
   amount: number;

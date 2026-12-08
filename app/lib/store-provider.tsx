@@ -73,6 +73,8 @@ interface StoreContextValue {
   cancelOrder: (input: { orderId: string; reason?: string }) => Promise<void>;
   // LK3 (07/12) — xóa hẳn đơn ghi nhầm (đơn + dòng tiền của đơn biến mất).
   deleteOrder: (input: { orderId: string }) => Promise<void>;
+  // Xóa hẳn món hàng (08/12): chỉ ADMIN, theo luật cũ DELETE /api/products/:id.
+  deleteProduct: (input: { productId: string }) => Promise<void>;
   refundOrder: (input: {
     orderId: string;
     amount: number;
@@ -220,6 +222,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const cancelTicketMut = trpc.tiemmay.cancelTicket.useMutation();
   const deleteTicketMut = trpc.tiemmay.deleteTicket.useMutation();
   const upsertProductMut = trpc.tiemmay.upsertProduct.useMutation();
+  const deleteProductMut = trpc.tiemmay.deleteProduct.useMutation();
   const addManualCashMut = trpc.tiemmay.addManualCash.useMutation();
   const deleteManualCashMut = trpc.tiemmay.deleteManualCash.useMutation();
 
@@ -431,6 +434,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [runAction, upsertProductMut, utils.tiemmay.getState],
   );
 
+  const deleteProduct: StoreContextValue["deleteProduct"] = useCallback(
+    (input) =>
+      runAction(async () => {
+        const res = await deleteProductMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
+      }, "Đã xóa hẳn món hàng."),
+    [deleteProductMut, runAction, utils.tiemmay.getState],
+  );
+
   const addManualCash: StoreContextValue["addManualCash"] = useCallback(
     (input) =>
       runAction(async () => {
@@ -480,6 +492,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       updateTicketStatus,
       addTicketPayment,
       upsertProduct,
+      deleteProduct,
       addManualCash,
       deleteManualCash,
     }),
@@ -496,6 +509,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       createTicket,
       dataset,
       deleteManualCash,
+      deleteProduct,
       error,
       loading,
       notify,

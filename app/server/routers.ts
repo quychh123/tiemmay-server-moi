@@ -13,6 +13,7 @@ import {
   checkoutOrder,
   createRepairTicket,
   deleteOrder,
+  deleteProduct,
   deleteRepairTicket,
   deleteManualCashEntry,
   exportStoreBackupPayload,
@@ -461,6 +462,21 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         const res = await upsertProduct(input, ctx.internalUser?.role);
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), product: stripCostsFromProduct(res.product, ctx.internalUser?.role) };
+      }),
+
+    // Xóa hẳn món hàng (08/12, đợt xóa món test "TEST SP SALES 0812").
+    // Quyền cũ DELETE /api/products/:id (server.js:3292-3314): chỉ app
+    // Kho (requireKho) -> ở app mới là ADMIN-only (internalAdminProcedure
+    // -> SALES 403 FORBIDDEN); không tìm thấy món -> 404 NOT_FOUND.
+    // KHÔNG chặn món còn trong đơn/phiếu sống — luật cũ quyết vậy (Nhẹ
+    // 20, 23/11): đơn/phiếu giữ snapshot nên xóa món không mất dữ liệu;
+    // chặn cứng từng vỡ 2 luồng thật (P0 #12, Nhẹ 16). Luật chặn nằm
+    // trong deleteProduct theo actorRole, router chỉ truyền role.
+    deleteProduct: internalAdminProcedure
+      .input(z.object({ productId: z.string().min(1) }))
+      .mutation(async ({ ctx, input }) => {
+        const res = await deleteProduct(input, ctx.internalUser?.role);
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role) };
       }),
 
     // Quyền cũ POST /api/cash + DELETE /api/cash/:id (server.js:3475-3490):
