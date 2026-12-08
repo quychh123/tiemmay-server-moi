@@ -90,6 +90,41 @@ export default function DashboardScreen() {
     return Math.max(1, ...dash.chart.map((c) => c.revenue));
   }, [dash]);
 
+  // Bieu do vua khung o man rong: moi cot can toi thieu ~11.5px thi hien
+  // tron ca thang (khong cuon, khong cat nhan ngay); cot hep hon thi giu
+  // cuon ngang nhu cu (man vua 860-1145 cot qua hep, nhan ngay se chong
+  // len nhau). Cong thuc: container = min(width, 1180) tru padding 28x2,
+  // panel chart = (content - gap 12) * 1.4/2.4 (flex 1 : 1.4), tru padding
+  // panel 15x2 + vien 2.
+  const chartCount = dash?.chart.length ?? 0;
+  const chartInnerW = ((Math.min(width, 1180) - 56 - 12) * 1.4) / 2.4 - 32;
+  const fitChart = isWide && chartCount > 0 && (chartInnerW - (chartCount - 1) * 8) / chartCount >= 11.5;
+
+  // Cot bieu do: dung chung cho ca 2 cach hien (cuon ngang / vua khung).
+  // Chi goi khi dash da co (nhanh chart chi render trong nhanh co dash).
+  const renderChartBars = () =>
+    (dash?.chart ?? []).map((bar, idx) => {
+      const ratio = bar.revenue / maxChart;
+      const barHeight = Math.max(4, Math.round(ratio * 82));
+      return (
+        <View key={`${bar.label}-${idx}`} style={[styles.barCol, fitChart && styles.barColWide]}>
+          <View style={styles.barTrack}>
+            <View
+              style={[
+                styles.barFill,
+                fitChart && styles.barFillWide,
+                {
+                  height: barHeight,
+                  backgroundColor: bar.revenue > 0 ? colors.primary : colors.border,
+                },
+              ]}
+            />
+          </View>
+          <Text style={[styles.barLabel, { color: colors.muted }]}>{bar.label}</Text>
+        </View>
+      );
+    });
+
   // Dashboard chứa lời/két/nợ/vốn kho nên chỉ ADMIN (AdminOnlyGate chặn
   // cả đường URL trực tiếp; tab Tổng quan cũng ẩn với SALES ở _layout).
   return (
@@ -127,7 +162,7 @@ export default function DashboardScreen() {
           </View>
         </View>
 
-        <View style={[styles.refreshStrip, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View style={[styles.refreshStrip, !isWide && styles.refreshStripNarrow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "800" }}>BẢN MỚI NHẤT TỪ MÁY CHỦ</Text>
             <Text style={{ color: colors.muted, fontSize: 10, marginTop: 2 }} numberOfLines={1}>
@@ -204,6 +239,7 @@ export default function DashboardScreen() {
                   onPress={() => router.push(s.route)}
                   style={({ pressed }) => [
                     styles.shortcutCard,
+                    isWide && styles.shortcutCardWide,
                     {
                       backgroundColor: s.accent ? colors.primary + "12" : colors.surface,
                       borderColor: s.accent ? colors.primary : colors.border,
@@ -254,30 +290,13 @@ export default function DashboardScreen() {
                   </Text>
                   <IconSymbol name="chart.bar.fill" size={17} color={colors.primary} />
                 </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  <View style={styles.chartRow}>
-                    {dash.chart.map((bar, idx) => {
-                      const ratio = bar.revenue / maxChart;
-                      const barHeight = Math.max(4, Math.round(ratio * 82));
-                      return (
-                        <View key={`${bar.label}-${idx}`} style={styles.barCol}>
-                          <View style={styles.barTrack}>
-                            <View
-                              style={[
-                                styles.barFill,
-                                {
-                                  height: barHeight,
-                                  backgroundColor: bar.revenue > 0 ? colors.primary : colors.border,
-                                },
-                              ]}
-                            />
-                          </View>
-                          <Text style={[styles.barLabel, { color: colors.muted }]}>{bar.label}</Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-                </ScrollView>
+                {fitChart ? (
+                  <View style={styles.chartRow}>{renderChartBars()}</View>
+                ) : (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    <View style={styles.chartRow}>{renderChartBars()}</View>
+                  </ScrollView>
+                )}
               </View>
             </View>
 
@@ -337,9 +356,12 @@ const styles = StyleSheet.create({
   kpiValLight: { color: "#FFFFFF", fontSize: 20, fontWeight: "800", fontVariant: ["tabular-nums"] },
   kpiSubDark: { color: "#CBD5E1", fontSize: 11 },
   kpiLabel: { fontSize: 10, fontWeight: "700", letterSpacing: 0.6 },
-  kpiVal: { fontSize: 19, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  kpiVal: { fontSize: 20, fontWeight: "800", fontVariant: ["tabular-nums"] },
   kpiSub: { fontSize: 11, fontWeight: "600" },
   refreshStrip: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: 12, padding: 9, minWidth: 0 },
+  // Man hep: xep doc (chu o tren, nut o duoi) de khong cat chu "Ban dang
+  // dung: ..." — nut 213px ep khoi chu con ~119px o man 390.
+  refreshStripNarrow: { flexDirection: "column", alignItems: "stretch" },
   shortcutGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   shortcutGridWide: { flexWrap: "nowrap" },
   shortcutCard: {
@@ -353,6 +375,10 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     gap: 10,
   },
+  // Man rong: 4 the chia deu 1 hang (giong kpiCardWide). Truoc day thieu
+  // ban wide nen flexBasis 46% x 4 + nowrap tran 974px: the Sao luu chi
+  // lo ~70px, the Server Render rot han ngoai man hinh.
+  shortcutCardWide: { flexBasis: 0, flexShrink: 1 },
   shortcutTitle: { fontSize: 13, fontWeight: "700" },
   shortcutSub: { fontSize: 11, marginTop: 1 },
   dualWrap: { gap: 12 },
@@ -365,8 +391,12 @@ const styles = StyleSheet.create({
   kvValue: { fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
   chartRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingTop: 8, paddingBottom: 4 },
   barCol: { alignItems: "center", width: 22, gap: 4 },
+  // Man rong + du cho: cot co dan deu de hien tron ca thang (khong cuon,
+  // khong cat nhan ngay). Chi ap khi fitChart (moi cot >= 11.5px).
+  barColWide: { flex: 1, minWidth: 0 },
   barTrack: { height: 86, justifyContent: "flex-end" },
   barFill: { width: 14, borderRadius: 4 },
+  barFillWide: { width: 10 },
   barLabel: { fontSize: 10, fontWeight: "600" },
   emptyText: { fontSize: 13, paddingVertical: 8 },
   txRow: {

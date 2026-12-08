@@ -100,7 +100,10 @@ export function ToastBanner() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginVertical: 6 },
+  // Khong margin doc: container cua cac man da co gap rieng (Dashboard 14,
+  // So quy 12); margin 6 lam khoang cach quanh chip thanh 20/18, lech voi
+  // cac hang khac trong cung man.
+  wrap: { marginVertical: 0 },
   row: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2 },
   chip: {
     paddingHorizontal: 11,
