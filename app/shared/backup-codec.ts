@@ -16,6 +16,7 @@ import {
   computeCashbookSummary,
   computeDashboardSummary,
   isYmd,
+  normalizeCuongLucType,
   toIntVnd,
   todayYmd,
   type CashEntry,
@@ -75,6 +76,11 @@ export function adaptRawProduct(raw: Record<string, unknown>): Product | null {
   const kind = (str(raw.kind, "phu_kien") as Product["kind"]);
   const status: Product["status"] =
     raw.status === "da_ban" || raw.status === "het_hang" ? raw.status : "trong_kho";
+  // Sửa V1 (08/12, CHK-V1-01): giữ trường `type` cường lực qua import
+  // (trước đây adapter dựng Product bằng danh sách trường cố định, không
+  // copy `type` nên nhãn Thường/Chống nhìn trộm không bao giờ hiện).
+  // Chỉ chuẩn hóa về "thuong"/"cnt"; không có / lạ -> bỏ key, không ép.
+  const clType = normalizeCuongLucType(typeof raw.type === "string" ? raw.type : null);
   const parts = Array.isArray(raw.parts)
     ? raw.parts
         .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
@@ -86,6 +92,7 @@ export function adaptRawProduct(raw: Record<string, unknown>): Product | null {
     sku: str(raw.sku),
     name: str(raw.name, "Sản phẩm"),
     kind,
+    ...(clType ? { type: clType } : {}),
     model: str(raw.model),
     brand: str(raw.brand),
     color: str(raw.color),

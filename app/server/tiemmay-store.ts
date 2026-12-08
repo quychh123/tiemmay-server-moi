@@ -15,6 +15,7 @@ import {
   isStockTracked,
   isTempQtyKind,
   isYmd,
+  normalizeCuongLucType,
   orderRefundableAmount,
   productUnitCost,
   resolveWarranty,
@@ -2063,6 +2064,9 @@ export async function upsertProduct(
     brand?: string;
     color?: string;
     imei?: string;
+    // Sửa V1 (08/12, CHK-V1-01): loại cường lực ("thuong"/"cnt") — chỉ để
+    // giữ lại khi sửa tay/backfill; form app không có ô nhập mới.
+    type?: string;
     cost: number;
     price: number;
     qty: number;
@@ -2102,6 +2106,14 @@ export async function upsertProduct(
     existing.name = name;
     existing.kind = input.kind;
     existing.sku = input.sku?.trim() || existing.sku;
+    // Sửa V1 (08/12, CHK-V1-01): giữ `type` khi sửa món. Không gửi type
+    // (input.type undefined, vd form app cũ) thì giữ nguyên type cũ;
+    // gửi rỗng/lạ thì xóa type (về không có loại).
+    if (input.type !== undefined) {
+      const nt = normalizeCuongLucType(input.type);
+      if (nt) existing.type = nt;
+      else delete existing.type;
+    }
     existing.model = input.model?.trim() ?? existing.model;
     existing.brand = input.brand?.trim() ?? existing.brand;
     existing.color = input.color?.trim() ?? existing.color;
@@ -2121,11 +2133,14 @@ export async function upsertProduct(
     // Luật cũ POST /api/products chỉ app Kho — SALES không được tạo món mới.
     throw new TRPCError({ code: "FORBIDDEN", message: "Chỉ ADMIN được thêm món mới." });
   }
+  // Sửa V1 (08/12, CHK-V1-01): giữ `type` khi tạo món mới.
+  const newType = normalizeCuongLucType(input.type);
   const product: Product = {
     id: makeId("prd"),
     sku: input.sku?.trim() || generateShortSku({ kind: input.kind, name, model: input.model, brand: input.brand }),
     name,
     kind: input.kind,
+    ...(newType ? { type: newType } : {}),
     model: String(input.model || "").trim(),
     brand: String(input.brand || "").trim(),
     color: String(input.color || "").trim(),

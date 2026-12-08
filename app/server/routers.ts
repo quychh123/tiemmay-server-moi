@@ -453,6 +453,8 @@ export const appRouter = router({
           brand: z.string().optional(),
           color: z.string().optional(),
           imei: z.string().optional(),
+          // Sửa V1 (08/12, CHK-V1-01): nhận `type` cường lực để sửa tay/backfill.
+          type: z.string().optional(),
           cost: z.number().min(0),
           price: z.number().min(0),
           qty: z.number().int().min(0),

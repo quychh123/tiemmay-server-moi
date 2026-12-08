@@ -147,10 +147,10 @@ describe("checkRenderAppVersion — gọi manifest máy chủ MỚI", () => {
 });
 
 describe("getInstalledVersionInfo / formatApkSize", () => {
-  it("Android VC15 + OTA 2113 hiện '1.0.0 (VC15)'", () => {
-    expect(APP_CODE_VERSION).toBe("2026.12.08.2113");
+  it("Android VC15 + OTA 2228 hiện '1.0.0 (VC15)'", () => {
+    expect(APP_CODE_VERSION).toBe("2026.12.08.2228");
     expect(getInstalledVersionInfo()).toEqual({
-      codeVersion: "2026.12.08.2113",
+      codeVersion: "2026.12.08.2228",
       versionCode: 15,
       display: "1.0.0 (VC15)",
     });
@@ -260,14 +260,14 @@ describe("performAutomaticUpdate — luồng TỰ ĐỘNG, không còn tải APK
     globalThis.fetch = vi.fn(async () => { throw new TypeError("Network request failed"); }) as unknown as typeof fetch;
     await expect(performAutomaticUpdate()).rejects.toThrow(/Không có mạng/);
   });
-  it("web + manifest moi hon stamp da cai (2200 > 2113) -> {status:'web', newer:true} (tải lại trang là có bản mới)", async () => {
+  it("web + manifest moi hon stamp da cai (2300 > 2228) -> {status:'web', newer:true} (tải lại trang là có bản mới)", async () => {
     platformOS.current = "web";
-    mockFetchJson(200, { ...MANIFEST_VC16, version: "2026.12.08.2200" });
+    mockFetchJson(200, { ...MANIFEST_VC16, version: "2026.12.08.2300" });
     const r = await performAutomaticUpdate();
     expect(r).toEqual({ status: "web", newer: true, server: expect.objectContaining({ versionCode: 16 }) });
     expect(updatesMocks.checkForUpdateAsync).not.toHaveBeenCalled();
   });
-  it("web + manifest VC16 that (1346 < stamp da cai 2113) -> {status:'web', newer:false}", async () => {
+  it("web + manifest VC16 that (1346 < stamp da cai 2228) -> {status:'web', newer:false}", async () => {
     platformOS.current = "web";
     mockFetchJson(200, { ...MANIFEST_VC16, version: "2026.12.08.1346" });
     const r = await performAutomaticUpdate();

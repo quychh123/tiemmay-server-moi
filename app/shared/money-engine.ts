@@ -283,6 +283,14 @@ export function cuongLucTypeLabel(type: string | undefined | null): string {
   return CUONG_LUC_TYPE_LABELS[String(type).trim().toLowerCase()] ?? "";
 }
 
+// Sửa V1 (08/12, CHK-V1-01): chuẩn hóa `type` cường lực về "thuong"/"cnt".
+// Món không có type / giá trị lạ -> undefined (không ép, để trống như cũ).
+export function normalizeCuongLucType(type: string | undefined | null): "thuong" | "cnt" | undefined {
+  if (!type) return undefined;
+  const t = String(type).trim().toLowerCase();
+  return t === "thuong" || t === "cnt" ? t : undefined;
+}
+
 // Việc 2 (08/12): nhóm con phụ kiện theo TÊN (không thêm trường nhóm,
 // không đổi dữ liệu). Dùng normalizeText sẵn có (không dấu, thường).
 // Thứ tự nhóm: 1 Dây/Cáp -> 2 Bộ sạc -> 3 Tai nghe -> 4 Sạc dự phòng -> 5 Khác.
