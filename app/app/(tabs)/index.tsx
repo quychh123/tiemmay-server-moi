@@ -56,7 +56,7 @@ export default function DashboardScreen() {
     label: string;
     sub: string;
     icon: IconSymbolName;
-    route: "/inventory" | "/customers" | "/backup" | "/settings";
+    route: "/inventory" | "/customers" | "/backup" | "/settings" | "/accounts";
     accent?: boolean;
   }> = [
     {
@@ -82,6 +82,12 @@ export default function DashboardScreen() {
       sub: "Kho nội bộ",
       icon: "gearshape.fill",
       route: "/settings",
+    },
+    {
+      label: "Tài khoản",
+      sub: "Tạo mới · Đổi vai trò",
+      icon: "person.2.fill",
+      route: "/accounts",
     },
   ];
 
@@ -231,7 +237,7 @@ export default function DashboardScreen() {
               </View>
             </View>
 
-            {/* Thanh phím tắt 4 chức năng phụ trợ */}
+            {/* Thanh phím tắt 5 chức năng phụ trợ (08/12: thêm Tài khoản) */}
             <View style={[styles.shortcutGrid, isWide && styles.shortcutGridWide]}>
               {shortcuts.map((s) => (
                 <Pressable
@@ -375,9 +381,10 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     gap: 10,
   },
-  // Man rong: 4 the chia deu 1 hang (giong kpiCardWide). Truoc day thieu
-  // ban wide nen flexBasis 46% x 4 + nowrap tran 974px: the Sao luu chi
-  // lo ~70px, the Server Render rot han ngoai man hinh.
+  // Man rong: 5 the chia deu 1 hang (giong kpiCardWide; 08/12 them the
+  // Tai khoan). Truoc day thieu ban wide nen flexBasis 46% x 4 + nowrap
+  // tran 974px: the Sao luu chi lo ~70px, the Server Render rot han ngoai
+  // man hinh.
   shortcutCardWide: { flexBasis: 0, flexShrink: 1 },
   shortcutTitle: { fontSize: 13, fontWeight: "700" },
   shortcutSub: { fontSize: 11, marginTop: 1 },

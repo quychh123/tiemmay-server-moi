@@ -40,7 +40,7 @@ import {
   listTransactions,
   matchIncomingTransaction,
 } from "./bankopenapi";
-import { authenticateInternal, changeInternalCredentials, createInitialInternalUsers, getInternalUserCount, isAuthConfigured, issueInternalSession, LegacyServerUnreachableError, migrateLegacyAccount, revokeInternalSession, switchAccountByPin } from "./internal-auth";
+import { authenticateInternal, changeInternalCredentials, changeInternalUserRole, createInternalUser, createInitialInternalUsers, deleteInternalUser, getInternalUserCount, isAuthConfigured, issueInternalSession, LegacyServerUnreachableError, listInternalUsers, migrateLegacyAccount, revokeInternalSession, switchAccountByPin } from "./internal-auth";
 
 const paymentMethodEnum = z.enum(["tien_mat", "chuyen_khoan"]);
 const productKindEnum = z.enum([
@@ -150,6 +150,43 @@ export const appRouter = router({
       const ok = await changeInternalCredentials(ctx.internalUser.id, input.currentPassword, input.currentPin, input.password, input.pin);
       if (!ok) throw new Error("Thông tin hiện tại không đúng");
       return { success: true } as const;
+    }),
+    // Quản lý tài khoản trong app (08/12, đợt tạo tài khoản + đổi vai trò)
+    // — tương đương AccountPage app cũ (GET/POST/DELETE /api/users).
+    // Chỉ ADMIN (internalAdminProcedure -> FORBIDDEN với SALES, kể cả
+    // gọi thẳng qua HTTP). Response chỉ có trường công khai, không hash.
+    listUsers: internalAdminProcedure.query(async () => listInternalUsers()),
+    createUser: internalAdminProcedure.input(z.object({
+      username: z.string().min(3).max(64),
+      displayName: z.string().min(1).max(120),
+      password: z.string().min(8),
+      pin: z.string().regex(/^\d{4}$/),
+      role: z.enum(["ADMIN", "SALES"]),
+    })).mutation(async ({ input }) => {
+      try {
+        return await createInternalUser(input);
+      } catch (error) {
+        throw toManageUsersError(error);
+      }
+    }),
+    changeRole: internalAdminProcedure.input(z.object({
+      userId: z.number().int().positive(),
+      role: z.enum(["ADMIN", "SALES"]),
+    })).mutation(async ({ ctx, input }) => {
+      try {
+        return await changeInternalUserRole(input.userId, input.role, ctx.internalUser.id);
+      } catch (error) {
+        throw toManageUsersError(error);
+      }
+    }),
+    deleteUser: internalAdminProcedure.input(z.object({
+      userId: z.number().int().positive(),
+    })).mutation(async ({ ctx, input }) => {
+      try {
+        return await deleteInternalUser(input.userId, ctx.internalUser.id);
+      } catch (error) {
+        throw toManageUsersError(error);
+      }
     }),
   }),
 
@@ -601,6 +638,13 @@ export const appRouter = router({
       }),
   }),
 });
+
+function toManageUsersError(e: unknown): TRPCError {
+  const message = e instanceof Error ? e.message : "Không thể quản lý tài khoản";
+  if (message === "Tên đăng nhập đã tồn tại") return new TRPCError({ code: "CONFLICT", message });
+  if (message === "Không tìm thấy tài khoản") return new TRPCError({ code: "NOT_FOUND", message });
+  return new TRPCError({ code: "BAD_REQUEST", message });
+}
 
 function toBankTrpcError(e: unknown): TRPCError {
   if (e instanceof BankOpenApiError) {

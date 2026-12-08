@@ -261,3 +261,176 @@ export async function migrateLegacyAccount(
   });
   return { success: true, username } as const;
 }
+
+// =========================================================================
+// QUẢN LÝ TÀI KHOẢN TRONG APP (08/12, đợt tạo tài khoản + đổi vai trò) —
+// tương đương màn Tài khoản app cũ (AccountPage: GET/POST/DELETE
+// /api/users, quyền kho). Khác app cũ: (a) role ĐƠN (ADMIN/SALES) thay
+// vì mảng [kho, ban]; (b) CÓ đổi vai trò (app cũ không có endpoint đổi
+// quyền); (c) tạo mới bắt thêm PIN 4 số ngay lúc tạo (app cũ tạo chỉ
+// username + tên hiển thị + mật khẩu + quyền, PIN/vân tay gắn sau).
+// - Chỉ ADMIN gọi được (cổng internalAdminProcedure ở routers.ts); các
+//   hàm dưới đây KHÔNG tự kiểm quyền — caller (router) chịu trách nhiệm.
+// - Không bao giờ trả mật khẩu/PIN/hash ra ngoài: mọi đường trả về chỉ
+//   có { id, username, displayName, role }.
+// - Chuẩn hóa username y app cũ (normUser): lowercase, chỉ chữ không
+//   dấu/số/. _ - ; app cũ 3–40 ký tự, app mới 3–64 (khớp zod setup).
+// - Guard y app cũ: không tự đổi/xóa chính mình; không hạ/xóa ADMIN
+//   cuối cùng (app cũ: "Phải còn ít nhất một tài khoản có quyền Kho").
+// - Xóa tài khoản thì thu hồi toàn bộ phiên của tài khoản đó (y app cũ
+//   thu hồi sessions + vân tay; app mới không có vân tay nên chỉ sessions).
+// - Deps chỉ để test (mock DB trong bộ nhớ); đường chạy thật dùng getDb().
+// =========================================================================
+export type InternalUserRow = {
+  id: number;
+  username: string;
+  displayName: string;
+  role: InternalRole;
+  active: boolean;
+  passwordHash: string;
+  pinHash: string;
+};
+
+export type InternalUserPublic = { id: number; username: string; displayName: string; role: InternalRole };
+
+export function toPublicInternalUser(row: InternalUserRow): InternalUserPublic {
+  return { id: row.id, username: row.username, displayName: row.displayName, role: row.role };
+}
+
+export type ManageUsersDeps = {
+  findByUsername?: (username: string) => Promise<InternalUserRow | null>;
+  findById?: (id: number) => Promise<InternalUserRow | null>;
+  listAll?: () => Promise<InternalUserRow[]>;
+  countActiveAdmins?: () => Promise<number>;
+  insertUser?: (row: { username: string; displayName: string; role: InternalRole; passwordHash: string; pinHash: string }) => Promise<InternalUserRow>;
+  updateRole?: (id: number, role: InternalRole) => Promise<void>;
+  deleteUserAndSessions?: (id: number) => Promise<void>;
+};
+
+function defaultManageUserDeps(): Required<ManageUsersDeps> {
+  const findByUsername = async (username: string) => {
+    const db = await getDb();
+    if (!db) throw new Error("Database is not configured");
+    const rows = await db.select().from(internalUsers).where(eq(internalUsers.username, username)).limit(1);
+    return (rows[0] as InternalUserRow | undefined) ?? null;
+  };
+  const findById = async (id: number) => {
+    const db = await getDb();
+    if (!db) throw new Error("Database is not configured");
+    const rows = await db.select().from(internalUsers).where(eq(internalUsers.id, id)).limit(1);
+    return (rows[0] as InternalUserRow | undefined) ?? null;
+  };
+  return {
+    findByUsername,
+    findById,
+    listAll: async () => {
+      const db = await getDb();
+      if (!db) throw new Error("Database is not configured");
+      const rows = await db.select().from(internalUsers);
+      return rows as InternalUserRow[];
+    },
+    countActiveAdmins: async () => {
+      const db = await getDb();
+      if (!db) throw new Error("Database is not configured");
+      const rows = await db.select({ id: internalUsers.id }).from(internalUsers)
+        .where(and(eq(internalUsers.role, "ADMIN"), eq(internalUsers.active, true)));
+      return rows.length;
+    },
+    insertUser: async (row: { username: string; displayName: string; role: InternalRole; passwordHash: string; pinHash: string }) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database is not configured");
+      const res = await db.insert(internalUsers).values(row);
+      const id = Number((res as unknown as { insertId?: unknown }).insertId ?? 0);
+      return { ...row, id, active: true };
+    },
+    updateRole: async (id: number, role: InternalRole) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database is not configured");
+      await db.update(internalUsers).set({ role }).where(eq(internalUsers.id, id));
+    },
+    deleteUserAndSessions: async (id: number) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database is not configured");
+      await db.delete(internalSessions).where(eq(internalSessions.userId, id));
+      await db.delete(internalUsers).where(eq(internalUsers.id, id));
+    },
+  };
+}
+
+function resolveManageDeps(deps: ManageUsersDeps): Required<ManageUsersDeps> {
+  const d = defaultManageUserDeps();
+  return { ...d, ...deps };
+}
+
+/** Chuẩn hóa + kiểm tên đăng nhập y app cũ (normUser), chỉ nới 40 -> 64 ký tự. */
+export function normalizeInternalUsername(username: string): string {
+  const name = username.trim().toLowerCase();
+  if (!/^[a-z0-9._-]{3,64}$/.test(name)) {
+    throw new Error("Tên đăng nhập chỉ gồm chữ không dấu, số, . _ - (3–64 ký tự)");
+  }
+  return name;
+}
+
+export async function createInternalUser(
+  input: { username: string; displayName: string; password: string; pin: string; role: InternalRole },
+  deps: ManageUsersDeps = {},
+) {
+  const d = resolveManageDeps(deps);
+  const username = normalizeInternalUsername(input.username);
+  const displayName = input.displayName.trim();
+  if (!displayName || displayName.length > 120) throw new Error("Tên hiển thị phải từ 1 đến 120 ký tự");
+  if (typeof input.password !== "string" || input.password.length < 8) throw new Error("Mật khẩu tối thiểu 8 ký tự");
+  if (!/^\d{4}$/.test(input.pin)) throw new Error("PIN phải đúng 4 chữ số");
+  if (input.role !== "ADMIN" && input.role !== "SALES") throw new Error("Vai trò không hợp lệ");
+  const existing = await d.findByUsername(username);
+  if (existing) throw new Error("Tên đăng nhập đã tồn tại");
+  const row = await d.insertUser({
+    username,
+    displayName,
+    role: input.role,
+    passwordHash: hashSecret(input.password),
+    pinHash: hashSecret(input.pin),
+  });
+  return toPublicInternalUser(row);
+}
+
+export async function listInternalUsers(deps: ManageUsersDeps = {}) {
+  const d = resolveManageDeps(deps);
+  const rows = await d.listAll();
+  return rows
+    .slice()
+    .sort((a, b) => a.username.localeCompare(b.username))
+    .map(toPublicInternalUser);
+}
+
+export async function changeInternalUserRole(
+  targetId: number,
+  role: InternalRole,
+  actorId: number,
+  deps: ManageUsersDeps = {},
+) {
+  const d = resolveManageDeps(deps);
+  if (role !== "ADMIN" && role !== "SALES") throw new Error("Vai trò không hợp lệ");
+  const target = await d.findById(targetId);
+  if (!target) throw new Error("Không tìm thấy tài khoản");
+  if (target.id === actorId) throw new Error("Không thể đổi vai trò của chính mình");
+  if (target.role === "ADMIN" && role === "SALES" && target.active) {
+    const admins = await d.countActiveAdmins();
+    if (admins <= 1) throw new Error("Phải còn ít nhất một tài khoản ADMIN");
+  }
+  await d.updateRole(target.id, role);
+  return { ...toPublicInternalUser(target), role };
+}
+
+export async function deleteInternalUser(targetId: number, actorId: number, deps: ManageUsersDeps = {}) {
+  const d = resolveManageDeps(deps);
+  const target = await d.findById(targetId);
+  if (!target) throw new Error("Không tìm thấy tài khoản");
+  if (target.id === actorId) throw new Error("Không thể tự xóa tài khoản đang dùng");
+  if (target.role === "ADMIN" && target.active) {
+    const admins = await d.countActiveAdmins();
+    if (admins <= 1) throw new Error("Phải còn ít nhất một tài khoản ADMIN");
+  }
+  await d.deleteUserAndSessions(target.id);
+  return { success: true } as const;
+}

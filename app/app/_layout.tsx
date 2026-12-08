@@ -92,6 +92,7 @@ export default function RootLayout() {
               <Stack.Screen name="customers" />
               <Stack.Screen name="backup" />
               <Stack.Screen name="settings" />
+              <Stack.Screen name="accounts" />
               <Stack.Screen name="oauth/callback" />
               </Stack>
             </InternalAuthGate>
