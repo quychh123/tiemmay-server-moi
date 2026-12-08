@@ -57,6 +57,7 @@ describe("createInternalUser — tạo tài khoản mới", () => {
     const { rows, deps } = makeStore();
     const created = await createInternalUser({ username: "NV_Moi", displayName: "Nhân viên mới", password: "matkhau9", pin: "4444", role: "SALES" }, deps);
     expect(created.username).toBe("nv_moi");
+    expect(created.id).toBeGreaterThan(0); // Hồi quy 08/12: default insertUser từng trả id 0 trên TiDB live
     expect(created).toEqual({ id: expect.any(Number), username: "nv_moi", displayName: "Nhân viên mới", role: "SALES" });
     expect(created).not.toHaveProperty("passwordHash");
     expect(created).not.toHaveProperty("pinHash");

@@ -339,9 +339,15 @@ function defaultManageUserDeps(): Required<ManageUsersDeps> {
     insertUser: async (row: { username: string; displayName: string; role: InternalRole; passwordHash: string; pinHash: string }) => {
       const db = await getDb();
       if (!db) throw new Error("Database is not configured");
-      const res = await db.insert(internalUsers).values(row);
-      const id = Number((res as unknown as { insertId?: unknown }).insertId ?? 0);
-      return { ...row, id, active: true };
+      await db.insert(internalUsers).values(row);
+      // Không đọc insertId từ kết quả drizzle (shape theo driver, đã
+      // trả 0 trên TiDB live 08/12 làm createUser trả id: 0 rồi
+      // changeRole/deleteUser rớt zod userId > 0): đọc lại đúng hàng
+      // vừa tạo bằng username (unique) — chắc chắn có id thật.
+      const rows = await db.select().from(internalUsers).where(eq(internalUsers.username, row.username)).limit(1);
+      const created = rows[0] as InternalUserRow | undefined;
+      if (!created) throw new Error("Database is not configured");
+      return created;
     },
     updateRole: async (id: number, role: InternalRole) => {
       const db = await getDb();
