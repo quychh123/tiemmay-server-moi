@@ -1,7 +1,6 @@
 import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { ConfirmModal } from "@/components/confirm-modal";
 import { MoneyInput } from "@/components/money-input";
 import { ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
@@ -144,6 +144,10 @@ export default function RepairsScreen() {
   const [cancelAmount, setCancelAmount] = useState(0);
   const [cancelMethod, setCancelMethod] = useState<PaymentMethod>("tien_mat");
   const [cancelReason, setCancelReason] = useState("");
+  // Phiếu chờ xác nhận Xóa hẳn (ConfirmModal). Trước đây dùng Alert.alert
+  // nhưng Alert.alert là no-op trên web (react-native-web 0.21.4:
+  // `static alert() {}`) nên bấm "Xóa phiếu" không hiện gì cả.
+  const [deleteTarget, setDeleteTarget] = useState<RepairTicket | null>(null);
 
   useEffect(() => {
     Auth.getLocalUserInfo().then((user) => setIsAdmin(user?.role === "ADMIN"));
@@ -180,6 +184,27 @@ export default function RepairsScreen() {
       .slice()
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
   }, [dataset?.tickets, query, statusFilter]);
+
+  // Thông tin phục vụ nút Xóa phiếu: đơn liên kết + có phải đơn thuần phiếu
+  // + có dòng tiền trả trước trực tiếp không. Dùng chung cho thẻ phiếu và
+  // modal xác nhận Xóa (tránh tính 2 nơi lệch nhau).
+  const ticketDeleteInfo = (t: RepairTicket) => {
+    const linkedOrder = (dataset?.orders ?? []).find(
+      (order) =>
+        order.id === t.linkedOrderId ||
+        order.id === t.payOrderId ||
+        order.linkedTicketId === t.id ||
+        order.items.some((item) => item.ticketId === t.id),
+    );
+    const linkedOrderIsTicketOnly = Boolean(
+      linkedOrder && linkedOrder.items.length > 0 && linkedOrder.items.every((item) => item.ticketId === t.id),
+    );
+    const hasDirectTicketCash = (dataset?.cash ?? []).some(
+      (entry) => entry.ticketId === t.id && entry.orderId !== linkedOrder?.id,
+    );
+    return { linkedOrder, linkedOrderIsTicketOnly, hasDirectTicketCash };
+  };
+  const deleteInfo = deleteTarget ? ticketDeleteInfo(deleteTarget) : null;
 
   // Tổng kết tiền theo thời gian thực trên phiếu đang nhập
   const draftSummary = useMemo(() => {
@@ -514,19 +539,7 @@ export default function RepairsScreen() {
         <View style={styles.list}>
           {tickets.map((t) => {
             const sum = summarizeTicketPayment(t, dataset?.orders ?? [], dataset?.cash ?? [], linkMap);
-            const linkedOrder = (dataset?.orders ?? []).find(
-              (order) =>
-                order.id === t.linkedOrderId ||
-                order.id === t.payOrderId ||
-                order.linkedTicketId === t.id ||
-                order.items.some((item) => item.ticketId === t.id),
-            );
-            const linkedOrderIsTicketOnly = Boolean(
-              linkedOrder && linkedOrder.items.length > 0 && linkedOrder.items.every((item) => item.ticketId === t.id),
-            );
-            const hasDirectTicketCash = (dataset?.cash ?? []).some(
-              (entry) => entry.ticketId === t.id && entry.orderId !== linkedOrder?.id,
-            );
+            const { linkedOrder, linkedOrderIsTicketOnly, hasDirectTicketCash } = ticketDeleteInfo(t);
             // LK3 (07/12) — xóa hẳn cả cụm theo luật anh chốt 06/12: phiếu
             // ghi nhầm được xóa cùng đơn tự sinh + dòng tiền liên đới, nên
             // phiếu đã trả trước / đã trả máy mà chỉ gắn đơn thuần phiếu
@@ -733,20 +746,7 @@ export default function RepairsScreen() {
                   {canDeleteTicket ? (
                     <Pressable
                       disabled={syncing}
-                      onPress={() =>
-                        Alert.alert(
-                          linkedOrderIsTicketOnly ? "Xóa phiếu và dữ liệu tự sinh?" : "Xóa phiếu nhập sai?",
-                          linkedOrderIsTicketOnly
-                            ? "Phiếu này đã trả máy. Hệ thống sẽ xóa phiếu, đơn hàng tự sinh và các dòng sổ quỹ của đơn đó, đồng thời hoàn lại tồn kho linh kiện. Không xóa đơn có thêm hàng độc lập."
-                            : hasDirectTicketCash
-                              ? "Phiếu này đã có tiền trả trước. Hệ thống sẽ xóa hẳn phiếu và các dòng sổ quỹ trả trước của phiếu, đồng thời hoàn lại tồn kho linh kiện. Chỉ dùng cho phiếu ghi nhầm — tiền đã thu thật thì dùng Hủy phiếu + Hoàn tiền."
-                              : "Chỉ xóa phiếu chưa thu tiền, chưa liên kết đơn và chưa trả máy.",
-                          [
-                            { text: "Giữ lại", style: "cancel" },
-                            { text: "Xóa cả cụm", style: "destructive", onPress: () => void deleteTicket({ ticketId: t.id }) },
-                          ],
-                        )
-                      }
+                      onPress={() => setDeleteTarget(t)}
                       style={[styles.actBtnOutline, { borderColor: colors.error }]}
                     >
                       <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>Xóa phiếu</Text>
@@ -1347,6 +1347,32 @@ export default function RepairsScreen() {
           </View>
         </View>
       </Modal>
+      {/* Modal xác nhận Xóa phiếu (xóa hẳn cả cụm, LK3): dùng ConfirmModal
+          (Modal thật, chạy được trên web) thay Alert.alert — Alert.alert là
+          no-op trên web nên bản 23:49 bấm "Xóa phiếu" không hiện gì cả.
+          Nhãn + nội dung phân biệt rõ với Hủy phiếu (hủy mềm, giữ audit). */}
+      <ConfirmModal
+        visible={Boolean(deleteTarget)}
+        title={
+          deleteInfo?.linkedOrderIsTicketOnly ? "Xóa phiếu và dữ liệu tự sinh?" : "Xóa phiếu nhập sai?"
+        }
+        message={
+          deleteInfo?.linkedOrderIsTicketOnly
+            ? "Phiếu này đã trả máy. Hệ thống sẽ xóa hẳn phiếu, đơn hàng tự sinh và các dòng sổ quỹ của đơn đó, đồng thời hoàn lại tồn kho linh kiện. Không xóa đơn có thêm hàng độc lập."
+            : deleteInfo?.hasDirectTicketCash
+              ? "Phiếu này đã có tiền trả trước. Hệ thống sẽ xóa hẳn phiếu và các dòng sổ quỹ trả trước của phiếu, đồng thời hoàn lại tồn kho linh kiện. Chỉ dùng cho phiếu ghi nhầm — tiền đã thu thật thì dùng Hủy phiếu + Hoàn tiền."
+              : "Chỉ xóa phiếu chưa thu tiền, chưa liên kết đơn và chưa trả máy. Xóa hẳn là mất hẳn, không khôi phục được."
+        }
+        confirmLabel="Xóa cả cụm"
+        destructive
+        busy={syncing}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          await deleteTicket({ ticketId: deleteTarget.id });
+          setDeleteTarget(null);
+        }}
+      />
     </ScreenContainer>
   );
 }

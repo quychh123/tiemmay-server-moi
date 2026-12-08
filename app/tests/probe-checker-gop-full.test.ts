@@ -136,7 +136,7 @@ describe("checker CHK-D: no toan thoi gian khong doi khi chuyen thang", () => {
     const base = await loadStoreState();
     const d11a = computeDashboardSummary(base.products, base.orders, base.tickets, base.cash, { year: 2026, month: 11 });
     const d12a = computeDashboardSummary(base.products, base.orders, base.tickets, base.cash, { year: 2026, month: 12 });
-    const t = await createRepairTicket({ model: "CHK-D-RON", price: 1_500_000, returnDate: "2026-11-20" });
+    const t = await createRepairTicket({ model: "CHK-D-RON", price: 1_500_000 });
     await updateRepairTicketStatus({ ticketId: t.ticket.id, status: "da_tra", paymentIntent: "cong_no", dueDate: "2026-12-15", returnDate: "2026-11-20" });
     const after = await loadStoreState();
     const d11b = computeDashboardSummary(after.products, after.orders, after.tickets, after.cash, { year: 2026, month: 11 });
