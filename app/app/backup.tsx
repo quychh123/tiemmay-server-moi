@@ -14,6 +14,7 @@ import {
 import { ConfirmModal } from "@/components/confirm-modal";
 import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
+import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
@@ -168,7 +169,9 @@ export default function BackupScreen() {
 
   const busy = exportMut.isPending || previewMut.isPending || applyMut.isPending || restoreSnapMut.isPending;
 
+  // Sao lưu/khôi phục chứa doanh thu/lời + dữ liệu tổng nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
   return (
+    <AdminOnlyGate>
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
@@ -542,6 +545,7 @@ export default function BackupScreen() {
         }}
       />
     </ScreenContainer>
+    </AdminOnlyGate>
   );
 }
 

@@ -533,6 +533,53 @@ export async function loadStoreState(storeKey = DEFAULT_STORE_KEY): Promise<Stor
   return memoryState;
 }
 
+// LỌC GIÁ VỐN THEO ROLE (08/12, đợt tổng thể Dashboard + quyền SALES):
+// Nhân viên SALES chỉ thấy Bán hàng/Đơn hàng/Sửa chữa, KHÔNG thấy giá vốn/lời
+// (luật cũ). getState + mọi mutation trả state mà SALES được gọi (checkout,
+// addOrderPayment) đều phải đi qua đây — nếu không, SALES đọc được cost qua
+// API (49/60 món có cost, đủ item cost của đơn/phiếu), và sau mỗi lần checkout
+// thì cache getState trên máy SALES cũng bị bơm đầy cost trở lại.
+// Chỉ lọc các trường VỐN: product.cost (+ parts[].cost), order.costBasisTotal
+// (+ items[].cost), ticket.costTotal/costBasisTotal (+ parts[].cost). Giá bán,
+// số tiền đã thu/nợ, dòng tiền, thông tin ngân hàng giữ nguyên để SALES vẫn
+// bán hàng, thu nợ và tạo VietQR được. ADMIN trả nguyên vẹn, không lọc.
+export function filterStateForRole(state: StoreDataset, role: string | undefined | null): StoreDataset {
+  if (role === "ADMIN") return state;
+  return {
+    ...state,
+    products: state.products.map((p) => ({
+      ...p,
+      cost: 0,
+      parts: (p.parts ?? []).map((x) => ({ ...x, cost: 0 })),
+    })),
+    orders: state.orders.map((o) => ({
+      ...o,
+      costBasisTotal: 0,
+      items: (o.items ?? []).map((it) => ({ ...it, cost: 0 })),
+    })),
+    tickets: state.tickets.map((t) => ({
+      ...t,
+      costTotal: 0,
+      costBasisTotal: 0,
+      parts: (t.parts ?? []).map((x) => ({ ...x, cost: 0 })),
+    })),
+  };
+}
+
+// Đơn lẻ trả về từ checkout/addOrderPayment cũng mang items[].cost — lọc cùng
+// luật với filterStateForRole để SALES không đọc được vốn qua đó.
+export function stripCostsFromOrder<T extends { costBasisTotal?: number; items?: Array<{ cost: number }> }>(
+  order: T,
+  role: string | undefined | null,
+): T {
+  if (role === "ADMIN") return order;
+  return {
+    ...order,
+    costBasisTotal: 0,
+    items: (order.items ?? []).map((it) => ({ ...it, cost: 0 })),
+  };
+}
+
 async function saveStoreState(next: StoreDataset, storeKey = DEFAULT_STORE_KEY): Promise<StoreDataset> {
   const expectedRev = toIntVnd(next.rev, 0);
   const bumped: StoreDataset = { ...next, rev: expectedRev + 1 };

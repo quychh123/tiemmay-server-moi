@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -18,8 +18,8 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { VietQrModal } from "@/components/vietqr-modal";
 import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
 import { useColors } from "@/hooks/use-colors";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
-import * as Auth from "@/lib/_core/auth";
 import {
   buildTicketOnlyOrderRows,
   formatDisplayDate,
@@ -41,11 +41,7 @@ export default function OrdersScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
   const { dataset, syncing, refreshState, addOrderPayment, addTicketPayment, cancelOrder, deleteOrder, refundOrder, unrefundOrder } = useStore();
-  const [isAdmin, setIsAdmin] = useState(false);
-
-  useEffect(() => {
-    Auth.getLocalUserInfo().then((user) => setIsAdmin(user?.role === "ADMIN"));
-  }, []);
+  const { isAdmin } = useIsAdmin();
 
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | OrderStatus>("all");
@@ -331,7 +327,7 @@ export default function OrdersScreen() {
                       </Pressable>
                     ) : null}
 
-                    {row.status === "partial" && row.ticketRow ? (
+                    {row.status === "partial" && row.ticketRow && isAdmin ? (
                       <Pressable
                         onPress={() => {
                           setPayTicketRow(row.ticketRow ?? null);
@@ -344,7 +340,10 @@ export default function OrdersScreen() {
                       </Pressable>
                     ) : null}
 
-                    {order && (row.status === "paid" || row.status === "partial") ? (
+                    {/* Hủy/Hoàn/Khôi phục đơn là mutation chỉ-ADMIN trên server
+                        (cancelOrder/refundOrder/unrefundOrder) nên ẩn với SALES;
+                        SALES chỉ thu nốt nợ đơn (addOrderPayment) ở trên. */}
+                    {order && isAdmin && (row.status === "paid" || row.status === "partial") ? (
                       <Pressable
                         onPress={() => {
                           setCancelTarget(order);
@@ -369,7 +368,7 @@ export default function OrdersScreen() {
                       </Pressable>
                     ) : null}
 
-                    {order && row.status === "cancelled" && maxRefund > 0 ? (
+                    {order && isAdmin && row.status === "cancelled" && maxRefund > 0 ? (
                       <Pressable
                         onPress={() => {
                           setRefundTarget(order);
@@ -384,7 +383,7 @@ export default function OrdersScreen() {
                       </Pressable>
                     ) : null}
 
-                    {order && row.status === "refunded" ? (
+                    {order && isAdmin && row.status === "refunded" ? (
                       <View style={{ flex: 1, gap: 6 }}>
                         <Pressable
                           disabled={!unrefundCheck?.ok}

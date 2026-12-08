@@ -16,6 +16,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { VietQrModal } from "@/components/vietqr-modal";
 import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
 import { useColors } from "@/hooks/use-colors";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
 import {
   amountFromPercent,
@@ -57,6 +58,11 @@ const SERVICE_PRESETS = [
 
 export default function SalesScreen() {
   const colors = useColors();
+  // SALES không thấy giá vốn/lời (luật cũ): ẩn "Gốc", "Vốn · Lời dự kiến",
+  // ô "Giá gốc (vốn)" ở form dịch vụ nhanh. Checkout hàng kho server tự
+  // tính vốn từ DB nên ẩn hiển thị không làm sai đơn; dịch vụ nhanh do
+  // SALES thêm thì ghi vốn 0 (ADMIN thêm mới nhập được vốn).
+  const { isAdmin } = useIsAdmin();
   const { width } = useWindowDimensions();
   const isWide = width >= 900;
   const { dataset, checkout, syncing, notify, refreshState } = useStore();
@@ -352,17 +358,23 @@ export default function SalesScreen() {
             style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
           />
           <View style={styles.twoCol}>
-            <View style={{ flex: 1 }}>
-              <MoneyInput label="Giá gốc (vốn)" value={svcCost} onChangeValue={setSvcCost} />
-            </View>
+            {isAdmin ? (
+              <View style={{ flex: 1 }}>
+                <MoneyInput label="Giá gốc (vốn)" value={svcCost} onChangeValue={setSvcCost} />
+              </View>
+            ) : null}
             <View style={{ flex: 1 }}>
               <MoneyInput label="Giá bán khách" value={svcPrice} onChangeValue={setSvcPrice} />
             </View>
           </View>
           <View style={styles.rowBetween}>
-            <Text style={{ color: svcPrice - svcCost >= 0 ? colors.success : colors.error, fontSize: 12, fontWeight: "700" }}>
-              Lời dự kiến: {formatVnd(svcPrice - svcCost)}
-            </Text>
+            {isAdmin ? (
+              <Text style={{ color: svcPrice - svcCost >= 0 ? colors.success : colors.error, fontSize: 12, fontWeight: "700" }}>
+                Lời dự kiến: {formatVnd(svcPrice - svcCost)}
+              </Text>
+            ) : (
+              <Text style={{ color: colors.muted, fontSize: 12 }}>Giá bán khách là giá tính cho khách.</Text>
+            )}
             <Pressable onPress={addQuickServiceToCart} style={[styles.smallBtn, { backgroundColor: "#6366F1" }]}>
               <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>+ Thêm vào giỏ</Text>
             </Pressable>
@@ -441,8 +453,12 @@ export default function SalesScreen() {
                     {PRODUCT_KIND_LABELS[p.kind]}
                     {p.imei ? ` · IMEI ${p.imei.slice(-6)}` : ""}
                     {p.kind !== "cuong_luc" && p.kind !== "sim" ? ` · Tồn ${p.qty}` : ""}
-                    {" · Gốc "}
-                    {formatVnd(p.cost)}
+                    {isAdmin ? (
+                      <>
+                        {" · Gốc "}
+                        {formatVnd(p.cost)}
+                      </>
+                    ) : null}
                   </Text>
                 </View>
                 <View style={styles.prodRight}>
@@ -502,8 +518,12 @@ export default function SalesScreen() {
                       <Text style={{ color: colors.foreground, fontWeight: "700" }}>
                         {formatVnd(line.price * line.qty)}
                       </Text>
-                      {" · Gốc "}
-                      {formatVnd(line.cost * line.qty)}
+                      {isAdmin ? (
+                        <>
+                          {" · Gốc "}
+                          {formatVnd(line.cost * line.qty)}
+                        </>
+                      ) : null}
                     </Text>
                   </View>
                   <View style={styles.qtyBox}>
@@ -684,9 +704,13 @@ export default function SalesScreen() {
               <Text style={styles.summaryTotal}>{formatVnd(grandTotal)}</Text>
             </View>
             <View style={styles.rowBetween}>
-              <Text style={{ color: "#9CA3AF", fontSize: 11 }}>
-                Vốn {formatVnd(totalCost)} · Lời dự kiến {formatVnd(grandTotal - totalCost)}
-              </Text>
+              {isAdmin ? (
+                <Text style={{ color: "#9CA3AF", fontSize: 11 }}>
+                  Vốn {formatVnd(totalCost)} · Lời dự kiến {formatVnd(grandTotal - totalCost)}
+                </Text>
+              ) : (
+                <Text style={{ color: "#9CA3AF", fontSize: 11 }}>Tổng tiền khách trả</Text>
+              )}
               <Text style={{ color: "#4ADE80", fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
                 Thu {formatVnd(effectivePaid)}
               </Text>

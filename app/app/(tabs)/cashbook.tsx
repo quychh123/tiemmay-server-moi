@@ -13,6 +13,7 @@ import { ConfirmModal } from "@/components/confirm-modal";
 import { MoneyInput } from "@/components/money-input";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
+import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
@@ -70,7 +71,9 @@ export default function CashbookScreen() {
     setNote("");
   }
 
+  // Sổ quỹ chứa vốn/lời/số dư nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
   return (
+    <AdminOnlyGate>
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
@@ -329,6 +332,7 @@ export default function CashbookScreen() {
         }}
       />
     </ScreenContainer>
+    </AdminOnlyGate>
   );
 }
 

@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
+import { AdminOnlyGate } from "@/components/admin-only-gate";
 import {
   getInstalledVersionInfo,
 } from "@/lib/app-updates";
@@ -24,6 +25,7 @@ import {
   computeDashboardSummary,
   formatDisplayDate,
   formatVnd,
+  isStockTracked,
 } from "@/shared/money-engine";
 
 export default function DashboardScreen() {
@@ -43,6 +45,13 @@ export default function DashboardScreen() {
     return computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, "collect");
   }, [dataset, period]);
 
+  // Số mã quản tồn (cùng tập tính tiền Vốn/Giá trị bán: trừ cường lực +
+  // SIM + dịch vụ). "60 mã" ở phím tắt là tổng mã trong kho.
+  const trackedCount = useMemo(
+    () => (dataset?.products ?? []).filter((p) => isStockTracked(p.kind)).length,
+    [dataset?.products],
+  );
+
   const shortcuts: Array<{
     label: string;
     sub: string;
@@ -52,7 +61,7 @@ export default function DashboardScreen() {
   }> = [
     {
       label: "Kho hàng",
-      sub: `${dataset?.products.length ?? 0} mã`,
+      sub: `${dataset?.products.length ?? 0} mã · ${trackedCount} quản tồn`,
       icon: "shippingbox.fill",
       route: "/inventory",
     },
@@ -67,7 +76,6 @@ export default function DashboardScreen() {
       sub: "Không đè data",
       icon: "externaldrive.fill",
       route: "/backup",
-      accent: true,
     },
     {
       label: "Server Render",
@@ -82,7 +90,10 @@ export default function DashboardScreen() {
     return Math.max(1, ...dash.chart.map((c) => c.revenue));
   }, [dash]);
 
+  // Dashboard chứa lời/két/nợ/vốn kho nên chỉ ADMIN (AdminOnlyGate chặn
+  // cả đường URL trực tiếp; tab Tổng quan cũng ẩn với SALES ở _layout).
   return (
+    <AdminOnlyGate>
     <ScreenContainer>
       <ToastBanner />
       <ScrollView
@@ -160,7 +171,8 @@ export default function DashboardScreen() {
                   {formatVnd(dash.netProfit)}
                 </Text>
                 <Text style={styles.kpiSubDark}>
-                  Vốn {formatVnd(dash.costOfGoods)} · Hôm nay {formatVnd(dash.profitToday)}
+                  Vốn {formatVnd(dash.costOfGoods)} · Chi tay {formatVnd(dash.expenses)} · Hôm nay{" "}
+                  {formatVnd(dash.profitToday)}
                 </Text>
               </View>
 
@@ -181,9 +193,6 @@ export default function DashboardScreen() {
                   {formatVnd(dash.debtTotal)}
                 </Text>
                 <Text style={[styles.kpiSub, { color: colors.muted }]}>Toàn thời gian</Text>
-                <Text style={[styles.kpiSub, { color: colors.muted }]}>
-                  Chi phí kỳ này: {formatVnd(dash.expenses)}
-                </Text>
               </View>
             </View>
 
@@ -228,7 +237,7 @@ export default function DashboardScreen() {
                   <Text style={[styles.kvValue, { color: colors.primary }]}>{formatVnd(dash.potentialValue)}</Text>
                 </View>
                 <View style={styles.kvRow}>
-                  <Text style={[styles.kvLabel, { color: colors.muted }]}>Mã hàng / Hết tồn</Text>
+                  <Text style={[styles.kvLabel, { color: colors.muted }]}>Mã quản tồn / Hết tồn</Text>
                   <Text style={[styles.kvValue, { color: colors.foreground }]}>
                     {dash.itemCount} mã ·{" "}
                     <Text style={{ color: dash.outOfStockCount > 0 ? colors.warning : colors.success }}>
@@ -299,6 +308,7 @@ export default function DashboardScreen() {
         )}
       </ScrollView>
     </ScreenContainer>
+    </AdminOnlyGate>
   );
 }
 

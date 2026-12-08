@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
+import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
@@ -44,7 +45,9 @@ export default function SettingsScreen() {
     };
   }, [dataset, period]);
 
+  // Đối chiếu chứa lời ròng/số dư nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
   return (
+    <AdminOnlyGate>
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
@@ -109,6 +112,7 @@ export default function SettingsScreen() {
         ) : null}
       </ScrollView>
     </ScreenContainer>
+    </AdminOnlyGate>
   );
 }
 

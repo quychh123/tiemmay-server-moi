@@ -1728,7 +1728,11 @@ export function computeDashboardSummary(
   const potentialValue = products
     .filter(isStockCounted)
     .reduce((s, p) => s + toIntVnd(p.price) * toIntVnd(p.qty), 0);
-  const itemCount = products.filter((p) => p.kind !== "cuong_luc").length;
+  // Mã quản tồn = đúng tập tính tiền (isStockTracked: trừ cường lực + SIM +
+  // dịch vụ — các món bán theo lượt, không quản tồn theo số lượng). Code cũ
+  // chỉ trừ cường lực nên đếm thừa SIM (live 35 thay vì 33) trong khi Vốn
+  // nằm trong kho / Giá trị bán dự kiến trên cùng panel đã trừ cả SIM.
+  const itemCount = products.filter((p) => isStockTracked(p.kind)).length;
   const outOfStockCount = products.filter(
     (p) => p.status !== "da_ban" && isStockTracked(p.kind) && toIntVnd(p.qty) <= 0,
   ).length;

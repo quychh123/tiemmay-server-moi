@@ -13,6 +13,7 @@ import {
 import { MoneyInput } from "@/components/money-input";
 import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
+import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
@@ -111,7 +112,9 @@ export default function InventoryScreen() {
     setEditorOpen(false);
   }
 
+  // Kho chứa giá vốn/lời dự kiến từng món nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
   return (
+    <AdminOnlyGate>
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
@@ -336,6 +339,7 @@ export default function InventoryScreen() {
         </View>
       </Modal>
     </ScreenContainer>
+    </AdminOnlyGate>
   );
 }
 

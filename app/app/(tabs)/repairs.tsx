@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -17,8 +17,8 @@ import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
-import * as Auth from "@/lib/_core/auth";
 import {
   buildTicketOrderLinks,
   formatDisplayDate,
@@ -86,7 +86,10 @@ export default function RepairsScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
   const { dataset, syncing, notify, refreshState, createTicket, updateTicket, updateTicketStatus, addTicketPayment, cancelTicket, deleteTicket } = useStore();
-  const [isAdmin, setIsAdmin] = useState(false);
+  // SALES xem phiếu nhưng KHÔNG thấy giá gốc/lời và không tạo/sửa/trả máy/
+  // thu tiền phiếu (các mutation đó server chỉ cho ADMIN; thu nợ phiếu đã
+  // trả máy thì đi qua tab Đơn hàng). Xem _layout: SALES có tab Sửa chữa.
+  const { isAdmin } = useIsAdmin();
 
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | TicketStatus>("all");
@@ -148,10 +151,6 @@ export default function RepairsScreen() {
   // nhưng Alert.alert là no-op trên web (react-native-web 0.21.4:
   // `static alert() {}`) nên bấm "Xóa phiếu" không hiện gì cả.
   const [deleteTarget, setDeleteTarget] = useState<RepairTicket | null>(null);
-
-  useEffect(() => {
-    Auth.getLocalUserInfo().then((user) => setIsAdmin(user?.role === "ADMIN"));
-  }, []);
 
   // Toàn bộ linh kiện/pin/phụ kiện còn trong kho
   const warehouseParts = useMemo(() => {
@@ -459,33 +458,38 @@ export default function RepairsScreen() {
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.pageTitle, { color: colors.foreground }]}>Phiếu sửa chữa</Text>
             <Text style={{ color: colors.muted, fontSize: 12 }}>
-              Phân biệt rõ linh kiện trong kho (tự trừ tồn) và ngoài kho · Kèm giá gốc & giá thay
+              Phân biệt rõ linh kiện trong kho (tự trừ tồn) và ngoài kho
+              {isAdmin ? " · Kèm giá gốc & giá thay" : ""}
             </Text>
           </View>
-          <Pressable onPress={openCreateModal} style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
-            <IconSymbol name="plus" size={16} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>Thêm phiếu</Text>
-          </Pressable>
+          {isAdmin ? (
+            <Pressable onPress={openCreateModal} style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
+              <IconSymbol name="plus" size={16} color="#FFFFFF" />
+              <Text style={styles.primaryBtnText}>Thêm phiếu</Text>
+            </Pressable>
+          ) : null}
         </View>
 
-        <Pressable
-          onPress={openCreateModal}
-          style={({ pressed }) => [
-            styles.addTicketBanner,
-            {
-              backgroundColor: colors.primary,
-              borderColor: colors.primary,
-              opacity: pressed ? 0.8 : 1,
-            },
-          ]}
-        >
-          <IconSymbol name="plus" size={19} color="#FFFFFF" />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.addTicketBannerTitle}>+ THÊM PHIẾU TIẾP NHẬN</Text>
-            <Text style={styles.addTicketBannerSub}>Nhập máy mới, khách hàng và linh kiện sửa chữa</Text>
-          </View>
-          <IconSymbol name="chevron.right" size={18} color="#FFFFFF" />
-        </Pressable>
+        {isAdmin ? (
+          <Pressable
+            onPress={openCreateModal}
+            style={({ pressed }) => [
+              styles.addTicketBanner,
+              {
+                backgroundColor: colors.primary,
+                borderColor: colors.primary,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <IconSymbol name="plus" size={19} color="#FFFFFF" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.addTicketBannerTitle}>+ THÊM PHIẾU TIẾP NHẬN</Text>
+              <Text style={styles.addTicketBannerSub}>Nhập máy mới, khách hàng và linh kiện sửa chữa</Text>
+            </View>
+            <IconSymbol name="chevron.right" size={18} color="#FFFFFF" />
+          </Pressable>
+        ) : null}
 
         <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <IconSymbol name="magnifyingglass" size={18} color={colors.muted} />
@@ -593,9 +597,11 @@ export default function RepairsScreen() {
 
                   <View style={{ alignItems: "flex-end", gap: 2 }}>
                     <Text style={[styles.priceText, { color: colors.foreground }]}>{formatVnd(t.price)}</Text>
-                    <Text style={{ color: colors.muted, fontSize: 11 }}>
-                      Giá gốc: {formatVnd(partsCost)} · Lời: {formatVnd(expectedProfit)}
-                    </Text>
+                    {isAdmin ? (
+                      <Text style={{ color: colors.muted, fontSize: 11 }}>
+                        Giá gốc: {formatVnd(partsCost)} · Lời: {formatVnd(expectedProfit)}
+                      </Text>
+                    ) : null}
                     {sum.balanceDue > 0 ? (
                       <Text style={{ color: colors.warning, fontSize: 12, fontWeight: "700" }}>
                         Còn thiếu {formatVnd(sum.balanceDue)}
@@ -631,13 +637,22 @@ export default function RepairsScreen() {
                             {p.name}
                           </Text>
                           <Text style={{ color: colors.muted, fontSize: 11, fontVariant: ["tabular-nums"] }}>
-                            Gốc {formatVnd(p.cost)} → Thay{" "}
-                            <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(p.sale)}</Text>
-                            {" · "}
-                            <Text style={{ color: partProfit >= 0 ? colors.success : colors.error, fontWeight: "700" }}>
-                              {partProfit >= 0 ? "+" : ""}
-                              {formatVnd(partProfit)}
-                            </Text>
+                            {isAdmin ? (
+                              <>
+                                Gốc {formatVnd(p.cost)} → Thay{" "}
+                                <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(p.sale)}</Text>
+                                {" · "}
+                                <Text style={{ color: partProfit >= 0 ? colors.success : colors.error, fontWeight: "700" }}>
+                                  {partProfit >= 0 ? "+" : ""}
+                                  {formatVnd(partProfit)}
+                                </Text>
+                              </>
+                            ) : (
+                              <>
+                                Thay{" "}
+                                <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(p.sale)}</Text>
+                              </>
+                            )}
                           </Text>
                         </View>
                       );
@@ -659,7 +674,7 @@ export default function RepairsScreen() {
                 ) : null}
 
                 <View style={styles.actionRow}>
-                  {t.status !== "da_tra" && t.status !== "cancelled" ? (
+                  {isAdmin && t.status !== "da_tra" && t.status !== "cancelled" ? (
                     <Pressable
                       disabled={syncing}
                       onPress={() => openEditModal(t)}
@@ -671,7 +686,7 @@ export default function RepairsScreen() {
                     </Pressable>
                   ) : null}
 
-                  {nextStatus && nextStatus !== "da_tra" ? (
+                  {isAdmin && nextStatus && nextStatus !== "da_tra" ? (
                     <Pressable
                       disabled={syncing}
                       onPress={() => updateTicketStatus({ ticketId: t.id, status: nextStatus })}
@@ -683,7 +698,7 @@ export default function RepairsScreen() {
                     </Pressable>
                   ) : null}
 
-                  {t.status !== "da_tra" && t.status !== "cancelled" ? (
+                  {isAdmin && t.status !== "da_tra" && t.status !== "cancelled" ? (
                     <Pressable
                       onPress={() => {
                         setReturnTarget(t);
@@ -714,7 +729,7 @@ export default function RepairsScreen() {
                       >
                         <Text style={styles.actBtnWhite}>Thu nốt nợ ở Đơn hàng</Text>
                       </Pressable>
-                    ) : (
+                    ) : isAdmin ? (
                       <Pressable
                         onPress={() => {
                           setPayTarget(t);
@@ -725,7 +740,7 @@ export default function RepairsScreen() {
                       >
                         <Text style={styles.actBtnWhite}>{t.status === "da_tra" ? "Thu nợ" : "Khách trả trước"}</Text>
                       </Pressable>
-                    )
+                    ) : null
                   ) : null}
 
                   {isAdmin && t.status !== "cancelled" ? (

@@ -4,18 +4,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
-import { useEffect, useState } from "react";
-import * as Auth from "@/lib/_core/auth";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 
 export default function TabLayout() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const bottomPadding = Platform.OS === "web" ? 10 : Math.max(insets.bottom, 8);
   const tabBarHeight = 60 + bottomPadding;
-  const [isAdmin, setIsAdmin] = useState(false);
-  useEffect(() => {
-    Auth.getLocalUserInfo().then((user) => setIsAdmin(user?.role === "ADMIN"));
-  }, []);
+  // Quyền tab (08/12, luật cũ): SALES chỉ còn Bán nhanh / Đơn hàng / Sửa
+  // chữa. Tổng quan (Dashboard: lời, két, nợ, vốn kho) và Sổ quỹ chỉ ADMIN.
+  // Sửa chữa trước đây ẩn với SALES là sai luật — SALES xem phiếu (không
+  // thấy giá gốc/lời, xem repairs.tsx) để bán + thu nợ qua Đơn hàng.
+  // Chưa đọc xong role thì hiện đủ tab để ADMIN không bị lóe mất tab.
+  const { isAdmin, roleLoaded } = useIsAdmin();
+  const hideAdminTab = roleLoaded && !isAdmin;
 
   return (
     <Tabs
@@ -49,6 +51,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
+          href: hideAdminTab ? null : undefined,
           title: "Tổng quan",
           tabBarIcon: ({ color }) => <IconSymbol size={23} name="house.fill" color={color} />,
         }}
@@ -63,7 +66,6 @@ export default function TabLayout() {
       <Tabs.Screen
         name="repairs"
         options={{
-          href: isAdmin ? undefined : null,
           title: "Sửa chữa",
           tabBarIcon: ({ color }) => <IconSymbol size={23} name="wrench.and.screwdriver.fill" color={color} />,
         }}
@@ -78,7 +80,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="cashbook"
         options={{
-          href: isAdmin ? undefined : null,
+          href: hideAdminTab ? null : undefined,
           title: "Sổ quỹ",
           tabBarIcon: ({ color }) => <IconSymbol size={23} name="banknote.fill" color={color} />,
         }}
