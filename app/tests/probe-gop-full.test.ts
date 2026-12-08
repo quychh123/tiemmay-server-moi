@@ -200,7 +200,7 @@ describe("PROBE-D: no toan thoi gian khong doi khi chuyen thang", () => {
 });
 
 describe("PROBE-E: OTA tu dong (performAutomaticUpdate)", () => {
-  it("co OTA -> fetch + xoa phien + reload, KHONG goi manifest", async () => {
+  it("co OTA -> fetch + GIU phien + reload, KHONG goi manifest (sua 08/12: ve man PIN chi-nhap-PIN)", async () => {
     updatesMocks.checkForUpdateAsync.mockResolvedValue({ isAvailable: true });
     const fetchSpy = vi.fn(async () => {
       throw new Error("manifest must not be called when OTA is available");
@@ -210,7 +210,7 @@ describe("PROBE-E: OTA tu dong (performAutomaticUpdate)", () => {
     const r = await performAutomaticUpdate((p) => phases.push(p));
     expect(r).toEqual({ status: "updated" });
     expect(updatesMocks.fetchUpdateAsync).toHaveBeenCalledTimes(1);
-    expect(authMocks.removeLocalSessionToken).toHaveBeenCalledTimes(1);
+    expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
     expect(updatesMocks.reloadAsync).toHaveBeenCalledTimes(1);
     expect(phases).toEqual(["checking", "downloading"]);
     expect(fetchSpy).not.toHaveBeenCalled();

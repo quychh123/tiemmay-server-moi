@@ -36,6 +36,7 @@ import {
   APP_CODE_VERSION,
   applyAvailableExpoUpdate,
   checkRenderAppVersion,
+  decideUpdatePath,
   formatApkSize,
   getInstalledVersionInfo,
   isNewerServerVersion,
@@ -160,13 +161,30 @@ describe("getInstalledVersionInfo / formatApkSize", () => {
   });
 });
 
-describe("prepareForUpdateRestart — ra màn PIN sau cập nhật", () => {
-  it("xóa đủ 4 khóa phiên cục bộ để InternalAuthGate hiện màn đăng nhập + PIN", async () => {
+describe("prepareForUpdateRestart — ra màn PIN sau cập nhật (GIỮ PHIÊN, sửa 08/12)", () => {
+  it("GIỮ phiên: không xóa token/user info — reload xong gate mặc định khóa nên về màn PIN chỉ-nhập-PIN, không phải đăng nhập lại đầy đủ", async () => {
     await prepareForUpdateRestart();
-    expect(authMocks.removeLocalSessionToken).toHaveBeenCalledTimes(1);
-    expect(authMocks.clearLocalUserInfo).toHaveBeenCalledTimes(1);
-    expect(authMocks.removeSessionToken).toHaveBeenCalledTimes(1);
-    expect(authMocks.clearUserInfo).toHaveBeenCalledTimes(1);
+    expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
+    expect(authMocks.clearLocalUserInfo).not.toHaveBeenCalled();
+    expect(authMocks.removeSessionToken).not.toHaveBeenCalled();
+    expect(authMocks.clearUserInfo).not.toHaveBeenCalled();
+  });
+});
+
+describe("decideUpdatePath — 1 luật chọn đường cập nhật (08/12, đợt VC17)", () => {
+  const installedVC15 = { version: "2026.12.08.0804", versionCode: 15 };
+  it("có OTA -> đi OTA, không nhìn manifest nữa (kể cả khi manifest báo VC mới)", () => {
+    expect(decideUpdatePath({ otaAvailable: true, server: MANIFEST_VC16, installed: installedVC15 })).toBe("ota");
+  });
+  it("không OTA + versionCode manifest mới hơn -> mới hiện link tải", () => {
+    expect(decideUpdatePath({ otaAvailable: false, server: MANIFEST_VC16, installed: installedVC15 })).toBe("native-required");
+  });
+  it("không OTA + cùng versionCode -> báo đã mới nhất, KHÔNG hiện link (thay đổi chỉ-JS đang chờ OTA, kể cả khi chuỗi version khác)", () => {
+    expect(decideUpdatePath({ otaAvailable: false, server: { ...MANIFEST_VC16, versionCode: 15 }, installed: installedVC15 })).toBe("up-to-date");
+    expect(decideUpdatePath({ otaAvailable: false, server: MANIFEST_VC14, installed: installedVC15 })).toBe("up-to-date");
+  });
+  it("không OTA + không có manifest -> đã mới nhất", () => {
+    expect(decideUpdatePath({ otaAvailable: false, server: null, installed: installedVC15 })).toBe("up-to-date");
   });
 });
 
@@ -175,11 +193,12 @@ describe("applyAvailableExpoUpdate — OTA cũng qua màn PIN", () => {
     expect(await applyAvailableExpoUpdate()).toBe("none");
     expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
   });
-  it("có OTA -> fetch + xóa phiên + reload", async () => {
+  it("có OTA -> fetch + GIỮ phiên + reload (về màn PIN chỉ-nhập-PIN, không đăng nhập lại)", async () => {
     updatesMocks.checkForUpdateAsync.mockResolvedValue({ isAvailable: true });
     expect(await applyAvailableExpoUpdate()).toBe("updated");
     expect(updatesMocks.fetchUpdateAsync).toHaveBeenCalledTimes(1);
-    expect(authMocks.removeLocalSessionToken).toHaveBeenCalledTimes(1);
+    expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
+    expect(authMocks.clearLocalUserInfo).not.toHaveBeenCalled();
     expect(updatesMocks.reloadAsync).toHaveBeenCalledTimes(1);
   });
   it("có OTA -> báo phase 'downloading' trước khi fetch", async () => {
@@ -195,13 +214,13 @@ describe("applyAvailableExpoUpdate — OTA cũng qua màn PIN", () => {
 });
 
 describe("performAutomaticUpdate — luồng TỰ ĐỘNG, không còn tải APK + cài thủ công", () => {
-  it("có OTA -> 'updated': fetch + xóa phiên + reload, KHÔNG gọi manifest", async () => {
+  it("có OTA -> 'updated': fetch + GIỮ phiên + reload, KHÔNG gọi manifest", async () => {
     updatesMocks.checkForUpdateAsync.mockResolvedValue({ isAvailable: true });
     const phases: string[] = [];
     const r = await performAutomaticUpdate((p) => phases.push(p));
     expect(r).toEqual({ status: "updated" });
     expect(updatesMocks.fetchUpdateAsync).toHaveBeenCalledTimes(1);
-    expect(authMocks.removeLocalSessionToken).toHaveBeenCalledTimes(1);
+    expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
     expect(updatesMocks.reloadAsync).toHaveBeenCalledTimes(1);
     expect(phases).toEqual(["checking", "downloading"]);
     expect(updatesMocks.checkForUpdateAsync).toHaveBeenCalledTimes(1);

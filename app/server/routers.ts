@@ -40,7 +40,7 @@ import {
   listTransactions,
   matchIncomingTransaction,
 } from "./bankopenapi";
-import { authenticateInternal, changeInternalCredentials, createInitialInternalUsers, getInternalUserCount, isAuthConfigured, issueInternalSession, LegacyServerUnreachableError, migrateLegacyAccount, revokeInternalSession } from "./internal-auth";
+import { authenticateInternal, changeInternalCredentials, createInitialInternalUsers, getInternalUserCount, isAuthConfigured, issueInternalSession, LegacyServerUnreachableError, migrateLegacyAccount, revokeInternalSession, switchAccountByPin } from "./internal-auth";
 
 const paymentMethodEnum = z.enum(["tien_mat", "chuyen_khoan"]);
 const productKindEnum = z.enum([
@@ -110,6 +110,18 @@ export const appRouter = router({
         if (error instanceof LegacyServerUnreachableError) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error.message });
         console.error("[InternalAuth] Migrate legacy failed", error);
         throw new Error(error instanceof Error ? error.message : "Không thể chuyển tài khoản cũ");
+      }
+    }),
+    // Đổi tài khoản bằng PIN (08/12, đợt VC17): cần ĐANG đăng nhập 1 tài
+    // khoản hợp lệ (internalProcedure) rồi mới được đổi — PIN 4 số của
+    // tài khoản đích kiểm tra qua server, đúng thì cấp token mới cho tài
+    // khoản đích. Không mật khẩu, không liệt kê tài khoản.
+    switchByPin: internalProcedure.input(z.object({ username: z.string().min(1), pin: z.string().regex(/^\d{4}$/) })).mutation(async ({ input }) => {
+      try {
+        return await switchAccountByPin(input);
+      } catch (error) {
+        console.error("[InternalAuth] Switch account failed", error);
+        throw new Error(error instanceof Error ? error.message : "Không thể đổi tài khoản");
       }
     }),
     me: publicProcedure.query(async ({ ctx }) => {

@@ -1,10 +1,20 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { trpc } from "@/lib/trpc";
 import { useStore } from "@/lib/store-provider";
 import * as Auth from "@/lib/_core/auth";
 import { useColors } from "@/hooks/use-colors";
+import {
+  pinAfterFail,
+  pinLockRemainingMs,
+  removeSavedAccount,
+  removeSavedToken,
+  setSavedToken,
+  shouldLockOnReturn,
+  upsertSavedAccount,
+  type SavedAccount,
+} from "@/lib/account-switch";
 
 const LOGIN_BG = "#F6F5F2";
 const LOGIN_TEXT = "#111827";
@@ -18,6 +28,22 @@ const Field = (p: any) => <TextInput {...p} placeholderTextColor={LOGIN_MUTED} s
 // Đường đăng nhập legacy qua máy chủ cũ đã cắt hẳn (07/12): nó fetch thẳng
 // /api/login của máy chủ cũ từ trình duyệt, máy chủ cũ không trả header CORS
 // nên trình duyệt chặn và app hiện "Failed to fetch".
+//
+// ĐỔI TÀI KHOẢN + KHÓA PIN (08/12, đợt VC17 — y app cũ, PIN kiểm tra qua
+// server, không lưu PIN trên máy):
+// - Thanh trên cùng có nút "Đổi tài khoản" (hiện với MỌI tài khoản, kể cả
+//   SALES): bấm -> màn switcher liệt kê tài khoản đã đăng nhập trên máy
+//   này -> bấm tài khoản khác -> nhập PIN của tài khoản đó -> đổi.
+//   Đổi bằng auth.switchByPin (PIN kiểm tra qua server, đúng thì cấp
+//   token mới); không nhập lại mật khẩu; token mỗi tài khoản giữ riêng
+//   trong map (lib/_core/auth) và KHÔNG BAO GIỜ kích hoạt trực tiếp.
+// - Đóng hẳn app / reload -> về màn PIN: cờ `locked` chỉ trong bộ nhớ,
+//   mặc định true mỗi lần gate mount có phiên hợp lệ (y app cũ: cờ
+//   `unlocked` trong bộ nhớ mất khi đóng app). Chạy nền quá 5 phút rồi
+//   quay lại cũng khóa lại (app cũ không có ngưỡng nền — ngưỡng 5 phút
+//   là quyết định mới của đợt này). Trong lúc khóa: KHÔNG render màn
+//   trong, KHÔNG nạp dữ liệu; token vẫn giữ nên mở khóa xong không cần
+//   nhập lại username/mật khẩu. Sai PIN 5 lần -> khóa 30 giây (y app cũ).
 export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -30,56 +56,250 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   const setup = trpc.auth.setup.useMutation();
   const migrate = trpc.auth.migrateLegacy.useMutation();
   const logout = trpc.auth.logout.useMutation();
+  const switchByPin = trpc.auth.switchByPin.useMutation();
   const [mode, setMode] = useState<"login" | "setup" | "migrate">("login");
   const [form, setForm] = useState({ username: "", password: "", pin: "" });
   const [sales, setSales] = useState({ username: "", displayName: "Nhân viên bán hàng", password: "", pin: "" });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Đổi tài khoản + khóa PIN
+  const [locked, setLocked] = useState(true);
+  const [view, setView] = useState<"app" | "switcher">("app");
+  const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
+  const [pinTarget, setPinTarget] = useState<SavedAccount | null>(null);
+  const [pinDigits, setPinDigits] = useState("");
+  const [pinError, setPinError] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinLockedUntil, setPinLockedUntil] = useState(0);
+  const pinBusyRef = useRef(false);
+  const pinLockedUntilRef = useRef(0);
+  const userRef = useRef<Auth.InternalUser | null>(null);
+  userRef.current = user;
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const token = await Auth.getLocalSessionToken();
-      if (!token) { if (!cancelled) setReady(true); return; }
+      if (!token) {
+        setSavedAccounts(await Auth.getSavedAccounts());
+        if (!cancelled) setReady(true);
+        return;
+      }
       const result = await meLocal.refetch();
       if (!cancelled) {
         if (result.data) {
           await Auth.setLocalUserInfo(result.data);
           setUser(result.data);
-          // Phiên đã lưu: token đã có nên nạp dữ liệu ngay — không thì
-          // Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null.
-          // Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số.
-          void refreshState();
+          // Mở lại app (đóng hẳn / reload) -> về màn PIN: KHÔNG nạp dữ
+          // liệu khi còn khóa (y cổng `_unlocked` của app cũ); nạp sau
+          // khi mở khóa bằng PIN.
+          setLocked(true);
+          // Giữ tài khoản + token hiện tại vào danh sách đã lưu trên máy.
+          const accounts = upsertSavedAccount(await Auth.getSavedAccounts(), result.data);
+          await Auth.setSavedAccounts(accounts);
+          await Auth.setSavedTokens(setSavedToken(await Auth.getSavedTokens(), result.data.username, token));
+          setSavedAccounts(accounts);
         } else {
           await Auth.removeLocalSessionToken();
           await Auth.clearLocalUserInfo();
+          setSavedAccounts(await Auth.getSavedAccounts());
         }
         setReady(true);
       }
     })().catch(async () => {
       await Auth.removeLocalSessionToken();
       await Auth.clearLocalUserInfo();
+      setSavedAccounts(await Auth.getSavedAccounts());
       if (!cancelled) setReady(true);
     });
     return () => { cancelled = true; };
   }, [meLocal.refetch, refreshState]);
 
+  // Chạy nền quá 5 phút rồi quay lại -> khóa lại (màn PIN). App cũ không
+  // có ngưỡng nền (chỉ khóa khi đóng hẳn); ngưỡng 5 phút là quyết định
+  // mới của đợt này. Chỉ ghi timestamp, không PIN/token.
+  useEffect(() => {
+    if (!user) return;
+    const onAppStateChange = async (state: string) => {
+      if (state === "background" || state === "inactive") {
+        await Auth.setBackgroundHiddenAt(Date.now());
+        return;
+      }
+      if (state === "active") {
+        const hiddenAt = await Auth.getBackgroundHiddenAt();
+        await Auth.setBackgroundHiddenAt(null);
+        if (shouldLockOnReturn(hiddenAt, Date.now()) && userRef.current) setLocked(true);
+      }
+    };
+    const sub = AppState.addEventListener("change", onAppStateChange);
+    let onVisible: (() => void) | null = null;
+    if (typeof document !== "undefined") {
+      onVisible = async () => {
+        if (!document.hidden) {
+          const hiddenAt = await Auth.getBackgroundHiddenAt();
+          await Auth.setBackgroundHiddenAt(null);
+          if (shouldLockOnReturn(hiddenAt, Date.now()) && userRef.current) setLocked(true);
+        } else {
+          await Auth.setBackgroundHiddenAt(Date.now());
+        }
+      };
+      document.addEventListener("visibilitychange", onVisible);
+    }
+    return () => {
+      sub.remove();
+      if (onVisible && typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [user]);
+
+  // Đếm ngược khóa tạm sau 5 lần sai PIN.
+  useEffect(() => {
+    if (!pinLockedUntil) return;
+    const t = setInterval(() => {
+      if (Date.now() >= pinLockedUntilRef.current) {
+        pinLockedUntilRef.current = 0;
+        setPinLockedUntil(0);
+        setPinError("");
+        clearInterval(t);
+      }
+    }, 1000);
+    return () => clearInterval(t);
+  }, [pinLockedUntil]);
+
   useEffect(() => { if (status.data && !status.data.configured) setMode("setup"); }, [status.data]);
   if (!ready || status.isLoading) return <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}><ActivityIndicator color={colors.primary} /></View>;
+
+  // Đăng xuất 1 tài khoản: revoke token hiện tại + xóa tài khoản đó khỏi
+  // danh sách/token đã lưu; tài khoản còn lại vẫn ở đó, vào lại bằng PIN.
+  // Còn tài khoản khác đã lưu -> về switcher; hết -> về màn đăng nhập.
+  const logoutCurrent = async () => {
+    const current = userRef.current;
+    try { await logout.mutateAsync(); } catch { /* token hết hạn rồi thì thôi */ }
+    const accounts = await Auth.getSavedAccounts();
+    const tokens = await Auth.getSavedTokens();
+    const remaining = current ? removeSavedAccount(accounts, current.username) : accounts;
+    await Auth.setSavedAccounts(remaining);
+    await Auth.setSavedTokens(current ? removeSavedToken(tokens, current.username) : tokens);
+    setSavedAccounts(remaining);
+    await Auth.removeLocalSessionToken();
+    await Auth.clearLocalUserInfo();
+    setUser(null);
+    setLocked(true);
+    setPinTarget(null);
+    setPinDigits("");
+    setPinError("");
+    setView(remaining.length > 0 ? "switcher" : "app");
+    setMode("login");
+    setForm({ username: "", password: "", pin: "" });
+    setNotice("");
+  };
+
+  // Mở khóa / đổi tài khoản bằng PIN (kiểm tra QUA SERVER):
+  // đúng PIN -> token mới cho tài khoản đích, vào app với đúng quyền của
+  // tài khoản đó; sai PIN -> đếm fail, 5 sai khóa 30 giây.
+  const submitPin = async (pin: string) => {
+    const target = pinTarget ?? (user ? { username: user.username, displayName: user.displayName, role: user.role } : null);
+    if (!target || pinBusyRef.current || pin.length !== 4) return;
+    const lockState = await Auth.getPinFailState();
+    const left = pinLockRemainingMs(lockState, Date.now());
+    if (left > 0) {
+      pinLockedUntilRef.current = lockState.lockedUntil;
+      setPinLockedUntil(lockState.lockedUntil);
+      setPinError(`Nhập sai nhiều lần. Thử lại sau ${Math.ceil(left / 1000)} giây`);
+      return;
+    }
+    pinBusyRef.current = true;
+    setPinBusy(true);
+    setPinError("");
+    try {
+      // Đang đăng xuất (không có phiên hiện tại): dùng token đã lưu của
+      // tài khoản đích làm Bearer cho lần gọi này; PIN vẫn kiểm tra qua
+      // server trước khi cấp token mới. Token đã lưu hết hạn -> về màn
+      // đăng nhập với tên điền sẵn.
+      if (!userRef.current) {
+        const tokens = await Auth.getSavedTokens();
+        const savedToken = tokens[target.username.trim().toLowerCase()];
+        if (savedToken) await Auth.setLocalSessionToken(savedToken);
+      }
+      const result = await switchByPin.mutateAsync({ username: target.username, pin });
+      await Auth.setLocalSessionToken(result.token);
+      await Auth.setLocalUserInfo(result.user);
+      const accounts = upsertSavedAccount(await Auth.getSavedAccounts(), result.user);
+      await Auth.setSavedAccounts(accounts);
+      await Auth.setSavedTokens(setSavedToken(await Auth.getSavedTokens(), result.user.username, result.token));
+      setSavedAccounts(accounts);
+      await Auth.clearPinFailState();
+      pinLockedUntilRef.current = 0;
+      setPinLockedUntil(0);
+      setUser(result.user);
+      setLocked(false);
+      setView("app");
+      setPinTarget(null);
+      setPinDigits("");
+      setPinError("");
+      void refreshState();
+    } catch (e) {
+      const now = Date.now();
+      const next = pinAfterFail(await Auth.getPinFailState(), now);
+      await Auth.setPinFailState(next);
+      setPinDigits("");
+      const lockedLeft = pinLockRemainingMs(next, now);
+      if (lockedLeft > 0) {
+        pinLockedUntilRef.current = next.lockedUntil;
+        setPinLockedUntil(next.lockedUntil);
+        setPinError(`Nhập sai nhiều lần. Thử lại sau ${Math.ceil(lockedLeft / 1000)} giây`);
+      } else {
+        setPinError("Mã PIN không đúng");
+      }
+      if (e instanceof Error && /UNAUTHORIZED|Internal Tiệm Máy login required/i.test(e.message)) {
+        setUser(null);
+        setMode("login");
+        setForm({ username: target.username, password: "", pin: "" });
+        setPinTarget(null);
+        setNotice("Phiên đã lưu hết hạn. Đăng nhập lại bằng mật khẩu.");
+      }
+    } finally {
+      pinBusyRef.current = false;
+      setPinBusy(false);
+    }
+  };
+
+  const onPinInput = (value: string) => {
+    const clean = value.replace(/\D/g, "").slice(0, 4);
+    setPinDigits(clean);
+    if (clean.length === 4) {
+      // Tránh submit dồn: submitPin tự chốt bằng pinBusyRef.
+      setTimeout(() => void submitPin(clean), 120);
+    }
+  };
+
   // Thanh tài khoản trên cùng: paddingTop = insets.top để không chui dưới
   // thanh trạng thái Android (edge-to-edge) làm nút "Đăng xuất" góc phải
   // bị cắt mép trên (VC13/VC14); tên dài thì co lại (flexShrink + 1 dòng),
   // nút Đăng xuất không bao giờ bị co/cắt (flexShrink 0).
-  if (user) return <View style={{ flex: 1 }}><View style={{ minHeight: 34, paddingTop: insets.top, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}><Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12, flexShrink: 1 }}>{user.displayName} · {user.role}</Text><Pressable style={{ flexShrink: 0 }} onPress={async () => { try { await logout.mutateAsync(); } finally { await Auth.removeLocalSessionToken(); await Auth.clearLocalUserInfo(); setUser(null); } }}><Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Đăng xuất</Text></Pressable></View>{children}</View>;
+  if (user && !locked && view === "app" && !pinTarget) return <View style={{ flex: 1 }}><View style={{ minHeight: 34, paddingTop: insets.top, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}><Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12, flexShrink: 1 }}>{user.displayName} · {user.role}</Text><Pressable style={{ flexShrink: 0 }} onPress={() => { setPinTarget(null); setPinDigits(""); setPinError(""); setView("switcher"); }}><Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Đổi tài khoản</Text></Pressable><Pressable style={{ flexShrink: 0 }} onPress={() => void logoutCurrent()}><Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Đăng xuất</Text></Pressable></View><View key={user.id} style={{ flex: 1 }}>{children}</View></View>;
+
+  // Màn đổi tài khoản: liệt kê tài khoản đã đăng nhập trên máy này.
+  // (!pinTarget: đã chọn tài khoản thì xuống màn PIN bên dưới.)
+  if (view === "switcher" && !pinTarget) {
+    return <ScrollView style={{ flex: 1, backgroundColor: LOGIN_BG }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24, maxWidth: 520, width: "100%", alignSelf: "center" }}><Text style={{ fontSize: 28, fontWeight: "800", color: LOGIN_TEXT }}>Đổi tài khoản</Text><Text style={{ marginTop: 6, color: LOGIN_MUTED }}>Chọn tài khoản rồi nhập mã PIN của tài khoản đó. Không cần nhập lại mật khẩu.</Text><View style={{ marginTop: 20, padding: 8, borderWidth: 1, borderRadius: 14, borderColor: LOGIN_BORDER, backgroundColor: LOGIN_SURFACE }}>{savedAccounts.length === 0 ? <Text style={{ padding: 12, color: LOGIN_MUTED }}>Chưa có tài khoản nào lưu trên máy này.</Text> : savedAccounts.map((a) => <Pressable key={a.username} onPress={() => { setPinTarget(a); setPinDigits(""); setPinError(""); }} style={{ padding: 14, borderBottomWidth: 1, borderBottomColor: LOGIN_BORDER }}><Text style={{ fontWeight: "800", color: LOGIN_TEXT }}>{a.displayName}{user && user.username === a.username ? " · đang dùng" : ""}</Text><Text style={{ marginTop: 2, color: LOGIN_MUTED, fontSize: 13 }}>{a.username} · {a.role}</Text></Pressable>)}</View><Pressable onPress={() => { setUser(null); setLocked(true); setPinTarget(null); setPinDigits(""); setPinError(""); setView("app"); setMode("login"); }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>Đăng nhập tài khoản khác</Text></Pressable>{user ? <Pressable onPress={() => setView("app")}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>‹ Quay lại</Text></Pressable> : null}</ScrollView>;
+  }
+
+  // Màn mã PIN: mở khóa sau khi mở lại app, hoặc vào tài khoản đã chọn ở
+  // màn đổi tài khoản. PIN kiểm tra qua server (auth.switchByPin).
+  const pinTargetUser = pinTarget ?? (user ? { username: user.username, displayName: user.displayName, role: user.role } : null);
+  if (pinTargetUser) {
+    const lockLeft = pinLockedUntil ? Math.max(0, pinLockedUntil - Date.now()) : 0;
+    return <ScrollView style={{ flex: 1, backgroundColor: LOGIN_BG }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24, maxWidth: 520, width: "100%", alignSelf: "center" }}><Text style={{ fontSize: 28, fontWeight: "800", color: LOGIN_TEXT }}>Nhập mã PIN</Text><Text style={{ marginTop: 6, color: LOGIN_MUTED }}>Mở khóa: {pinTargetUser.displayName} ({pinTargetUser.username} · {pinTargetUser.role})</Text><View style={{ marginTop: 20, padding: 16, borderWidth: 1, borderRadius: 14, borderColor: LOGIN_BORDER, backgroundColor: LOGIN_SURFACE }}><View style={{ flexDirection: "row", gap: 10, justifyContent: "center", marginTop: 6 }}>{[0, 1, 2, 3].map((i) => <View key={i} style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: i < pinDigits.length ? colors.primary : LOGIN_BORDER }} />)}</View><TextInput value={pinDigits} onChangeText={onPinInput} placeholder="••••" placeholderTextColor={LOGIN_MUTED} secureTextEntry keyboardType="number-pad" maxLength={4} autoFocus autoCapitalize="none" editable={!pinBusy && lockLeft <= 0} style={{ borderWidth: 1, borderColor: LOGIN_BORDER, borderRadius: 10, padding: 12, marginTop: 14, backgroundColor: LOGIN_INPUT, color: LOGIN_TEXT, textAlign: "center", fontSize: 18, letterSpacing: 8 }} /><Text style={{ color: colors.error, marginTop: 10 }}>{pinError}</Text>{lockLeft > 0 ? <Text style={{ color: colors.error, marginTop: 4 }}>Nhập sai nhiều lần. Thử lại sau {Math.ceil(lockLeft / 1000)} giây</Text> : null}<Pressable disabled={pinBusy || lockLeft > 0} onPress={() => void submitPin(pinDigits)} style={{ marginTop: 14, padding: 14, borderRadius: 10, backgroundColor: colors.primary, opacity: pinBusy || lockLeft > 0 ? 0.65 : 1 }}><Text style={{ color: "#fff", textAlign: "center", fontWeight: "800" }}>{pinBusy ? "Đang kiểm tra..." : "Mở khóa"}</Text></Pressable><View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 14 }}><Pressable onPress={() => void logoutCurrent()}><Text style={{ color: colors.primary }}>Quên PIN?</Text></Pressable><Pressable onPress={() => { setPinTarget(null); setPinDigits(""); setPinError(""); setView("switcher"); }}><Text style={{ color: colors.primary }}>Đổi tài khoản ›</Text></Pressable></View>{pinTarget ? <Pressable onPress={() => { setPinTarget(null); setPinDigits(""); setPinError(""); }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>‹ Quay lại</Text></Pressable> : null}</View></ScrollView>;
+  }
 
   const loginPending = submitting || login.isPending;
-  const submitLogin = async () => { if (loginPending) return; setSubmitting(true); try { setError(""); const result = await login.mutateAsync(form); await Auth.setLocalSessionToken(result.token); await Auth.setLocalUserInfo(result.user); setUser(result.user); /* Token đã lưu xong mới nạp dữ liệu (header tRPC đọc token theo từng request) — không thì Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null. Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số. */ void refreshState(); } catch (e) { setError(e instanceof Error ? e.message : "Đăng nhập thất bại"); } finally { setSubmitting(false); } };
+  const submitLogin = async () => { if (loginPending) return; setSubmitting(true); try { setError(""); const result = await login.mutateAsync(form); await Auth.setLocalSessionToken(result.token); await Auth.setLocalUserInfo(result.user); const accounts = upsertSavedAccount(await Auth.getSavedAccounts(), result.user); await Auth.setSavedAccounts(accounts); await Auth.setSavedTokens(setSavedToken(await Auth.getSavedTokens(), result.user.username, result.token)); setSavedAccounts(accounts); setUser(result.user); setLocked(false); setView("app"); setPinTarget(null); /* Token đã lưu xong mới nạp dữ liệu (header tRPC đọc token theo từng request) — không thì Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null. Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số. */ void refreshState(); } catch (e) { setError(e instanceof Error ? e.message : "Đăng nhập thất bại"); } finally { setSubmitting(false); } };
   const submitSetup = async () => { try { setError(""); await setup.mutateAsync({ admin: { ...form, displayName: "Quản trị viên" }, sales }); setMode("login"); setForm({ username: form.username, password: "", pin: "" }); } catch (e) { setError(e instanceof Error ? e.message : "Không thể khởi tạo tài khoản"); } };
   // Chuyển tài khoản cũ qua máy chủ mới (08/12): nhập tài khoản + mật khẩu
   // cũ (máy chủ cũ) + PIN 4 số mới cho máy chủ mới. Thành công -> về màn
   // đăng nhập với tên tài khoản điền sẵn, đăng nhập bằng mật khẩu cũ + PIN mới.
   const submitMigrate = async () => { if (submitting || migrate.isPending) return; setSubmitting(true); try { setError(""); setNotice(""); const result = await migrate.mutateAsync(form); setMode("login"); setForm({ username: result.username, password: "", pin: "" }); setNotice("Đã chuyển tài khoản qua máy chủ mới. Đăng nhập bằng mật khẩu cũ và PIN mới vừa đặt."); } catch (e) { setError(e instanceof Error ? e.message : "Không thể chuyển tài khoản cũ"); } finally { setSubmitting(false); } };
   const input = (key: keyof typeof form) => <Field value={form[key]} onChangeText={(v: string) => setForm((x) => ({ ...x, [key]: v }))} placeholder={mode === "migrate" ? (key === "pin" ? "PIN 4 số mới" : key === "password" ? "Mật khẩu cũ (máy chủ cũ)" : "Tên đăng nhập cũ") : key === "pin" ? "PIN 4 số" : key === "password" ? "Mật khẩu (tối thiểu 8 ký tự)" : "Tên đăng nhập"} secureTextEntry={key !== "username"} keyboardType={key === "pin" ? "number-pad" : "default"} autoCapitalize="none" />;
-  return <ScrollView style={{ flex: 1, backgroundColor: LOGIN_BG }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24, maxWidth: 520, width: "100%", alignSelf: "center" }}><Text style={{ fontSize: 28, fontWeight: "800", color: LOGIN_TEXT }}>Tiệm Máy</Text><Text style={{ marginTop: 6, color: LOGIN_MUTED }}>{mode === "setup" ? "Khởi tạo đúng 2 tài khoản nội bộ" : mode === "migrate" ? "Chuyển tài khoản cũ (máy chủ cũ) qua máy chủ mới" : "Đăng nhập nội bộ"}</Text>{status.data?.unavailable ? <Text style={{ marginTop: 12, padding: 12, borderRadius: 10, backgroundColor: "#FEF3C7", color: "#92400E" }}>Máy chủ chưa hoàn tất migration đăng nhập. Vui lòng chạy migration auth trên Render rồi bấm Làm mới.</Text> : null}<View style={{ marginTop: 20, padding: 16, borderWidth: 1, borderRadius: 14, borderColor: LOGIN_BORDER, backgroundColor: LOGIN_SURFACE }}><Text style={{ fontWeight: "800", color: LOGIN_TEXT }}>{mode === "setup" ? "ADMIN" : mode === "migrate" ? "Tài khoản cũ" : "Tài khoản"}</Text>{input("username")}{input("password")}{input("pin")}{mode === "migrate" ? <Text style={{ marginTop: 10, color: LOGIN_MUTED, fontSize: 13 }}>Mật khẩu cũ dùng để xác minh trên máy chủ cũ; sau khi chuyển, đăng nhập bằng mật khẩu cũ + PIN mới vừa đặt.</Text> : null}{mode === "setup" ? <><Text style={{ fontWeight: "800", color: LOGIN_TEXT, marginTop: 18 }}>SALES</Text><Field value={sales.username} onChangeText={(v: string) => setSales((x) => ({ ...x, username: v }))} placeholder="Tên đăng nhập SALES" autoCapitalize="none" /><Field value={sales.password} onChangeText={(v: string) => setSales((x) => ({ ...x, password: v }))} placeholder="Mật khẩu SALES" secureTextEntry /><Field value={sales.pin} onChangeText={(v: string) => setSales((x) => ({ ...x, pin: v }))} placeholder="PIN SALES 4 số" secureTextEntry keyboardType="number-pad" /></> : null}<Text style={{ color: colors.error, marginTop: 10 }}>{error}</Text>{notice ? <Text style={{ color: "#15803D", marginTop: 10 }}>{notice}</Text> : null}<Pressable disabled={mode === "login" && loginPending} onPress={mode === "setup" ? submitSetup : mode === "migrate" ? submitMigrate : submitLogin} style={{ marginTop: 14, padding: 14, borderRadius: 10, backgroundColor: colors.primary, opacity: mode === "login" && loginPending ? 0.65 : 1 }}><Text style={{ color: "#fff", textAlign: "center", fontWeight: "800" }}>{mode === "setup" ? "Tạo tài khoản" : mode === "migrate" ? (submitting || migrate.isPending ? "Đang chuyển..." : "Chuyển tài khoản") : loginPending ? "Đang đăng nhập..." : "Đăng nhập"}</Text></Pressable>{mode === "migrate" ? <Pressable onPress={() => { setMode("login"); setError(""); }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>Đã có tài khoản, đăng nhập</Text></Pressable> : null}{status.data?.configured && mode === "login" ? <Pressable onPress={() => { setMode("migrate"); setError(""); setNotice(""); setForm({ username: "", password: "", pin: "" }); }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>Chuyển tài khoản cũ qua</Text></Pressable> : null}{status.data?.configured && mode !== "migrate" ? <Pressable onPress={() => setMode(mode === "login" ? "setup" : "login")}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>{mode === "login" ? "Thiết lập lại?" : "Đã có tài khoản, đăng nhập"}</Text></Pressable> : null}</View></ScrollView>;
+  return <ScrollView style={{ flex: 1, backgroundColor: LOGIN_BG }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24, maxWidth: 520, width: "100%", alignSelf: "center" }}><Text style={{ fontSize: 28, fontWeight: "800", color: LOGIN_TEXT }}>Tiệm Máy</Text><Text style={{ marginTop: 6, color: LOGIN_MUTED }}>{mode === "setup" ? "Khởi tạo đúng 2 tài khoản nội bộ" : mode === "migrate" ? "Chuyển tài khoản cũ (máy chủ cũ) qua máy chủ mới" : "Đăng nhập nội bộ"}</Text>{status.data?.unavailable ? <Text style={{ marginTop: 12, padding: 12, borderRadius: 10, backgroundColor: "#FEF3C7", color: "#92400E" }}>Máy chủ chưa hoàn tất migration đăng nhập. Vui lòng chạy migration auth trên Render rồi bấm Làm mới.</Text> : null}<View style={{ marginTop: 20, padding: 16, borderWidth: 1, borderRadius: 14, borderColor: LOGIN_BORDER, backgroundColor: LOGIN_SURFACE }}><Text style={{ fontWeight: "800", color: LOGIN_TEXT }}>{mode === "setup" ? "ADMIN" : mode === "migrate" ? "Tài khoản cũ" : "Tài khoản"}</Text>{input("username")}{input("password")}{input("pin")}{mode === "migrate" ? <Text style={{ marginTop: 10, color: LOGIN_MUTED, fontSize: 13 }}>Mật khẩu cũ dùng để xác minh trên máy chủ cũ; sau khi chuyển, đăng nhập bằng mật khẩu cũ + PIN mới vừa đặt.</Text> : null}{mode === "setup" ? <><Text style={{ fontWeight: "800", color: LOGIN_TEXT, marginTop: 18 }}>SALES</Text><Field value={sales.username} onChangeText={(v: string) => setSales((x) => ({ ...x, username: v }))} placeholder="Tên đăng nhập SALES" autoCapitalize="none" /><Field value={sales.password} onChangeText={(v: string) => setSales((x) => ({ ...x, password: v }))} placeholder="Mật khẩu SALES" secureTextEntry /><Field value={sales.pin} onChangeText={(v: string) => setSales((x) => ({ ...x, pin: v }))} placeholder="PIN SALES 4 số" secureTextEntry keyboardType="number-pad" /></> : null}<Text style={{ color: colors.error, marginTop: 10 }}>{error}</Text>{notice ? <Text style={{ color: "#15803D", marginTop: 10 }}>{notice}</Text> : null}<Pressable disabled={mode === "login" && loginPending} onPress={mode === "setup" ? submitSetup : mode === "migrate" ? submitMigrate : submitLogin} style={{ marginTop: 14, padding: 14, borderRadius: 10, backgroundColor: colors.primary, opacity: mode === "login" && loginPending ? 0.65 : 1 }}><Text style={{ color: "#fff", textAlign: "center", fontWeight: "800" }}>{mode === "setup" ? "Tạo tài khoản" : mode === "migrate" ? (submitting || migrate.isPending ? "Đang chuyển..." : "Chuyển tài khoản") : loginPending ? "Đang đăng nhập..." : "Đăng nhập"}</Text></Pressable>{mode === "migrate" ? <Pressable onPress={() => { setMode("login"); setError(""); }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>Đã có tài khoản, đăng nhập</Text></Pressable> : null}{status.data?.configured && mode === "login" ? <Pressable onPress={() => { setMode("migrate"); setError(""); setNotice(""); setForm({ username: "", password: "", pin: "" }); }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>Chuyển tài khoản cũ qua</Text></Pressable> : null}{status.data?.configured && mode !== "migrate" ? <Pressable onPress={() => setMode(mode === "login" ? "setup" : "login")}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>{mode === "login" ? "Thiết lập lại?" : "Đã có tài khoản, đăng nhập"}</Text></Pressable> : null}{savedAccounts.length > 0 && mode === "login" ? <Pressable onPress={async () => { const u = await Auth.getLocalUserInfo(); if (u) { setUser(u); setLocked(true); setPinTarget(null); setView("app"); } }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>‹ Quay lại tài khoản đã lưu</Text></Pressable> : null}</View></ScrollView>;
 }

@@ -149,14 +149,14 @@ describe("checker CHK-D: no toan thoi gian khong doi khi chuyen thang", () => {
 });
 
 describe("checker CHK-E: OTA tu dong (khong duong cai APK)", () => {
-  it("co OTA -> fetch + xoa phien + reload, phase checking->downloading, KHONG goi manifest", async () => {
+  it("co OTA -> fetch + GIU phien + reload, phase checking->downloading, KHONG goi manifest (sua 08/12: ve man PIN chi-nhap-PIN)", async () => {
     updSpy.checkForUpdateAsync.mockResolvedValue({ isAvailable: true });
     const phases: string[] = [];
     const r = await performAutomaticUpdate((p) => phases.push(p));
     expect(r.status).toBe("updated");
     expect(updSpy.fetchUpdateAsync).toHaveBeenCalledTimes(1);
     expect(updSpy.reloadAsync).toHaveBeenCalledTimes(1);
-    expect(authSpy.removeLocalSessionToken).toHaveBeenCalled();
+    expect(authSpy.removeLocalSessionToken).not.toHaveBeenCalled();
     expect(phases).toEqual(["checking", "downloading"]);
     expect(globalThis.fetch).not.toHaveBeenCalled;
   });

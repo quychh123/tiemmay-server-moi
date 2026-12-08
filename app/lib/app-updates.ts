@@ -1,7 +1,6 @@
 import { Platform } from "react-native";
 import * as Application from "expo-application";
 import * as Updates from "expo-updates";
-import * as Auth from "@/lib/_core/auth";
 
 // normalizeRenderUrl: hàm thuần chuẩn hóa URL, dùng cho
 // checkRenderAppVersion. Cây mới không có lib/render-client (đường REST
@@ -167,20 +166,19 @@ export async function checkRenderAppVersion(baseUrl?: string): Promise<{
 /**
  * Chuẩn bị cho app khởi động lại / áp bản mới theo đúng luồng app cũ:
  * bấm Cập nhật -> (tải + áp bản mới) -> app ra MÀN HÌNH MÃ PIN -> nhập PIN
- * -> thấy phiên bản mới. Màn PIN là InternalAuthGate đã có sẵn (đăng nhập
- * tài khoản + PIN 4 số) — KHÔNG viết màn PIN mới. Xóa phiên cục bộ TRƯỚC
- * khi reload để lần mở sau app bắt buộc hiện màn đó.
+ * -> thấy phiên bản mới.
  *
- * Đánh đổi (ghi rõ cho checker/user): sau cập nhật phải nhập LẠI cả tên
- * đăng nhập + mật khẩu + PIN (không chỉ PIN như app cũ, vì app mới không
- * có màn mở khóa chỉ-PIN). Dữ liệu không mất — dữ liệu nằm trên máy chủ,
- * đăng nhập lại là thấy đủ.
+ * GIỮ PHIÊN (sửa 08/12, đợt VC17 — cùng đợt khóa PIN): KHÔNG xóa token /
+ * user info nữa. InternalAuthGate mặc định khóa (locked=true) mỗi lần
+ * mount có phiên hợp lệ nên reload xong app tự về màn PIN chỉ-nhập-PIN,
+ * token vẫn còn nên mở khóa xong không cần nhập lại username/mật khẩu.
+ * Bản cũ xóa sạch 4 khóa phiên nên reload xong phải đăng nhập lại đầy đủ
+ * (username + mật khẩu + PIN) — trái lời hứa "về màn PIN → thấy bản mới"
+ * và là 1 trong 2 nguyên nhân anh nói "nói 1 đường làm 1 đường khác".
+ * Hàm giữ lại để applyAvailableExpoUpdate không đổi chữ ký.
  */
 export async function prepareForUpdateRestart(): Promise<void> {
-  await Auth.removeLocalSessionToken();
-  await Auth.clearLocalUserInfo();
-  await Auth.removeSessionToken();
-  await Auth.clearUserInfo();
+  return Promise.resolve();
 }
 
 export async function applyAvailableExpoUpdate(
@@ -202,6 +200,31 @@ export type AutomaticUpdateResult =
   | { status: "up-to-date"; installed: InstalledVersionInfo }
   | { status: "native-required"; server: ServerAppVersion }
   | { status: "web"; newer: boolean; server: ServerAppVersion | null };
+
+/** 1 luật duy nhất chọn đường cập nhật (08/12, đợt VC17). */
+export type UpdatePath = "ota" | "native-required" | "up-to-date";
+
+/**
+ * Chọn đường cập nhật — OTA được kiểm tra TRƯỚC và ưu tiên; link tải APK
+ * chỉ hiện khi có thay đổi NATIVE thật (versionCode mới) VÀ không có OTA
+ * nào chở được:
+ * - OTA có -> đi OTA, không nhìn manifest nữa.
+ * - Không OTA + versionCode manifest mới hơn versionCode đã cài -> link tải.
+ * - Không OTA + cùng versionCode (kể cả chuỗi version/stamp khác — tức
+ *   thay đổi chỉ-JS đang chờ OTA) -> báo đã mới nhất, KHÔNG hiện link.
+ * Đây là chỗ chặn lỗi các đợt vừa rồi: bump versionCode manifest cho thay
+ * đổi chỉ-JS biến mọi bản JS mới thành "bản native mới" rồi đẩy user ra
+ * link tải, trong khi OTA chưa được publish bản đó.
+ */
+export function decideUpdatePath(input: {
+  otaAvailable: boolean;
+  server: ServerAppVersion | null;
+  installed: { version: string; versionCode?: number | null };
+}): UpdatePath {
+  if (input.otaAvailable) return "ota";
+  if (!input.server) return "up-to-date";
+  return isNewerServerVersion(input.server, input.installed) ? "native-required" : "up-to-date";
+}
 
 /**
  * Luồng cập nhật TỰ ĐỘNG (như app cũ — bấm nút làm mới là tự update):
@@ -246,8 +269,14 @@ export async function performAutomaticUpdate(
   // tắt, hoặc OTA lỗi — hoặc trong test khi reload bị mock.
   if (ota === "updated") return { status: "updated" };
   const checked = await checkRenderAppVersion();
-  if (checked.newer && checked.server) {
+  const installed = getInstalledVersionInfo();
+  const path = decideUpdatePath({
+    otaAvailable: false,
+    server: checked.server,
+    installed: { version: installed.codeVersion, versionCode: installed.versionCode },
+  });
+  if (path === "native-required" && checked.server) {
     return { status: "native-required", server: checked.server };
   }
-  return { status: "up-to-date", installed: getInstalledVersionInfo() };
+  return { status: "up-to-date", installed };
 }

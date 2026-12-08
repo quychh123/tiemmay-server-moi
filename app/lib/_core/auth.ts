@@ -1,6 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
-import { LOCAL_SESSION_TOKEN_KEY, LOCAL_USER_INFO_KEY, SESSION_TOKEN_KEY, USER_INFO_KEY } from "@/constants/oauth";
+import { LOCAL_BACKGROUND_AT_KEY, LOCAL_PIN_LOCK_KEY, LOCAL_SAVED_ACCOUNTS_KEY, LOCAL_SAVED_TOKENS_KEY, LOCAL_SESSION_TOKEN_KEY, LOCAL_USER_INFO_KEY, SESSION_TOKEN_KEY, USER_INFO_KEY } from "@/constants/oauth";
+import type { PinFailState, SavedAccount, SavedTokens } from "@/lib/account-switch";
 
 export type InternalUser = { id: number; username: string; displayName: string; role: "ADMIN" | "SALES" };
 export type User = { id: number; openId: string; name: string | null; email: string | null; loginMethod: string | null; lastSignedIn: Date; username?: string; displayName?: string; role?: "ADMIN" | "SALES" | "user" | "admin" };
@@ -33,3 +34,52 @@ export async function removeLocalSessionToken() { try { await remove(LOCAL_SESSI
 export async function getLocalUserInfo(): Promise<InternalUser | null> { try { const value = await get(LOCAL_USER_INFO_KEY); return value ? JSON.parse(value) : null; } catch { return null; } }
 export async function setLocalUserInfo(user: InternalUser) { await set(LOCAL_USER_INFO_KEY, JSON.stringify(user)); }
 export async function clearLocalUserInfo() { try { await remove(LOCAL_USER_INFO_KEY); } catch {} }
+
+// ---------- Đổi tài khoản 2 chiều bằng PIN (08/12, đợt VC17) ----------
+// Danh sách tài khoản đã lưu chỉ giữ username/displayName/role (KHÔNG mật
+// khẩu, KHÔNG PIN). Map token giữ riêng theo tài khoản; token trong map
+// không bao giờ được kích hoạt trực tiếp — mọi lần đổi đều qua
+// auth.switchByPin (PIN kiểm tra qua server) rồi ghi token mới đè lên.
+export async function getSavedAccounts(): Promise<SavedAccount[]> {
+  try {
+    const value = await get(LOCAL_SAVED_ACCOUNTS_KEY);
+    if (!value) return [];
+    const parsed = JSON.parse(value) as SavedAccount[];
+    return Array.isArray(parsed) ? parsed.filter((a) => a && typeof a.username === "string") : [];
+  } catch { return []; }
+}
+export async function setSavedAccounts(list: SavedAccount[]) { await set(LOCAL_SAVED_ACCOUNTS_KEY, JSON.stringify(list)); }
+export async function getSavedTokens(): Promise<SavedTokens> {
+  try {
+    const value = await get(LOCAL_SAVED_TOKENS_KEY);
+    if (!value) return {};
+    const parsed = JSON.parse(value) as SavedTokens;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch { return {}; }
+}
+export async function setSavedTokens(tokens: SavedTokens) { await set(LOCAL_SAVED_TOKENS_KEY, JSON.stringify(tokens)); }
+
+// ---------- Khóa PIN khi mở lại app (08/12) ----------
+export async function getPinFailState(): Promise<PinFailState> {
+  try {
+    const value = await get(LOCAL_PIN_LOCK_KEY);
+    if (!value) return { fails: 0, lockedUntil: 0 };
+    const parsed = JSON.parse(value) as PinFailState;
+    return { fails: typeof parsed.fails === "number" ? parsed.fails : 0, lockedUntil: typeof parsed.lockedUntil === "number" ? parsed.lockedUntil : 0 };
+  } catch { return { fails: 0, lockedUntil: 0 }; }
+}
+export async function setPinFailState(lock: PinFailState) { await set(LOCAL_PIN_LOCK_KEY, JSON.stringify(lock)); }
+export async function clearPinFailState() { try { await remove(LOCAL_PIN_LOCK_KEY); } catch {} }
+/** Mốc thời gian app chạy nền (ms); null = không ghi nhận. Chỉ timestamp. */
+export async function getBackgroundHiddenAt(): Promise<number | null> {
+  try {
+    const value = await get(LOCAL_BACKGROUND_AT_KEY);
+    if (!value) return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  } catch { return null; }
+}
+export async function setBackgroundHiddenAt(ts: number | null) {
+  if (ts === null) { try { await remove(LOCAL_BACKGROUND_AT_KEY); } catch {} return; }
+  await set(LOCAL_BACKGROUND_AT_KEY, String(ts));
+}

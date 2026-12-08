@@ -60,6 +60,17 @@ export const SESSION_TOKEN_KEY = "app_session_token";
 export const USER_INFO_KEY = "manus-runtime-user-info";
 export const LOCAL_SESSION_TOKEN_KEY = "tiemmay_local_session_token";
 export const LOCAL_USER_INFO_KEY = "tiemmay_local_user_info";
+// Đổi tài khoản 2 chiều bằng PIN (08/12, đợt VC17): danh sách tài khoản đã
+// đăng nhập trên máy này (chỉ username/displayName/role — KHÔNG mật khẩu,
+// KHÔNG PIN) + map token giữ riêng theo từng tài khoản. Token trong map
+// KHÔNG BAO GIỜ được kích hoạt trực tiếp — mọi lần đổi đều phải qua
+// auth.switchByPin (PIN kiểm tra qua server) rồi mới ghi token mới đè lên.
+export const LOCAL_SAVED_ACCOUNTS_KEY = "tiemmay_saved_accounts";
+export const LOCAL_SAVED_TOKENS_KEY = "tiemmay_saved_tokens";
+// Khóa PIN khi mở lại app (08/12): khóa tạm sau 5 lần sai PIN + mốc thời
+// gian app chạy nền (chỉ timestamp, không PIN/token).
+export const LOCAL_PIN_LOCK_KEY = "tiemmay_pin_lock";
+export const LOCAL_BACKGROUND_AT_KEY = "tiemmay_background_at";
 
 const encodeState = (value: string) => {
   if (typeof globalThis.btoa === "function") {

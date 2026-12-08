@@ -104,6 +104,58 @@ export async function revokeInternalSession(token: string | null | undefined) {
   await db.delete(internalSessions).where(eq(internalSessions.tokenHash, hashSessionToken(token)));
 }
 
+// =========================================================================
+// ĐỔI TÀI KHOẢN BẰNG PIN (08/12, đợt VC17 — y app cũ "ĐỔI TÀI KHOẢN" 2 chiều
+// bằng PIN giữ token, nhưng PIN kiểm tra QUA SERVER, không lưu PIN trên máy)
+// - Chỉ 1 endpoint dùng chung cho: đổi tài khoản, mở khóa PIN sau khi mở
+//   lại app (username = tài khoản hiện tại), vào lại tài khoản đã lưu sau
+//   khi đăng xuất 1 tài khoản.
+// - Đúng PIN -> cấp token MỚI cho tài khoản đích (dùng lại
+//   issueInternalSession); token cũ bị client ghi đè, không khôi phục được
+//   từ máy. Không revoke phiên cũ (khớp ngữ nghĩa auth.login: nhiều phiên
+//   cùng tồn tại, TTL 30 ngày).
+// - Sai PIN / không tồn tại -> 1 câu chung, không lộ tài khoản có tồn tại
+//   hay không. Không có endpoint liệt kê tài khoản (SALES không được thấy
+//   danh sách tài khoản trên server); danh sách "đã đăng nhập trên máy"
+//   chỉ lưu ở client.
+// =========================================================================
+export type SwitchAccountByPinDeps = {
+  findUser?: (username: string) => Promise<{
+    id: number;
+    username: string;
+    displayName: string;
+    role: InternalRole;
+    active: boolean;
+    pinHash: string;
+  } | null>;
+  issueSession?: (userId: number) => Promise<string>;
+};
+
+export async function switchAccountByPin(
+  input: { username: string; pin: string },
+  deps: SwitchAccountByPinDeps = {},
+) {
+  const username = input.username.trim().toLowerCase();
+  const findUser =
+    deps.findUser ??
+    (async (u: string) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database is not configured");
+      const rows = await db.select().from(internalUsers).where(eq(internalUsers.username, u)).limit(1);
+      return rows[0] ?? null;
+    });
+  const issueSession = deps.issueSession ?? issueInternalSession;
+  const account = await findUser(username);
+  if (!account || !account.active || !verifySecret(input.pin, account.pinHash)) {
+    throw new Error("Tên đăng nhập hoặc PIN không đúng");
+  }
+  const token = await issueSession(account.id);
+  return {
+    token,
+    user: { id: account.id, username: account.username, displayName: account.displayName, role: account.role },
+  } as const;
+}
+
 export async function changeInternalCredentials(userId: number, currentPassword: string, currentPin: string, password?: string, pin?: string) {
   const db = await getDb();
   if (!db) throw new Error("Database is not configured");
