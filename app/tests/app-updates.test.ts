@@ -147,10 +147,10 @@ describe("checkRenderAppVersion — gọi manifest máy chủ MỚI", () => {
 });
 
 describe("getInstalledVersionInfo / formatApkSize", () => {
-  it("Android VC15 + OTA 0804 hiện '1.0.0 (VC15)'", () => {
-    expect(APP_CODE_VERSION).toBe("2026.12.08.0804");
+  it("Android VC15 + OTA 1459 hiện '1.0.0 (VC15)'", () => {
+    expect(APP_CODE_VERSION).toBe("2026.12.08.1459");
     expect(getInstalledVersionInfo()).toEqual({
-      codeVersion: "2026.12.08.0804",
+      codeVersion: "2026.12.08.1459",
       versionCode: 15,
       display: "1.0.0 (VC15)",
     });
@@ -172,7 +172,7 @@ describe("prepareForUpdateRestart — ra màn PIN sau cập nhật (GIỮ PHIÊN
 });
 
 describe("decideUpdatePath — 1 luật chọn đường cập nhật (08/12, đợt VC17)", () => {
-  const installedVC15 = { version: "2026.12.08.0804", versionCode: 15 };
+  const installedVC15 = { version: "2026.12.08.1459", versionCode: 15 };
   it("có OTA -> đi OTA, không nhìn manifest nữa (kể cả khi manifest báo VC mới)", () => {
     expect(decideUpdatePath({ otaAvailable: true, server: MANIFEST_VC16, installed: installedVC15 })).toBe("ota");
   });
@@ -260,12 +260,19 @@ describe("performAutomaticUpdate — luồng TỰ ĐỘNG, không còn tải APK
     globalThis.fetch = vi.fn(async () => { throw new TypeError("Network request failed"); }) as unknown as typeof fetch;
     await expect(performAutomaticUpdate()).rejects.toThrow(/Không có mạng/);
   });
-  it("web + manifest VC16 -> {status:'web', newer:true} (tải lại trang là có bản mới)", async () => {
+  it("web + manifest moi hon stamp da cai (1500 > 1459) -> {status:'web', newer:true} (tải lại trang là có bản mới)", async () => {
     platformOS.current = "web";
-    mockFetchJson(200, MANIFEST_VC16);
+    mockFetchJson(200, { ...MANIFEST_VC16, version: "2026.12.08.1500" });
     const r = await performAutomaticUpdate();
     expect(r).toEqual({ status: "web", newer: true, server: expect.objectContaining({ versionCode: 16 }) });
     expect(updatesMocks.checkForUpdateAsync).not.toHaveBeenCalled();
+  });
+  it("web + manifest VC16 that (1346 < stamp da cai 1459) -> {status:'web', newer:false}", async () => {
+    platformOS.current = "web";
+    mockFetchJson(200, { ...MANIFEST_VC16, version: "2026.12.08.1346" });
+    const r = await performAutomaticUpdate();
+    expect(r.status).toBe("web");
+    if (r.status === "web") expect(r.newer).toBe(false);
   });
   it("web + manifest VC14 -> {status:'web', newer:false}", async () => {
     platformOS.current = "web";
