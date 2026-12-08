@@ -20,12 +20,12 @@
 export const TIEMMAY_APP_MANIFEST = {
   app: "tiemmay",
   // Stamp = APP_CODE_VERSION của bản build mới (xem app/lib/app-updates.ts).
-  version: "2026.12.07.2157",
+  version: "2026.12.08.0804",
   display: "1.0.0 (VC14)",
-  versionCode: 14,
-  url: "https://expo.dev/artifacts/eas/O3WdPHYS1_sroAbUc9sODVyICjCl0jBBtiHmTGEs28I.apk",
-  size: 54826190,
-  sha256: "f5eaae9590b22e4642b6d74aaa10ed8da83c54bd2358aa8c6bb151018efaedb5",
+  versionCode: 15,
+  url: "https://expo.dev/artifacts/eas/zrW1Llvf1z7qD67Z1Ik7mtvBNGDvzToRAHITnHSvqHk.apk",
+  size: 54800746,
+  sha256: "8fe50af39e862bb5e1f9dcc258d805692709273d94c1f97eb5a2f2121d7c7c0e",
   notes:
     "Bản 1.0.0 (VC14) — port fix legacy sang app mới (chạy máy chủ mới): " +
     "trả 1 phần tạo đơn liên kết (N5b), nợ toàn thời gian, tràn KPI Windows, " +
