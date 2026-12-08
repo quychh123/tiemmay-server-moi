@@ -17,6 +17,7 @@ import {
   deleteManualCashEntry,
   exportStoreBackupPayload,
   filterStateForRole,
+  filterPreviewForRole,
   listPreRestoreSnapshots,
   loadStoreState,
   previewStoreBackup,
@@ -445,9 +446,11 @@ export const appRouter = router({
     // Quyền cũ GET /api/backup (server.js:3525): cả 2 scope đều
     // xuất được sao lưu, file của scope ban đã lược vốn + ghi scope
     // "ban" — luật lọc nằm trong exportStoreBackupPayload theo role.
-    // Xem trước/khôi phục GIỮ ADMIN-only: xem trước mới trả cả số tài
-    // chính (lời/vốn/tồn) mà bản cũ chỉ trả số đếm; khôi phục cũ đã
-    // requireKhoRole (server.js:3623-3662).
+    // Xem trước (09/12, preview-sales-0812, V-1 đợt quyền-cũ): mở cho
+    // SALES như luật cũ (server.js:3603 /api/restore/preview chỉ auth,
+    // trả số đếm) — preview mới trả thêm số tài chính nên lọc qua
+    // filterPreviewForRole (ẩn lời/vốn/tồn, giữ số đếm + tiền thu).
+    // Khôi phục GIỮ ADMIN-only như cũ (server.js:3623-3662 requireKhoRole).
     exportBackup: internalProcedure
       .input(
         z.object({
@@ -473,17 +476,17 @@ export const appRouter = router({
         };
       }),
 
-    previewBackup: internalAdminProcedure
+    previewBackup: internalProcedure
       .input(
         z.object({
           rawText: z.string().min(2),
           password: z.string().optional(),
         }),
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
         const payload = decodeOrDecryptHqBackupNode(input.rawText, input.password);
         const preview = await previewStoreBackup(payload);
-        return preview;
+        return filterPreviewForRole(preview, ctx.internalUser?.role);
       }),
 
     applyBackup: internalAdminProcedure

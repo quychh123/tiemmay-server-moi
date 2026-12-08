@@ -628,6 +628,43 @@ export function stripCostsFromTicket<T extends { costTotal?: number; costBasisTo
   };
 }
 
+// Xem trước sao lưu cho SALES (09/12, đợt preview-sales-0812, V-1 của đợt
+// quyền-cũ): cùng 1 mẫu lọc với filterStateForRole — ADMIN trả nguyên vẹn,
+// SALES chỉ ẩn đúng các số lời/vốn/tồn, giữ số đếm + tiền thu:
+//  - ẨN: grossProfit / netProfit / vonBan / stockValue (cả incoming lẫn
+//    merged) — lời = doanh thu − vốn nên chỉ cần lộ 1 trong 2 là lộ lời.
+//  - GIỮ: diffs (chỉ số đếm món/đơn/phiếu/dòng tiền), revenue, thu, chiCash,
+//    allTimeBalance, debtTotal, reconciled, refunded/partialOrderCount —
+//    SALES đã thấy giá bán, dòng tiền, công nợ qua getState.
+//  - Ngoại lệ pin/linh_kien của luật cũ chỉ áp cho cost TỪNG món trong
+//    getState/export (xem filterStateForRole); preview chỉ có số tổng hợp,
+//    không có cost từng món nên không có gì để giữ — số tổng hợp lời/vốn
+//    ẩn hết. File SALES tự xuất vẫn giữ cost pin/linh_kien như cũ.
+//  - File scope "kho" (ADMIN xuất, đủ vốn) mà SALES xem trước cũng bị lọc
+//    ở đây, vì lọc tính trên số đã tính xong, không phụ thuộc scope file.
+export function filterPreviewForRole(
+  preview: BackupReconciliationPreview,
+  role: string | undefined | null,
+): BackupReconciliationPreview {
+  if (role === "ADMIN") return preview;
+  return {
+    ...preview,
+    incomingFinancials: {
+      ...preview.incomingFinancials,
+      grossProfit: 0,
+      netProfit: 0,
+      vonBan: 0,
+      stockValue: 0,
+    },
+    mergedFinancials: {
+      ...preview.mergedFinancials,
+      grossProfit: 0,
+      netProfit: 0,
+      stockValue: 0,
+    },
+  };
+}
+
 async function saveStoreState(next: StoreDataset, storeKey = DEFAULT_STORE_KEY): Promise<StoreDataset> {
   const expectedRev = toIntVnd(next.rev, 0);
   const bumped: StoreDataset = { ...next, rev: expectedRev + 1 };
