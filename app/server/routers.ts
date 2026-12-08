@@ -35,7 +35,7 @@ import {
   listTransactions,
   matchIncomingTransaction,
 } from "./bankopenapi";
-import { authenticateInternal, changeInternalCredentials, createInitialInternalUsers, getInternalUserCount, issueInternalSession, revokeInternalSession } from "./internal-auth";
+import { authenticateInternal, changeInternalCredentials, createInitialInternalUsers, getInternalUserCount, issueInternalSession, LegacyServerUnreachableError, migrateLegacyAccount, revokeInternalSession } from "./internal-auth";
 
 const paymentMethodEnum = z.enum(["tien_mat", "chuyen_khoan"]);
 const productKindEnum = z.enum([
@@ -63,7 +63,7 @@ export const appRouter = router({
   auth: router({
     setupStatus: publicProcedure.query(async () => {
       try {
-        return { configured: (await getInternalUserCount()) === 2, unavailable: false };
+        return { configured: (await getInternalUserCount()) >= 2, unavailable: false };
       } catch (error) {
         console.error("[InternalAuth] Database is not ready", error);
         return { configured: false, unavailable: true };
@@ -93,6 +93,19 @@ export const appRouter = router({
       if (!account) throw new Error("Tên đăng nhập, mật khẩu hoặc PIN không đúng");
       const token = await issueInternalSession(account.id);
       return { token, user: { id: account.id, username: account.username, displayName: account.displayName, role: account.role } };
+    }),
+    // Chuyển tài khoản cũ (máy chủ cũ) qua máy chủ mới (08/12): xác minh
+    // mật khẩu cũ server-to-server rồi INSERT role ADMIN bằng hash chuẩn
+    // mới. Public (chưa đăng nhập mới chuyển được) nhưng không liệt kê
+    // tài khoản: sai mật khẩu cũ -> 1 câu chung; username đã tồn tại -> từ chối.
+    migrateLegacy: publicProcedure.input(z.object({ username: z.string().min(3).max(64), password: z.string().min(1), pin: z.string().regex(/^\d{4}$/) })).mutation(async ({ input }) => {
+      try {
+        return await migrateLegacyAccount(input);
+      } catch (error) {
+        if (error instanceof LegacyServerUnreachableError) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error.message });
+        console.error("[InternalAuth] Migrate legacy failed", error);
+        throw new Error(error instanceof Error ? error.message : "Không thể chuyển tài khoản cũ");
+      }
     }),
     me: publicProcedure.query(async ({ ctx }) => {
       if (ctx.internalUser) return ctx.internalUser;

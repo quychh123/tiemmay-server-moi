@@ -106,3 +106,96 @@ export async function changeInternalCredentials(userId: number, currentPassword:
   }).where(eq(internalUsers.id, userId));
   return true;
 }
+
+// =========================================================================
+// CHUYỂN TÀI KHOẢN CŨ (máy chủ cũ hq-apple-server) QUA MÁY CHỦ MỚI (08/12)
+// Chỉ dùng để xác minh mật khẩu cũ: gọi server-to-server POST /api/login
+// của máy chủ cũ, KHÔNG ghi/sửa/xóa gì bên đó. Mật khẩu cũ được hash lại
+// bằng đúng hashSecret chuẩn mới (PBKDF2-SHA256 120k vòng) rồi mới INSERT;
+// PIN mới do chủ tự đặt lúc chuyển, không lấy từ máy chủ cũ (bên đó không
+// có PIN). Sai mật khẩu cũ -> 1 câu chung, không lộ tài khoản có tồn tại
+// hay không trên máy chủ cũ.
+// =========================================================================
+export const LEGACY_LOGIN_URL = "https://hq-apple-server.onrender.com/api/login";
+export const LEGACY_LOGIN_APP = "tiemmay";
+
+export class LegacyServerUnreachableError extends Error {
+  constructor() {
+    super("Không kết nối được máy chủ cũ, thử lại sau");
+    this.name = "LegacyServerUnreachableError";
+  }
+}
+
+/** Chỉ trả true khi máy chủ cũ xác nhận đúng tài khoản + mật khẩu (HTTP 2xx).
+ *  Mọi non-2xx (401 sai mật khẩu, 429 rate-limit, ...) đều là false.
+ *  Lỗi mạng/timeout -> ném LegacyServerUnreachableError (để phân biệt với
+ *  "sai mật khẩu" và không cộng dồn lần sai bên máy chủ cũ một cách vô ích). */
+export async function verifyLegacyCredentials(
+  username: string,
+  password: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
+  let res: Response;
+  try {
+    res = await fetchFn(LEGACY_LOGIN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, app: LEGACY_LOGIN_APP, password }),
+      signal: AbortSignal.timeout(100_000),
+    });
+  } catch {
+    throw new LegacyServerUnreachableError();
+  }
+  return res.ok;
+}
+
+export type MigrateLegacyDeps = {
+  verifyLegacy?: (username: string, password: string) => Promise<boolean>;
+  findUser?: (username: string) => Promise<{ username: string } | null>;
+  insertUser?: (row: { username: string; displayName: string; role: InternalRole; passwordHash: string; pinHash: string }) => Promise<void>;
+};
+
+/** Chuyển 1 tài khoản cũ qua máy chủ mới, role ADMIN. Thứ tự bắt buộc:
+ *  (1) username chưa tồn tại trên máy chủ mới -> (2) verify máy chủ cũ ->
+ *  (3) INSERT bằng hash chuẩn mới. deps chỉ để test (mock DB/fetch);
+ *  đường chạy thật luôn dùng getDb() + verifyLegacyCredentials(). */
+export async function migrateLegacyAccount(
+  input: { username: string; password: string; pin: string },
+  deps: MigrateLegacyDeps = {},
+) {
+  const username = input.username.trim().toLowerCase();
+  const verifyLegacy = deps.verifyLegacy ?? verifyLegacyCredentials;
+  const findUser =
+    deps.findUser ??
+    (async (u: string) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database is not configured");
+      const rows = await db.select().from(internalUsers).where(eq(internalUsers.username, u)).limit(1);
+      return rows[0] ?? null;
+    });
+  const insertUser =
+    deps.insertUser ??
+    (async (row: { username: string; displayName: string; role: InternalRole; passwordHash: string; pinHash: string }) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database is not configured");
+      await db.insert(internalUsers).values(row);
+    });
+  const existing = await findUser(username);
+  if (existing) throw new Error("Tài khoản đã tồn tại trên máy chủ mới");
+  let ok: boolean;
+  try {
+    ok = await verifyLegacy(username, input.password);
+  } catch (error) {
+    if (error instanceof LegacyServerUnreachableError) throw error;
+    throw new LegacyServerUnreachableError();
+  }
+  if (!ok) throw new Error("Tên đăng nhập hoặc mật khẩu cũ không đúng");
+  await insertUser({
+    username,
+    displayName: "Quản trị viên",
+    role: "ADMIN",
+    passwordHash: hashSecret(input.password),
+    pinHash: hashSecret(input.pin),
+  });
+  return { success: true, username } as const;
+}
