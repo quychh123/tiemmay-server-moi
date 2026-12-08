@@ -14,8 +14,8 @@ function normalizeRenderUrl(input: string): string {
 }
 
 // Phải tăng cùng manifest /api/tiemmay/version khi phát hành bản mới.
-// Bản đang cài (VC14, EAS 07/12) = 2026.12.07.2157.
-export const APP_CODE_VERSION = "2026.12.07.2157";
+// Bản đang cài (VC15, EAS 08/12) = 2026.12.08.0804.
+export const APP_CODE_VERSION = "2026.12.08.0804";
 
 // Manifest cập nhật nằm trên MÁY CHỦ MỚI (tiemmay-api), KHÔNG phải máy chủ
 // dữ liệu (renderConfig.baseUrl = máy chủ cũ 0749). Endpoint
@@ -219,7 +219,8 @@ export type AutomaticUpdateResult =
  *
  *  LƯU Ý (07/12): OTA chỉ chạy khi APK đã cài có chứa expo-updates runtime.
  *  VC13 đã có sẵn (plugin expo-updates trong app.config.ts từ bản gốc,
- *  channel production, runtimeVersion 1.0.0) nên KHÔNG cần cài lại APK để
+ *  channel production-moi (tách khỏi channel production của cây legacy từ
+ *  VC15), runtimeVersion 1.0.0) nên KHÔNG cần cài lại APK để
  *  nhận bản OTA này — bấm Cập nhật trên VC13 trở lên là tự update. Từ bản OTA này
  *  trở đi, mọi cập nhật JS sau đều tự động theo cùng đường này.
  */

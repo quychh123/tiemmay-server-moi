@@ -1,5 +1,5 @@
 import React from "react";
-import { Image, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { buildVietQrImageUrl, formatVnd, type StoreBankInfo } from "@/shared/money-engine";
 
@@ -9,11 +9,39 @@ interface VietQrModalProps {
   amount: number;
   content: string;
   onClose: () => void;
+  /** --- Bank Open API (mã QR động theo đơn) — khi có thì ưu tiên hiển thị --- */
+  /** Ảnh QR vẽ từ qr.payload do Bank Open API trả (data URL). */
+  boaQrImageDataUrl?: string | null;
+  /** Mã chuyển khoản TT... do Bank Open API cấp cho đơn này. */
+  boaCode?: string | null;
+  /** Trang thanh toán có sẵn của Bank Open API. */
+  boaHostedUrl?: string | null;
+  /** Bấm để đối soát: đã chuyển khoản chưa? */
+  onCheckPayment?: () => void;
+  checking?: boolean;
+  checkMessage?: string | null;
+  checkPaid?: boolean;
 }
 
-export function VietQrModal({ visible, bank, amount, content, onClose }: VietQrModalProps) {
+export function VietQrModal({
+  visible,
+  bank,
+  amount,
+  content,
+  onClose,
+  boaQrImageDataUrl,
+  boaCode,
+  boaHostedUrl,
+  onCheckPayment,
+  checking,
+  checkMessage,
+  checkPaid,
+}: VietQrModalProps) {
   const colors = useColors();
   const qrUrl = buildVietQrImageUrl(bank, amount, content);
+  // QR động Bank Open API ưu tiên; không có thì QR tĩnh sẵn có (img.vietqr.io).
+  const shownQr = boaQrImageDataUrl ?? qrUrl;
+  const shownContent = boaCode ?? content;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -21,9 +49,9 @@ export function VietQrModal({ visible, bank, amount, content, onClose }: VietQrM
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.title, { color: colors.foreground }]}>Mã VietQR chuyển khoản</Text>
           <Text style={[styles.amount, { color: colors.primary }]}>{formatVnd(amount)}</Text>
-          {qrUrl ? (
+          {shownQr ? (
             <View style={styles.qrFrame}>
-              <Image source={{ uri: qrUrl }} style={styles.qrImg} resizeMode="contain" />
+              <Image source={{ uri: shownQr }} style={styles.qrImg} resizeMode="contain" />
             </View>
           ) : (
             <Text style={[styles.empty, { color: colors.muted }]}>
@@ -38,9 +66,42 @@ export function VietQrModal({ visible, bank, amount, content, onClose }: VietQrM
               Số TK: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{bank?.account || "—"}</Text>
             </Text>
             <Text style={[styles.infoLine, { color: colors.muted }]}>
-              Nội dung: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{content}</Text>
+              Nội dung: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{shownContent}</Text>
             </Text>
+            {boaCode ? (
+              <Text style={[styles.infoLine, { color: colors.muted }]}>
+                Mã QR này chỉ dùng cho đơn này — tiền về sẽ tự khớp theo mã {boaCode}.
+              </Text>
+            ) : null}
           </View>
+          {onCheckPayment ? (
+            <>
+              <Pressable
+                disabled={checking}
+                onPress={onCheckPayment}
+                style={[styles.checkBtn, { borderColor: colors.primary, opacity: checking ? 0.6 : 1 }]}
+              >
+                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 14 }}>
+                  {checking ? "Đang kiểm tra..." : "Đã chuyển khoản? Kiểm tra"}
+                </Text>
+              </Pressable>
+              {checkMessage ? (
+                <Text
+                  style={[
+                    styles.checkMsg,
+                    { color: checkPaid ? "#16A34A" : colors.muted },
+                  ]}
+                >
+                  {checkMessage}
+                </Text>
+              ) : null}
+            </>
+          ) : null}
+          {boaHostedUrl ? (
+            <Pressable onPress={() => void Linking.openURL(boaHostedUrl)}>
+              <Text style={[styles.hostedLink, { color: colors.primary }]}>Mở trang thanh toán</Text>
+            </Pressable>
+          ) : null}
           <Pressable onPress={onClose} style={[styles.closeBtn, { backgroundColor: colors.primary }]}>
             <Text style={styles.closeBtnText}>Đóng mã QR</Text>
           </Pressable>
@@ -90,5 +151,14 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: "center",
   },
+  checkBtn: {
+    width: "100%",
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: "center",
+    borderWidth: 1,
+  },
+  checkMsg: { fontSize: 13, textAlign: "center" },
+  hostedLink: { fontSize: 13, fontWeight: "600" },
   closeBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
 });

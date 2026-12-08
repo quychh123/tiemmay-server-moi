@@ -15,6 +15,8 @@ import { ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { VietQrModal } from "@/components/vietqr-modal";
+import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
 import * as Auth from "@/lib/_core/auth";
@@ -54,6 +56,10 @@ export default function OrdersScreen() {
   const [payTicketRow, setPayTicketRow] = useState<TicketOnlyOrderRow | null>(null);
   const [payAmt, setPayAmt] = useState(0);
   const [payMethod, setPayMethod] = useState<PaymentMethod>("tien_mat");
+  // Bank Open API — mã VietQR động cho khoản thu nợ + kiểm tra tiền về.
+  // Chỉ tạo mã QR và kiểm tra; ghi sổ vẫn do Xác nhận thu làm.
+  const [payQrOpen, setPayQrOpen] = useState(false);
+  const bankQr = useBankPaymentQr();
 
   // Modal Hủy đơn
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
@@ -421,6 +427,7 @@ export default function OrdersScreen() {
         onRequestClose={() => {
           setPayOrder(null);
           setPayTicketRow(null);
+          bankQr.reset();
         }}
       >
         <View style={styles.modalBackdrop}>
@@ -448,11 +455,38 @@ export default function OrdersScreen() {
                 </Pressable>
               ))}
             </View>
+            {payMethod === "chuyen_khoan" && payAmt > 0 && bankQr.configured ? (
+              <Pressable
+                disabled={bankQr.creating}
+                onPress={async () => {
+                  const ref = payOrder?.ref ?? payTicketRow?.ref ?? "TIEMMAY";
+                  const result = await bankQr.createQr({
+                    amount: payAmt,
+                    ref,
+                    kind: "debt",
+                    description: `Thu nợ ${ref}`,
+                  });
+                  if (result) setPayQrOpen(true);
+                }}
+                style={[
+                  styles.methodBtn,
+                  { borderColor: colors.primary, backgroundColor: colors.primary, opacity: bankQr.creating ? 0.6 : 1 },
+                ]}
+              >
+                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>
+                  {bankQr.creating ? "Đang tạo..." : "Tạo mã QR"}
+                </Text>
+              </Pressable>
+            ) : null}
+            {bankQr.createError ? (
+              <Text style={{ color: "#DC2626", fontSize: 12 }}>{bankQr.createError}</Text>
+            ) : null}
             <View style={styles.modalActions}>
               <Pressable
                 onPress={() => {
                   setPayOrder(null);
                   setPayTicketRow(null);
+                  bankQr.reset();
                 }}
                 style={[styles.mBtn, { borderColor: colors.border }]}
               >
@@ -467,11 +501,13 @@ export default function OrdersScreen() {
                   if (payTicketRow) {
                     await addTicketPayment({ ticketId: payTicketRow.ticketId, amount: payAmt, method: payMethod });
                     setPayTicketRow(null);
+                    bankQr.reset();
                     return;
                   }
                   if (!payOrder) return;
                   await addOrderPayment({ orderId: payOrder.id, amount: payAmt, method: payMethod });
                   setPayOrder(null);
+                  bankQr.reset();
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.success, borderColor: colors.success }]}
               >
@@ -598,6 +634,25 @@ export default function OrdersScreen() {
           if (!unrefundTarget) return;
           await unrefundOrder({ orderId: unrefundTarget.id, expectedRev: unrefundTarget.rev });
           setUnrefundTarget(null);
+        }}
+      />
+
+      {/* Mã VietQR động (Bank Open API) cho khoản thu nợ đang mở */}
+      <VietQrModal
+        visible={payQrOpen}
+        bank={dataset?.bank}
+        amount={payAmt}
+        content={payOrder?.ref ?? payTicketRow?.ref ?? "TIEMMAY"}
+        boaQrImageDataUrl={bankQr.boaQr?.qrImageDataUrl ?? null}
+        boaCode={bankQr.boaQr?.code ?? null}
+        boaHostedUrl={bankQr.boaQr?.hostedUrl ?? null}
+        onCheckPayment={bankQr.boaQr ? () => void bankQr.check() : undefined}
+        checking={bankQr.checking}
+        checkMessage={bankQr.checkMessage}
+        checkPaid={bankQr.checkPaid}
+        onClose={() => {
+          setPayQrOpen(false);
+          bankQr.reset();
         }}
       />
     </ScreenContainer>

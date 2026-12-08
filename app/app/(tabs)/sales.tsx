@@ -14,6 +14,7 @@ import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { VietQrModal } from "@/components/vietqr-modal";
+import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
 import {
@@ -84,6 +85,18 @@ export default function SalesScreen() {
   const [paidNow, setPaidNow] = useState(0);
   const [dueDate, setDueDate] = useState("");
   const [qrOpen, setQrOpen] = useState(false);
+
+  // Bank Open API — mã VietQR động theo giỏ + kiểm tra tiền về (chỉ tạo mã
+  // QR và kiểm tra, KHÔNG tự ghi sổ; ghi sổ vẫn do handleCheckout làm).
+  const bankQr = useBankPaymentQr();
+  // Mã tham chiếu tạm cho giỏ (chưa có đơn): ổn định trong lúc giỏ không
+  // đổi để bấm tạo lại không sinh yêu cầu trùng (Idempotency-Key phía server).
+  const draftRef = useMemo(() => {
+    const sig = cart.map((l) => `${l.key}x${l.qty}`).join("|");
+    let h = 0;
+    for (let i = 0; i < sig.length; i++) h = (h * 31 + sig.charCodeAt(i)) >>> 0;
+    return `BAN-${h.toString(36).toUpperCase()}`;
+  }, [cart]);
 
   const sellableProducts = useMemo(() => {
     return (dataset?.products ?? [])
@@ -268,6 +281,7 @@ export default function SalesScreen() {
     setCustomerName("");
     setCustomerPhone("");
     setNote("");
+    bankQr.reset();
     setDiscountMoney(0);
     setDiscountPercentText("");
     setPartialMode(false);
@@ -689,6 +703,26 @@ export default function SalesScreen() {
                 <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>VietQR</Text>
               </Pressable>
             ) : null}
+            {method === "chuyen_khoan" && effectivePaid > 0 && bankQr.configured ? (
+              <Pressable
+                disabled={bankQr.creating}
+                onPress={async () => {
+                  const result = await bankQr.createQr({
+                    amount: effectivePaid,
+                    ref: draftRef,
+                    kind: "order",
+                    description: `Thanh toán ${transferContent}`,
+                  });
+                  if (result) setQrOpen(true);
+                }}
+                style={[styles.qrBtn, { borderColor: colors.primary, backgroundColor: colors.primary, opacity: bankQr.creating ? 0.6 : 1 }]}
+              >
+                <IconSymbol name="qrcode" size={18} color="#FFFFFF" />
+                <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
+                  {bankQr.creating ? "Đang tạo..." : "Tạo mã QR"}
+                </Text>
+              </Pressable>
+            ) : null}
             <Pressable
               disabled={syncing}
               onPress={handleCheckout}
@@ -702,6 +736,9 @@ export default function SalesScreen() {
               </Text>
             </Pressable>
           </View>
+          {bankQr.createError ? (
+            <Text style={{ color: "#DC2626", fontSize: 12 }}>{bankQr.createError}</Text>
+          ) : null}
         </View>
       )}
     </View>
@@ -789,7 +826,17 @@ export default function SalesScreen() {
         bank={dataset?.bank}
         amount={effectivePaid}
         content={transferContent}
-        onClose={() => setQrOpen(false)}
+        boaQrImageDataUrl={bankQr.boaQr?.qrImageDataUrl ?? null}
+        boaCode={bankQr.boaQr?.code ?? null}
+        boaHostedUrl={bankQr.boaQr?.hostedUrl ?? null}
+        onCheckPayment={bankQr.boaQr ? () => void bankQr.check() : undefined}
+        checking={bankQr.checking}
+        checkMessage={bankQr.checkMessage}
+        checkPaid={bankQr.checkPaid}
+        onClose={() => {
+          setQrOpen(false);
+          bankQr.reset();
+        }}
       />
     </ScreenContainer>
   );

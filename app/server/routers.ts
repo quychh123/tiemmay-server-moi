@@ -27,6 +27,14 @@ import {
   upsertProduct,
 } from "./tiemmay-store";
 import { decodeOrDecryptHqBackupNode, encryptHqBackupNode } from "./backup-crypto-node";
+import {
+  BankOpenApiError,
+  createPaymentRequest,
+  getBankOpenApiStatus,
+  getPaymentRequest,
+  listTransactions,
+  matchIncomingTransaction,
+} from "./bankopenapi";
 import { authenticateInternal, changeInternalCredentials, createInitialInternalUsers, getInternalUserCount, issueInternalSession, revokeInternalSession } from "./internal-auth";
 
 const paymentMethodEnum = z.enum(["tien_mat", "chuyen_khoan"]);
@@ -414,6 +422,105 @@ export const appRouter = router({
       .input(z.object({ snapshotId: z.string().min(1) }))
       .mutation(async ({ input }) => restoreFromSnapshotId(input.snapshotId)),
   }),
+
+  // Bank Open API (bankopenapi.com) — VietQR + đối soát, chạy trên máy chủ
+  // Tiệm Máy bên mình (repo-new). Key đọc từ process.env.BANKOPENAPI_API_KEY
+  // trong server/bankopenapi.ts, không hardcode, không log, không trả client.
+  // Chỉ internalProcedure (đăng nhập nội bộ) mới gọi được.
+  bank: router({
+    // Trạng thái cấu hình (an toàn cho client: không chứa key, số TK chỉ 4 số cuối).
+    status: internalProcedure.query(() => getBankOpenApiStatus()),
+
+    // Tạo mã VietQR cho 1 đơn / phiếu / khoản thu nợ.
+    createPaymentQr: internalProcedure
+      .input(
+        z.object({
+          amount: z.number().int().positive(),
+          ref: z.string().min(1).max(64),
+          description: z.string().max(200).optional(),
+          kind: z.enum(["order", "ticket", "debt"]).default("order"),
+        }),
+      )
+      .mutation(async ({ input }) => {
+        try {
+          return await createPaymentRequest(input);
+        } catch (e) {
+          throw toBankTrpcError(e);
+        }
+      }),
+
+    // Kiểm tra tiền đã về chưa cho 1 yêu cầu thanh toán (đối soát 1 đơn).
+    checkPayment: internalProcedure
+      .input(z.object({ paymentRequestId: z.string().min(1) }))
+      .query(async ({ input }) => {
+        try {
+          return await getPaymentRequest(input.paymentRequestId);
+        } catch (e) {
+          throw toBankTrpcError(e);
+        }
+      }),
+
+    // Lịch sử giao dịch trên tài khoản đã liên kết (lọc theo khoảng thời gian / loại).
+    listTransactions: internalProcedure
+      .input(
+        z.object({
+          from: z.string().optional(),
+          to: z.string().optional(),
+          type: z.enum(["in", "out"]).optional(),
+          limit: z.number().int().min(1).max(100).default(50),
+        }),
+      )
+      .query(async ({ input }) => {
+        try {
+          return await listTransactions(input);
+        } catch (e) {
+          throw toBankTrpcError(e);
+        }
+      }),
+
+    // Đối soát 1 khoản thu: có giao dịch tiền vào khớp số tiền + mã CK không?
+    matchPayment: internalProcedure
+      .input(
+        z.object({
+          amount: z.number().int().positive(),
+          code: z.string().optional(),
+          paymentRequestId: z.string().optional(),
+          from: z.string().optional(),
+          to: z.string().optional(),
+        }),
+      )
+      .query(async ({ input }) => {
+        try {
+          return await matchIncomingTransaction(input);
+        } catch (e) {
+          throw toBankTrpcError(e);
+        }
+      }),
+  }),
 });
+
+function toBankTrpcError(e: unknown): TRPCError {
+  if (e instanceof BankOpenApiError) {
+    const code =
+      e.code === "NOT_CONFIGURED"
+        ? "PRECONDITION_FAILED"
+        : e.code === "UNAUTHORIZED"
+          ? "UNAUTHORIZED"
+          : e.code === "FORBIDDEN"
+            ? "FORBIDDEN"
+            : e.code === "NOT_FOUND"
+              ? "NOT_FOUND"
+              : e.code === "RATE_LIMITED"
+                ? "TOO_MANY_REQUESTS"
+                : e.code === "INVALID_AMOUNT" || e.code === "INVALID_REF" || e.code === "INVALID_ID"
+                  ? "BAD_REQUEST"
+                  : "INTERNAL_SERVER_ERROR";
+    return new TRPCError({ code, message: e.message });
+  }
+  return new TRPCError({
+    code: "INTERNAL_SERVER_ERROR",
+    message: "Lỗi không xác định khi gọi Bank Open API — thử lại sau.",
+  });
+}
 
 export type AppRouter = typeof appRouter;

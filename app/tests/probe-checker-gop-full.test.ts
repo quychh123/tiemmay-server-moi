@@ -186,7 +186,7 @@ describe("checker CHK-E: OTA tu dong (khong duong cai APK)", () => {
     }
     expect(cfg).not.toContain("REQUEST_INSTALL_PACKAGES");
     expect(appUpd).toContain("performAutomaticUpdate");
-    expect(appUpd).toContain("2026.12.07.2157");
+    expect(appUpd).toContain("2026.12.08.0804");
     expect(btn).toContain("performAutomaticUpdate");
   });
 });

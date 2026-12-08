@@ -13,7 +13,7 @@
     },
     "production": {
       "autoIncrement": true,
-      "channel": "production",
+      "channel": "production-moi",
       "android": {
         "buildType": "apk"
       }

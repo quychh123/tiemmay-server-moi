@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { trpc } from "@/lib/trpc";
 import { useStore } from "@/lib/store-provider";
 import * as Auth from "@/lib/_core/auth";
@@ -19,6 +20,7 @@ const Field = (p: any) => <TextInput {...p} placeholderTextColor={LOGIN_MUTED} s
 // nên trình duyệt chặn và app hiện "Failed to fetch".
 export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const { refreshState } = useStore();
   const status = trpc.auth.setupStatus.useQuery(undefined);
   const meLocal = trpc.auth.meLocal.useQuery(undefined, { enabled: false, retry: false });
@@ -63,7 +65,11 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { if (status.data && !status.data.configured) setMode("setup"); }, [status.data]);
   if (!ready || status.isLoading) return <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}><ActivityIndicator color={colors.primary} /></View>;
-  if (user) return <View style={{ flex: 1 }}><View style={{ minHeight: 34, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}><Text style={{ color: colors.muted, fontSize: 12 }}>{user.displayName} · {user.role}</Text><Pressable onPress={async () => { try { await logout.mutateAsync(); } finally { await Auth.removeLocalSessionToken(); await Auth.clearLocalUserInfo(); setUser(null); } }}><Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Đăng xuất</Text></Pressable></View>{children}</View>;
+  // Thanh tài khoản trên cùng: paddingTop = insets.top để không chui dưới
+  // thanh trạng thái Android (edge-to-edge) làm nút "Đăng xuất" góc phải
+  // bị cắt mép trên (VC13/VC14); tên dài thì co lại (flexShrink + 1 dòng),
+  // nút Đăng xuất không bao giờ bị co/cắt (flexShrink 0).
+  if (user) return <View style={{ flex: 1 }}><View style={{ minHeight: 34, paddingTop: insets.top, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}><Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12, flexShrink: 1 }}>{user.displayName} · {user.role}</Text><Pressable style={{ flexShrink: 0 }} onPress={async () => { try { await logout.mutateAsync(); } finally { await Auth.removeLocalSessionToken(); await Auth.clearLocalUserInfo(); setUser(null); } }}><Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Đăng xuất</Text></Pressable></View>{children}</View>;
 
   const loginPending = submitting || login.isPending;
   const submitLogin = async () => { if (loginPending) return; setSubmitting(true); try { setError(""); const result = await login.mutateAsync(form); await Auth.setLocalSessionToken(result.token); await Auth.setLocalUserInfo(result.user); setUser(result.user); /* Token đã lưu xong mới nạp dữ liệu (header tRPC đọc token theo từng request) — không thì Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null. Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số. */ void refreshState(); } catch (e) { setError(e instanceof Error ? e.message : "Đăng nhập thất bại"); } finally { setSubmitting(false); } };

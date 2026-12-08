@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // expo-intent-launcher vì luồng tải APK đã xóa hẳn; cây mới không có
 // lib/render-client nên cũng bỏ mock đó (normalizeRenderUrl inline).
 const platformOS = vi.hoisted(() => ({ current: "android" }));
-// Máy build hiện tại là VC14 (EAS autoIncrement 13 -> 14); 2 test
+// Máy build hiện tại là VC15 (EAS autoIncrement 14 -> 15); 2 test
 // checkRenderAppVersion mô hình máy VC11 đã cài thì tự gán "11" trong test.
-const buildVersion = vi.hoisted(() => ({ current: "14" }));
+const buildVersion = vi.hoisted(() => ({ current: "15" }));
 const authMocks = vi.hoisted(() => ({
   removeLocalSessionToken: vi.fn(async () => {}),
   clearLocalUserInfo: vi.fn(async () => {}),
@@ -59,7 +59,8 @@ const MANIFEST_VC12 = {
   notes: "Bản VC12 test.",
   versionCode: 12,
 };
-// Manifest live hiện tại: VC14 = 2026.12.07.2157 (bản đang cài).
+// Manifest live hiện tại: VC14 = 2026.12.07.2157 (chưa lên VC15 —
+// manifest cập nhật sau khi checker GO, theo quy trình).
 const MANIFEST_VC14 = {
   ...MANIFEST_VC11,
   version: "2026.12.07.2157",
@@ -69,12 +70,12 @@ const MANIFEST_VC14 = {
   size: 55261030,
 };
 // Bản native giả định sau này (đổi code native -> OTA không chở được).
-const MANIFEST_VC15 = {
+const MANIFEST_VC16 = {
   ...MANIFEST_VC11,
-  version: "2026.12.07.2300",
-  display: "1.0.0 (VC15)",
-  notes: "Bản VC15.",
-  versionCode: 15,
+  version: "2026.12.08.1200",
+  display: "1.0.0 (VC16)",
+  notes: "Bản VC16.",
+  versionCode: 16,
   size: 55261030,
 };
 
@@ -89,7 +90,7 @@ function mockFetchJson(status: number, body: Record<string, unknown>) {
 beforeEach(() => {
   vi.clearAllMocks();
   platformOS.current = "android";
-  buildVersion.current = "14";
+  buildVersion.current = "15";
   updatesMocks.isEnabled = true;
   updatesMocks.checkForUpdateAsync.mockResolvedValue({ isAvailable: false });
 });
@@ -145,12 +146,12 @@ describe("checkRenderAppVersion — gọi manifest máy chủ MỚI", () => {
 });
 
 describe("getInstalledVersionInfo / formatApkSize", () => {
-  it("Android VC14 + OTA 2157 hiện '1.0.0 (VC14)'", () => {
-    expect(APP_CODE_VERSION).toBe("2026.12.07.2157");
+  it("Android VC15 + OTA 0804 hiện '1.0.0 (VC15)'", () => {
+    expect(APP_CODE_VERSION).toBe("2026.12.08.0804");
     expect(getInstalledVersionInfo()).toEqual({
-      codeVersion: "2026.12.07.2157",
-      versionCode: 14,
-      display: "1.0.0 (VC14)",
+      codeVersion: "2026.12.08.0804",
+      versionCode: 15,
+      display: "1.0.0 (VC15)",
     });
   });
   it("52,6 MB như app cũ", () => {
@@ -205,19 +206,19 @@ describe("performAutomaticUpdate — luồng TỰ ĐỘNG, không còn tải APK
     expect(phases).toEqual(["checking", "downloading"]);
     expect(updatesMocks.checkForUpdateAsync).toHaveBeenCalledTimes(1);
   });
-  it("không OTA + manifest VC14 (đang dùng) -> 'up-to-date'", async () => {
+  it("không OTA + manifest VC14 (cũ hơn bản đang cài VC15) -> 'up-to-date'", async () => {
     mockFetchJson(200, MANIFEST_VC14);
     const r = await performAutomaticUpdate();
     expect(r.status).toBe("up-to-date");
-    if (r.status === "up-to-date") expect(r.installed.display).toBe("1.0.0 (VC14)");
+    if (r.status === "up-to-date") expect(r.installed.display).toBe("1.0.0 (VC15)");
     expect(updatesMocks.fetchUpdateAsync).not.toHaveBeenCalled();
     expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
   });
-  it("không OTA + manifest VC15 (native mới) -> 'native-required', KHÔNG fetch OTA thêm, KHÔNG xóa phiên", async () => {
-    mockFetchJson(200, MANIFEST_VC15);
+  it("không OTA + manifest VC16 (native mới) -> 'native-required', KHÔNG fetch OTA thêm, KHÔNG xóa phiên", async () => {
+    mockFetchJson(200, MANIFEST_VC16);
     const r = await performAutomaticUpdate();
     expect(r.status).toBe("native-required");
-    if (r.status === "native-required") expect(r.server.versionCode).toBe(15);
+    if (r.status === "native-required") expect(r.server.versionCode).toBe(16);
     expect(updatesMocks.fetchUpdateAsync).not.toHaveBeenCalled();
     expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
   });
@@ -228,9 +229,9 @@ describe("performAutomaticUpdate — luồng TỰ ĐỘNG, không còn tải APK
     expect(r.status).toBe("up-to-date");
     expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
   });
-  it("OTA tắt (isEnabled=false) + manifest VC15 -> 'native-required'", async () => {
+  it("OTA tắt (isEnabled=false) + manifest VC16 -> 'native-required'", async () => {
     updatesMocks.isEnabled = false;
-    mockFetchJson(200, MANIFEST_VC15);
+    mockFetchJson(200, MANIFEST_VC16);
     const r = await performAutomaticUpdate();
     expect(r.status).toBe("native-required");
     expect(updatesMocks.checkForUpdateAsync).not.toHaveBeenCalled();
@@ -240,11 +241,11 @@ describe("performAutomaticUpdate — luồng TỰ ĐỘNG, không còn tải APK
     globalThis.fetch = vi.fn(async () => { throw new TypeError("Network request failed"); }) as unknown as typeof fetch;
     await expect(performAutomaticUpdate()).rejects.toThrow(/Không có mạng/);
   });
-  it("web + manifest VC15 -> {status:'web', newer:true} (tải lại trang là có bản mới)", async () => {
+  it("web + manifest VC16 -> {status:'web', newer:true} (tải lại trang là có bản mới)", async () => {
     platformOS.current = "web";
-    mockFetchJson(200, MANIFEST_VC15);
+    mockFetchJson(200, MANIFEST_VC16);
     const r = await performAutomaticUpdate();
-    expect(r).toEqual({ status: "web", newer: true, server: expect.objectContaining({ versionCode: 15 }) });
+    expect(r).toEqual({ status: "web", newer: true, server: expect.objectContaining({ versionCode: 16 }) });
     expect(updatesMocks.checkForUpdateAsync).not.toHaveBeenCalled();
   });
   it("web + manifest VC14 -> {status:'web', newer:false}", async () => {
