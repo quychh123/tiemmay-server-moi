@@ -22,13 +22,14 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
 import {
   buildTicketOnlyOrderRows,
+  computeOrderPaymentState,
   formatDisplayDate,
   formatVnd,
+  isOrderPartialRefund,
   matchesSearch,
   ORDER_STATUS_LABELS,
   orderOriginYmd,
   orderRefundableAmount,
-  summarizeOrderPayment,
   validateOrderUnrefund,
   type Order,
   type OrderStatus,
@@ -40,18 +41,22 @@ export default function OrdersScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
-  const { dataset, syncing, refreshState, addOrderPayment, addTicketPayment, cancelOrder, deleteOrder, refundOrder, unrefundOrder } = useStore();
+  const { dataset, syncing, refreshState, addOrderPayment, addTicketPayment, cancelOrder, deleteOrder, refundOrder, returnOrderItems, unrefundOrder } = useStore();
   const { isAdmin } = useIsAdmin();
 
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | OrderStatus>("all");
+  // v6 (09/12): 2 nhóm — thanh toán (all/paid/partial) và hoàn/hủy
+  // (partialRefund/cancelled/refunded). "partialRefund" = hoàn 1 phần.
+  const [statusFilter, setStatusFilter] = useState<"all" | OrderStatus | "partialRefund">("all");
 
-  // Modal Thu nốt nợ
+  // Modal Thu thêm tiền
   const [payOrder, setPayOrder] = useState<Order | null>(null);
   // Dòng phiếu không đơn: thu nốt bằng addTicketPayment (không có orderId).
   const [payTicketRow, setPayTicketRow] = useState<TicketOnlyOrderRow | null>(null);
   const [payAmt, setPayAmt] = useState(0);
   const [payMethod, setPayMethod] = useState<PaymentMethod>("tien_mat");
+  // v6: ghi chú điều chỉnh riêng — bắt buộc khi ADMIN thu vượt nợ.
+  const [payAdjustmentNote, setPayAdjustmentNote] = useState("");
   // Bank Open API — mã VietQR động cho khoản thu nợ + kiểm tra tiền về.
   // Chỉ tạo mã QR và kiểm tra; ghi sổ vẫn do Xác nhận thu làm.
   const [payQrOpen, setPayQrOpen] = useState(false);
@@ -68,6 +73,12 @@ export default function OrdersScreen() {
 
   // Modal Khôi phục đơn đã hoàn tiền (Unrefund)
   const [unrefundTarget, setUnrefundTarget] = useState<Order | null>(null);
+
+  // Modal Trả hàng 1 phần (v6, ADMIN, chỉ đơn sống)
+  const [returnTarget, setReturnTarget] = useState<Order | null>(null);
+  const [returnAmount, setReturnAmount] = useState(0);
+  const [returnRefund, setReturnRefund] = useState(0);
+  const [returnReason, setReturnReason] = useState("");
 
   // Modal Xóa hẳn đơn ghi nhầm (LK3) — chỉ ADMIN.
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
@@ -88,6 +99,13 @@ export default function OrdersScreen() {
     paidTotal: number;
     balanceDue: number;
     refundAmount: number;
+    /** v6: % đã thu / % còn nợ, tổng sau trả hàng, tiền thu vượt (cảnh báo admin). */
+    paidPercent: number;
+    debtPercent: number;
+    adjustedTotal: number;
+    returnedItemAmount: number;
+    overpaymentAmount: number;
+    isPartialRefund: boolean;
     items: Array<{ name: string; qty: number; price: number; warrantyMonths?: number }>;
     /** Đơn thật — undefined khi là dòng phiếu không đơn. */
     order?: Order;
@@ -102,7 +120,7 @@ export default function OrdersScreen() {
     const ticketRows = buildTicketOnlyOrderRows(allOrders, dataset?.tickets ?? [], cash);
     const vms: OrderRowVM[] = [
       ...allOrders.map((o) => {
-        const sum = summarizeOrderPayment(o, cash);
+        const st = computeOrderPaymentState(o, cash);
         return {
           key: `order:${o.id}`,
           ref: o.ref,
@@ -111,10 +129,16 @@ export default function OrdersScreen() {
           customerPhone: o.customerPhone,
           originYmd: orderOriginYmd(o),
           createdAt: o.createdAt,
-          total: o.total,
-          paidTotal: sum.paidTotal,
-          balanceDue: sum.balanceDue,
+          total: st.adjustedTotal,
+          paidTotal: st.normalizedNetCashHeld,
+          balanceDue: st.debtAmount,
           refundAmount: o.refundAmount ?? 0,
+          paidPercent: st.paidPercent,
+          debtPercent: st.debtPercent,
+          adjustedTotal: st.adjustedTotal,
+          returnedItemAmount: st.returnedItemAmount,
+          overpaymentAmount: st.overpaymentAmount,
+          isPartialRefund: st.isPartialRefund,
           items: o.items.map((it) => ({
             name: it.name,
             qty: it.qty,
@@ -125,28 +149,42 @@ export default function OrdersScreen() {
           restoredAt: o.restoredAt,
         } satisfies OrderRowVM;
       }),
-      ...ticketRows.map((r) => ({
-        key: `ticket:${r.ticketId}`,
-        ref: r.ref,
-        status: r.status,
-        customerName: r.customerName,
-        customerPhone: r.customerPhone,
-        originYmd: r.originYmd,
-        createdAt: r.createdAt,
-        total: r.total,
-        paidTotal: r.paidTotal,
-        balanceDue: r.balanceDue,
-        refundAmount: r.refundAmount,
-        items: [{ name: r.itemName, qty: 1, price: r.total }],
-        ticketRow: r,
-      } satisfies OrderRowVM)),
+      ...ticketRows.map((r) => {
+        // Dòng phiếu: luật phiếu KHÔNG đổi (summarizeTicketPayment); chỉ tính
+        // thêm % để vẽ cùng layout thẻ.
+        const paidPercent =
+          r.total > 0 ? Math.min(100, Math.round((r.paidTotal / r.total) * 1000) / 10) : r.paidTotal > 0 ? 100 : 0;
+        return {
+          key: `ticket:${r.ticketId}`,
+          ref: r.ref,
+          status: r.status,
+          customerName: r.customerName,
+          customerPhone: r.customerPhone,
+          originYmd: r.originYmd,
+          createdAt: r.createdAt,
+          total: r.total,
+          paidTotal: r.paidTotal,
+          balanceDue: r.balanceDue,
+          refundAmount: r.refundAmount,
+          paidPercent,
+          debtPercent: Math.round((100 - paidPercent) * 10) / 10,
+          adjustedTotal: r.total,
+          returnedItemAmount: 0,
+          overpaymentAmount: 0,
+          isPartialRefund: false,
+          items: [{ name: r.itemName, qty: 1, price: r.total }],
+          ticketRow: r,
+        } satisfies OrderRowVM;
+      }),
     ];
     return vms
       // Đơn đã hủy/hoàn vẫn giữ trên server để audit nhưng không hiện trong
       // luồng đang làm việc. Có thể chọn chip tương ứng để xem lịch sử.
-      .filter((row) =>
-        statusFilter === "all" ? row.status !== "cancelled" && row.status !== "refunded" : row.status === statusFilter,
-      )
+      .filter((row) => {
+        if (statusFilter === "all") return row.status !== "cancelled" && row.status !== "refunded";
+        if (statusFilter === "partialRefund") return row.isPartialRefund;
+        return row.status === statusFilter;
+      })
       .filter((row) =>
         matchesSearch(
           `${row.ref} ${row.customerName} ${row.customerPhone} ${row.items.map((i) => i.name).join(" ")}`,
@@ -159,23 +197,30 @@ export default function OrdersScreen() {
 
   const counts = useMemo(() => {
     const all = dataset?.orders ?? [];
-    const ticketRows = buildTicketOnlyOrderRows(all, dataset?.tickets ?? [], dataset?.cash ?? []);
+    const cash = dataset?.cash ?? [];
+    const ticketRows = buildTicketOnlyOrderRows(all, dataset?.tickets ?? [], cash);
     const combined: OrderStatus[] = [...all.map((o) => o.status), ...ticketRows.map((r) => r.status)];
     return {
       all: combined.filter((s) => s !== "cancelled" && s !== "refunded").length,
       paid: combined.filter((s) => s === "paid").length,
       partial: combined.filter((s) => s === "partial").length,
+      // v6: "Hoàn 1 phần" = đơn đã hoàn 1 phần (chưa hoàn đủ), tách khỏi nhóm thanh toán.
+      partialRefund: all.filter((o) => isOrderPartialRefund(o, cash)).length,
       cancelled: combined.filter((s) => s === "cancelled").length,
       refunded: combined.filter((s) => s === "refunded").length,
     };
   }, [dataset?.orders, dataset?.tickets, dataset?.cash]);
 
-  const statusChips: Array<{ key: "all" | OrderStatus; label: string }> = [
+  // v6: 2 hàng chip tách riêng thanh toán và hoàn/hủy (đúng ảnh mẫu).
+  const paymentChips: Array<{ key: "all" | OrderStatus; label: string }> = [
     { key: "all", label: `Tất cả (${counts.all})` },
-    { key: "paid", label: `Đã thu (${counts.paid})` },
-    { key: "partial", label: `Trả 1 phần (${counts.partial})` },
+    { key: "paid", label: `Đã thu đủ (${counts.paid})` },
+    { key: "partial", label: `Còn nợ (${counts.partial})` },
+  ];
+  const refundChips: Array<{ key: "partialRefund" | OrderStatus; label: string }> = [
+    { key: "partialRefund", label: `Hoàn 1 phần (${counts.partialRefund})` },
     { key: "cancelled", label: `Đã hủy (${counts.cancelled})` },
-    { key: "refunded", label: `Đã hoàn (${counts.refunded})` },
+    { key: "refunded", label: `Đã hoàn đủ (${counts.refunded})` },
   ];
 
   function statusColor(st: OrderStatus) {
@@ -211,8 +256,33 @@ export default function OrdersScreen() {
           />
         </View>
 
+        <Text style={[styles.groupLabel, { color: colors.muted }]}>THANH TOÁN</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-          {statusChips.map((c) => {
+          {paymentChips.map((c) => {
+            const active = statusFilter === c.key;
+            return (
+              <Pressable
+                key={c.key}
+                onPress={() => setStatusFilter(c.key)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? colors.primary : colors.surface,
+                    borderColor: active ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.chipText, { color: active ? "#FFFFFF" : colors.foreground }]}>
+                  {c.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <Text style={[styles.groupLabel, { color: colors.muted }]}>HOÀN / HỦY ĐƠN</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+          {refundChips.map((c) => {
             const active = statusFilter === c.key;
             return (
               <Pressable
@@ -254,43 +324,86 @@ export default function OrdersScreen() {
                   key={row.key}
                   style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
                 >
+                  {/* v6: thẻ đơn theo ảnh mẫu — tên khách, tổng lớn, thanh tiến độ, 2 ô Đã thu/Còn nợ */}
                   <View style={styles.cardTop}>
                     <View style={{ flex: 1 }}>
                       <View style={styles.refRow}>
-                        <Text style={[styles.refText, { color: colors.foreground }]}>{row.ref}</Text>
-                        <View style={[styles.badge, { backgroundColor: badgeColor + "20", borderColor: badgeColor }]}>
-                          <Text style={[styles.badgeText, { color: badgeColor }]}>
-                            {ORDER_STATUS_LABELS[row.status]}
-                          </Text>
-                        </View>
-                        {row.ticketRow ? (
-                          <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "700" }}>
-                            Thu tiền phiếu
-                          </Text>
-                        ) : null}
+                        <Text style={[styles.custName, { color: colors.foreground }]} numberOfLines={1}>
+                          {row.customerName || "Khách lẻ"}
+                        </Text>
+                        <Text style={[styles.refTextSmall, { color: colors.primary }]}>{row.ref}</Text>
                       </View>
-                      <Text style={[styles.subLine, { color: colors.muted }]}>
-                        {row.customerName || "Khách lẻ"}
+                      <Text style={[styles.subLine, { color: colors.muted }]} numberOfLines={1}>
+                        {row.items.map((i) => i.name).join(", ")}
                         {row.customerPhone ? ` · ${row.customerPhone}` : ""} · {formatDisplayDate(row.originYmd)}
                       </Text>
+                      {row.ticketRow ? (
+                        <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "700" }}>Thu tiền phiếu</Text>
+                      ) : null}
                     </View>
-                    <View style={{ alignItems: "flex-end" }}>
-                      <Text style={[styles.totalText, { color: colors.foreground }]}>{formatVnd(row.total)}</Text>
-                      {row.status === "partial" ? (
-                        <Text style={{ color: colors.warning, fontSize: 12, fontWeight: "700" }}>
-                          Còn nợ {formatVnd(row.balanceDue)}
-                        </Text>
-                      ) : row.status === "refunded" ? (
-                        <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>
-                          Đã hoàn {formatVnd(row.refundAmount ?? 0)}
-                        </Text>
-                      ) : (
-                        <Text style={{ color: colors.success, fontSize: 12, fontWeight: "600" }}>
-                          Đã thu {formatVnd(row.paidTotal)}
-                        </Text>
-                      )}
+                    <View style={[styles.badge, { backgroundColor: badgeColor + "20", borderColor: badgeColor }]}>
+                      <Text style={[styles.badgeText, { color: badgeColor }]}>
+                        {ORDER_STATUS_LABELS[row.status]}
+                      </Text>
                     </View>
                   </View>
+
+                  <View>
+                    <Text style={[styles.totalTextBig, { color: colors.foreground }]}>{formatVnd(row.total)}</Text>
+                    <Text style={[styles.totalLabel, { color: colors.muted }]}>
+                      Tổng đơn hàng
+                      {row.returnedItemAmount > 0
+                        ? ` · Đã trừ trả hàng ${formatVnd(row.returnedItemAmount)}`
+                        : ""}
+                    </Text>
+                  </View>
+
+                  <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        { width: `${row.paidPercent}%`, backgroundColor: colors.primary },
+                      ]}
+                    />
+                  </View>
+                  <View style={styles.percentRow}>
+                    <Text style={{ color: colors.muted, fontSize: 12 }}>
+                      Đã thanh toán{" "}
+                      <Text style={{ color: colors.primary, fontWeight: "800" }}>{row.paidPercent}%</Text>
+                    </Text>
+                    <Text style={{ color: colors.muted, fontSize: 12 }}>
+                      Còn nợ <Text style={{ color: colors.warning, fontWeight: "800" }}>{row.debtPercent}%</Text>
+                    </Text>
+                  </View>
+
+                  <View style={styles.moneyBoxes}>
+                    <View style={[styles.moneyBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                      <Text style={[styles.moneyBoxLabel, { color: colors.muted }]}>Đã thu</Text>
+                      <Text style={[styles.moneyBoxVal, { color: colors.primary }]}>{formatVnd(row.paidTotal)}</Text>
+                    </View>
+                    <View style={[styles.moneyBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                      <Text style={[styles.moneyBoxLabel, { color: colors.muted }]}>Còn nợ</Text>
+                      <Text style={[styles.moneyBoxVal, { color: colors.warning }]}>{formatVnd(row.balanceDue)}</Text>
+                    </View>
+                  </View>
+
+                  {row.status === "partial" ? (
+                    <View style={{ flexDirection: "row" }}>
+                      <View style={[styles.badge, { backgroundColor: colors.warning + "20", borderColor: colors.warning }]}>
+                        <Text style={[styles.badgeText, { color: colors.warning }]}>• Chưa thu đủ</Text>
+                      </View>
+                    </View>
+                  ) : row.status === "refunded" ? (
+                    <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>
+                      Đã hoàn {formatVnd(row.refundAmount ?? 0)}
+                    </Text>
+                  ) : null}
+
+                  {row.overpaymentAmount > 0 ? (
+                    <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>
+                      ⚠ Thu vượt {formatVnd(row.overpaymentAmount)} so với tổng đơn — cần Quản trị viên xử lý.
+                    </Text>
+                  ) : null}
 
                   {/* Chi tiết dòng hàng */}
                   <View style={[styles.itemsBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
@@ -320,10 +433,11 @@ export default function OrdersScreen() {
                           setPayOrder(order);
                           setPayAmt(row.balanceDue);
                           setPayMethod("tien_mat");
+                          setPayAdjustmentNote("");
                         }}
-                        style={[styles.actBtn, { backgroundColor: colors.success }]}
+                        style={[styles.actBtnFull, { backgroundColor: colors.primary }]}
                       >
-                        <Text style={styles.actBtnTextWhite}>Thu nốt nợ</Text>
+                        <Text style={styles.actBtnTextWhite}>+ Thu thêm tiền</Text>
                       </Pressable>
                     ) : null}
 
@@ -333,10 +447,26 @@ export default function OrdersScreen() {
                           setPayTicketRow(row.ticketRow ?? null);
                           setPayAmt(row.balanceDue);
                           setPayMethod("tien_mat");
+                          setPayAdjustmentNote("");
                         }}
-                        style={[styles.actBtn, { backgroundColor: colors.success }]}
+                        style={[styles.actBtnFull, { backgroundColor: colors.primary }]}
                       >
-                        <Text style={styles.actBtnTextWhite}>Thu nốt nợ</Text>
+                        <Text style={styles.actBtnTextWhite}>+ Thu thêm tiền</Text>
+                      </Pressable>
+                    ) : null}
+
+                    {/* v6: Trả hàng 1 phần (ADMIN, đơn sống) — giảm tổng phải thu + hoàn kho. */}
+                    {order && isAdmin && (row.status === "paid" || row.status === "partial") ? (
+                      <Pressable
+                        onPress={() => {
+                          setReturnTarget(order);
+                          setReturnAmount(0);
+                          setReturnRefund(0);
+                          setReturnReason("");
+                        }}
+                        style={[styles.actBtnOutline, { borderColor: colors.warning }]}
+                      >
+                        <Text style={{ color: colors.warning, fontSize: 12, fontWeight: "700" }}>Trả hàng</Text>
                       </Pressable>
                     ) : null}
 
@@ -421,9 +551,30 @@ export default function OrdersScreen() {
             })}
           </View>
         )}
+
+        {/* Hộp quy tắc hiển thị (ảnh mẫu) */}
+        <View style={[styles.ruleBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.ruleTitle, { color: colors.foreground }]}>Quy tắc hiển thị</Text>
+          <Text style={[styles.ruleText, { color: colors.muted }]}>
+            "Còn nợ" là tiền khách chưa thanh toán. "Hoàn 1 phần" là khách đã trả lại một phần hàng hoặc đã
+            được hoàn một phần tiền. Hai trạng thái này không dùng chung.
+          </Text>
+        </View>
+
+        <View style={{ gap: 2 }}>
+          <Text style={[styles.footLine, { color: colors.foreground }]}>
+            Đã thu đủ = <Text style={{ color: colors.muted }}>đã thu 100% tổng đơn.</Text>
+          </Text>
+          <Text style={[styles.footLine, { color: colors.foreground }]}>
+            Còn nợ = <Text style={{ color: colors.muted }}>đã thu trước một phần, còn số dư phải thu.</Text>
+          </Text>
+          <Text style={[styles.footLine, { color: colors.foreground }]}>
+            Hoàn 1 phần = <Text style={{ color: colors.muted }}>phát sinh trả hàng hoặc hoàn tiền sau bán.</Text>
+          </Text>
+        </View>
       </ScrollView>
 
-      {/* Modal Thu nốt nợ */}
+      {/* Modal Thu thêm tiền */}
       <Modal
         visible={Boolean(payOrder || payTicketRow)}
         transparent
@@ -439,7 +590,37 @@ export default function OrdersScreen() {
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>
               Thu thêm cho {payOrder ? `đơn ${payOrder.ref}` : payTicketRow?.ref}
             </Text>
+            <Text style={{ color: colors.muted, fontSize: 13 }}>
+              Còn nợ{" "}
+              {formatVnd(
+                payOrder
+                  ? computeOrderPaymentState(payOrder, dataset?.cash ?? []).debtAmount
+                  : payTicketRow?.balanceDue ?? 0,
+              )}
+              {payOrder && computeOrderPaymentState(payOrder, dataset?.cash ?? []).returnedItemAmount > 0
+                ? ` · Tổng sau trả hàng ${formatVnd(computeOrderPaymentState(payOrder, dataset?.cash ?? []).adjustedTotal)}`
+                : ""}
+            </Text>
             <MoneyInput label="Số tiền thu" value={payAmt} onChangeValue={setPayAmt} />
+            {payOrder &&
+            payAmt >
+              computeOrderPaymentState(payOrder, dataset?.cash ?? []).debtAmount ? (
+              <View style={{ gap: 6 }}>
+                <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>
+                  Số tiền thu vượt quá công nợ còn lại. Chỉ Quản trị viên mới được thu vượt khi có ghi chú
+                  điều chỉnh riêng.
+                </Text>
+                {isAdmin ? (
+                  <TextInput
+                    value={payAdjustmentNote}
+                    onChangeText={setPayAdjustmentNote}
+                    placeholder="Ghi chú điều chỉnh (bắt buộc khi thu vượt)..."
+                    placeholderTextColor={colors.muted}
+                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                  />
+                ) : null}
+              </View>
+            ) : null}
             <View style={styles.twoCol}>
               {(["tien_mat", "chuyen_khoan"] as PaymentMethod[]).map((m) => (
                 <Pressable
@@ -509,8 +690,14 @@ export default function OrdersScreen() {
                     return;
                   }
                   if (!payOrder) return;
-                  await addOrderPayment({ orderId: payOrder.id, amount: payAmt, method: payMethod });
+                  await addOrderPayment({
+                    orderId: payOrder.id,
+                    amount: payAmt,
+                    method: payMethod,
+                    adjustmentNote: payAdjustmentNote.trim() || undefined,
+                  });
                   setPayOrder(null);
+                  setPayAdjustmentNote("");
                   bankQr.reset();
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.success, borderColor: colors.success }]}
@@ -611,6 +798,64 @@ export default function OrdersScreen() {
         </View>
       </Modal>
 
+      {/* Modal Trả hàng 1 phần (v6, ADMIN, chỉ đơn sống) */}
+      <Modal visible={Boolean(returnTarget)} transparent animationType="fade" onRequestClose={() => setReturnTarget(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+              Trả hàng đơn {returnTarget?.ref}
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 13 }}>
+              Tiệm đang giữ{" "}
+              {formatVnd(returnTarget ? computeOrderPaymentState(returnTarget, dataset?.cash ?? []).netCashHeld : 0)}
+              {" · "}Tổng sau trả hàng hiện tại{" "}
+              {formatVnd(returnTarget ? computeOrderPaymentState(returnTarget, dataset?.cash ?? []).adjustedTotal : 0)}
+            </Text>
+            <MoneyInput
+              label="Giá trị hàng trả lại"
+              value={returnAmount}
+              onChangeValue={setReturnAmount}
+              helperText="Giảm tổng phải thu theo giá trị hàng trả; hàng trả về kho theo luật hiện có."
+            />
+            <MoneyInput
+              label="Số tiền hoàn kèm (không bắt buộc)"
+              value={returnRefund}
+              onChangeValue={setReturnRefund}
+              helperText="Tối đa bằng số tiền tiệm đang giữ. Hoàn gắn hàng trả không trừ thêm vào doanh thu thực hiện."
+            />
+            <TextInput
+              value={returnReason}
+              onChangeText={setReturnReason}
+              placeholder="Lý do trả hàng..."
+              placeholderTextColor={colors.muted}
+              style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+            />
+            <View style={styles.modalActions}>
+              <Pressable onPress={() => setReturnTarget(null)} style={[styles.mBtn, { borderColor: colors.border }]}>
+                <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
+              </Pressable>
+              <Pressable
+                disabled={syncing}
+                onPress={async () => {
+                  if (!returnTarget) return;
+                  await returnOrderItems({
+                    orderId: returnTarget.id,
+                    returnedAmount: returnAmount,
+                    refundAmount: returnRefund > 0 ? returnRefund : undefined,
+                    method: "tien_mat",
+                    reason: returnReason.trim() || undefined,
+                  });
+                  setReturnTarget(null);
+                }}
+                style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+              >
+                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Ghi nhận trả hàng</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Xác nhận Xóa hẳn đơn ghi nhầm (LK3) */}
       <ConfirmModal
         visible={Boolean(deleteTarget)}
@@ -630,7 +875,7 @@ export default function OrdersScreen() {
       <ConfirmModal
         visible={Boolean(unrefundTarget)}
         title={`Khôi phục đơn ${unrefundTarget?.ref || ""}?`}
-        message={`Thao tác này sẽ:\n1. Kiểm tra đủ tồn kho và trừ lại tồn cho các sản phẩm trong đơn.\n2. Xóa đúng 1 dòng chi hoàn tiền (${formatVnd(unrefundTarget?.refundAmount ?? 0)}) khỏi Sổ quỹ.\n3. Đưa đơn trở lại trạng thái "${unrefundTarget?.statusBeforeCancel === "partial" ? "Trả một phần" : "Đã thanh toán"}" và giữ lại dấu vết lịch sử hoàn.`}
+        message={`Thao tác này sẽ:\n1. Kiểm tra đủ tồn kho và trừ lại tồn cho các sản phẩm trong đơn.\n2. Xóa TẤT CẢ các dòng chi hoàn tiền của đơn (tổng ${formatVnd(unrefundTarget?.refundAmount ?? 0)} — gồm mọi lần hoàn 1 phần) khỏi Sổ quỹ và xóa các RefundEvent đã ghi.\n3. Đưa đơn trở lại trạng thái "${unrefundTarget?.statusBeforeCancel === "partial" ? "Còn nợ" : "Đã thanh toán"}" và giữ lại dấu vết lịch sử hoàn.`}
         confirmLabel="Khôi phục đơn"
         busy={syncing}
         onCancel={() => setUnrefundTarget(null)}
@@ -681,6 +926,33 @@ const styles = StyleSheet.create({
   chipRow: { gap: 6, paddingVertical: 2 },
   chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   chipText: { fontSize: 12, fontWeight: "600" },
+  groupLabel: { fontSize: 11, fontWeight: "800", letterSpacing: 0.8, marginTop: 4 },
+  custName: { fontSize: 16, fontWeight: "800", flex: 1 },
+  refTextSmall: { fontSize: 13, fontWeight: "800" },
+  totalTextBig: { fontSize: 26, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  totalLabel: { fontSize: 12, marginTop: 2 },
+  progressTrack: { height: 8, borderRadius: 999, overflow: "hidden", marginTop: 4 },
+  progressFill: { height: 8, borderRadius: 999 },
+  percentRow: { flexDirection: "row", justifyContent: "space-between" },
+  moneyBoxes: { flexDirection: "row", gap: 10 },
+  moneyBox: { flex: 1, borderWidth: 1, borderRadius: 12, padding: 12, gap: 4 },
+  moneyBoxLabel: { fontSize: 12 },
+  moneyBoxVal: { fontSize: 17, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  actBtnFull: {
+    flex: 1,
+    flexBasis: "100%", // v6: nut Thu them tien full-width 1 hang rieng (dung anh mau); cac nut khac xuong hang sau.
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    borderRadius: 10,
+  },
+  ruleBox: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 6 },
+  ruleTitle: { fontSize: 14, fontWeight: "800" },
+  ruleText: { fontSize: 13, lineHeight: 19 },
+  footLine: { fontSize: 12, fontWeight: "700" },
   emptyCard: { borderWidth: 1, borderRadius: 14, padding: 24, alignItems: "center" },
   list: { gap: 12 },
   card: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },

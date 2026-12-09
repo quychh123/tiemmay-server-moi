@@ -69,6 +69,8 @@ interface StoreContextValue {
     method: PaymentMethod;
     date?: string;
     note?: string;
+    // v6: ghi chú điều chỉnh riêng — bắt buộc khi thu vượt nợ (chỉ ADMIN).
+    adjustmentNote?: string;
   }) => Promise<void>;
   cancelOrder: (input: { orderId: string; reason?: string }) => Promise<void>;
   // LK3 (07/12) — xóa hẳn đơn ghi nhầm (đơn + dòng tiền của đơn biến mất).
@@ -81,6 +83,19 @@ interface StoreContextValue {
     method: PaymentMethod;
     date?: string;
     note?: string;
+    // v6: loại hoàn — "cash" (không trả hàng) hoặc "return" (gắn hàng trả).
+    kind?: "cash" | "return";
+    linkedReturnedItemId?: string | null;
+    reason?: string;
+  }) => Promise<void>;
+  // v6: trả hàng 1 phần (ADMIN) — giảm tổng phải thu + hoàn kho + RefundEvent kind="return".
+  returnOrderItems: (input: {
+    orderId: string;
+    returnedAmount: number;
+    refundAmount?: number;
+    method?: PaymentMethod;
+    reason?: string;
+    items?: Array<{ productId: string; qty: number }>;
   }) => Promise<void>;
   unrefundOrder: (input: { orderId: string; expectedRev?: number }) => Promise<void>;
   cancelTicket: (input: {
@@ -214,6 +229,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const cancelOrderMut = trpc.tiemmay.cancelOrder.useMutation();
   const deleteOrderMut = trpc.tiemmay.deleteOrder.useMutation();
   const refundOrderMut = trpc.tiemmay.refundOrder.useMutation();
+  const returnOrderItemsMut = trpc.tiemmay.returnOrderItems.useMutation();
   const unrefundOrderMut = trpc.tiemmay.unrefundOrder.useMutation();
   const createTicketMut = trpc.tiemmay.createTicket.useMutation();
   const updateTicketMut = trpc.tiemmay.updateTicket.useMutation();
@@ -309,6 +325,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [refundOrderMut, runAction, utils.tiemmay.getState],
   );
 
+  const returnOrderItems: StoreContextValue["returnOrderItems"] = useCallback(
+    (input) =>
+      runAction(async () => {
+        const res = await returnOrderItemsMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
+      }, "Đã ghi nhận trả hàng và cập nhật tổng đơn."),
+    [returnOrderItemsMut, runAction, utils.tiemmay.getState],
+  );
+
   const unrefundOrder: StoreContextValue["unrefundOrder"] = useCallback(
     (input) =>
       runAction(async () => {
@@ -343,7 +368,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // thích N5b trong cây legacy lib/render-client.ts): trả máy kèm
         // thu tiền mà phiếu CHƯA có đơn sống thì đi bằng checkout (tạo đơn
         // liên kết + 1 dòng thu + trả máy) thay vì updateTicketStatus (chỉ
-        // ghi dòng thu gắn phiếu, không tạo đơn → tab Đơn hàng "Trả 1 phần"
+        // ghi dòng thu gắn phiếu, không tạo đơn → tab Đơn hàng "Còn nợ"
         // hiện 0). Server tRPC checkoutOrder đã làm đủ 3 việc cho dòng
         // phiếu (tạo đơn partial/paid + dòng thu + setTicketStatus da_tra,
         // trừ kho linh kiện). Giữ nguyên đường updateTicketStatus khi:
@@ -484,6 +509,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       cancelOrder,
       deleteOrder,
       refundOrder,
+      returnOrderItems,
       unrefundOrder,
       cancelTicket,
       deleteTicket,
@@ -516,6 +542,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       period,
       refreshState,
       refundOrder,
+      returnOrderItems,
       syncing,
       toast,
       unrefundOrder,

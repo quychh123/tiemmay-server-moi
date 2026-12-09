@@ -122,6 +122,45 @@ export interface OrderDiscount {
   phoneSubtotal: number;
 }
 
+// ============================================================================
+// PAYMENTEVENT / REFUNDEVENT (v6, 09/12) — NGUỒN TIỀN DUY NHẤT CỦA ĐƠN
+// ============================================================================
+
+/**
+ * Một lần thu tiền của đơn. Không chỉ lưu một số tiền tổng duy nhất.
+ * Mỗi PaymentEvent sinh đúng 1 dòng INCOME trong sổ quỹ (cash row có
+ * idemKey `pe:<paymentId>`); không bao giờ suy paidAmount từ dòng sổ quỹ.
+ */
+export interface PaymentEvent {
+  paymentId: string;
+  orderId: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  note?: string;
+  timestamp: number;
+  operator?: string;
+  /** Event suy từ dòng tiền cũ lúc import/load (đúng 1 lần, xem deriveLegacyPaymentEvents). */
+  legacy?: boolean;
+}
+
+/**
+ * Một lần hoàn tiền của đơn. Mỗi RefundEvent chỉ thuộc MỘT loại:
+ * - kind "cash": hoàn tiền không trả hàng → trừ vào doanh thu thực hiện.
+ * - kind "return": hoàn gắn với hàng trả lại (linkedReturnedItemId trỏ tới
+ *   lần trả hàng) → đã giảm qua adjustedTotal nên KHÔNG trừ thêm vào doanh thu.
+ * Mỗi RefundEvent sinh đúng 1 dòng REFUND trong sổ quỹ (idemKey `re:<refundId>`).
+ */
+export interface RefundEvent {
+  refundId: string;
+  orderId: string;
+  amount: number;
+  reason?: string;
+  timestamp: number;
+  operator?: string;
+  kind: "cash" | "return";
+  linkedReturnedItemId?: string | null;
+}
+
 export interface Order {
   id: string;
   ref: string;
@@ -150,6 +189,17 @@ export interface Order {
   refundDate?: string;
   refundedAt?: number;
   refundCashId?: string | null;
+  /**
+   * PaymentEvent/RefundEvent (v6, 09/12) — nguồn tiền DUY NHẤT của đơn.
+   * Sổ quỹ (cash rows) được tạo TỪ các event này (1 event = đúng 1 dòng cash,
+   * nối bằng idemKey `pe:<paymentId>` / `re:<refundId>`), không suy ngược.
+   * Đơn cũ chưa có events → suy 1 PaymentEvent legacy đúng 1 lần lúc
+   * load/import (deriveLegacyPaymentEvents), sau đó events là nguồn duy nhất.
+   */
+  paymentEvents?: PaymentEvent[];
+  refundEvents?: RefundEvent[];
+  /** Tổng giá trị hàng đã trả lại (giảm tổng phải thu — xem adjustedTotal). */
+  returnedItemAmount?: number;
   restoredAt?: number;
   restoredBy?: string;
   rev: number;
@@ -391,9 +441,12 @@ export const TICKET_STATUS_LABELS: Record<TicketStatus, string> = {
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   paid: "Đã thanh toán",
-  partial: "Trả một phần",
+  // "Trả một phần" là HÀNH ĐỘNG trả tiền, không phải trạng thái đơn:
+  // đơn vẫn còn tiền chưa thu thì trạng thái là "Còn nợ" (09/12).
+  partial: "Còn nợ",
   cancelled: "Đã hủy",
-  refunded: "Đã hoàn tiền",
+  // v6 (09/12): "Đã hoàn tiền" → "Đã hoàn đủ" (chip hàng 2 màn Đơn hàng).
+  refunded: "Đã hoàn đủ",
 };
 
 export const CASH_CATEGORY_LABELS: Record<CashCategory, string> = {
@@ -885,11 +938,11 @@ export interface PaymentSummary {
 }
 
 export function summarizeOrderPayment(order: Order, cash: readonly CashEntry[]): PaymentSummary {
-  const total = Math.max(0, toIntVnd(order.total));
-  const thuRows = cash.filter((c) => c.orderId === order.id && c.kind === "thu");
-  const storedPaid = thuRows.reduce((s, c) => s + toIntVnd(c.amount), 0);
-
+  // Đơn hủy/hoàn: giữ nguyên luật cũ (totalDue 0, paidTotal legacy để đối chiếu).
   if (isOrderVoided(order)) {
+    const total = Math.max(0, toIntVnd(order.total));
+    const thuRows = cash.filter((c) => c.orderId === order.id && c.kind === "thu");
+    const storedPaid = thuRows.reduce((s, c) => s + toIntVnd(c.amount), 0);
     const legacyPaid =
       thuRows.length > 0
         ? storedPaid
@@ -904,24 +957,20 @@ export function summarizeOrderPayment(order: Order, cash: readonly CashEntry[]):
     };
   }
 
-  // Chỉ fallback thu đủ cho đơn cũ status='paid' chưa có dòng cash nào
-  const paidTotal = thuRows.length > 0 ? storedPaid : order.status === "paid" ? total : 0;
-  const balanceDue = Math.max(0, total - paidTotal);
-  const paymentStatus: PaymentSummary["paymentStatus"] =
-    total === 0 ? "not_due" : balanceDue === 0 ? "paid" : paidTotal > 0 ? "partial" : "unpaid";
-
-  return { totalDue: total, paidTotal, balanceDue, paymentStatus };
+  // Đơn sống (v6): paidTotal = normalizedNetCashHeld, balanceDue = debtAmount
+  // (PaymentEvent là nguồn duy nhất; đơn cũ không event thì suy từ cash).
+  const st = computeOrderPaymentState(order, cash);
+  return {
+    totalDue: st.adjustedTotal,
+    paidTotal: st.normalizedNetCashHeld,
+    balanceDue: st.debtAmount,
+    paymentStatus: st.paymentStatus,
+  };
 }
 
-/** Số tiền tối đa được hoàn cho đơn đã hủy (chỉ hoàn phần đã thu thật). */
+/** Số tiền tối đa được hoàn cho đơn (chỉ hoàn phần tiệm thực giữ — netCashHeld). */
 export function orderRefundableAmount(order: Order, cash: readonly CashEntry[]): number {
-  const thuRows = cash.filter((c) => c.orderId === order.id && c.kind === "thu");
-  if (thuRows.length > 0) {
-    return thuRows.reduce((s, c) => s + toIntVnd(c.amount), 0);
-  }
-  return !order.statusBeforeCancel || order.statusBeforeCancel === "paid"
-    ? Math.max(0, toIntVnd(order.total))
-    : 0;
+  return computeOrderPaymentState(order, cash).netCashHeld;
 }
 
 export function summarizeTicketPayment(
@@ -995,6 +1044,550 @@ export function summarizeTicketPayment(
     balanceDue === 0 ? "paid" : paidTotal > 0 ? "partial" : "unpaid";
 
   return { totalDue: total, paidTotal, balanceDue, paymentStatus };
+}
+
+// ============================================================================
+// 6c. PAYMENTEVENT — CÔNG THỨC CHUẨN v6 (09/12)
+// grossPaid = Σ PaymentEvent. refunded = Σ RefundEvent.
+// netCashHeld = max(gross - refunded, 0) — tiền tiệm thực giữ.
+// adjustedTotal = max(total - returnedItemAmount, 0).
+// debt = max(adjustedTotal - netCashHeld, 0).
+// normalizedNetCashHeld = min(netCashHeld, adjustedTotal); phần vượt lưu riêng
+// overpaymentAmount, không tăng "Đã thu"/%/doanh thu, paidPercent tối đa 100%.
+// realizedRevenue: CANCELLED → 0; hoàn đủ → 0; còn lại
+//   max(adjustedTotal - refundedCashAmount, 0) — hoàn gắn hàng trả đã giảm qua
+//   adjustedTotal nên KHÔNG trừ thêm (không giảm 2 lần cho cùng 1 khoản).
+// Đẳng thức luôn đúng: min(netCashHeld, adjustedTotal) + debtAmount = adjustedTotal.
+// ============================================================================
+
+export interface OrderPaymentState {
+  totalAmount: number;
+  returnedItemAmount: number;
+  adjustedTotal: number;
+  grossPaidAmount: number;
+  refundedAmount: number;
+  /** Hoàn tiền KHÔNG gắn hàng trả (trừ vào doanh thu thực hiện). */
+  refundedCashAmount: number;
+  /** Hoàn tiền gắn hàng trả (chỉ trừ tiền giữ, không trừ lại doanh thu). */
+  refundedReturnAmount: number;
+  netCashHeld: number;
+  normalizedNetCashHeld: number;
+  overpaymentAmount: number;
+  debtAmount: number;
+  paidPercent: number;
+  debtPercent: number;
+  cashCollectedNet: number;
+  realizedRevenue: number;
+  /** Có hoàn 1 phần (đã hoàn > 0 nhưng chưa hoàn đủ → status !== "refunded"). */
+  isPartialRefund: boolean;
+  paymentStatus: PaymentSummary["paymentStatus"];
+}
+
+export function computeOrderPaymentState(order: Order, cash: readonly CashEntry[]): OrderPaymentState {
+  const totalAmount = Math.max(0, toIntVnd(order.total));
+  const returnedItemAmount = Math.max(0, toIntVnd(order.returnedItemAmount));
+  const adjustedTotal = Math.max(0, totalAmount - returnedItemAmount);
+
+  // Nguồn tiền: PaymentEvent là duy nhất khi đã có; đơn cũ chưa có events
+  // thì suy từ dòng cash (legacy — đúng luật cũ, xem deriveLegacyPaymentEvents).
+  // Giữ fallback cũ: đơn legacy status='paid' không có dòng cash nào vẫn tính đã thu đủ.
+  const events = order.paymentEvents ?? [];
+  const thuRows = cash.filter((c) => c.orderId === order.id && c.kind === "thu");
+  const cashPaid = thuRows.reduce((s, c) => s + toIntVnd(c.amount), 0);
+  const grossPaidAmount =
+    events.length > 0
+      ? events.reduce((s, e) => s + Math.max(0, toIntVnd(e.amount)), 0)
+      : cashPaid > 0
+        ? cashPaid
+        : order.status === "paid"
+          ? totalAmount
+          : 0;
+
+  const rEvents = order.refundEvents ?? [];
+  const refundedAmount =
+    rEvents.length > 0
+      ? rEvents.reduce((s, e) => s + Math.max(0, toIntVnd(e.amount)), 0)
+      : toIntVnd(order.refundAmount) > 0
+        ? toIntVnd(order.refundAmount)
+        : cash
+            .filter((c) => c.orderId === order.id && c.kind === "chi")
+            .reduce((s, c) => s + toIntVnd(c.amount), 0);
+  const refundedCashAmount =
+    rEvents.length > 0
+      ? rEvents
+          .filter((e) => e.kind !== "return")
+          .reduce((s, e) => s + Math.max(0, toIntVnd(e.amount)), 0)
+      : refundedAmount;
+  const refundedReturnAmount = Math.max(0, refundedAmount - refundedCashAmount);
+
+  const netCashHeld = Math.max(0, grossPaidAmount - refundedAmount);
+  const normalizedNetCashHeld = Math.min(netCashHeld, adjustedTotal);
+  const overpaymentAmount = Math.max(0, netCashHeld - adjustedTotal);
+  const debtAmount = Math.max(0, adjustedTotal - normalizedNetCashHeld);
+  const paidPercent =
+    adjustedTotal > 0
+      ? Math.min(100, Math.round((normalizedNetCashHeld / adjustedTotal) * 1000) / 10)
+      : normalizedNetCashHeld > 0
+        ? 100
+        : 0;
+  const debtPercent = Math.round((100 - paidPercent) * 10) / 10;
+
+  let realizedRevenue: number;
+  if (order.status === "cancelled" || order.status === "refunded") {
+    realizedRevenue = 0;
+  } else {
+    realizedRevenue = Math.max(0, adjustedTotal - refundedCashAmount);
+  }
+
+  const paymentStatus: PaymentSummary["paymentStatus"] =
+    adjustedTotal === 0 ? "not_due" : debtAmount === 0 ? "paid" : normalizedNetCashHeld > 0 ? "partial" : "unpaid";
+
+  return {
+    totalAmount,
+    returnedItemAmount,
+    adjustedTotal,
+    grossPaidAmount,
+    refundedAmount,
+    refundedCashAmount,
+    refundedReturnAmount,
+    netCashHeld,
+    normalizedNetCashHeld,
+    overpaymentAmount,
+    debtAmount,
+    paidPercent,
+    debtPercent,
+    cashCollectedNet: normalizedNetCashHeld,
+    realizedRevenue,
+    isPartialRefund: refundedAmount > 0 && order.status !== "refunded",
+    paymentStatus,
+  };
+}
+
+/** Đơn có hoàn 1 phần không (chip "Hoàn 1 phần" màn Đơn hàng). */
+export function isOrderPartialRefund(order: Order, cash: readonly CashEntry[]): boolean {
+  return computeOrderPaymentState(order, cash).isPartialRefund;
+}
+
+/** Doanh thu thực hiện của 1 đơn (0 khi hủy / hoàn đủ). */
+export function orderRealizedRevenue(order: Order, cash: readonly CashEntry[]): number {
+  return computeOrderPaymentState(order, cash).realizedRevenue;
+}
+
+/**
+ * Suy đúng 1 PaymentEvent legacy từ dòng tiền cũ của đơn (chỉ dùng lúc
+ * load/import dữ liệu cũ chưa có PaymentEvent). Sau đó PaymentEvent là
+ * nguồn duy nhất — không suy lại lần nữa (kiểm tra events đã có trước).
+ */
+export function deriveLegacyPaymentEvents(order: Order, cash: readonly CashEntry[]): PaymentEvent[] {
+  if ((order.paymentEvents ?? []).length > 0) return [];
+  const thuRows = cash
+    .filter((c) => c.orderId === order.id && c.kind === "thu")
+    .slice()
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const total = thuRows.reduce((s, c) => s + Math.max(0, toIntVnd(c.amount)), 0);
+  // Fallback cũ: đơn legacy status='paid' không có dòng cash nào vẫn tính đã thu đủ.
+  const legacyAmount = total > 0 ? total : order.status === "paid" ? Math.max(0, toIntVnd(order.total)) : 0;
+  if (legacyAmount <= 0) return [];
+  return [
+    {
+      paymentId: `pe_legacy_${order.id}`,
+      orderId: order.id,
+      amount: legacyAmount,
+      paymentMethod: "tien_mat",
+      note: "Thu cũ (legacy)",
+      timestamp: thuRows[0]?.createdAt || order.createdAt || Date.now(),
+      operator: "legacy",
+      legacy: true,
+    },
+  ];
+}
+
+/** Gắn legacy PaymentEvent cho mọi đơn chưa có events (load + import dùng chung). */
+export function ensureOrderPaymentEventsForDataset(
+  orders: readonly Order[],
+  cash: readonly CashEntry[],
+): void {
+  for (const order of orders) {
+    if ((order.paymentEvents ?? []).length > 0) continue;
+    const legacy = deriveLegacyPaymentEvents(order, cash);
+    if (legacy.length > 0) order.paymentEvents = legacy;
+  }
+}
+
+/**
+ * Gộp events của 2 bản ghi đơn (merge 2 máy / 2 file sao lưu): union theo
+ * paymentId/refundId, không nhân đôi; returnedItemAmount lấy max.
+ * Đợt 2 (09/12): trùng id thì bản MỚI HƠN (timestamp lớn hơn) thắng —
+ * trước đây incoming thắng lặng lẽ không so thời gian. Timestamp bằng nhau
+ * thì GIỮ BẢN HIỆN CÓ (current, first-wins) cho ổn định + merge lại cùng
+ * cặp không đổi kết quả; thiếu timestamp tính là 0.
+ */
+export function mergeOrderPaymentEvents(current: Order, incoming: Order): Order {
+  const byId = <T extends { paymentId?: string; refundId?: string; timestamp?: number }>(
+    list: readonly T[],
+  ) => {
+    const m = new Map<string, T>();
+    for (const e of list) {
+      const id = e.paymentId ?? e.refundId ?? "";
+      const prev = m.get(id);
+      if (!prev || (e.timestamp ?? 0) > (prev.timestamp ?? 0)) m.set(id, e);
+    }
+    return m;
+  };
+  const pays = byId([...(current.paymentEvents ?? []), ...(incoming.paymentEvents ?? [])]);
+  const refs = byId([...(current.refundEvents ?? []), ...(incoming.refundEvents ?? [])]);
+  return {
+    ...current,
+    paymentEvents: [...pays.values()],
+    refundEvents: [...refs.values()],
+    returnedItemAmount: Math.max(
+      toIntVnd(current.returnedItemAmount),
+      toIntVnd(incoming.returnedItemAmount),
+    ),
+    refundAmount: Math.max(toIntVnd(current.refundAmount), toIntVnd(incoming.refundAmount)) || undefined,
+    rev: Math.max(toIntVnd(current.rev), toIntVnd(incoming.rev)),
+  };
+}
+
+/**
+ * D1 — LÀM LẠI, đợt 3 (09/12, QUYẾT 2 của parent): Dashboard lọc theo
+ * THÁNG THU THẬT, khớp luật tháng kép đã chốt (Dashboard giữ "thu thật").
+ * Đợt 2 lọc theo tháng gốc của đơn/phiếu là SAI luật — đã bỏ.
+ *
+ * Quy tắc cố định (ghi rõ để checker đối chiếu):
+ * - realizedRevenue của 1 đơn chỉ tính ĐÚNG 1 LẦN, trong đúng 1 tháng: tháng
+ *   của PaymentEvent ĐẦU TIÊN (lần thu thật đầu tiên, amount > 0). Số ghi là
+ *   số NET cuối cùng (adjustedTotal − refundedCash), kể cả khi hoàn tiền xảy
+ *   ra ở tháng khác. Đơn chưa từng thu đồng nào có ngày (không PaymentEvent
+ *   và không dòng cash thu) thì realizedRevenue chỉ tính ở kỳ "all" (năm
+ *   gốc của đơn), không tính ở tháng riêng lẻ nào.
+ * - cashCollectedNet trong 1 tháng = tiền thực thu trong tháng đó: đi bộ
+ *   (walk) qua các chuyển động tiền của đơn theo thời gian (PaymentEvent +
+ *   RefundEvent, đơn cũ thì dòng cash thu/chi), mỗi bước kẹp số giữ ròng
+ *   vào [0, adjustedTotal] để phần vượt thu không làm lệch tổng tháng; tổng
+ *   các tháng = kỳ "all" (trừ đúng 1 ngoại lệ đã ghi: đơn legacy status
+ *   'paid' không có dòng tiền nào có ngày — phần này chỉ tính ở "all" năm
+ *   gốc, vì không có tháng thu thật nào để ghi).
+ * - Phiếu: tháng thu đầu tiên lấy từ journal — dòng thu có ticketId (ngày
+ *   dòng cash) hoặc, khi phiếu da_tra không có dòng cash riêng, dòng thu
+ *   phái sinh của buildJournalEntries (collectYmd = tháng gốc). Phiếu nợ
+ *   (paymentModel "debt") chưa thu đồng nào thì realized chỉ tính ở "all".
+ * - Phiếu đã link đơn sống không cộng trùng (tiền đã tính ở đơn).
+ * - orderCount/repairCount của Dashboard (dòng sub KPI) đếm đúng tập
+ *   đơn/phiếu đóng góp realizedRevenue trong kỳ — không đếm theo journal
+ *   từng tháng như trước (1 đơn thu 2 tháng sẽ hiện 2 lần ở journal nhưng
+ *   realized chỉ tính 1 lần, nên đếm theo journal là lệch tập).
+ */
+export interface RealizedRevenueTotals {
+  realizedRevenue: number;
+  cashCollectedNet: number;
+  /** Số đơn đóng góp realizedRevenue trong kỳ (đếm ở tháng thu đầu tiên). */
+  orderCount: number;
+  /** Số phiếu đóng góp realizedRevenue trong kỳ. */
+  repairCount: number;
+}
+
+/** Ngày (YYYY-MM-DD) của 1 dòng cash: ưu tiên c.date, rồi createdAt. */
+function cashRowYmd(c: CashEntry, fallbackYmd: string): string {
+  if (isYmd(c.date)) return c.date;
+  return ymdVN(c.createdAt) ?? fallbackYmd;
+}
+
+/**
+ * Tháng thu thật đầu tiên của 1 đơn: tháng của PaymentEvent đầu tiên
+ * (amount > 0); đơn cũ chưa có event thì tháng của dòng cash thu sớm nhất.
+ * Trả null khi chưa từng thu đồng nào có ngày. Null KHÔNG đồng nghĩa "chưa
+ * thu": đơn legacy status='paid' không dòng cash/event vẫn đã thu đủ theo
+ * fallback của computeOrderPaymentState — trường hợp đó hướng (A) đợt 4
+ * ghi về tháng gốc (xem orderFullyPaidWithoutCollectionDate).
+ */
+export function orderFirstCollectionYmd(order: Order, cash: readonly CashEntry[]): string | null {
+  const origin = orderOriginYmd(order);
+  const events = (order.paymentEvents ?? []).filter((e) => Math.max(0, toIntVnd(e.amount)) > 0);
+  if (events.length > 0) {
+    let best: string | null = null;
+    for (const e of events) {
+      const ymd = ymdVN(e.timestamp) ?? origin;
+      if (!best || ymd < best) best = ymd;
+    }
+    return best;
+  }
+  const thuRows = cash.filter((c) => c.orderId === order.id && c.kind === "thu");
+  if (thuRows.length > 0) {
+    let best: string | null = null;
+    for (const c of thuRows) {
+      const ymd = cashRowYmd(c, origin);
+      if (!best || ymd < best) best = ymd;
+    }
+    return best;
+  }
+  return null;
+}
+
+/**
+ * Đợt 4 — hướng (A) (parent chốt 09/12, sau checker đợt 3 NO-GO D1-N1):
+ * đơn ĐÃ THU ĐỦ nhưng KHÔNG có ngày thu nào (orderFirstCollectionYmd =
+ * null — đơn legacy status='paid', không PaymentEvent, không dòng cash)
+ * thì tháng gốc của đơn là proxy ngày thu: cash + realized ghi về tháng
+ * gốc. Tiền đã thu thật rồi, chỉ thiếu ngày; tháng gốc khớp fallback năm
+ * gốc code đã dùng sẵn cho kỳ "all" (attrYear = origin year khi first null).
+ * CHỈ áp cho đơn đã thu đủ (đã thu = tổng, theo đúng nguồn
+ * computeOrderPaymentState dùng — gồm fallback legacy status paid):
+ * đơn chưa thu đồng nào và phiếu nợ chưa thu đồng nào KHÔNG áp, vẫn chỉ
+ * tính ở kỳ "all" (không đổi). Không đụng badge/công thức PHIẾU.
+ */
+export function orderFullyPaidWithoutCollectionDate(order: Order, cash: readonly CashEntry[]): boolean {
+  if (orderFirstCollectionYmd(order, cash) !== null) return false;
+  const st = computeOrderPaymentState(order, cash);
+  return st.adjustedTotal > 0 && st.debtAmount === 0 && st.normalizedNetCashHeld > 0;
+}
+
+/**
+ * Tiền thực giữ của 1 đơn trong 1 kỳ (tháng thu thật). Không có period →
+ * normalizedNetCashHeld toàn thời gian (giữ hành vi cũ của kỳ "all" không
+ * giới hạn). Kỳ tháng "all" giới hạn theo năm + cộng phần dư không gắn ngày
+ * (đơn legacy status='paid' không dòng tiền) vào đúng năm gốc của đơn.
+ * Đợt 4 (A): phần dư của đơn ĐÃ THU ĐỦ không ngày thu ghi về THÁNG GỐC
+ * (tháng thu thật = tháng gốc); phần dư còn lại (đơn chưa thu đủ) vẫn chỉ
+ * tính ở kỳ "all" của năm gốc.
+ */
+export function orderCashCollectedInPeriod(
+  order: Order,
+  cash: readonly CashEntry[],
+  period?: PeriodFilter,
+): number {
+  const st = computeOrderPaymentState(order, cash);
+  if (!period) return st.normalizedNetCashHeld;
+  const origin = orderOriginYmd(order);
+  const adjustedTotal = st.adjustedTotal;
+  // Các chuyển động tiền — theo đúng nguồn mà computeOrderPaymentState dùng
+  // (có PaymentEvent thì dùng events, không thì dùng dòng cash; hoàn: có
+  // RefundEvent thì dùng refundEvents, không thì refundAmount 1 lần rồi
+  // mới tới dòng cash chi) để tổng các tháng khớp normalizedNetCashHeld.
+  interface Move {
+    ymd: string;
+    delta: number;
+    seq: number;
+  }
+  const moves: Move[] = [];
+  let seq = 0;
+  const events = order.paymentEvents ?? [];
+  const rEvents = order.refundEvents ?? [];
+  const pushRefundFallback = () => {
+    const refundAmt = toIntVnd(order.refundAmount);
+    if (refundAmt > 0) {
+      const ymd = ymdVN(order.refundDate) ?? ymdVN(order.refundedAt) ?? origin;
+      moves.push({ ymd, delta: -refundAmt, seq: seq++ });
+    } else {
+      for (const c of cash.filter((c) => c.orderId === order.id && c.kind === "chi")) {
+        moves.push({ ymd: cashRowYmd(c, origin), delta: -Math.max(0, toIntVnd(c.amount)), seq: seq++ });
+      }
+    }
+  };
+  if (events.length > 0 || rEvents.length > 0) {
+    for (const e of events) {
+      moves.push({ ymd: ymdVN(e.timestamp) ?? origin, delta: Math.max(0, toIntVnd(e.amount)), seq: seq++ });
+    }
+    for (const e of rEvents) {
+      moves.push({ ymd: ymdVN(e.timestamp) ?? origin, delta: -Math.max(0, toIntVnd(e.amount)), seq: seq++ });
+    }
+    if (rEvents.length === 0) pushRefundFallback();
+  } else {
+    for (const c of cash.filter((c) => c.orderId === order.id && c.kind === "thu")) {
+      moves.push({ ymd: cashRowYmd(c, origin), delta: Math.max(0, toIntVnd(c.amount)), seq: seq++ });
+    }
+    pushRefundFallback();
+  }
+  // Đi bộ theo thời gian; mỗi bước kẹp số giữ ròng vào [0, adjustedTotal]:
+  // thu vượt rồi hoàn sau đó thì khoản hoàn ăn phần vượt trước (không làm
+  // tổng tháng lệch), và tổng mọi bước = normalizedNetCashHeld.
+  moves.sort((a, b) => (a.ymd < b.ymd ? -1 : a.ymd > b.ymd ? 1 : a.seq - b.seq));
+  let uncapped = 0;
+  let prevCapped = 0;
+  let walkTotal = 0;
+  let inPeriod = 0;
+  for (const m of moves) {
+    uncapped += m.delta;
+    const capped = Math.min(Math.max(uncapped, 0), adjustedTotal);
+    const d = capped - prevCapped;
+    prevCapped = capped;
+    walkTotal += d;
+    if (period.month === "all") {
+      if (Number(m.ymd.slice(0, 4)) === period.year) inPeriod += d;
+    } else if (inPeriodYmd(m.ymd, period)) {
+      inPeriod += d;
+    }
+  }
+  if (period.month === "all") {
+    // Phần dư không gắn ngày (chỉ có ở đơn legacy status='paid' không dòng
+    // tiền nào) chỉ tính ở kỳ "all" của năm gốc — trừ đơn đã thu đủ không
+    // ngày thu thì đợt 4 (A) đã ghi về tháng gốc ở nhánh dưới.
+    const residue = st.normalizedNetCashHeld - walkTotal;
+    if (residue !== 0 && Number(origin.slice(0, 4)) === period.year) inPeriod += residue;
+  } else if (orderFullyPaidWithoutCollectionDate(order, cash)) {
+    // Đợt 4 (A): đơn đã thu đủ không ngày thu → phần dư ghi về tháng gốc
+    // của đơn (tháng thu thật = tháng gốc), để Σ 12 tháng = kỳ "all" cho
+    // tiền thực giữ. Đơn chưa thu đủ không vào nhánh này (vẫn chỉ "all").
+    const residue = st.normalizedNetCashHeld - walkTotal;
+    if (residue !== 0 && inPeriodYmd(origin, period)) inPeriod += residue;
+  }
+  return inPeriod;
+}
+
+/** realizedRevenue NET của 1 đơn trong 1 kỳ (tháng thu đầu tiên ∈ kỳ). */
+function orderRealizedRevenueInPeriod(
+  order: Order,
+  realizedRevenue: number,
+  cash: readonly CashEntry[],
+  period?: PeriodFilter,
+): number {
+  if (!period) return realizedRevenue;
+  const first = orderFirstCollectionYmd(order, cash);
+  if (period.month === "all") {
+    const attrYear = first ? Number(first.slice(0, 4)) : Number(orderOriginYmd(order).slice(0, 4));
+    return attrYear === period.year ? realizedRevenue : 0;
+  }
+  if (first) return inPeriodYmd(first, period) ? realizedRevenue : 0;
+  // Đợt 4 (A): đơn đã thu đủ nhưng không có ngày thu nào → realized ghi về
+  // tháng gốc của đơn. Đơn chưa thu đồng nào vẫn 0 ở tháng riêng lẻ (chỉ
+  // tính ở "all") — không đổi.
+  return orderFullyPaidWithoutCollectionDate(order, cash) && inPeriodYmd(orderOriginYmd(order), period)
+    ? realizedRevenue
+    : 0;
+}
+
+/**
+ * Các dòng thu của phiếu mà summarizeTicketPayment đếm vào paidTotal:
+ * dòng có ticketPaymentId + dòng legacy trực tiếp (không ticketPaymentId,
+ * đúng cashId của phiếu khi có).
+ */
+function ticketCountedThuRows(ticket: RepairTicket, cash: readonly CashEntry[]): CashEntry[] {
+  const paymentRows = cash.filter(
+    (c) => c.ticketId === ticket.id && c.kind === "thu" && Boolean(c.ticketPaymentId),
+  );
+  const directLegacyRows = cash.filter(
+    (c) =>
+      c.ticketId === ticket.id &&
+      c.kind === "thu" &&
+      !c.ticketPaymentId &&
+      (!ticket.cashId || c.id === ticket.cashId),
+  );
+  return [...paymentRows, ...directLegacyRows];
+}
+
+/**
+ * Tháng thu thật đầu tiên của 1 phiếu (theo journal): ngày dòng cash thu
+ * sớm nhất; phiếu da_tra không dòng cash riêng (không phải nợ) thì journal
+ * suy dòng thu phái sinh với collectYmd = tháng gốc. Trả null khi phiếu nợ
+ * chưa thu đồng nào → realized chỉ tính ở "all".
+ */
+export function ticketFirstCollectionYmd(ticket: RepairTicket, cash: readonly CashEntry[]): string | null {
+  const origin = ticketOriginYmd(ticket);
+  const rows = ticketCountedThuRows(ticket, cash);
+  if (rows.length > 0) {
+    let best: string | null = null;
+    for (const c of rows) {
+      const ymd = cashRowYmd(c, origin);
+      if (!best || ymd < best) best = ymd;
+    }
+    return best;
+  }
+  if (ticket.status === "da_tra" && ticket.paymentModel !== "debt" && toIntVnd(ticket.price) > 0) {
+    return origin;
+  }
+  return null;
+}
+
+/**
+ * Tiền thực giữ của 1 phiếu (chưa link đơn sống) trong 1 kỳ. Không có
+ * period → paidTotal toàn thời gian (giữ hành vi cũ). Có dòng cash thì đi
+ * bộ kẹp trần = giá phiếu; không dòng cash nhưng da_tra không phải nợ thì
+ * toàn bộ paidTotal ghi vào tháng gốc (dòng thu phái sinh của journal).
+ */
+export function ticketCashCollectedInPeriod(
+  ticket: RepairTicket,
+  orders: readonly Order[],
+  cash: readonly CashEntry[],
+  linkMap: Map<string, string>,
+  period?: PeriodFilter,
+): number {
+  const paidTotal = summarizeTicketPayment(ticket, orders, cash, linkMap).paidTotal;
+  if (!period) return paidTotal;
+  const origin = ticketOriginYmd(ticket);
+  const total = Math.max(0, toIntVnd(ticket.price));
+  const rows = ticketCountedThuRows(ticket, cash);
+  if (rows.length > 0) {
+    const sorted = rows
+      .slice()
+      .sort(
+        (a, b) =>
+          cashRowYmd(a, origin).localeCompare(cashRowYmd(b, origin)) || (a.createdAt || 0) - (b.createdAt || 0),
+      );
+    let uncapped = 0;
+    let prevCapped = 0;
+    let inPeriod = 0;
+    for (const c of sorted) {
+      uncapped += Math.max(0, toIntVnd(c.amount));
+      const capped = Math.min(uncapped, total);
+      const d = capped - prevCapped;
+      prevCapped = capped;
+      const ymd = cashRowYmd(c, origin);
+      if (period.month === "all") {
+        if (Number(ymd.slice(0, 4)) === period.year) inPeriod += d;
+      } else if (inPeriodYmd(ymd, period)) {
+        inPeriod += d;
+      }
+    }
+    return inPeriod;
+  }
+  if (ticket.status === "da_tra" && ticket.paymentModel !== "debt" && total > 0) {
+    if (period.month === "all") return Number(origin.slice(0, 4)) === period.year ? paidTotal : 0;
+    return inPeriodYmd(origin, period) ? paidTotal : 0;
+  }
+  return 0;
+}
+
+export function computeRealizedRevenueTotals(
+  orders: readonly Order[],
+  tickets: readonly RepairTicket[],
+  cash: readonly CashEntry[],
+  period?: PeriodFilter,
+): RealizedRevenueTotals {
+  let realizedRevenue = 0;
+  let cashCollectedNet = 0;
+  let orderCount = 0;
+  let repairCount = 0;
+  for (const o of orders) {
+    const st = computeOrderPaymentState(o, cash);
+    const realizedInPeriod = orderRealizedRevenueInPeriod(o, st.realizedRevenue, cash, period);
+    const cashInPeriod = orderCashCollectedInPeriod(o, cash, period);
+    realizedRevenue += realizedInPeriod;
+    cashCollectedNet += cashInPeriod;
+    if (realizedInPeriod > 0) orderCount++;
+  }
+  const linkMap = buildTicketOrderLinks(orders, tickets);
+  for (const t of tickets) {
+    if (t.status !== "da_tra" || toIntVnd(t.price) <= 0) continue;
+    // Phiếu đã link đơn sống: tiền đã tính ở đơn, không cộng trùng.
+    if (linkMap.has(t.id)) continue;
+    const realized = Math.max(0, toIntVnd(t.price) - toIntVnd(t.refundAmount));
+    let realizedInPeriod = 0;
+    if (!period) {
+      realizedInPeriod = realized;
+    } else if (period.month === "all") {
+      const first = ticketFirstCollectionYmd(t, cash);
+      const attrYear = first ? Number(first.slice(0, 4)) : Number(ticketOriginYmd(t).slice(0, 4));
+      if (attrYear === period.year) realizedInPeriod = realized;
+    } else {
+      const first = ticketFirstCollectionYmd(t, cash);
+      if (first && inPeriodYmd(first, period)) realizedInPeriod = realized;
+    }
+    const cashInPeriod = ticketCashCollectedInPeriod(t, orders, cash, linkMap, period);
+    realizedRevenue += realizedInPeriod;
+    cashCollectedNet += cashInPeriod;
+    if (realizedInPeriod > 0) repairCount++;
+  }
+  return { realizedRevenue, cashCollectedNet, orderCount, repairCount };
 }
 
 // ============================================================================
@@ -1759,6 +2352,15 @@ export function computeCashbookSummary(
 
 export interface DashboardSummary {
   revenue: number;
+  /** v6 (09/12, đợt 3 lọc theo tháng thu thật): doanh thu thực hiện = Σ realizedRevenue
+      NET (đơn + phiếu đã trả) — 1 đơn/phiếu chỉ tính 1 lần ở tháng thu thật
+      đầu tiên; đơn chưa thu đủ vẫn tính đủ doanh thu; khác `revenue` (tiền
+      thu thật trong tháng). */
+  realizedRevenue: number;
+  /** v6 (09/12, đợt 3 lọc theo tháng thu thật): tiền tiệm thực giữ = tiền
+      thực thu trong kỳ (PaymentEvent − RefundEvent trong tháng, kẹp trần
+      adjustedTotal) — khác `revenue` ở chỗ hoàn tiền đã trừ. */
+  cashCollectedNet: number;
   grossProfit: number;
   costOfGoods: number;
   expenses: number;
@@ -1812,10 +2414,18 @@ export function computeDashboardSummary(
     (e) => e.sourceType === "order" || e.sourceType === "ticket" || e.sourceType === "ticket_cost_only",
   );
   const revenue = businessEntries.reduce((s, e) => s + e.thu, 0);
-  const orderCount = new Set(businessEntries.filter((e) => e.sourceType === "order").map((e) => e.sourceId)).size;
-  const repairCount = new Set(
-    businessEntries.filter((e) => e.sourceType === "ticket" || e.sourceType === "ticket_cost_only").map((e) => e.sourceId),
-  ).size;
+  // v6 (09/12): doanh thu thực hiện theo công thức chuẩn — đơn bán rồi (kể cả
+  // chưa thu đủ) vẫn tính đủ adjustedTotal trừ hoàn tiền không trả hàng; đơn
+  // hủy/hoàn đủ = 0. Tiền thực giữ theo netCashHeld đã chuẩn hóa.
+  // Đợt 3 (09/12, QUYẾT 2): lọc theo THÁNG THU THẬT — realizedRevenue của 1
+  // đơn/phiếu chỉ tính 1 lần ở tháng thu thật đầu tiên; cashCollectedNet là
+  // tiền thực thu trong tháng đó. Khác revenue cash-based (cũng thu thật
+  // nhưng cộng mọi dòng thu trong tháng, kể cả tháng thu thứ 2 trở đi).
+  // orderCount/repairCount đếm đúng tập đóng góp realizedRevenue trong kỳ
+  // (xem computeRealizedRevenueTotals), để dòng sub KPI khớp tập này.
+  const realizedTotals = computeRealizedRevenueTotals(orders, tickets, cash, period);
+  const orderCount = realizedTotals.orderCount;
+  const repairCount = realizedTotals.repairCount;
 
   const today = todayYmd();
   const profitToday = allJournal
@@ -1898,6 +2508,8 @@ export function computeDashboardSummary(
 
   return {
     revenue,
+    realizedRevenue: realizedTotals.realizedRevenue,
+    cashCollectedNet: realizedTotals.cashCollectedNet,
     grossProfit: cb.profitGross,
     costOfGoods: cb.vonBan,
     expenses: cb.expenses,

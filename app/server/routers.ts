@@ -24,6 +24,7 @@ import {
   previewStoreBackup,
   refundOrder,
   restoreFromSnapshotId,
+  returnOrderItems,
   stripCostsFromOrder,
   stripCostsFromProduct,
   stripCostsFromTicket,
@@ -235,10 +236,15 @@ export const appRouter = router({
           method: paymentMethodEnum,
           date: z.string().optional(),
           note: z.string().optional(),
+          // v6: ghi chú điều chỉnh riêng — bắt buộc khi thu vượt nợ (chỉ ADMIN).
+          adjustmentNote: z.string().optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        const res = await addOrderPayment(input);
+        const res = await addOrderPayment({
+          ...input,
+          isAdmin: ctx.internalUser?.role === "ADMIN",
+        });
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), order: stripCostsFromOrder(res.order, ctx.internalUser?.role) };
       }),
 
@@ -279,9 +285,33 @@ export const appRouter = router({
           method: paymentMethodEnum,
           date: z.string().optional(),
           note: z.string().optional(),
+          // v6: loại hoàn — "cash" (không trả hàng) hoặc "return" (gắn hàng trả).
+          kind: z.enum(["cash", "return"]).optional(),
+          linkedReturnedItemId: z.string().nullable().optional(),
+          reason: z.string().optional(),
         }),
       )
-      .mutation(async ({ input }) => refundOrder(input)),
+      .mutation(async ({ ctx, input }) => {
+        const res = await refundOrder({ ...input, operator: ctx.internalUser?.displayName || ctx.internalUser?.username });
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), order: stripCostsFromOrder(res.order, ctx.internalUser?.role) };
+      }),
+
+    // v6: trả hàng 1 phần (ADMIN) — giảm tổng phải thu + hoàn kho + RefundEvent kind="return".
+    returnOrderItems: internalAdminProcedure
+      .input(
+        z.object({
+          orderId: z.string().min(1),
+          returnedAmount: z.number().positive(),
+          refundAmount: z.number().nonnegative().optional(),
+          method: paymentMethodEnum.optional(),
+          reason: z.string().optional(),
+          items: z.array(z.object({ productId: z.string().min(1), qty: z.number().int().positive() })).optional(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const res = await returnOrderItems({ ...input, operator: ctx.internalUser?.displayName || ctx.internalUser?.username });
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), order: stripCostsFromOrder(res.order, ctx.internalUser?.role) };
+      }),
 
     unrefundOrder: internalAdminProcedure
       .input(

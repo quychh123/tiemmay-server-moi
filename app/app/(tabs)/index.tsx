@@ -199,10 +199,10 @@ export default function DashboardScreen() {
             {/* 4 thẻ KPI chính thoáng, dễ đọc ngay lập tức */}
             <View style={[styles.kpiGrid, isWide && styles.kpiGridWide]}>
               <View style={[styles.kpiCard, isWide && styles.kpiCardWide, { backgroundColor: "#1C2026", borderColor: "#2E3540" }]}>
-                <Text style={styles.kpiLabelDark}>DOANH THU THỰC THU</Text>
-                <Text style={styles.kpiValLight}>{formatVnd(dash.revenue)}</Text>
+                <Text style={styles.kpiLabelDark}>DOANH THU THỰC HIỆN</Text>
+                <Text style={styles.kpiValLight}>{formatVnd(dash.realizedRevenue)}</Text>
                 <Text style={styles.kpiSubDark}>
-                  {dash.orderCount} đơn · {dash.repairCount} phiếu sửa
+                  Đã thu thực giữ {formatVnd(dash.cashCollectedNet)} · {dash.orderCount} đơn · {dash.repairCount} phiếu sửa
                 </Text>
               </View>
 

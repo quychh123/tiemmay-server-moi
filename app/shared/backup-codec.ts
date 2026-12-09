@@ -15,13 +15,17 @@ import { z } from "zod";
 import {
   computeCashbookSummary,
   computeDashboardSummary,
+  ensureOrderPaymentEventsForDataset,
   isYmd,
+  mergeOrderPaymentEvents,
   normalizeCuongLucType,
   toIntVnd,
   todayYmd,
   type CashEntry,
   type Order,
+  type PaymentEvent,
   type Product,
+  type RefundEvent,
   type RepairTicket,
   type StoreDataset,
 } from "./money-engine";
@@ -165,6 +169,39 @@ export function adaptRawOrder(raw: Record<string, unknown>): Order | null {
         }
       : undefined;
 
+  // v6 (09/12): PaymentEvent/RefundEvent đi theo đơn trong file sao lưu.
+  // Chỉ giữ event hợp lệ (có id, amount > 0, kind đúng 1 loại).
+  const paymentEvents: PaymentEvent[] = Array.isArray(raw.paymentEvents)
+    ? (raw.paymentEvents as Record<string, unknown>[])
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+        .map((x): PaymentEvent => ({
+          paymentId: str(x.paymentId),
+          orderId: id,
+          amount: toIntVnd(x.amount),
+          paymentMethod: x.paymentMethod === "chuyen_khoan" ? "chuyen_khoan" : "tien_mat",
+          note: str(x.note) || undefined,
+          timestamp: toIntVnd(x.timestamp, toIntVnd(raw.createdAt, Date.now())),
+          operator: str(x.operator) || undefined,
+          legacy: Boolean(x.legacy),
+        }))
+        .filter((e) => e.paymentId !== "" && e.amount > 0)
+    : [];
+  const refundEvents: RefundEvent[] = Array.isArray(raw.refundEvents)
+    ? (raw.refundEvents as Record<string, unknown>[])
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+        .map((x): RefundEvent => ({
+          refundId: str(x.refundId),
+          orderId: id,
+          amount: toIntVnd(x.amount),
+          reason: str(x.reason) || undefined,
+          timestamp: toIntVnd(x.timestamp, toIntVnd(raw.createdAt, Date.now())),
+          operator: str(x.operator) || undefined,
+          kind: x.kind === "return" ? "return" : "cash",
+          linkedReturnedItemId: x.linkedReturnedItemId ? str(x.linkedReturnedItemId) : null,
+        }))
+        .filter((e) => e.refundId !== "" && e.amount > 0)
+    : [];
+
   return {
     id,
     ref: str(raw.ref, id),
@@ -200,6 +237,12 @@ export function adaptRawOrder(raw: Record<string, unknown>): Order | null {
     refundDate: isYmd(raw.refundDate) ? raw.refundDate : undefined,
     refundedAt: raw.refundedAt ? toIntVnd(raw.refundedAt) : undefined,
     refundCashId: raw.refundCashId ? str(raw.refundCashId) : null,
+    paymentEvents: paymentEvents.length > 0 ? paymentEvents : undefined,
+    refundEvents: refundEvents.length > 0 ? refundEvents : undefined,
+    returnedItemAmount:
+      raw.returnedItemAmount !== undefined && raw.returnedItemAmount !== null
+        ? toIntVnd(raw.returnedItemAmount)
+        : undefined,
     restoredAt: raw.restoredAt ? toIntVnd(raw.restoredAt) : undefined,
     restoredBy: str(raw.restoredBy) || undefined,
     rev: toIntVnd(raw.rev),
@@ -332,11 +375,18 @@ export function normalizeBackupToDataset(payload: HqBackupPayload): {
   cash: CashEntry[];
   tomb: Record<string, number | string>;
 } {
+  const products = payload.data.products.map(adaptRawProduct).filter((x): x is Product => x !== null);
+  const orders = payload.data.orders.map(adaptRawOrder).filter((x): x is Order => x !== null);
+  const tickets = payload.data.tickets.map(adaptRawTicket).filter((x): x is RepairTicket => x !== null);
+  const cash = payload.data.cash.map(adaptRawCash).filter((x): x is CashEntry => x !== null);
+  // v6: dữ liệu cũ chưa có PaymentEvent → suy 1 event legacy đúng 1 lần lúc
+  // import, sau đó PaymentEvent là nguồn duy nhất (không suy lại).
+  ensureOrderPaymentEventsForDataset(orders, cash);
   return {
-    products: payload.data.products.map(adaptRawProduct).filter((x): x is Product => x !== null),
-    orders: payload.data.orders.map(adaptRawOrder).filter((x): x is Order => x !== null),
-    tickets: payload.data.tickets.map(adaptRawTicket).filter((x): x is RepairTicket => x !== null),
-    cash: payload.data.cash.map(adaptRawCash).filter((x): x is CashEntry => x !== null),
+    products,
+    orders,
+    tickets,
+    cash,
     tomb: payload.data.tomb ?? {},
   };
 }
@@ -486,9 +536,21 @@ export function mergeDatasetsNonDestructive(
   const t = mergeList(current.tickets, incoming.tickets);
   const c = mergeList(current.cash, incoming.cash);
 
+  // v6: đơn trùng id ở cả 2 phía → gộp PaymentEvent/RefundEvent theo
+  // paymentId/refundId (2 máy cùng thu nợ 1 đơn thì không mất khoản thu
+  // của máy kia); các bảng khác vẫn giữ nguyên bản ghi hiện có.
+  const incOrderById = new Map(incoming.orders.map((x) => [x.id, x]));
+  const curOrderById = new Map(current.orders.map((x) => [x.id, x]));
+  const mergedOrders = o.merged.map((ord) => {
+    const inc = incOrderById.get(ord.id);
+    const cur = curOrderById.get(ord.id);
+    if (!inc || !cur) return ord;
+    return mergeOrderPaymentEvents(cur, inc);
+  });
+
   return {
     products: p.merged,
-    orders: o.merged,
+    orders: mergedOrders,
     tickets: t.merged,
     cash: c.merged,
     tomb: { ...(incoming.tomb ?? {}), ...(current.tomb ?? {}) },
