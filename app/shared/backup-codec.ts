@@ -19,6 +19,8 @@ import {
   isYmd,
   mergeOrderPaymentEvents,
   normalizeCuongLucType,
+  normalizeLegacyFullyRefundedOrders,
+  normalizeOrderPaymentStatusForDataset,
   toIntVnd,
   todayYmd,
   type CashEntry,
@@ -243,6 +245,13 @@ export function adaptRawOrder(raw: Record<string, unknown>): Order | null {
       raw.returnedItemAmount !== undefined && raw.returnedItemAmount !== null
         ? toIntVnd(raw.returnedItemAmount)
         : undefined,
+    // V2 (09/12): giữ danh sách món đã trả qua sao lưu/khôi phục.
+    returnedItems: Array.isArray(raw.returnedItems)
+      ? raw.returnedItems
+          .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+          .map((x) => ({ productId: String(x.productId ?? ""), qty: Math.max(0, toIntVnd(x.qty, 0)) }))
+          .filter((x) => x.productId.length > 0)
+      : undefined,
     restoredAt: raw.restoredAt ? toIntVnd(raw.restoredAt) : undefined,
     restoredBy: str(raw.restoredBy) || undefined,
     rev: toIntVnd(raw.rev),
@@ -382,6 +391,10 @@ export function normalizeBackupToDataset(payload: HqBackupPayload): {
   // v6: dữ liệu cũ chưa có PaymentEvent → suy 1 event legacy đúng 1 lần lúc
   // import, sau đó PaymentEvent là nguồn duy nhất (không suy lại).
   ensureOrderPaymentEventsForDataset(orders, cash);
+  // 09/12 (sửa full): migration A + chuẩn hóa status đơn sống lúc import
+  // (cùng luật loadStoreState).
+  normalizeLegacyFullyRefundedOrders(orders, cash);
+  normalizeOrderPaymentStatusForDataset(orders, cash);
   return {
     products,
     orders,
@@ -545,7 +558,9 @@ export function mergeDatasetsNonDestructive(
     const inc = incOrderById.get(ord.id);
     const cur = curOrderById.get(ord.id);
     if (!inc || !cur) return ord;
-    return mergeOrderPaymentEvents(cur, inc);
+    // N2/V5 (09/12): truyền dòng cash đã gộp để khử legacy trùng tiền thật
+    // và recompute status sau gộp.
+    return mergeOrderPaymentEvents(cur, inc, c.merged);
   });
 
   return {

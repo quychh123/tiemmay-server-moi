@@ -18,6 +18,8 @@ import {
   isTempQtyKind,
   isYmd,
   normalizeCuongLucType,
+  normalizeLegacyFullyRefundedOrders,
+  normalizeOrderPaymentStatusForDataset,
   orderRefundableAmount,
   productUnitCost,
   resolveWarranty,
@@ -520,11 +522,18 @@ export async function loadStoreState(storeKey = DEFAULT_STORE_KEY): Promise<Stor
         // v6: đơn cũ chưa có PaymentEvent → suy 1 event legacy đúng 1 lần
         // (chỉ memory; persist ở lần save sau).
         ensureOrderPaymentEventsForDataset(parsed.orders, parsed.cash);
+        // 09/12 (sửa full): migration A — đơn legacy hoàn đủ kẹt paid/partial
+        // → refunded + RefundEvent + dòng chi hoàn; chuẩn hóa status đơn sống
+        // theo PaymentEvent. Chỉ memory; persist ở lần save sau.
+        normalizeLegacyFullyRefundedOrders(parsed.orders, parsed.cash);
+        normalizeOrderPaymentStatusForDataset(parsed.orders, parsed.cash);
         memoryState = parsed;
         return parsed;
       }
       const seeded = createInitialSeedDataset();
       ensureOrderPaymentEventsForDataset(seeded.orders, seeded.cash);
+      normalizeLegacyFullyRefundedOrders(seeded.orders, seeded.cash);
+      normalizeOrderPaymentStatusForDataset(seeded.orders, seeded.cash);
       await db.insert(tmStoreState).values({
         storeKey,
         rev: seeded.rev,
@@ -539,6 +548,8 @@ export async function loadStoreState(storeKey = DEFAULT_STORE_KEY): Promise<Stor
   if (!memoryState) {
     memoryState = createInitialSeedDataset();
     ensureOrderPaymentEventsForDataset(memoryState.orders, memoryState.cash);
+    normalizeLegacyFullyRefundedOrders(memoryState.orders, memoryState.cash);
+    normalizeOrderPaymentStatusForDataset(memoryState.orders, memoryState.cash);
   }
   return memoryState;
 }
@@ -834,16 +845,35 @@ export async function restoreFromSnapshotId(
 function recordOrderPayment(
   state: StoreDataset,
   order: Order,
-  input: { amount: number; method: PaymentMethod; ymd: string; note: string; operator?: string },
-): { event: PaymentEvent; cashId: string } {
+  input: { amount: number; method: PaymentMethod; ymd: string; note: string; operator?: string; idempotencyKey?: string },
+): { event: PaymentEvent; cashId: string; deduped: boolean } {
+  // L1 vòng 2 (10/12, sửa B1): chống trùng CHỈ dựa trên key tường minh của
+  // client (cửa sổ 10 phút — retry cùng request). Không có key thì sinh key
+  // duy nhất theo từng lần gọi (makeId) — key nội dung auto cũ
+  // (`auto:<orderId>:<amount>:<method>:<ymd>`) đã bỏ vì nó nuốt mất 2 lần
+  // thu/hoàn hợp lệ liên tiếp cùng số tiền trong 60 giây. Trùng key tường
+  // minh → trả event cũ, không ghi thêm event/cash.
+  const now = Date.now();
+  const explicitKey = input.idempotencyKey?.trim() || "";
+  const key = explicitKey || makeId("idem");
+  if (explicitKey) {
+    const dup = (order.paymentEvents ?? [])
+      .filter((e) => e.idemKey === key && now - (e.timestamp ?? 0) < 10 * 60 * 1000 && now - (e.timestamp ?? 0) >= 0)
+      .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))[0];
+    if (dup) {
+      const cashId = state.cash.find((c) => c.orderPaymentId === dup.paymentId)?.id ?? "";
+      return { event: dup, cashId, deduped: true };
+    }
+  }
   const event: PaymentEvent = {
     paymentId: makeId("pe"),
     orderId: order.id,
     amount: toIntVnd(input.amount),
     paymentMethod: input.method,
     note: input.note,
-    timestamp: Date.now(),
+    timestamp: now,
     operator: input.operator,
+    idemKey: key,
   };
   order.paymentEvents = [...(order.paymentEvents ?? []), event];
   const idemKey = `pe:${event.paymentId}`;
@@ -863,7 +893,7 @@ function recordOrderPayment(
       createdAt: event.timestamp,
     });
   }
-  return { event, cashId };
+  return { event, cashId, deduped: false };
 }
 
 function recordOrderRefund(
@@ -877,19 +907,35 @@ function recordOrderRefund(
     kind: "cash" | "return";
     linkedReturnedItemId?: string | null;
     operator?: string;
+    idempotencyKey?: string;
   },
-): { event: RefundEvent; cashId: string } {
+): { event: RefundEvent; cashId: string; deduped: boolean } {
   const amt = toIntVnd(input.amount);
   if (amt <= 0) throw new Error("Số tiền hoàn phải lớn hơn 0.");
+  // L1 vòng 2 (10/12, sửa B1): cùng luật như recordOrderPayment — chống
+  // trùng CHỈ bằng key tường minh; không key thì key duy nhất theo lần gọi.
+  const now = Date.now();
+  const explicitKey = input.idempotencyKey?.trim() || "";
+  const key = explicitKey || makeId("idem");
+  if (explicitKey) {
+    const dup = (order.refundEvents ?? [])
+      .filter((e) => e.idemKey === key && now - (e.timestamp ?? 0) < 10 * 60 * 1000 && now - (e.timestamp ?? 0) >= 0)
+      .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))[0];
+    if (dup) {
+      const cashId = state.cash.find((c) => c.idemKey === `re:${dup.refundId}`)?.id ?? "";
+      return { event: dup, cashId, deduped: true };
+    }
+  }
   const event: RefundEvent = {
     refundId: makeId("re"),
     orderId: order.id,
     amount: amt,
     reason: input.reason,
-    timestamp: Date.now(),
+    timestamp: now,
     operator: input.operator,
     kind: input.kind,
     linkedReturnedItemId: input.linkedReturnedItemId ?? null,
+    idemKey: key,
   };
   order.refundEvents = [...(order.refundEvents ?? []), event];
   const idemKey = `re:${event.refundId}`;
@@ -908,7 +954,7 @@ function recordOrderRefund(
       createdAt: event.timestamp,
     });
   }
-  return { event, cashId };
+  return { event, cashId, deduped: false };
 }
 
 export async function checkoutOrder(input: {
@@ -1162,6 +1208,8 @@ export async function addOrderPayment(input: {
   /** Ghi chú điều chỉnh riêng — bắt buộc khi thu vượt nợ (chỉ Quản trị viên). */
   adjustmentNote?: string;
   isAdmin?: boolean;
+  /** Khóa chống thu trùng do client sinh mỗi lần bấm (L1, 09/12). */
+  idempotencyKey?: string;
 }): Promise<{ state: StoreDataset; order: Order }> {
   return withStoreLock(async () => {
   const state = structuredClone(await loadStoreState());
@@ -1186,6 +1234,7 @@ export async function addOrderPayment(input: {
     amount: amt,
     method: input.method,
     ymd,
+    idempotencyKey: input.idempotencyKey,
     note:
       input.note?.trim() ||
       (isOver
@@ -1206,6 +1255,34 @@ export async function addOrderPayment(input: {
   });
 }
 
+/**
+ * V2 (09/12) — hoàn kho dùng chung cho cancelOrder + deleteOrder: chỉ hoàn
+ * `qty đặt − qty đã trả` (món đã trả về kho lúc returnOrderItems rồi, hoàn
+ * nữa là cộng đôi). Không có returnedItems (dữ liệu cũ) thì hoàn đủ như trước.
+ */
+function restockOrderItems(state: StoreDataset, order: Order): void {
+  const returnedQty = new Map<string, number>();
+  for (const ri of order.returnedItems ?? []) {
+    returnedQty.set(ri.productId, (returnedQty.get(ri.productId) ?? 0) + Math.max(0, toIntVnd(ri.qty, 0)));
+  }
+  for (const item of order.items) {
+    if (!item.productId || !isStockTracked(item.kind)) continue;
+    const prod = state.products.find((p) => p.id === item.productId);
+    if (!prod) continue;
+    const orderedQty = Math.max(1, toIntVnd(item.qty, 1));
+    const restockQty = Math.max(0, orderedQty - (returnedQty.get(item.productId) ?? 0));
+    if (restockQty <= 0) continue;
+    if (isPhoneKind(prod.kind)) {
+      prod.qty = 1;
+      prod.status = "trong_kho";
+    } else {
+      prod.qty = Math.max(0, toIntVnd(prod.qty)) + restockQty;
+      if (prod.qty > 0) prod.status = "trong_kho";
+    }
+    prod.rev += 1;
+  }
+}
+
 export async function cancelOrder(input: {
   orderId: string;
   reason?: string;
@@ -1224,20 +1301,8 @@ export async function cancelOrder(input: {
   order.cancelledAt = Date.now();
   order.cancelReason = String(input.reason || "Hủy đơn hàng").trim();
 
-  // Trả tồn kho cho các sản phẩm có theo dõi tồn
-  for (const item of order.items) {
-    if (!item.productId || !isStockTracked(item.kind)) continue;
-    const prod = state.products.find((p) => p.id === item.productId);
-    if (!prod) continue;
-    if (isPhoneKind(prod.kind)) {
-      prod.qty = 1;
-      prod.status = "trong_kho";
-    } else {
-      prod.qty = Math.max(0, toIntVnd(prod.qty)) + Math.max(1, toIntVnd(item.qty, 1));
-      if (prod.qty > 0) prod.status = "trong_kho";
-    }
-    prod.rev += 1;
-  }
+  // Trả tồn kho — chỉ phần chưa trả (V2); món đã trả về kho lúc trả hàng rồi.
+  restockOrderItems(state, order);
 
   // Nhả link phiếu sửa nếu có
   for (const t of state.tickets) {
@@ -1284,21 +1349,9 @@ export async function deleteOrder(input: {
 
   const isLive = order.status !== "cancelled" && order.status !== "refunded";
   // Hoàn tồn kho — y hệt vòng hoàn kho của cancelOrder, chỉ hoàn khi đơn
-  // còn sống.
+  // còn sống (chỉ phần chưa trả — V2).
   if (isLive) {
-    for (const item of order.items) {
-      if (!item.productId || !isStockTracked(item.kind)) continue;
-      const prod = state.products.find((p) => p.id === item.productId);
-      if (!prod) continue;
-      if (isPhoneKind(prod.kind)) {
-        prod.qty = 1;
-        prod.status = "trong_kho";
-      } else {
-        prod.qty = Math.max(0, toIntVnd(prod.qty)) + Math.max(1, toIntVnd(item.qty, 1));
-        if (prod.qty > 0) prod.status = "trong_kho";
-      }
-      prod.rev += 1;
-    }
+    restockOrderItems(state, order);
   }
 
   // Gỡ link phiếu 2 chiều — phiếu sống tiếp, giữ tiền trả trước trực tiếp.
@@ -1345,6 +1398,8 @@ export async function refundOrder(input: {
   linkedReturnedItemId?: string | null;
   reason?: string;
   operator?: string;
+  /** Khóa chống hoàn trùng do client sinh mỗi lần bấm (L1 vòng 2, 10/12). */
+  idempotencyKey?: string;
 }): Promise<{ state: StoreDataset; order: Order }> {
   return withStoreLock(async () => {
   const state = structuredClone(await loadStoreState());
@@ -1360,6 +1415,11 @@ export async function refundOrder(input: {
   const kind = input.kind ?? "cash";
   if (kind === "return" && !input.linkedReturnedItemId) {
     throw new Error("Hoàn tiền gắn hàng trả cần có mã lần trả hàng (linkedReturnedItemId).");
+  }
+  // L2 (09/12): hoàn kind "return" chỉ khi đơn đã có hàng trả thật
+  // (returnedItemAmount > 0) — không cho hoàn "gắn hàng trả" trên đơn chưa trả món nào.
+  if (kind === "return" && toIntVnd(order.returnedItemAmount) <= 0) {
+    throw new Error("Hoàn tiền gắn hàng trả chỉ dùng khi đơn đã có món trả lại (returnedItemAmount > 0).");
   }
   const maxRefund = orderRefundableAmount(order, state.cash);
   const amt = toIntVnd(input.amount);
@@ -1381,7 +1441,14 @@ export async function refundOrder(input: {
     kind,
     linkedReturnedItemId: input.linkedReturnedItemId ?? null,
     operator: input.operator,
+    idempotencyKey: input.idempotencyKey,
   });
+  // B1 vòng 2: retry cùng key tường minh đã ghi rồi → không cộng refundAmount
+  // / đổi status lần nữa (trước đây refundAmount vẫn +amt dù event bị nuốt,
+  // lệch Σ refundEvents). Trả về nguyên trạng, không save.
+  if (rec.deduped) {
+    return { state, order };
+  }
 
   order.status = amt >= maxRefund ? "refunded" : "cancelled";
   order.refundAmount = toIntVnd(order.refundAmount) + amt;
@@ -1411,6 +1478,8 @@ export async function returnOrderItems(input: {
   reason?: string;
   operator?: string;
   items?: Array<{ productId: string; qty: number }>;
+  /** Khóa chống hoàn trùng do client sinh mỗi lần bấm (L1 vòng 2, 10/12). */
+  idempotencyKey?: string;
 }): Promise<{ state: StoreDataset; order: Order }> {
   return withStoreLock(async () => {
   const state = structuredClone(await loadStoreState());
@@ -1432,8 +1501,37 @@ export async function returnOrderItems(input: {
     throw new Error(`Không thể hoàn vượt quá số tiền tiệm đang giữ (${st.netCashHeld.toLocaleString("vi-VN")}đ).`);
   }
 
+  // V3/L2 (09/12): đơn có món quản tồn thì BẮT BUỘC gửi items; kiểm items
+  // thuộc đơn, qty ≤ qty đặt − qty đã trả, returnedAmount ≤ Σ giá trị món
+  // trả + giá trị line không quản tồn. Không cho qua lặng lẽ.
+  const stockedLines = (order.items ?? []).filter((it) => it.productId && isStockTracked(it.kind));
+  const items = input.items ?? [];
+  if (stockedLines.length > 0 && items.length === 0) {
+    throw new Error("Đơn có món quản tồn: cần chọn món và số lượng trả lại, không trả chung chung.");
+  }
+  let returnedItemsValue = 0;
+  for (const it of items) {
+    const line = (order.items ?? []).find((x) => x.productId === it.productId);
+    if (!line) throw new Error(`Món trả không thuộc đơn này (${it.productId}).`);
+    const orderedQty = Math.max(1, toIntVnd(line.qty, 1));
+    const alreadyReturned = (order.returnedItems ?? [])
+      .filter((r) => r.productId === it.productId)
+      .reduce((s, r) => s + Math.max(0, toIntVnd(r.qty, 0)), 0);
+    const qty = Math.max(1, toIntVnd(it.qty, 1));
+    if (qty > orderedQty - alreadyReturned) {
+      throw new Error(`Số lượng trả vượt quá số lượng còn lại của món "${line.name}" (đặt ${orderedQty}, đã trả ${alreadyReturned}).`);
+    }
+    returnedItemsValue += toIntVnd(line.price) * qty;
+  }
+  const nonStockedValue = (order.items ?? [])
+    .filter((it) => !it.productId || !isStockTracked(it.kind))
+    .reduce((s, it) => s + toIntVnd(it.price) * Math.max(1, toIntVnd(it.qty, 1)), 0);
+  if (returnedAmount > returnedItemsValue + nonStockedValue) {
+    throw new Error(`Giá trị hàng trả (${returnedAmount.toLocaleString("vi-VN")}đ) vượt tổng giá trị món trả (${(returnedItemsValue + nonStockedValue).toLocaleString("vi-VN")}đ).`);
+  }
+
   const ymd = todayYmd();
-  for (const it of input.items ?? []) {
+  for (const it of items) {
     const prod = state.products.find((p) => p.id === it.productId);
     if (!prod || !isStockTracked(prod.kind)) continue;
     const qty = Math.max(1, toIntVnd(it.qty, 1));
@@ -1446,11 +1544,21 @@ export async function returnOrderItems(input: {
     }
     prod.rev += 1;
   }
+  // V2: lưu danh sách món/số lượng đã trả trên đơn (cộng dồn qua các lần trả).
+  if (items.length > 0) {
+    const mergedReturned = [...(order.returnedItems ?? [])];
+    for (const it of items) {
+      const prev = mergedReturned.find((r) => r.productId === it.productId);
+      if (prev) prev.qty = toIntVnd(prev.qty, 0) + Math.max(1, toIntVnd(it.qty, 1));
+      else mergedReturned.push({ productId: it.productId, qty: Math.max(1, toIntVnd(it.qty, 1)) });
+    }
+    order.returnedItems = mergedReturned;
+  }
 
   order.returnedItemAmount = toIntVnd(order.returnedItemAmount) + returnedAmount;
   if (refundAmt > 0) {
     const returnId = `ret_${order.id}_${Date.now().toString(36)}`;
-    recordOrderRefund(state, order, {
+    const rec = recordOrderRefund(state, order, {
       amount: refundAmt,
       method: input.method ?? "tien_mat",
       ymd,
@@ -1458,15 +1566,23 @@ export async function returnOrderItems(input: {
       kind: "return",
       linkedReturnedItemId: returnId,
       operator: input.operator,
+      idempotencyKey: input.idempotencyKey,
     });
-    order.refundAmount = toIntVnd(order.refundAmount) + refundAmt;
-    order.refundMethod = input.method ?? "tien_mat";
-    order.refundDate = ymd;
+    // B1 vòng 2: retry cùng key tường minh → event đã có, không cộng
+    // refundAmount lần nữa (phần trả hàng/kho ở trên vẫn thuộc lần trả này).
+    if (!rec.deduped) {
+      order.refundAmount = toIntVnd(order.refundAmount) + refundAmt;
+      order.refundMethod = input.method ?? "tien_mat";
+      order.refundDate = ymd;
+    }
   }
 
+  // N1 (09/12): set status theo debtAmount như addOrderPayment — còn nợ →
+  // "partial", hết nợ → "paid" (trước đây chỉ set paid, đơn còn nợ kẹt paid
+  // nên không thu thêm được, không thấy ở lọc "Còn nợ"/Dashboard).
   const after = computeOrderPaymentState(order, state.cash);
+  order.status = after.debtAmount > 0 ? "partial" : "paid";
   if (after.debtAmount === 0) {
-    order.status = "paid";
     order.dueDate = null;
   }
   order.rev += 1;
@@ -1523,6 +1639,11 @@ export async function unrefundOrder(input: {
     // 3) Khôi phục trạng thái gốc (giữ lại refundMethod làm lịch sử vết)
     order.status = check.restoreStatus;
     order.refundCashId = null;
+    // V2 (09/12): hoàn tác luôn lần trả hàng — reset returnedItemAmount về 0
+    // và xóa returnedItems, để adjustedTotal về lại tổng gốc (không còn
+    // overpayment do giữ tiền đủ trong khi tổng đã giảm vì trả hàng).
+    order.returnedItemAmount = 0;
+    order.returnedItems = [];
     order.restoredAt = Date.now();
     order.restoredBy = input.actor || "admin";
     order.rev += 1;
@@ -2036,19 +2157,47 @@ export async function updateRepairTicketStatus(input: {
         ticket.paidAt = ymd;
       }
       if (payNow > 0) {
-        const cashId = makeId("cash_t");
-        state.cash.push({
-          id: cashId,
-          kind: "thu",
-          amount: payNow,
-          method: intent,
-          note: `Trả máy sửa · ${ticket.model}${ticket.customerName ? ` · ${ticket.customerName}` : ""}`,
-          date: ymd,
-          ticketId: ticket.id,
-          ticketPaymentId: makeId("tp"),
-          createdAt: Date.now(),
-        });
-        ticket.cashId = ticket.cashId || cashId;
+        // V10 (09/12): phiếu có đơn SỐNG thì tiền trả máy ghi qua
+        // recordOrderPayment cho đơn link (dòng cash có orderId, đơn về paid
+        // khi hết nợ) thay vì dòng cash chỉ gắn phiếu — nếu không đơn link
+        // kẹt partial/nợ ảo dù khách đã trả đủ. Phần vượt nợ của đơn link
+        // (nếu có) vẫn ghi dòng phiếu như cũ.
+        let ticketOnlyAmount = payNow;
+        const linkMap = buildTicketOrderLinks(state.orders, state.tickets);
+        const linkedOrderId = linkMap.get(ticket.id);
+        const linkedOrder = linkedOrderId ? state.orders.find((o) => o.id === linkedOrderId) : undefined;
+        if (linkedOrder && linkedOrder.status !== "cancelled" && linkedOrder.status !== "refunded") {
+          const orderSt = computeOrderPaymentState(linkedOrder, state.cash);
+          const toOrder = Math.min(payNow, orderSt.debtAmount);
+          if (toOrder > 0) {
+            recordOrderPayment(state, linkedOrder, {
+              amount: toOrder,
+              method: intent,
+              ymd,
+              note: `Trả máy sửa · ${ticket.model}${ticket.customerName ? ` · ${ticket.customerName}` : ""}`,
+            });
+            const afterOrder = computeOrderPaymentState(linkedOrder, state.cash);
+            linkedOrder.status = afterOrder.debtAmount === 0 ? "paid" : "partial";
+            if (afterOrder.debtAmount === 0) linkedOrder.dueDate = null;
+            linkedOrder.rev += 1;
+            ticketOnlyAmount = payNow - toOrder;
+          }
+        }
+        if (ticketOnlyAmount > 0) {
+          const cashId = makeId("cash_t");
+          state.cash.push({
+            id: cashId,
+            kind: "thu",
+            amount: ticketOnlyAmount,
+            method: intent,
+            note: `Trả máy sửa · ${ticket.model}${ticket.customerName ? ` · ${ticket.customerName}` : ""}`,
+            date: ymd,
+            ticketId: ticket.id,
+            ticketPaymentId: makeId("tp"),
+            createdAt: Date.now(),
+          });
+          ticket.cashId = ticket.cashId || cashId;
+        }
       }
     }
   } else if (prevStatus === "da_tra" && nextStatus !== "da_tra") {

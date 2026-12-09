@@ -238,6 +238,8 @@ export const appRouter = router({
           note: z.string().optional(),
           // v6: ghi chú điều chỉnh riêng — bắt buộc khi thu vượt nợ (chỉ ADMIN).
           adjustmentNote: z.string().optional(),
+          // L1 (09/12): khóa chống thu trùng do client sinh mỗi lần bấm.
+          idempotencyKey: z.string().optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
@@ -289,6 +291,8 @@ export const appRouter = router({
           kind: z.enum(["cash", "return"]).optional(),
           linkedReturnedItemId: z.string().nullable().optional(),
           reason: z.string().optional(),
+          // L1 vòng 2 (10/12): khóa chống hoàn trùng do client sinh mỗi lần bấm.
+          idempotencyKey: z.string().optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
@@ -306,6 +310,8 @@ export const appRouter = router({
           method: paymentMethodEnum.optional(),
           reason: z.string().optional(),
           items: z.array(z.object({ productId: z.string().min(1), qty: z.number().int().positive() })).optional(),
+          // L1 vòng 2 (10/12): khóa chống hoàn trùng (phần hoàn kèm) do client sinh mỗi lần bấm.
+          idempotencyKey: z.string().optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {

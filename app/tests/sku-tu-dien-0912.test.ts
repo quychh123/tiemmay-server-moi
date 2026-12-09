@@ -86,17 +86,17 @@ describe("generateAutoSku — port genBarcode() cũ", () => {
   });
 });
 
-describe("isAutoFillSkuKind — chỉ tự điền phụ kiện / pin / linh kiện", () => {
-  it("true chỉ phu_kien, pin, linh_kien", () => {
+describe("isAutoFillSkuKind — tự điền TOÀN BỘ loại (15:32 09/12, anh chốt bỏ loại trừ)", () => {
+  it("true cho phu_kien, pin, linh_kien", () => {
     expect(isAutoFillSkuKind("phu_kien")).toBe(true);
     expect(isAutoFillSkuKind("pin")).toBe(true);
     expect(isAutoFillSkuKind("linh_kien")).toBe(true);
   });
-  it("false cho máy, SIM, dịch vụ, cường lực", () => {
-    expect(isAutoFillSkuKind("may_iphone")).toBe(false);
-    expect(isAutoFillSkuKind("may_android")).toBe(false);
-    expect(isAutoFillSkuKind("sim")).toBe(false);
-    expect(isAutoFillSkuKind("dich_vu")).toBe(false);
-    expect(isAutoFillSkuKind("cuong_luc")).toBe(false);
+  it("true cho máy, SIM, dịch vụ, cường lực — không loại trừ loại nào", () => {
+    expect(isAutoFillSkuKind("may_iphone")).toBe(true);
+    expect(isAutoFillSkuKind("may_android")).toBe(true);
+    expect(isAutoFillSkuKind("sim")).toBe(true);
+    expect(isAutoFillSkuKind("dich_vu")).toBe(true);
+    expect(isAutoFillSkuKind("cuong_luc")).toBe(true);
   });
 });

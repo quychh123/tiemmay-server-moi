@@ -428,8 +428,9 @@ describe("Tiệm Máy — Lõi tính tiền mới (Single Source of Truth)", () 
 
     // Tổng nợ toàn thời gian: phiếu 200k + đơn T11 600k + đơn T12 300k = 1.100k
     expect(computeDebtSummary(orders, tickets, cash).totalDebt).toBe(1_100_000);
-    // Cơ chế lỗi cũ: nợ theo kỳ chỉ đếm tháng được chọn (T12 chỉ còn 300k)
-    expect(computeDebtSummary(orders, tickets, cash, { year: 2026, month: 12 }).totalDebt).toBe(300_000);
+    // V7 (09/12): nợ khách hiện đủ mọi tháng — computeDebtSummary không lọc
+    // nợ theo tháng gốc nữa (trước đây T12 chỉ còn 300k — cơ chế lỗi cũ).
+    expect(computeDebtSummary(orders, tickets, cash, { year: 2026, month: 12 }).totalDebt).toBe(1_100_000);
 
     // Dashboard phải hiện cùng 1 tổng nợ ở mọi kỳ
     expect(computeDashboardSummary([], orders, tickets, cash, { year: 2026, month: 12 }).debtTotal).toBe(1_100_000);

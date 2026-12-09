@@ -201,8 +201,12 @@ export default function DashboardScreen() {
               <View style={[styles.kpiCard, isWide && styles.kpiCardWide, { backgroundColor: "#1C2026", borderColor: "#2E3540" }]}>
                 <Text style={styles.kpiLabelDark}>DOANH THU THỰC HIỆN</Text>
                 <Text style={styles.kpiValLight}>{formatVnd(dash.realizedRevenue)}</Text>
+                {/* V8 (09/12): số đếm và tiền cùng 1 tập (realized) — số đếm là
+                    đơn/phiếu ghi nhận doanh thu trong kỳ, tiền là tiền thực
+                    giữ của chính tập đó; không ghép tiền tập này với số đếm
+                    tập khác trong 1 dòng. */}
                 <Text style={styles.kpiSubDark}>
-                  Đã thu thực giữ {formatVnd(dash.cashCollectedNet)} · {dash.orderCount} đơn · {dash.repairCount} phiếu sửa
+                  {dash.orderCount} đơn · {dash.repairCount} phiếu ghi nhận doanh thu · Đã thu thực giữ {formatVnd(dash.cashCollectedNet)}
                 </Text>
               </View>
 
@@ -291,8 +295,11 @@ export default function DashboardScreen() {
 
               <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border, flex: 1.4 }]}>
                 <View style={styles.sectionHeader}>
+                  {/* L6 (09/12): chart cộng Σ tiền thu thật (cash-based) nên tiêu đề
+                      phải nói "Tiền thu", không nói "Doanh thu" (doanh thu thực hiện
+                      ghi theo tháng thu đầu tiên, khác tập số của chart). */}
                   <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-                    Doanh thu {period.month === "all" ? `năm ${period.year}` : `tháng ${period.month}/${period.year}`}
+                    Tiền thu theo {period.month === "all" ? `tháng · năm ${period.year}` : `ngày · tháng ${period.month}/${period.year}`}
                   </Text>
                   <IconSymbol name="chart.bar.fill" size={17} color={colors.primary} />
                 </View>

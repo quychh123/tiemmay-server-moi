@@ -23,6 +23,7 @@ import {
   buildTicketOrderLinks,
   formatDisplayDate,
   formatVnd,
+  inferTicketPaymentTab,
   isYmd,
   matchesSearch,
   PRODUCT_KIND_LABELS,
@@ -31,6 +32,7 @@ import {
   TICKET_STATUS_LIST,
   ticketDisplayStatus,
   ticketPartsCost,
+  ticketPaymentBadge,
   todayYmd,
   toIntVnd,
   validateIntakeDate,
@@ -129,6 +131,10 @@ export default function RepairsScreen() {
   const [extName, setExtName] = useState("");
   const [extCost, setExtCost] = useState(0);
   const [extSale, setExtSale] = useState(0);
+  // V12 (09/12, luật 01/12): tab thanh toán tự nhận khi mở form phiếu —
+  // chỉ là chỉ dấu, không tạo dòng tiền khi lưu. Phiếu MỚI mặc định "đủ".
+  const [payTab, setPayTab] = useState<"paid" | "unpaid">("paid");
+  const [payTabPrepay, setPayTabPrepay] = useState(0);
 
   // Modal trả máy (chuyển sang da_tra)
   const [returnTarget, setReturnTarget] = useState<RepairTicket | null>(null);
@@ -251,11 +257,17 @@ export default function RepairsScreen() {
 
   function openCreateModal() {
     resetForm();
+    setPayTab("paid");
+    setPayTabPrepay(0);
     setFormOpen(true);
   }
 
   function openEditModal(t: RepairTicket) {
     resetForm();
+    // V12: tự nhận tab thanh toán từ trạng thái + số đã thu (luật 01/12).
+    const sum = summarizeTicketPayment(t, dataset?.orders ?? [], dataset?.cash ?? [], linkMap);
+    setPayTab(inferTicketPaymentTab(t, sum));
+    setPayTabPrepay(sum.paidTotal);
     setEditingTicketId(t.id);
     setModel(t.model);
     setImei(t.imei || "");
@@ -591,6 +603,20 @@ export default function RepairsScreen() {
                           {ticketDisplayStatus(t)}
                         </Text>
                       </View>
+                      {/* V13 (09/12): badge tiền vẽ từ summarizeTicketPayment. */}
+                      {ticketPaymentBadge(sum) === "paid" ? (
+                        <View style={[styles.badge, { backgroundColor: colors.success + "20", borderColor: colors.success }]}>
+                          <Text style={[styles.badgeText, { color: colors.success }]}>Đã thanh toán</Text>
+                        </View>
+                      ) : ticketPaymentBadge(sum) === "partial" ? (
+                        <View style={[styles.badge, { backgroundColor: colors.warning + "20", borderColor: colors.warning }]}>
+                          <Text style={[styles.badgeText, { color: colors.warning }]}>Đã thu một phần</Text>
+                        </View>
+                      ) : ticketPaymentBadge(sum) === "unpaid" ? (
+                        <View style={[styles.badge, { backgroundColor: colors.error + "1A", borderColor: colors.error }]}>
+                          <Text style={[styles.badgeText, { color: colors.error }]}>Chưa thanh toán</Text>
+                        </View>
+                      ) : null}
                     </View>
                     <Text style={[styles.subLine, { color: colors.muted }]}>
                       {t.customerName || "Khách lẻ"}
@@ -612,13 +638,27 @@ export default function RepairsScreen() {
                         Giá gốc: {formatVnd(partsCost)} · Lời: {formatVnd(expectedProfit)}
                       </Text>
                     ) : null}
-                    {sum.balanceDue > 0 ? (
+                    {/* V13 (09/12): "Đã thu đủ" chỉ khi total > 0 && balanceDue === 0;
+                        phiếu hủy: "Đã hoàn X" nếu đã hoàn, "Chưa thu đồng nào" nếu chưa thu. */}
+                    {t.status === "cancelled" ? (
+                      toIntVnd(t.totalRefunded) > 0 ? (
+                        <Text style={{ color: colors.warning, fontSize: 12, fontWeight: "700" }}>
+                          Đã hoàn {formatVnd(toIntVnd(t.totalRefunded))}
+                        </Text>
+                      ) : sum.paidTotal > 0 ? (
+                        <Text style={{ color: colors.success, fontSize: 12, fontWeight: "700" }}>
+                          Đã thu {formatVnd(sum.paidTotal)}
+                        </Text>
+                      ) : (
+                        <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>Chưa thu đồng nào</Text>
+                      )
+                    ) : sum.balanceDue > 0 ? (
                       <Text style={{ color: colors.warning, fontSize: 12, fontWeight: "700" }}>
                         Còn thiếu {formatVnd(sum.balanceDue)}
                       </Text>
-                    ) : (
+                    ) : sum.totalDue > 0 ? (
                       <Text style={{ color: colors.success, fontSize: 12, fontWeight: "700" }}>Đã thu đủ</Text>
-                    )}
+                    ) : null}
                   </View>
                 </View>
 
@@ -1172,6 +1212,51 @@ export default function RepairsScreen() {
                   </Text>
                 </View>
               </View>
+
+              {/* KHỐI 4: THANH TOÁN (V12, 09/12 — luật 01/12: tab tự nhận khi mở
+                  form; chỉ là chỉ dấu, không tạo dòng tiền khi lưu) */}
+              <Text style={[styles.sectionLabel, { color: colors.muted }]}>4. THANH TOÁN</Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {(
+                  [
+                    ["unpaid", "Chưa thanh toán"],
+                    ["paid", "Thanh toán đủ"],
+                  ] as Array<["paid" | "unpaid", string]>
+                ).map(([k, lbl]) => (
+                  <Pressable
+                    key={k}
+                    onPress={() => setPayTab(k)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: payTab === k ? colors.foreground : colors.background,
+                        borderColor: payTab === k ? colors.foreground : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: payTab === k ? colors.background : colors.foreground,
+                        fontSize: 12,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {lbl}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              {editingTicketId ? (
+                <Text style={{ color: colors.muted, fontSize: 12 }}>
+                  Đã thu: {formatVnd(payTabPrepay)}
+                  {payTab === "unpaid" && payTabPrepay > 0
+                    ? ` (đã trả trước ${formatVnd(payTabPrepay)})`
+                    : ""}
+                  {payTab === "unpaid"
+                    ? " · Còn thiếu sẽ thu lúc trả máy hoặc bằng nút Thu tiền."
+                    : ""}
+                </Text>
+              ) : null}
 
               <View style={styles.modalActions}>
                 <Pressable onPress={() => setFormOpen(false)} style={[styles.mBtn, { borderColor: colors.border }]}>

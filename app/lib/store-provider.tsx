@@ -18,6 +18,10 @@ import {
   type TicketStatus,
 } from "@/shared/money-engine";
 
+// L1 vòng 2 (10/12): sinh khóa chống trùng mới cho mỗi lần bấm/submit —
+// 1 key cho 1 lần bấm; retry cùng request dùng lại key đó (caller giữ key).
+const newIdemKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
 // Khóa cấu hình máy chủ cũ đã lưu trước đây (nếu có). Không còn code nào
 // đọc khóa này nữa — chỉ xóa cho sạch để nó không bao giờ kích hoạt lại.
 const RENDER_CFG_KEY = "tiemmay.render.config.v1";
@@ -71,6 +75,8 @@ interface StoreContextValue {
     note?: string;
     // v6: ghi chú điều chỉnh riêng — bắt buộc khi thu vượt nợ (chỉ ADMIN).
     adjustmentNote?: string;
+    /** L1 (09/12): khóa chống thu trùng — provider tự sinh UUID mỗi lần bấm nếu không có. */
+    idempotencyKey?: string;
   }) => Promise<void>;
   cancelOrder: (input: { orderId: string; reason?: string }) => Promise<void>;
   // LK3 (07/12) — xóa hẳn đơn ghi nhầm (đơn + dòng tiền của đơn biến mất).
@@ -87,6 +93,8 @@ interface StoreContextValue {
     kind?: "cash" | "return";
     linkedReturnedItemId?: string | null;
     reason?: string;
+    /** L1 vòng 2 (10/12): khóa chống hoàn trùng — provider tự sinh UUID mỗi lần bấm nếu không có. */
+    idempotencyKey?: string;
   }) => Promise<void>;
   // v6: trả hàng 1 phần (ADMIN) — giảm tổng phải thu + hoàn kho + RefundEvent kind="return".
   returnOrderItems: (input: {
@@ -96,6 +104,8 @@ interface StoreContextValue {
     method?: PaymentMethod;
     reason?: string;
     items?: Array<{ productId: string; qty: number }>;
+    /** L1 vòng 2 (10/12): khóa chống hoàn trùng (phần hoàn kèm) — provider tự sinh mỗi lần bấm nếu không có. */
+    idempotencyKey?: string;
   }) => Promise<void>;
   unrefundOrder: (input: { orderId: string; expectedRev?: number }) => Promise<void>;
   cancelTicket: (input: {
@@ -292,7 +302,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addOrderPayment: StoreContextValue["addOrderPayment"] = useCallback(
     (input) =>
       runAction(async () => {
-        const res = await addOrderPayMut.mutateAsync(input);
+        // L1 (09/12): sinh UUID mỗi lần bấm để server chặn thu trùng khi
+        // bấm 2 lần / retry mạng; không có key thì server dùng key duy nhất theo lần gọi.
+        const res = await addOrderPayMut.mutateAsync({
+          ...input,
+          idempotencyKey: input.idempotencyKey ?? newIdemKey(),
+        });
         utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã ghi nhận đợt thu tiền cho đơn."),
     [addOrderPayMut, runAction, utils.tiemmay.getState],
@@ -319,7 +334,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const refundOrder: StoreContextValue["refundOrder"] = useCallback(
     (input) =>
       runAction(async () => {
-        const res = await refundOrderMut.mutateAsync(input);
+        // L1 vòng 2 (10/12): sinh key mới mỗi lần bấm như đường thu —
+        // đường hoàn trước đây không có key ở tầng nào nên mọi lần hoàn đều
+        // rơi vào key nội dung auto và lần hoàn thứ 2 cùng số tiền bị nuốt (B1).
+        const res = await refundOrderMut.mutateAsync({
+          ...input,
+          idempotencyKey: input.idempotencyKey ?? newIdemKey(),
+        });
         utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã ghi nhận hoàn tiền vào sổ quỹ."),
     [refundOrderMut, runAction, utils.tiemmay.getState],
@@ -328,7 +349,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const returnOrderItems: StoreContextValue["returnOrderItems"] = useCallback(
     (input) =>
       runAction(async () => {
-        const res = await returnOrderItemsMut.mutateAsync(input);
+        // L1 vòng 2 (10/12): key cho phần hoàn kèm trả hàng (cùng luật refundOrder).
+        const res = await returnOrderItemsMut.mutateAsync({
+          ...input,
+          idempotencyKey: input.idempotencyKey ?? newIdemKey(),
+        });
         utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã ghi nhận trả hàng và cập nhật tổng đơn."),
     [returnOrderItemsMut, runAction, utils.tiemmay.getState],

@@ -1,7 +1,7 @@
 import React from "react";
 import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
-import { buildVietQrImageUrl, formatVnd, type StoreBankInfo } from "@/shared/money-engine";
+import { buildVietQrImageUrl, formatVnd, vietQrCloseGuard, type StoreBankInfo } from "@/shared/money-engine";
 
 interface VietQrModalProps {
   visible: boolean;
@@ -23,6 +23,10 @@ interface VietQrModalProps {
   checkPaid?: boolean;
 }
 
+/**
+ * L7 (09/12) — chốt chặn VietQR: xem vietQrCloseGuard trong shared/money-engine.
+ * KHÔNG tự checkout khi tiền về; chỉ nhắc rõ khi đóng modal chưa ghi sổ.
+ */
 export function VietQrModal({
   visible,
   bank,
@@ -102,8 +106,13 @@ export function VietQrModal({
               <Text style={[styles.hostedLink, { color: colors.primary }]}>Mở trang thanh toán</Text>
             </Pressable>
           ) : null}
+          {vietQrCloseGuard(checkPaid).showPaidWarning ? (
+            <Text style={[styles.paidWarning, { color: "#DC2626" }]}>
+              Đã nhận tiền — bấm Thanh toán để ghi sổ, đừng đóng khi chưa ghi sổ.
+            </Text>
+          ) : null}
           <Pressable onPress={onClose} style={[styles.closeBtn, { backgroundColor: colors.primary }]}>
-            <Text style={styles.closeBtnText}>Đóng mã QR</Text>
+            <Text style={styles.closeBtnText}>{vietQrCloseGuard(checkPaid).closeLabel}</Text>
           </Pressable>
         </View>
       </View>
@@ -159,6 +168,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   checkMsg: { fontSize: 13, textAlign: "center" },
+  paidWarning: { fontSize: 13, fontWeight: "700", textAlign: "center" },
   hostedLink: { fontSize: 13, fontWeight: "600" },
   closeBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
 });

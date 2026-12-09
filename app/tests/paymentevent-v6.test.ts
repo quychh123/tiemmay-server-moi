@@ -165,7 +165,9 @@ describe("v6 — công thức chuẩn (thuần money-engine)", () => {
     const st = computeOrderPaymentState(o, []);
     expect(st.netCashHeld).toBe(1_500_000);
     expect(st.debtAmount).toBe(3_000_000);
-    expect(st.isPartialRefund).toBe(true);
+    // L3 (09/12): đơn đang còn nợ chỉ ở chip "Còn nợ", không ở chip "Hoàn 1 phần"
+    // dù đã hoàn 1 phần — isPartialRefund false khi debtAmount > 0.
+    expect(st.isPartialRefund).toBe(false);
     expect(st.paymentStatus).toBe("partial"); // vẫn Còn nợ, không đổi vì hoàn tiền
     expect(st.realizedRevenue).toBe(4_000_000); // 4.500.000 − 500.000 hoàn không trả hàng
     expect(orderRefundableAmount(o, [])).toBe(1_500_000); // chỉ hoàn tối đa phần tiệm giữ
@@ -780,7 +782,12 @@ describe("v6 — store: checkout / thu thêm / hoàn / trả hàng", () => {
 
   it("trả hàng 1.000.000đ → tổng sau trả 3.500.000đ, còn nợ 1.500.000đ", async () => {
     const order = await makePartialOrder();
-    const after = await returnOrderItems({ orderId: order.id, returnedAmount: 1_000_000, reason: "Khách trả 1 món" });
+    const after = await returnOrderItems({
+      orderId: order.id,
+      returnedAmount: 1_000_000,
+      reason: "Khách trả 1 món",
+      items: [{ productId: order.items[0].productId!, qty: 1 }],
+    });
     const st = computeOrderPaymentState(after.order, []);
     expect(st.adjustedTotal).toBe(3_500_000);
     expect(st.debtAmount).toBe(1_500_000);
@@ -795,6 +802,7 @@ describe("v6 — store: checkout / thu thêm / hoàn / trả hàng", () => {
       refundAmount: 1_000_000,
       method: "tien_mat",
       reason: "Trả hàng + hoàn tiền",
+      items: [{ productId: order.items[0].productId!, qty: 1 }],
     });
     const st = computeOrderPaymentState(after.order, []);
     expect(st.adjustedTotal).toBe(3_500_000);

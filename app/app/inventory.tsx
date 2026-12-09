@@ -81,17 +81,12 @@ export default function InventoryScreen() {
     return "";
   }
 
-  // Đổi loại trong form thêm/sửa: loại mới không tự điền + SKU hiện là mã
-  // tự sinh → xóa ô; SKU là mã tay → giữ. Loại mới có tự điền + ô đang
-  // trống → sinh + điền.
+  // Đổi loại trong form thêm/sửa (15:32 09/12, anh chốt bỏ loại trừ): MỌI
+  // loại đều tự điền SKU — đổi loại không xóa mã (tay hay tự sinh đều giữ),
+  // ô đang trống thì sinh + điền.
   function changeKind(next: ProductKind) {
     setKind(next);
-    if (!isAutoFillSkuKind(next)) {
-      if (skuAutoRef.current) {
-        skuAutoRef.current = false;
-        setSku("");
-      }
-    } else if (sku.trim() === "") {
+    if (isAutoFillSkuKind(next) && sku.trim() === "") {
       setSku(autoFillSku());
     }
   }
@@ -123,8 +118,9 @@ export default function InventoryScreen() {
     setEditId(undefined);
     setName("");
     setKind("phu_kien");
-    // Loại mặc định phụ kiện là loại tự điền → điền sẵn mã EAN-13; sinh lỗi
-    // thì để trống (autoFillSku đã báo toast), vẫn lưu được nhờ fallback.
+    // Mở form thêm món: điền sẵn mã EAN-13 cho mọi loại (15:32 09/12, bỏ
+    // loại trừ — iPhone/Android/SIM/Dịch vụ cũng tự điền); sinh lỗi thì để
+    // trống (autoFillSku đã báo toast), vẫn lưu được nhờ fallback.
     setSku(autoFillSku());
     setModel("");
     setImei("");

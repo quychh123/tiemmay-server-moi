@@ -26,10 +26,13 @@ import {
   formatDisplayDate,
   formatVnd,
   isOrderPartialRefund,
+  isStockTracked,
   matchesSearch,
   ORDER_STATUS_LABELS,
+  orderDisplayStatus,
   orderOriginYmd,
   orderRefundableAmount,
+  toIntVnd,
   validateOrderUnrefund,
   type Order,
   type OrderStatus,
@@ -79,6 +82,9 @@ export default function OrdersScreen() {
   const [returnAmount, setReturnAmount] = useState(0);
   const [returnRefund, setReturnRefund] = useState(0);
   const [returnReason, setReturnReason] = useState("");
+  // V3 (09/12): món + số lượng trả lại (productId → qty) — đơn có món quản
+  // tồn bắt buộc chọn món, không trả chung chung.
+  const [returnItems, setReturnItems] = useState<Record<string, number>>({});
 
   // Modal Xóa hẳn đơn ghi nhầm (LK3) — chỉ ADMIN.
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
@@ -124,7 +130,9 @@ export default function OrdersScreen() {
         return {
           key: `order:${o.id}`,
           ref: o.ref,
-          status: o.status,
+          // N1/V6 (09/12): badge đọc trạng thái hiển thị suy từ PaymentEvent,
+          // không đọc o.status thô (đơn còn nợ kẹt "paid" không hiện nợ).
+          status: orderDisplayStatus(o, cash),
           customerName: o.customerName,
           customerPhone: o.customerPhone,
           originYmd: orderOriginYmd(o),
@@ -152,8 +160,9 @@ export default function OrdersScreen() {
       ...ticketRows.map((r) => {
         // Dòng phiếu: luật phiếu KHÔNG đổi (summarizeTicketPayment); chỉ tính
         // thêm % để vẽ cùng layout thẻ.
-        const paidPercent =
-          r.total > 0 ? Math.min(100, Math.round((r.paidTotal / r.total) * 1000) / 10) : r.paidTotal > 0 ? 100 : 0;
+        // P6 (09/12): phiếu tổng 0đ → không còn gì phải trả = 100%/0%,
+        // cùng luật với computeOrderPaymentState (trước đây hiện 0%/100%).
+        const paidPercent = r.total > 0 ? Math.min(100, Math.round((r.paidTotal / r.total) * 1000) / 10) : 100;
         return {
           key: `ticket:${r.ticketId}`,
           ref: r.ref,
@@ -199,7 +208,11 @@ export default function OrdersScreen() {
     const all = dataset?.orders ?? [];
     const cash = dataset?.cash ?? [];
     const ticketRows = buildTicketOnlyOrderRows(all, dataset?.tickets ?? [], cash);
-    const combined: OrderStatus[] = [...all.map((o) => o.status), ...ticketRows.map((r) => r.status)];
+    // N1/V6 (09/12): đếm theo trạng thái hiển thị (suy từ PaymentEvent).
+    const combined: OrderStatus[] = [
+      ...all.map((o) => orderDisplayStatus(o, cash)),
+      ...ticketRows.map((r) => r.status),
+    ];
     return {
       all: combined.filter((s) => s !== "cancelled" && s !== "refunded").length,
       paid: combined.filter((s) => s === "paid").length,
@@ -463,6 +476,7 @@ export default function OrdersScreen() {
                           setReturnAmount(0);
                           setReturnRefund(0);
                           setReturnReason("");
+                          setReturnItems({});
                         }}
                         style={[styles.actBtnOutline, { borderColor: colors.warning }]}
                       >
@@ -557,7 +571,8 @@ export default function OrdersScreen() {
           <Text style={[styles.ruleTitle, { color: colors.foreground }]}>Quy tắc hiển thị</Text>
           <Text style={[styles.ruleText, { color: colors.muted }]}>
             "Còn nợ" là tiền khách chưa thanh toán. "Hoàn 1 phần" là khách đã trả lại một phần hàng hoặc đã
-            được hoàn một phần tiền. Hai trạng thái này không dùng chung.
+            được hoàn một phần tiền. Chỉ "Còn nợ" với "Hoàn 1 phần" là không dùng chung — đơn đang còn nợ chỉ
+            hiện ở "Còn nợ"; đơn đã thu đủ hoặc đã hủy mà hoàn 1 phần thì hiện ở cả 2 nhóm.
           </Text>
         </View>
 
@@ -817,6 +832,54 @@ export default function OrdersScreen() {
               onChangeValue={setReturnAmount}
               helperText="Giảm tổng phải thu theo giá trị hàng trả; hàng trả về kho theo luật hiện có."
             />
+            {/* V3 (09/12): chọn món + số lượng trả — đơn có món quản tồn bắt buộc chọn. */}
+            {returnTarget && returnTarget.items.some((it) => it.productId && isStockTracked(it.kind)) ? (
+              <View style={{ gap: 6 }}>
+                <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700" }}>Món trả lại</Text>
+                {returnTarget.items
+                  .filter((it) => it.productId && isStockTracked(it.kind))
+                  .map((it) => {
+                    const maxQty = Math.max(
+                      1,
+                      toIntVnd(it.qty, 1) -
+                        (returnTarget.returnedItems ?? [])
+                          .filter((r) => r.productId === it.productId)
+                          .reduce((s, r) => s + Math.max(0, toIntVnd(r.qty, 0)), 0),
+                    );
+                    const qty = returnItems[it.productId!] ?? 0;
+                    const setQty = (next: number) => {
+                      const clamped = Math.max(0, Math.min(maxQty, next));
+                      const nextItems = { ...returnItems, [it.productId!]: clamped };
+                      setReturnItems(nextItems);
+                      // Giá trị hàng trả mặc định = Σ giá món đã chọn.
+                      const total = returnTarget.items
+                        .filter((x) => x.productId && isStockTracked(x.kind))
+                        .reduce((s, x) => s + toIntVnd(x.price) * (nextItems[x.productId!] ?? 0), 0);
+                      setReturnAmount(total);
+                    };
+                    return (
+                      <View
+                        key={it.productId}
+                        style={{ flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 8 }}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "600" }}>{it.name}</Text>
+                          <Text style={{ color: colors.muted, fontSize: 12 }}>
+                            {formatVnd(toIntVnd(it.price))} · còn trả được {maxQty}
+                          </Text>
+                        </View>
+                        <Pressable onPress={() => setQty(qty - 1)} style={[styles.qtyBtn, { borderColor: colors.border }]}>
+                          <Text style={{ color: colors.foreground, fontWeight: "700" }}>−</Text>
+                        </Pressable>
+                        <Text style={{ color: colors.foreground, minWidth: 20, textAlign: "center", fontWeight: "700" }}>{qty}</Text>
+                        <Pressable onPress={() => setQty(qty + 1)} style={[styles.qtyBtn, { borderColor: colors.border }]}>
+                          <Text style={{ color: colors.foreground, fontWeight: "700" }}>+</Text>
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+              </View>
+            ) : null}
             <MoneyInput
               label="Số tiền hoàn kèm (không bắt buộc)"
               value={returnRefund}
@@ -844,6 +907,9 @@ export default function OrdersScreen() {
                     refundAmount: returnRefund > 0 ? returnRefund : undefined,
                     method: "tien_mat",
                     reason: returnReason.trim() || undefined,
+                    items: Object.entries(returnItems)
+                      .filter(([, q]) => q > 0)
+                      .map(([productId, qty]) => ({ productId, qty })),
                   });
                   setReturnTarget(null);
                 }}
@@ -999,4 +1065,5 @@ const styles = StyleSheet.create({
   textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  qtyBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
 });
