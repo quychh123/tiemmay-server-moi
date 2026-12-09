@@ -26,6 +26,7 @@ import {
   formatDisplayDate,
   formatVnd,
   isOrderPartialRefund,
+  isOrderVoided,
   isStockTracked,
   matchesSearch,
   ORDER_STATUS_LABELS,
@@ -139,7 +140,10 @@ export default function OrdersScreen() {
           originYmd: orderOriginYmd(o),
           createdAt: o.createdAt,
           total: st.adjustedTotal,
-          paidTotal: st.normalizedNetCashHeld,
+          // 09/12 (đợt da-thu-don-huy-hoan): thẻ đọc cardPaidAmount — đơn
+          // hủy/hoàn hiện tổng thu (tiền khách đã trả), đơn sống giữ nguyên
+          // tiền giữ ròng. "Đã thu" vẽ ở orders.tsx:404 từ row.paidTotal.
+          paidTotal: st.cardPaidAmount,
           balanceDue: st.debtAmount,
           refundAmount: o.refundAmount ?? 0,
           paidPercent: st.paidPercent,
@@ -415,7 +419,10 @@ export default function OrdersScreen() {
                         <Text style={[styles.badgeText, { color: colors.warning }]}>• Chưa thu đủ</Text>
                       </View>
                     </View>
-                  ) : row.status === "refunded" ? (
+                  ) : row.status === "refunded" || (order && order.status === "refunded") ? (
+                    // 09/12 (chip 20:04): dòng "Đã hoàn" chốt theo stored
+                    // status, không theo display — đơn hoàn đủ mà thu đủ
+                    // thì display "paid" (hàng trên) nhưng vẫn hiện "Đã hoàn".
                     <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>
                       Đã hoàn {formatVnd(row.refundAmount ?? 0)}
                     </Text>
@@ -477,8 +484,11 @@ export default function OrdersScreen() {
                       </Pressable>
                     ) : null}
 
-                    {/* v6: Trả hàng 1 phần (ADMIN, đơn sống) — giảm tổng phải thu + hoàn kho. */}
-                    {order && isAdmin && (row.status === "paid" || row.status === "partial") ? (
+                    {/* v6: Trả hàng 1 phần (ADMIN, đơn sống) — giảm tổng phải thu + hoàn kho.
+                        09/12 (chip 20:04): chốt theo stored status (không
+                        hủy/hoàn), không theo display — đơn hoàn đủ mà thu đủ
+                        thì display "paid" nhưng KHÔNG được Trả hàng nữa. */}
+                    {order && isAdmin && !isOrderVoided(order) && (row.status === "paid" || row.status === "partial") ? (
                       <Pressable
                         onPress={() => {
                           setReturnTarget(order);
@@ -500,7 +510,10 @@ export default function OrdersScreen() {
                         addTicketPayment) ở trên. Riêng "Xóa hẳn" là DELETE
                         đơn kiểu cũ (server.js:3345, cả 2 scope) nên
                         hiện cho cả SALES. */}
-                    {order && isAdmin && (row.status === "paid" || row.status === "partial") ? (
+                    {/* 09/12 (chip 20:04): "Hủy đơn" chỉ đơn sống (stored,
+                        như Trả hàng) — đơn hoàn đủ mà thu đủ thì display
+                        "paid" nhưng KHÔNG được Hủy nữa. */}
+                    {order && isAdmin && !isOrderVoided(order) && (row.status === "paid" || row.status === "partial") ? (
                       <Pressable
                         onPress={() => {
                           setCancelTarget(order);
@@ -526,7 +539,10 @@ export default function OrdersScreen() {
                       </Pressable>
                     ) : null}
 
-                    {order && isAdmin && row.status === "cancelled" && maxRefund > 0 ? (
+                    {/* 09/12 (chip 20:04): "Hoàn tiền" chốt theo stored
+                        status — đơn hủy mà thu đủ thì display "paid" nhưng
+                        vẫn được hoàn tiền (tiền giữ ròng > 0). */}
+                    {order && isAdmin && order.status === "cancelled" && maxRefund > 0 ? (
                       <Pressable
                         onPress={() => {
                           setRefundTarget(order);
@@ -541,7 +557,10 @@ export default function OrdersScreen() {
                       </Pressable>
                     ) : null}
 
-                    {order && isAdmin && row.status === "refunded" ? (
+                    {/* 09/12 (chip 20:04): "Khôi phục" chốt theo stored
+                        status — đơn hoàn đủ mà thu đủ thì display "paid"
+                        nhưng vẫn khôi phục được (unrefund). */}
+                    {order && isAdmin && order.status === "refunded" ? (
                       <View style={{ flex: 1, gap: 6 }}>
                         <Pressable
                           disabled={!unrefundCheck?.ok}

@@ -896,7 +896,10 @@ describe("L3 — bất biến 'Còn nợ' vs 'Hoàn 1 phần' không dùng chung
       refundAmount: 4_500_000,
     });
     expect(isOrderPartialRefund(refunded, [])).toBe(false);
-    expect(orderDisplayStatus(refunded, [])).toBe("refunded");
+    // 09/12 (chip 20:04, luật đúng — anh bác hướng cũ): đơn hoàn đủ mà THU
+    // ĐỦ (4.500.000đ/4.500.000đ, không nợ) thì display "paid" (hàng trên
+    // "Đã thu đủ"), không còn "refunded" (hàng dưới) nữa.
+    expect(orderDisplayStatus(refunded, [])).toBe("paid");
   });
 
   it("đơn voided không bao giờ có nợ (B)", () => {
@@ -907,7 +910,10 @@ describe("L3 — bất biến 'Còn nợ' vs 'Hoàn 1 phần' không dùng chung
     });
     expect(computeOrderPaymentState(cancelled, []).debtAmount).toBe(0);
     expect(computeOrderPaymentState(cancelled, []).paymentStatus).toBe("not_due");
-    expect(orderDisplayStatus(cancelled, [])).toBe("cancelled");
+    // 09/12 (chip 20:04, luật đúng — anh bác hướng cũ): đơn hủy mà THU ĐỦ
+    // (4.500.000đ/4.500.000đ, không nợ) thì display "paid" (hàng trên),
+    // không còn "cancelled" (hàng dưới) nữa. Tiền (debt 0 / not_due) không đổi.
+    expect(orderDisplayStatus(cancelled, [])).toBe("paid");
   });
 });
 

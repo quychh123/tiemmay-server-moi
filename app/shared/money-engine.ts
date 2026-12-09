@@ -1095,6 +1095,14 @@ export interface OrderPaymentState {
   refundedReturnAmount: number;
   netCashHeld: number;
   normalizedNetCashHeld: number;
+  /** "Đã thu" HIỂN THỊ trên thẻ đơn (orders.tsx) — 09/12 (đợt
+   * da-thu-don-huy-hoan): đơn hủy/hoàn → TỔNG THU min(grossPaidAmount,
+   * adjustedTotal) = tiền khách ĐÃ TRẢ (vd đơn hoàn đủ 100k hiện 100.000đ,
+   * tiền hoàn hiện riêng ở dòng "Đã hoàn"); đơn sống → tiền giữ ròng
+   * normalizedNetCashHeld như luật v6. Tiền thực giữ (netCashHeld /
+   * normalizedNetCashHeld / cashCollectedNet — Dashboard/Sổ quỹ đọc) KHÔNG
+   * đổi nghĩa; trường này chỉ phục vụ hiển thị trên thẻ. */
+  cardPaidAmount: number;
   overpaymentAmount: number;
   debtAmount: number;
   paidPercent: number;
@@ -1171,7 +1179,15 @@ export function computeOrderPaymentState(order: Order, cash: readonly CashEntry[
   // Trước đây nhánh này trả 0% (mặc định "không có tiền giữ"), khiến thẻ đơn
   // hiện "Đã thanh toán 0% / Còn nợ 100%" trong khi "Đã thu 0đ / Còn nợ 0đ".
   // 09/12 (đợt phan-tram-hoan-du): đơn hủy/hoàn mà tổng vẫn > 0 cũng 100%/0%
-  // (cùng luật — xem paidDebtPercent; "Đã thu" = tiền giữ ròng KHÔNG đổi).
+  // (cùng luật — xem paidDebtPercent).
+  // 09/12 (đợt da-thu-don-huy-hoan, anh chốt 19:48): "Đã thu" TRÊN THẺ đơn
+  // hủy/hoàn là TỔNG THU (tiền khách đã trả), không phải tiền giữ ròng —
+  // vd đơn hoàn đủ 100k hiện "Đã thu 100.000đ", tiền hoàn hiện riêng ở dòng
+  // "Đã hoàn". Đơn sống giữ nguyên "Đã thu" = tiền giữ ròng (v6); tiền thực
+  // giữ (netCashHeld / normalizedNetCashHeld) KHÔNG đổi nghĩa.
+  const cardPaidAmount = isVoided
+    ? Math.min(grossPaidAmount, adjustedTotal)
+    : normalizedNetCashHeld;
   const { paidPercent, debtPercent } = paidDebtPercent({
     isVoided,
     paidAmount: normalizedNetCashHeld,
@@ -1206,6 +1222,7 @@ export function computeOrderPaymentState(order: Order, cash: readonly CashEntry[
     refundedReturnAmount,
     netCashHeld,
     normalizedNetCashHeld,
+    cardPaidAmount,
     overpaymentAmount,
     debtAmount,
     paidPercent,
@@ -1228,13 +1245,26 @@ export function isOrderPartialRefund(order: Order, cash: readonly CashEntry[]): 
 
 /**
  * Trạng thái HIỂN THỊ duy nhất của đơn (09/12, sửa full — 1 luật = 1 hàm):
- * đơn hủy/hoàn giữ nguyên status của nó (không bao giờ hiện nợ); đơn sống
- * suy từ PaymentEvent: còn nợ → "partial", hết nợ → "paid". Mọi chỗ hiển
- * thị (badge/chip/tổng nợ/Dashboard) đều phải đọc hàm này, không đọc
- * order.status thô.
+ * suy từ THỰC TẾ THANH TOÁN, không suy từ stored status "refunded" /
+ * "cancelled" — đơn KHÔNG NỢ (thu đủ) tính HÀNG TRÊN ("Đã thu đủ"), tiền
+ * hoàn chỉ là dòng tiền ("Đã hoàn"), không đổi trạng thái đơn (luật đúng
+ * 20:04 09/12, bác hướng cũ "đơn hủy/hoàn chỉ thuộc hàng dưới").
+ * Đơn hủy/hoàn mà ĐÃ THU ĐỦ (tổng thu grossPaidAmount >= tổng sau trả,
+ * và > 0) → "paid"; chưa thu đủ → giữ stored status (hàng dưới — trạng
+ * thái hoàn/hủy là điểm phân biệt của nó). Đơn sống: còn nợ → "partial",
+ * hết nợ → "paid" (không đổi). Mọi chỗ hiển thị (badge/chip/tổng nợ/
+ * Dashboard) đều phải đọc hàm này, không đọc order.status thô.
+ * Lưu ý: hàm này CHỈ đổi hiển thị — tiền (computeOrderPaymentState:
+ * debtAmount/%/cardPaidAmount/realizedRevenue) vẫn đọc stored status
+ * (isVoided), và các nút Hủy/Trả hàng/Hoàn tiền/Khôi phục ở orders.tsx
+ * vẫn chốt theo stored status (đơn đã hoàn không được Hủy/Trả hàng nữa).
  */
 export function orderDisplayStatus(order: Order, cash: readonly CashEntry[]): Order["status"] {
-  if (order.status === "cancelled" || order.status === "refunded") return order.status;
+  if (order.status === "cancelled" || order.status === "refunded") {
+    const st = computeOrderPaymentState(order, cash);
+    if (st.grossPaidAmount > 0 && st.grossPaidAmount >= st.adjustedTotal) return "paid";
+    return order.status;
+  }
   const st = computeOrderPaymentState(order, cash);
   return st.debtAmount > 0 ? "partial" : "paid";
 }
