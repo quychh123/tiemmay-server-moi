@@ -32,6 +32,7 @@ import {
   orderDisplayStatus,
   orderOriginYmd,
   orderRefundableAmount,
+  paidDebtPercent,
   toIntVnd,
   validateOrderUnrefund,
   type Order,
@@ -162,7 +163,15 @@ export default function OrdersScreen() {
         // thêm % để vẽ cùng layout thẻ.
         // P6 (09/12): phiếu tổng 0đ → không còn gì phải trả = 100%/0%,
         // cùng luật với computeOrderPaymentState (trước đây hiện 0%/100%).
-        const paidPercent = r.total > 0 ? Math.min(100, Math.round((r.paidTotal / r.total) * 1000) / 10) : 100;
+        // 09/12 (đợt phan-tram-hoan-du): phiếu đã hủy/hoàn (status cancelled/
+        // refunded, vd thu 1 phần rồi hủy + hoàn) cũng 100%/0% vì balanceDue
+        // đã = 0 — công thức cũ paidTotal/total cho 88,2%/11,8% sai.
+        // Dùng chung paidDebtPercent (1 luật = 1 implementation).
+        const { paidPercent, debtPercent } = paidDebtPercent({
+          isVoided: r.status === "cancelled" || r.status === "refunded",
+          paidAmount: r.paidTotal,
+          total: r.total,
+        });
         return {
           key: `ticket:${r.ticketId}`,
           ref: r.ref,
@@ -176,7 +185,7 @@ export default function OrdersScreen() {
           balanceDue: r.balanceDue,
           refundAmount: r.refundAmount,
           paidPercent,
-          debtPercent: Math.round((100 - paidPercent) * 10) / 10,
+          debtPercent,
           adjustedTotal: r.total,
           returnedItemAmount: 0,
           overpaymentAmount: 0,

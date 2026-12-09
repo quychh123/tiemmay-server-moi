@@ -1106,6 +1106,22 @@ export interface OrderPaymentState {
   paymentStatus: PaymentSummary["paymentStatus"];
 }
 
+// % đã thanh toán / còn nợ — 1 LUẬT DUY NHẤT cho mọi dòng tiền (đơn thật ở
+// computeOrderPaymentState + dòng phiếu ở app/(tabs)/orders.tsx:165):
+// dòng đã hủy/hoàn KHÔNG BAO GIỜ có nợ → 100%/0% dù tổng vẫn > 0 hay tiền
+// giữ ròng đã về 0 sau hoàn đủ (vd đơn DHMX4Q4C9Q3955168863C0: tổng 100k,
+// hoàn đủ tiền mặt, không trả hàng — công thức cũ 0/100k cho 0%/100% sai).
+// Dòng sống tính từ tiền giữ / tổng sau trả; tổng 0 → 100%/0% (luật P6).
+export function paidDebtPercent(args: {
+  isVoided: boolean;
+  paidAmount: number;
+  total: number;
+}): { paidPercent: number; debtPercent: number } {
+  if (args.isVoided || !(args.total > 0)) return { paidPercent: 100, debtPercent: 0 };
+  const paidPercent = Math.min(100, Math.round((args.paidAmount / args.total) * 1000) / 10);
+  return { paidPercent, debtPercent: Math.round((100 - paidPercent) * 10) / 10 };
+}
+
 export function computeOrderPaymentState(order: Order, cash: readonly CashEntry[]): OrderPaymentState {
   const totalAmount = Math.max(0, toIntVnd(order.total));
   const returnedItemAmount = Math.max(0, toIntVnd(order.returnedItemAmount));
@@ -1154,11 +1170,13 @@ export function computeOrderPaymentState(order: Order, cash: readonly CashEntry[
   // P6 (09/12): tổng sau trả = 0 → không còn gì phải trả = đã thanh toán đủ.
   // Trước đây nhánh này trả 0% (mặc định "không có tiền giữ"), khiến thẻ đơn
   // hiện "Đã thanh toán 0% / Còn nợ 100%" trong khi "Đã thu 0đ / Còn nợ 0đ".
-  const paidPercent =
-    adjustedTotal > 0
-      ? Math.min(100, Math.round((normalizedNetCashHeld / adjustedTotal) * 1000) / 10)
-      : 100;
-  const debtPercent = Math.round((100 - paidPercent) * 10) / 10;
+  // 09/12 (đợt phan-tram-hoan-du): đơn hủy/hoàn mà tổng vẫn > 0 cũng 100%/0%
+  // (cùng luật — xem paidDebtPercent; "Đã thu" = tiền giữ ròng KHÔNG đổi).
+  const { paidPercent, debtPercent } = paidDebtPercent({
+    isVoided,
+    paidAmount: normalizedNetCashHeld,
+    total: adjustedTotal,
+  });
 
   let realizedRevenue: number;
   if (isVoided) {
