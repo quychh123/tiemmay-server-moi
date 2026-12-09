@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -20,6 +20,8 @@ import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
 import {
   formatVnd,
+  generateAutoSku,
+  isAutoFillSkuKind,
   isStockCounted,
   matchesSearch,
   PRODUCT_KIND_LABELS,
@@ -37,7 +39,7 @@ export default function InventoryScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
-  const { dataset, syncing, upsertProduct, deleteProduct } = useStore();
+  const { dataset, syncing, upsertProduct, deleteProduct, notify } = useStore();
 
   const [query, setQuery] = useState("");
   const [kindFilter, setKindFilter] = useState<"all" | ProductKind>("all");
@@ -57,6 +59,42 @@ export default function InventoryScreen() {
 
   // Món đang chờ xác nhận xóa (08/12, đợt xóa món test).
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+
+  // SKU tự điền (09/12, đợt sku-tu-dien-0912): true khi ô SKU hiện tại là mã
+  // do form tự sinh (generateAutoSku). User gõ tay vào ô → false, mã tay
+  // được giữ nguyên mọi lúc (đổi loại cũng không xóa).
+  const skuAutoRef = useRef(false);
+
+  // Sinh + điền mã SKU tự động cho 1 loại (tập đã dùng = toàn bộ món trong
+  // kho, mọi loại — giống code cũ quét buildProducts()). Sinh lỗi (null) →
+  // để trống + báo câu tiếng Việt qua toast sẵn có của màn; vẫn lưu được
+  // nhờ server fallback sinh PK-… khi lưu.
+  function autoFillSku(): string {
+    const used = (dataset?.products ?? []).map((p) => p.sku).filter(Boolean);
+    const code = generateAutoSku(used);
+    if (code) {
+      skuAutoRef.current = true;
+      return code;
+    }
+    skuAutoRef.current = false;
+    notify("error", "Không tạo được mã SKU tự động, mã sẽ tự sinh khi lưu.");
+    return "";
+  }
+
+  // Đổi loại trong form thêm/sửa: loại mới không tự điền + SKU hiện là mã
+  // tự sinh → xóa ô; SKU là mã tay → giữ. Loại mới có tự điền + ô đang
+  // trống → sinh + điền.
+  function changeKind(next: ProductKind) {
+    setKind(next);
+    if (!isAutoFillSkuKind(next)) {
+      if (skuAutoRef.current) {
+        skuAutoRef.current = false;
+        setSku("");
+      }
+    } else if (sku.trim() === "") {
+      setSku(autoFillSku());
+    }
+  }
 
   const products = useMemo(() => {
     const list = (dataset?.products ?? [])
@@ -85,7 +123,9 @@ export default function InventoryScreen() {
     setEditId(undefined);
     setName("");
     setKind("phu_kien");
-    setSku("");
+    // Loại mặc định phụ kiện là loại tự điền → điền sẵn mã EAN-13; sinh lỗi
+    // thì để trống (autoFillSku đã báo toast), vẫn lưu được nhờ fallback.
+    setSku(autoFillSku());
     setModel("");
     setImei("");
     setColor("");
@@ -99,6 +139,8 @@ export default function InventoryScreen() {
     setEditId(p.id);
     setName(p.name);
     setKind(p.kind);
+    // Sửa món đã có: giữ nguyên SKU cũ, KHÔNG bao giờ ghi đè.
+    skuAutoRef.current = false;
     setSku(p.sku);
     setModel(p.model);
     setImei(p.imei);
@@ -282,7 +324,7 @@ export default function InventoryScreen() {
                 {INVENTORY_KINDS.map((k) => (
                   <Pressable
                     key={k}
-                    onPress={() => setKind(k)}
+                    onPress={() => changeKind(k)}
                     style={[
                       styles.catChip,
                       {
@@ -300,7 +342,11 @@ export default function InventoryScreen() {
               <View style={styles.twoCol}>
                 <TextInput
                   value={sku}
-                  onChangeText={setSku}
+                  onChangeText={(v) => {
+                    // User gõ tay → mã hiện tại là mã tay, giữ nguyên mọi lúc.
+                    skuAutoRef.current = false;
+                    setSku(v);
+                  }}
                   placeholder="Mã SKU (tự sinh nếu trống)"
                   placeholderTextColor={colors.muted}
                   style={[styles.textInput, { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
