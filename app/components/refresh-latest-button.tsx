@@ -83,6 +83,15 @@ export function RefreshLatestButton({
       // OTA đã cập nhật: app tự reload -> màn PIN -> bản mới. Dòng dưới chỉ
       // chạy được trong môi trường test khi reload bị mock.
       if (result.status === "updated") return;
+      // Windows: vỏ đã chạy bộ cài lặng lẽ + sẽ tự tắt app để mở lại bản
+      // mới (dòng dưới chỉ chạy được trong test khi app.quit bị mock).
+      if (result.status === "windows-updating") {
+        Alert.alert(
+          "Đang cài đặt bản mới",
+          "Windows đang tự cài bản mới. App sẽ tự tắt rồi mở lại bản mới, không cần bấm thêm gì.",
+        );
+        return;
+      }
       await onNativeRefresh();
       if (result.status === "up-to-date") {
         Alert.alert(

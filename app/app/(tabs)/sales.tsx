@@ -28,12 +28,12 @@ import {
   isPhoneKind,
   isProductSellable,
   isWarrantyEligible,
-  compareAccessories,
   cuongLucTypeLabel,
   matchesSearch,
   maxCartQty,
   percentFromAmount,
   PRODUCT_KIND_LABELS,
+  sortAccessoriesInPlace,
   WARRANTY_CHIPS,
   type DiscountMode,
   type PaymentMethod,
@@ -117,7 +117,7 @@ export default function SalesScreen() {
   }, [cart]);
 
   const sellableProducts = useMemo(() => {
-    return (dataset?.products ?? [])
+    const sellable = (dataset?.products ?? [])
       // Món "Chưa có giá" (price 0) vẫn hiện để sửa giá ngay tại đây
       // (luật cũ M-8) thay vì ẩn hẳn — trừ pin (không bán lẻ qua giỏ).
       .filter(
@@ -138,13 +138,15 @@ export default function SalesScreen() {
             a.sku.localeCompare(b.sku, "vi")
           );
         }
-        // Việc 2 (08/12): phụ kiện xếp theo nhóm tên (dây -> bộ -> tai
-        // nghe -> sạc dự phòng -> khác); các loại khác giữ thứ tự cũ.
-        if (a.kind === "phu_kien" && b.kind === "phu_kien") {
-          return compareAccessories(a, b);
-        }
         return 0;
       });
+    // Việc 2 (08/12, sửa 09/12): phụ kiện xếp theo nhóm tên (dây -> bộ -> tai
+    // nghe -> sạc dự phòng -> khác) bằng sort giữ vị trí (xem
+    // sortAccessoriesInPlace) — comparator cặp-đôi cũ trả 0 cho cặp khác
+    // loại nên không phải thứ tự toàn phần, kết quả tùy engine sort.
+    // Bước sort cường lực ở trên giữ nguyên y hệt (chỉ đổi thứ tự trong
+    // nhóm cường lực), bước này chỉ sắp lại dãy con phụ kiện tại chỗ.
+    return sortAccessoriesInPlace(sellable);
   }, [dataset?.products, kindFilter, query]);
 
   const kindCounts = useMemo(() => {

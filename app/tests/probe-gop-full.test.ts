@@ -223,7 +223,7 @@ describe("PROBE-E: OTA tu dong (performAutomaticUpdate)", () => {
     })) as unknown as typeof fetch;
     const r = await performAutomaticUpdate();
     expect(r.status).toBe("up-to-date");
-    if (r.status === "up-to-date") expect(r.installed.display).toBe("1.0.0 (VC14)");
+    if (r.status === "up-to-date") expect(r.installed.display).toBe("1.0.0 (VC14) · BẢN 2026.12.09.0727");
     expect(updatesMocks.fetchUpdateAsync).not.toHaveBeenCalled();
     expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
   });

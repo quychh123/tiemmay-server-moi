@@ -340,6 +340,30 @@ export function compareAccessories(a: Product, b: Product): number {
   );
 }
 
+// Sửa 09/12 (OTA 2228 không đổi thứ tự): sort phụ kiện GIỮ ĐÚNG VỊ TRÍ
+// các món khác — chỉ sắp lại dãy con phụ kiện ngay tại các vị trí cũ của
+// nó, bằng cùng compareAccessories. Lý do: comparator cũ trả 0 cho mọi
+// cặp khác loại nên KHÔNG phải thứ tự toàn phần (a~b, b~c nhưng a<c) —
+// kết quả phụ thuộc engine sort (V8 TimSort / Hermes merge sort) và thứ
+// tự dữ liệu, có thể lặng lẽ không đổi hoặc xáo trộn. Hàm này là thứ tự
+// toàn phần xác định trên mọi engine: món khác loại giữ nguyên vị trí
+// tuyệt đối, phụ kiện xếp nhóm 1→5 trong các vị trí đó.
+export function sortAccessoriesInPlace<T extends Product>(list: T[]): T[] {
+  const slots: number[] = [];
+  const acc: T[] = [];
+  list.forEach((p, i) => {
+    if (p.kind === "phu_kien") {
+      slots.push(i);
+      acc.push(p);
+    }
+  });
+  acc.sort(compareAccessories);
+  slots.forEach((pos, j) => {
+    list[pos] = acc[j];
+  });
+  return list;
+}
+
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   tien_mat: "Tiền mặt",
   chuyen_khoan: "Chuyển khoản",

@@ -19,12 +19,12 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
 import {
-  compareAccessories,
   formatVnd,
   isStockCounted,
   matchesSearch,
   PRODUCT_KIND_LABELS,
   productUnitCost,
+  sortAccessoriesInPlace,
   type Product,
   type ProductKind,
 } from "@/shared/money-engine";
@@ -63,15 +63,14 @@ export default function InventoryScreen() {
       .filter((p) => p.kind !== "cuong_luc")
       .filter((p) => (kindFilter === "all" ? true : p.kind === kindFilter))
       .filter((p) => matchesSearch(`${p.name} ${p.sku} ${p.imei} ${p.model} ${p.brand}`, query));
-    // Việc 2 (08/12): phụ kiện xếp theo nhóm tên, dùng cùng helper với
+    // Việc 2 (08/12, sửa 09/12): phụ kiện xếp theo nhóm tên, dùng cùng helper với
     // Bán nhanh; chỉ áp khi đang xem tất cả hoặc riêng phụ kiện — các
-    // loại khác giữ thứ tự cũ.
+    // loại khác giữ thứ tự cũ. Sort giữ đúng vị trí món khác loại
+    // (xem sortAccessoriesInPlace): comparator cặp-đôi cũ trả 0 cho cặp
+    // khác loại nên không phải thứ tự toàn phần, kết quả tùy engine.
     const sortAccessories = kindFilter === "all" || kindFilter === "phu_kien";
     if (!sortAccessories) return list;
-    return list.slice().sort((a, b) => {
-      if (a.kind === "phu_kien" && b.kind === "phu_kien") return compareAccessories(a, b);
-      return 0;
-    });
+    return sortAccessoriesInPlace(list.slice());
   }, [dataset?.products, kindFilter, query]);
 
   const totals = useMemo(() => {

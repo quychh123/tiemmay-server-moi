@@ -25,7 +25,11 @@ function normalizeRenderUrl(input: string): string {
 // Manifest GIỮ version 2026.12.08.1346 / VC16 (đợt này JS-only, user VC16
 // nhận qua OTA) nên stamp này khác version manifest — như mọi đợt trước
 // (VC15: 0804 vs manifest 2157/1346).
-export const APP_CODE_VERSION = "2026.12.08.2228";
+// Đợt này (09/12, sửa OTA 2228 không đổi thứ tự phụ kiện + Windows tự
+// cập nhật): sort phụ kiện giữ vị trí (sortAccessoriesInPlace), hiện BẢN
+// trên Android, OTA lỗi không báo sai "mới nhất", Windows tự tải + cài
+// lặng lẽ qua cầu Electron (window.hqUpdate) = 2026.12.09.0727.
+export const APP_CODE_VERSION = "2026.12.09.0727";
 
 // Manifest cập nhật nằm trên MÁY CHỦ MỚI (tiemmay-api), KHÔNG phải máy chủ
 // dữ liệu (renderConfig.baseUrl = máy chủ cũ 0749). Endpoint
@@ -49,6 +53,46 @@ export interface ServerAppVersion {
   versionCode?: number | null;
   size?: number | null;
   sha256?: string | null;
+  /** Bản Windows (Setup.exe) — riêng với versionCode Android ở trên. */
+  windowsVersionCode?: number | null;
+  windowsUrl?: string | null;
+  windowsSize?: number | null;
+  windowsSha256?: string | null;
+}
+
+/**
+ * Cầu tự cập nhật của vỏ Windows (Electron main process) — preload.js chỉ
+ * expose đúng 5 hàm này qua `window.hqUpdate`. Vỏ VC23 trở xuống KHÔNG
+ * có getVersionCode và app web KHÔNG gọi cầu này nên bấm Cập nhật trên
+ * Windows chỉ hiện "tải lại trang" (không đổi gì) — đó là lỗi đợt này
+ * sửa: từ VC24, web gọi cầu này để tự tải + cài lặng lẽ + mở lại bản mới.
+ */
+export interface WindowsUpdateBridge {
+  check: () => Promise<{
+    ok: boolean;
+    manifest?: Record<string, unknown>;
+    reason?: string;
+  }>;
+  install: (
+    url: string,
+    size?: number | null,
+    sha256?: string | null,
+  ) => Promise<{ ok: boolean; reason?: string }>;
+  cancel: () => Promise<{ ok: boolean }>;
+  getVersionCode: () => Promise<{ ok: boolean; versionCode?: number | null }>;
+  onProgress: (cb: (p: { received: number; total: number | null }) => void) => void;
+}
+
+export function getWindowsUpdateBridge(): WindowsUpdateBridge | null {
+  if (typeof window === "undefined") return null;
+  const b = (window as unknown as { hqUpdate?: WindowsUpdateBridge }).hqUpdate;
+  if (!b || typeof b.check !== "function" || typeof b.install !== "function") return null;
+  return b;
+}
+
+/** Đang chạy trong vỏ Windows (Electron) — khác web thường ở chỗ có cầu hqUpdate. */
+export function isWindowsElectron(): boolean {
+  return Platform.OS === "web" && getWindowsUpdateBridge() !== null;
 }
 
 export interface InstalledVersionInfo {
@@ -96,9 +140,13 @@ export function getInstalledVersionInfo(): InstalledVersionInfo {
   return {
     codeVersion: APP_CODE_VERSION,
     versionCode,
+    // Sửa 09/12 (OTA 2228 không đổi thứ tự): trên Android trước đây chỉ
+    // hiện "1.0.0 (VC16)" — stamp JS (2228) KHÔNG hiện ở đâu nên anh
+    // không có cách nào biết OTA đã áp hay chưa, chỉ đoán qua thứ tự
+    // phụ kiện. Từ nay hiện cả BẢN JS để đối chiếu được sau 1 lần làm mới.
     display:
       versionCode !== null
-        ? `1.0.0 (VC${versionCode})`
+        ? `1.0.0 (VC${versionCode}) · BẢN ${APP_CODE_VERSION}`
         : APP_CODE_VERSION,
   };
 }
@@ -120,6 +168,23 @@ function vietnameseFetchError(error: unknown): Error {
     return error;
   }
   return new Error("Không kiểm tra được phiên bản. Kiểm tra lại mạng rồi bấm Cập nhật lại.");
+}
+
+/** Chuẩn hóa JSON manifest thô (từ fetch hoặc từ cầu Electron) về ServerAppVersion. */
+export function normalizeServerVersion(raw: Record<string, unknown>): ServerAppVersion {
+  return {
+    version: String(raw.version || "").trim(),
+    display: typeof raw.display === "string" ? raw.display : String(raw.version || "").trim(),
+    notes: typeof raw.notes === "string" ? raw.notes : "",
+    url: typeof raw.url === "string" ? raw.url : null,
+    versionCode: typeof raw.versionCode === "number" ? raw.versionCode : null,
+    size: typeof raw.size === "number" ? raw.size : null,
+    sha256: typeof raw.sha256 === "string" ? raw.sha256 : null,
+    windowsVersionCode: typeof raw.windowsVersionCode === "number" ? raw.windowsVersionCode : null,
+    windowsUrl: typeof raw.windowsUrl === "string" ? raw.windowsUrl : null,
+    windowsSize: typeof raw.windowsSize === "number" ? raw.windowsSize : null,
+    windowsSha256: typeof raw.windowsSha256 === "string" ? raw.windowsSha256 : null,
+  };
 }
 
 export async function checkRenderAppVersion(baseUrl?: string): Promise<{
@@ -149,15 +214,7 @@ export async function checkRenderAppVersion(baseUrl?: string): Promise<{
     }
     const version = String(raw.version || "").trim();
     if (!version) throw new Error("Máy chủ trả về bản cập nhật không có số phiên bản.");
-    const server: ServerAppVersion = {
-      version,
-      display: typeof raw.display === "string" ? raw.display : version,
-      notes: typeof raw.notes === "string" ? raw.notes : "",
-      url: typeof raw.url === "string" ? raw.url : null,
-      versionCode: typeof raw.versionCode === "number" ? raw.versionCode : null,
-      size: typeof raw.size === "number" ? raw.size : null,
-      sha256: typeof raw.sha256 === "string" ? raw.sha256 : null,
-    };
+    const server = normalizeServerVersion(raw);
     const installed = getInstalledVersionInfo();
     return {
       server,
@@ -206,10 +263,80 @@ export async function applyAvailableExpoUpdate(
   return "updated";
 }
 
+/** 1 luật duy nhất chọn đường cập nhật Windows (09/12, Windows tự cập nhật). */
+export type WindowsUpdatePath = "windows-update" | "up-to-date" | "unavailable";
+
+/**
+ * Windows so bằng windowsVersionCode RIÊNG (dãy VC Windows), không dùng
+ * versionCode Android trong cùng manifest (VC16 Android vs VC23 Windows
+ * là 2 dãy số khác nhau — so chéo sẽ báo sai).
+ */
+export function decideWindowsUpdatePath(input: {
+  server: ServerAppVersion | null;
+  installedVersionCode: number | null;
+}): WindowsUpdatePath {
+  const w = input.server?.windowsVersionCode;
+  if (typeof w !== "number" || input.installedVersionCode === null) return "unavailable";
+  return w > input.installedVersionCode ? "windows-update" : "up-to-date";
+}
+
+/**
+ * Luồng cập nhật Windows TỰ ĐỘNG trong app (09/12 — anh chốt "update 2 bản"):
+ *  bấm Cập nhật -> cầu Electron kiểm tra manifest (cùng nguồn với OTA
+ *  Android) -> có bản Windows mới thì TỰ tải Setup.exe -> vỏ cài lặng lẽ
+ *  (/S, không bấm Next) -> tự mở lại app bản mới. Không mở link, không
+ *  tải tay, không cài tay.
+ *
+ *  GIỚI HẠN (báo rõ, không giấu): bản Windows ĐANG CÀI trên máy anh
+ *  (VC23 trở xuống) KHÔNG gọi cầu này nên KHÔNG tự lên được — anh phải
+ *  cài tay 1 lần bản VC24 này; từ đó về sau bấm Cập nhật là tự động.
+ */
+export async function performWindowsUpdate(
+  onPhase?: (phase: "checking" | "downloading") => void,
+): Promise<AutomaticUpdateResult> {
+  const bridge = getWindowsUpdateBridge();
+  if (!bridge) {
+    const checked = await checkRenderAppVersion();
+    return { status: "web", newer: checked.newer, server: checked.server };
+  }
+  onPhase?.("checking");
+  const checked = await bridge.check();
+  if (!checked.ok || !checked.manifest) {
+    throw new Error("Không kiểm tra được bản cập nhật Windows. Kiểm tra lại mạng rồi bấm Cập nhật lại.");
+  }
+  const server = normalizeServerVersion(checked.manifest);
+  if (!server.version) {
+    throw new Error("Máy chủ trả về bản cập nhật không có số phiên bản.");
+  }
+  const installed = await bridge.getVersionCode().catch(() => ({ ok: false as const }));
+  const installedCode =
+    installed.ok && typeof installed.versionCode === "number" ? installed.versionCode : null;
+  const path = decideWindowsUpdatePath({ server, installedVersionCode: installedCode });
+  if (path === "up-to-date") {
+    return { status: "up-to-date", installed: getInstalledVersionInfo() };
+  }
+  if (path === "unavailable" || !server.windowsUrl) {
+    // Manifest chưa có thông tin bản Windows (hoặc vỏ cũ không báo được
+    // VC đã cài): không tự đoán — rơi về đường web cũ (tải lại trang).
+    const webChecked = await checkRenderAppVersion();
+    return { status: "web", newer: webChecked.newer, server: webChecked.server };
+  }
+  onPhase?.("downloading");
+  const res = await bridge.install(server.windowsUrl, server.windowsSize ?? null, server.windowsSha256 ?? null);
+  if (!res.ok) {
+    if (res.reason === "cancelled") throw new Error("Đã hủy tải bản cập nhật Windows.");
+    throw new Error("Không tải được bản cập nhật Windows. Kiểm tra lại mạng rồi bấm Cập nhật lại.");
+  }
+  // Vỏ đã chạy bộ cài lặng lẽ + sẽ tự tắt app; dòng này chỉ tới được
+  // trong test khi app.quit bị mock.
+  return { status: "windows-updating", server };
+}
+
 export type AutomaticUpdateResult =
   | { status: "updated" }
   | { status: "up-to-date"; installed: InstalledVersionInfo }
   | { status: "native-required"; server: ServerAppVersion }
+  | { status: "windows-updating"; server: ServerAppVersion }
   | { status: "web"; newer: boolean; server: ServerAppVersion | null };
 
 /** 1 luật duy nhất chọn đường cập nhật (08/12, đợt VC17). */
@@ -249,7 +376,9 @@ export function decideUpdatePath(input: {
  *  (đổi code native / SDK — hiếm, chỉ khi build APK mới), kết quả là
  *  "native-required": lúc đó mới cần 1 lần cài gói APK mới, và app chỉ hiện
  *  link tải chứ không tự tải/cài trong app nữa. Trên web thì tải lại trang
- *  là có bản mới (kết quả "web").
+ *  là có bản mới (kết quả "web"). Trên Windows (vỏ Electron, 09/12):
+ *  kết quả "windows-updating" — vỏ tự tải Setup.exe + cài lặng lẽ + tự
+ *  mở lại app bản mới, không mở link, không cài tay.
  *
  *  LƯU Ý (07/12): OTA chỉ chạy khi APK đã cài có chứa expo-updates runtime.
  *  VC13 đã có sẵn (plugin expo-updates trong app.config.ts từ bản gốc,
@@ -262,18 +391,27 @@ export async function performAutomaticUpdate(
   onPhase?: (phase: "checking" | "downloading") => void,
 ): Promise<AutomaticUpdateResult> {
   if (Platform.OS === "web") {
+    // Windows (vỏ Electron): tự tải + cài lặng lẽ qua cầu hqUpdate.
+    // Web thường: không có cầu, tải lại trang là có bản mới.
+    if (getWindowsUpdateBridge()) return performWindowsUpdate(onPhase);
     const checked = await checkRenderAppVersion();
     return { status: "web", newer: checked.newer, server: checked.server };
   }
   onPhase?.("checking");
-  // OTA lỗi (VD mất mạng, server OTA không tới được) thì BỎ QUA và đi tiếp
-  // sang kiểm tra manifest — manifest sẽ báo lỗi tiếng Việt đúng thay vì
-  // hiện lỗi thô của expo-updates.
+  // OTA lỗi (VD mất mạng, server OTA không tới được) thì GHI NHẬN lỗi
+  // thay vì nuốt lặng (sửa 09/12 — lỗi OTA 2228): trước đây catch nuốt
+  // thành ota="none" rồi manifest VC16 so với VC đã cài (16/17) ra
+  // "up-to-date" nên app báo sai "bạn đang dùng bản mới nhất" trong khi
+  // OTA mới vẫn nằm đó chưa áp — đúng triệu chứng anh báo. Từ nay OTA
+  // lỗi + manifest báo up-to-date thì THROW câu tiếng Việt (xem dưới),
+  // không báo "mới nhất" giả.
   let ota: "updated" | "none" | "disabled" = "none";
+  let otaError: Error | null = null;
   try {
     ota = await applyAvailableExpoUpdate(onPhase);
-  } catch {
+  } catch (error) {
     ota = "none";
+    otaError = error instanceof Error ? error : new Error(String(error));
   }
   // Có OTA thì applyAvailableExpoUpdate đã reload app (reloadAsync không
   // trả về trên máy thật) nên dòng này chỉ tới được khi KHÔNG có OTA, OTA
@@ -288,6 +426,9 @@ export async function performAutomaticUpdate(
   });
   if (path === "native-required" && checked.server) {
     return { status: "native-required", server: checked.server };
+  }
+  if (path === "up-to-date" && otaError) {
+    throw new Error("Không kiểm tra được bản cập nhật mới từ máy chủ cập nhật (OTA). Kiểm tra lại mạng rồi bấm Cập nhật lại.");
   }
   return { status: "up-to-date", installed };
 }

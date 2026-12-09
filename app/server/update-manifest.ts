@@ -30,6 +30,17 @@ export const TIEMMAY_APP_MANIFEST = {
     "Bản 1.0.0 (VC15) — chạy máy chủ mới: " +
     "fix nút Xóa/Hủy phiếu, fix nút Đăng xuất bị cắt lệch, " +
     "Bank Open API tạo VietQR + kiểm tra tiền về tay, tách kênh OTA production-moi.",
+  // Bản Windows (Setup.exe) — dãy versionCode RIÊNG với Android ở trên
+  // (VC16 Android vs VC24 Windows là 2 dãy số khác nhau; app Windows so
+  // windowsVersionCode với VC vỏ đã cài, Android không dùng 4 trường này).
+  // Điền sau khi build + upload Setup.exe lên GitHub release và kiểm
+  // download khớp size/sha256 (skill github_release_asset_replacement:
+  // manifest sửa CUỐI, sau khi file đã có). null = chưa có bản Windows
+  // quảng cáo -> app Windows rơi về đường web cũ (tải lại trang).
+  windowsVersionCode: null,
+  windowsUrl: null,
+  windowsSize: null,
+  windowsSha256: null,
 } as const;
 
 export type TiemmayAppManifest = typeof TIEMMAY_APP_MANIFEST;
