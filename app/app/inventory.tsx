@@ -20,8 +20,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
 import {
   formatVnd,
-  generateAutoSku,
-  isAutoFillSkuKind,
+  generateUniqueShortSku,
   isStockCounted,
   matchesSearch,
   PRODUCT_KIND_LABELS,
@@ -60,35 +59,52 @@ export default function InventoryScreen() {
   // Món đang chờ xác nhận xóa (08/12, đợt xóa món test).
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
 
-  // SKU tự điền (09/12, đợt sku-tu-dien-0912): true khi ô SKU hiện tại là mã
-  // do form tự sinh (generateAutoSku). User gõ tay vào ô → false, mã tay
-  // được giữ nguyên mọi lúc (đổi loại cũng không xóa).
+  // SKU tự điền (09/12, đợt sku-dinh-dang-0912): true khi ô SKU hiện tại là
+  // mã do form tự sinh (generateUniqueShortSku = generateShortSku sẵn có +
+  // hậu tố chống trùng). User gõ tay vào ô → false, mã tay được giữ nguyên
+  // mọi lúc (đổi tên/loại/model cũng không ghi đè).
   const skuAutoRef = useRef(false);
 
-  // Sinh + điền mã SKU tự động cho 1 loại (tập đã dùng = toàn bộ món trong
-  // kho, mọi loại — giống code cũ quét buildProducts()). Sinh lỗi (null) →
-  // để trống + báo câu tiếng Việt qua toast sẵn có của màn; vẫn lưu được
-  // nhờ server fallback sinh PK-… khi lưu.
-  function autoFillSku(): string {
+  // Sinh mã SKU ngắn từ tên + loại (+ model khi là máy), chống trùng với
+  // toàn bộ món trong kho. Trả "" khi tên trống (chưa có gì để sinh — không
+  // điền sẵn PK-ITEM rác) hoặc khi hết hậu tố -2…-10000.
+  function makeAutoSku(next: { kind: ProductKind; name: string; model: string }): string {
+    if (!next.name.trim()) return "";
     const used = (dataset?.products ?? []).map((p) => p.sku).filter(Boolean);
-    const code = generateAutoSku(used);
-    if (code) {
-      skuAutoRef.current = true;
-      return code;
-    }
-    skuAutoRef.current = false;
-    notify("error", "Không tạo được mã SKU tự động, mã sẽ tự sinh khi lưu.");
-    return "";
+    return generateUniqueShortSku({ kind: next.kind, name: next.name, model: next.model }, used);
   }
 
-  // Đổi loại trong form thêm/sửa (15:32 09/12, anh chốt bỏ loại trừ): MỌI
-  // loại đều tự điền SKU — đổi loại không xóa mã (tay hay tự sinh đều giữ),
-  // ô đang trống thì sinh + điền.
+  // Điền lại mã tự sinh — chỉ khi mã hiện tại là mã tự sinh, hoặc ô đang
+  // trống. Sinh lỗi ("") thì để trống + báo toast (chỉ khi đã có tên); vẫn
+  // lưu được nhờ server fallback sinh PK-… khi lưu.
+  function refreshAutoSku(next: { kind: ProductKind; name: string; model: string }) {
+    if (!skuAutoRef.current && sku.trim() !== "") return;
+    const code = makeAutoSku(next);
+    if (code) {
+      skuAutoRef.current = true;
+      setSku(code);
+    } else {
+      skuAutoRef.current = false;
+      setSku("");
+      if (next.name.trim()) notify("error", "Không tạo được mã SKU tự động, mã sẽ tự sinh khi lưu.");
+    }
+  }
+
+  // Đổi tên / loại / đời máy: mã tự sinh thì sinh lại theo giá trị mới;
+  // mã gõ tay thì giữ nguyên. Áp dụng TOÀN BỘ loại, không loại trừ loại nào.
+  function changeName(v: string) {
+    setName(v);
+    refreshAutoSku({ kind, name: v, model });
+  }
+
   function changeKind(next: ProductKind) {
     setKind(next);
-    if (isAutoFillSkuKind(next) && sku.trim() === "") {
-      setSku(autoFillSku());
-    }
+    refreshAutoSku({ kind: next, name, model });
+  }
+
+  function changeModel(v: string) {
+    setModel(v);
+    refreshAutoSku({ kind, name, model: v });
   }
 
   const products = useMemo(() => {
@@ -118,10 +134,11 @@ export default function InventoryScreen() {
     setEditId(undefined);
     setName("");
     setKind("phu_kien");
-    // Mở form thêm món: điền sẵn mã EAN-13 cho mọi loại (15:32 09/12, bỏ
-    // loại trừ — iPhone/Android/SIM/Dịch vụ cũng tự điền); sinh lỗi thì để
-    // trống (autoFillSku đã báo toast), vẫn lưu được nhờ fallback.
-    setSku(autoFillSku());
+    // Mở form thêm món: ô SKU để TRỐNG cho tới khi gõ tên (tên trống thì
+    // không có gì để sinh — không điền sẵn PK-ITEM rác); gõ tên/loại/model
+    // thì mã ngắn tự sinh + điền (changeName/changeKind/changeModel).
+    skuAutoRef.current = false;
+    setSku("");
     setModel("");
     setImei("");
     setColor("");
@@ -311,7 +328,7 @@ export default function InventoryScreen() {
               </Text>
               <TextInput
                 value={name}
-                onChangeText={setName}
+                onChangeText={changeName}
                 placeholder="Tên sản phẩm *"
                 placeholderTextColor={colors.muted}
                 style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
@@ -359,7 +376,7 @@ export default function InventoryScreen() {
               <View style={styles.twoCol}>
                 <TextInput
                   value={model}
-                  onChangeText={setModel}
+                  onChangeText={changeModel}
                   placeholder="Đời máy"
                   placeholderTextColor={colors.muted}
                   style={[styles.textInput, { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}

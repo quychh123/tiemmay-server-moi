@@ -820,53 +820,23 @@ export function generateShortSku(input: { kind: ProductKind; name: string; model
   }
 }
 
-// ============================================================================
-// MÃ SKU TỰ ĐIỀN (09/12, đợt sku-tu-dien-0912) — port đúng hàm genBarcode()
-// của client app Windows cũ (win-web/index.html:1804): EAN-13, 13 chữ số,
-// bắt đầu bằng "2", số kiểm tra chuẩn, kiểm không trùng với tập mã đã dùng.
-// Khác code cũ ở 1 điểm CÓ CHỦ Ý: hết 10000 lần thử thì trả null thay vì
-// trả mã cuối có thể trùng (fail-safe — form để trống + hiện câu tiếng Việt,
-// server fallback vẫn sinh PK-… khi lưu nên không bao giờ kẹt).
-// ============================================================================
-
-let autoSkuSeq = 0;
-
-export function ean13CheckDigit(d12: string): number {
-  let sum = 0;
-  for (let i = 0; i < 12; i++) {
-    const d = d12.charCodeAt(i) - 48;
-    sum += i % 2 === 0 ? d : d * 3;
-  }
-  return (10 - (sum % 10)) % 10;
-}
-
-export function isValidEan13(s: string): boolean {
-  return /^\d{13}$/.test(s) && ean13CheckDigit(s.slice(0, 12)) === Number(s[12]);
-}
-
-export function generateAutoSku(usedSkus: Iterable<string>, now?: number): string | null {
+// SKU tự điền mã ngắn, chống trùng (09/12, đợt sku-dinh-dang-0912):
+// base = `generateShortSku` đã có sẵn (cùng hàm server dùng làm fallback
+// khi lưu ở tiemmay-store.ts:2490 — 1 luật = 1 implementation); trùng thì
+// thêm hậu tố -2/-3… tới khi không trùng. Hết 10000 lần thử thì trả "" để
+// form để trống + báo toast (vẫn lưu được nhờ fallback server).
+export function generateUniqueShortSku(
+  input: { kind: ProductKind; name: string; model?: string; brand?: string },
+  usedSkus: Iterable<string>,
+): string {
   const used = new Set(usedSkus);
-  for (let t = 0; t < 10000; t++) {
-    autoSkuSeq++;
-    // Đúng code cũ: "2" + 7 số cuối Date.now() + số thứ tự 4 chữ số đệm 0
-    // (biến đếm cấp module, tăng mỗi lần thử, % 10000) + số kiểm tra.
-    const base = String(now ?? Date.now()).slice(-7);
-    const seq = String(autoSkuSeq % 10000).padStart(4, "0");
-    const d12 = "2" + base + seq;
-    const code = d12 + String(ean13CheckDigit(d12));
+  const base = generateShortSku(input);
+  if (!used.has(base)) return base;
+  for (let n = 2; n <= 10000; n++) {
+    const code = `${base}-${n}`;
     if (!used.has(code)) return code;
   }
-  return null;
-}
-
-// SKU tự điền TOÀN BỘ loại (15:32 09/12, anh chốt BỎ loại trừ của đợt SKU trước):
-// mã SKU áp dụng toàn bộ kho hàng — máy, SIM, dịch vụ đều tự điền như phụ
-// kiện/pin/linh kiện. Không còn loại nào bị loại trừ; hàm giữ lại làm 1 cổng
-// duy nhất để form Kho + test cùng đọc (đổi luật thì đổi ở đây, không rải
-// điều kiện loại ở từng caller).
-export function isAutoFillSkuKind(kind: ProductKind): boolean {
-  void kind;
-  return true;
+  return "";
 }
 
 // ============================================================================
