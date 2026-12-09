@@ -42,6 +42,10 @@ async function startServer() {
     versionCode: TIEMMAY_APP_MANIFEST.versionCode,
     size: TIEMMAY_APP_MANIFEST.size,
     sha256: TIEMMAY_APP_MANIFEST.sha256,
+    windowsVersionCode: TIEMMAY_APP_MANIFEST.windowsVersionCode,
+    windowsUrl: TIEMMAY_APP_MANIFEST.windowsUrl,
+    windowsSize: TIEMMAY_APP_MANIFEST.windowsSize,
+    windowsSha256: TIEMMAY_APP_MANIFEST.windowsSha256,
   });
   app.get("/api/tiemmay/version", (_req, res) => {
     res.json(tiemmayVersion());
