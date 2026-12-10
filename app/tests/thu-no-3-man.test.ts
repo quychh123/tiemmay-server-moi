@@ -9,6 +9,7 @@ import {
   updateRepairTicketStatus,
 } from "../server/tiemmay-store";
 import { appRouter } from "../server/routers";
+import { stripTestRecords } from "./strip-test-records";
 import {
   buildJournalEntries,
   buildTicketOnlyOrderRows,
@@ -165,11 +166,14 @@ describe("TN thu no 3 man + tong app (08/12)", () => {
       sales.tiemmay.addTicketPayment({ ticketId: tid, amount: 1, method: "tien_mat" }),
     ).rejects.toThrow("vượt quá");
 
-    // Dọn sạch (phiếu đã xóa nên đối chiếu journal trực tiếp, không qua crossScreen).
-    const deleted = await deleteRepairTicket({ ticketId: tid });
-    expect(deleted.state.tickets.some((t) => t.id === tid)).toBe(false);
-    expect(deleted.state.cash.some((c) => c.ticketId === tid)).toBe(false);
-    const journalAfterDel = buildJournalEntries(deleted.state.orders, deleted.state.tickets, deleted.state.cash);
+    // Dọn sạch (luật mới 10/12: phiếu đã thu tiền không xóa hẳn được —
+    // chặn 409 rồi gỡ trực tiếp; đối chiếu journal trực tiếp, không qua
+    // crossScreen).
+    await expect(deleteRepairTicket({ ticketId: tid })).rejects.toThrow("giao dịch tiền");
+    const deleted = await stripTestRecords({ ticketIds: [tid] });
+    expect(deleted.tickets.some((t) => t.id === tid)).toBe(false);
+    expect(deleted.cash.some((c) => c.ticketId === tid)).toBe(false);
+    const journalAfterDel = buildJournalEntries(deleted.orders, deleted.tickets, deleted.cash);
     expect(journalAfterDel.some((e) => e.sourceId === tid)).toBe(false);
   });
 
@@ -194,9 +198,10 @@ describe("TN thu no 3 man + tong app (08/12)", () => {
     // ADMIN trả trước vẫn được (hành vi cũ giữ nguyên).
     const res = await admin.tiemmay.addTicketPayment({ ticketId: tid, amount: 300_000, method: "tien_mat" });
     expect(res.state.cash.filter((c) => c.ticketId === tid && c.kind === "thu").length).toBe(1);
-    // Dọn sạch (xóa phiếu kéo theo dòng trả trước).
-    const deleted = await deleteRepairTicket({ ticketId: tid });
-    expect(deleted.state.cash.some((c) => c.ticketId === tid)).toBe(false);
+    // Dọn sạch (luật mới 10/12: phiếu đã trả trước không xóa hẳn được).
+    await expect(deleteRepairTicket({ ticketId: tid })).rejects.toThrow("giao dịch tiền");
+    const deleted = await stripTestRecords({ ticketIds: [tid] });
+    expect(deleted.cash.some((c) => c.ticketId === tid)).toBe(false);
     void state;
   });
 
@@ -247,11 +252,12 @@ describe("TN thu no 3 man + tong app (08/12)", () => {
     expect(after.customerDebt).toBe(0);
     expect(after.customerPaid - before.customerPaid).toBe(400_000);
 
-    // Dọn sạch cả cụm.
-    const deleted = await deleteRepairTicket({ ticketId: tid });
-    expect(deleted.state.tickets.some((t) => t.id === tid)).toBe(false);
-    expect(deleted.state.orders.some((o) => o.id === oid)).toBe(false);
-    expect(deleted.state.cash.some((c) => c.ticketId === tid || c.orderId === oid)).toBe(false);
+    // Dọn sạch cả cụm (luật mới 10/12: cụm đã có tiền không xóa hẳn được).
+    await expect(deleteRepairTicket({ ticketId: tid })).rejects.toThrow("giao dịch tiền");
+    const deleted = await stripTestRecords({ ticketIds: [tid], orderIds: [oid] });
+    expect(deleted.tickets.some((t) => t.id === tid)).toBe(false);
+    expect(deleted.orders.some((o) => o.id === oid)).toBe(false);
+    expect(deleted.cash.some((c) => c.ticketId === tid || c.orderId === oid)).toBe(false);
   });
 
   it("TN-4: duong loi — thu qua no / thu 0d deu bi chan, khong ghi dong tien", async () => {

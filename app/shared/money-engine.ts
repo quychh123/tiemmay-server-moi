@@ -1244,6 +1244,56 @@ export function isOrderPartialRefund(order: Order, cash: readonly CashEntry[]): 
 }
 
 /**
+ * Đơn đã phát sinh giao dịch tiền chưa (10/12, kiem-truoc-dang-vc31-1012,
+ * điểm 3 — 1 luật = 1 implementation, server + UI dùng chung).
+ * "Có tiền" = có dòng sổ quỹ gắn orderId (bất kỳ kind thu/chi — gồm dòng thu
+ * checkout/thu nợ và dòng chi hoàn), HOẶC có PaymentEvent/RefundEvent, HOẶC
+ * đã hoàn tiền (refundAmount > 0). Đơn hủy chưa hoàn mà chưa thu đồng nào
+ * (không dòng tiền nào) → false → vẫn xóa hẳn được.
+ * Dùng để KHÓA xóa hẳn đơn đã có tiền ở cả server (deleteOrder 409) lẫn UI
+ * (orders.tsx ẩn nút "Xóa hẳn"): tiền đã thu thật thì dùng Hủy đơn + Hoàn
+ * tiền để giữ lại lịch sử, không xóa cứng. Xem điểm căng luật 06/12 trong
+ * BAO-CAO-BUILDER đợt này: luật 06/12 là đợt dọn cụ thể đã xong, luật này là
+ * hành vi chung từ nay.
+ */
+export function hasOrderMoneyTransaction(order: Order, cash: readonly CashEntry[]): boolean {
+  if ((order.refundAmount ?? 0) > 0) return true;
+  if ((order.paymentEvents?.length ?? 0) > 0 || (order.refundEvents?.length ?? 0) > 0) return true;
+  return cash.some((c) => c.orderId === order.id);
+}
+
+/**
+ * Phiếu đã phát sinh giao dịch tiền chưa (10/12, cùng đợt điểm 3 — dùng chung
+ * server deleteRepairTicket + UI repairs.tsx).
+ * "Có tiền" = có dòng sổ quỹ gắn trực tiếp ticketId, HOẶC dòng sổ quỹ của đơn
+ * liên kết với phiếu (đơn thuần phiếu hoặc đơn gộp có món phiếu), HOẶC phiếu
+ * đã hoàn tiền (refundAmount > 0), HOẶC còn giữ cashId trả trước. Phiếu chưa
+ * thu đồng nào, chưa liên kết đơn có tiền → false → vẫn xóa hẳn được.
+ */
+export function hasTicketMoneyTransaction(
+  ticket: RepairTicket,
+  orders: readonly Order[],
+  cash: readonly CashEntry[],
+): boolean {
+  if ((ticket.refundAmount ?? 0) > 0) return true;
+  if (ticket.cashId) return true;
+  if (cash.some((c) => c.ticketId === ticket.id)) return true;
+  const linkedOrderIds = new Set(
+    orders
+      .filter(
+        (o) =>
+          o.id === ticket.linkedOrderId ||
+          o.id === ticket.payOrderId ||
+          o.linkedTicketId === ticket.id ||
+          o.items.some((item) => item.ticketId === ticket.id),
+      )
+      .map((o) => o.id),
+  );
+  if (linkedOrderIds.size === 0) return false;
+  return cash.some((c) => c.orderId !== null && c.orderId !== undefined && linkedOrderIds.has(c.orderId));
+}
+
+/**
  * Trạng thái HIỂN THỊ duy nhất của đơn (09/12, sửa full — 1 luật = 1 hàm):
  * suy từ THỰC TẾ THANH TOÁN, không suy từ stored status "refunded" /
  * "cancelled" — đơn KHÔNG NỢ (thu đủ) tính HÀNG TRÊN ("Đã thu đủ"), tiền
@@ -1267,6 +1317,20 @@ export function orderDisplayStatus(order: Order, cash: readonly CashEntry[]): Or
   }
   const st = computeOrderPaymentState(order, cash);
   return st.debtAmount > 0 ? "partial" : "paid";
+}
+
+/**
+ * Tag phụ vòng đời cho thẻ đơn (rà tổng 21:03 09/12, làm lại theo checker
+ * NO-GO — phương án (a), KHÔNG đảo luật 20:04): khi badge hiển thị ("paid"
+ * theo luật 20:04) khác stored status hủy/hoàn thì thẻ cần thêm 1 tag nhỏ
+ * ghi trạng thái vòng đời thật ("Đã hoàn đủ"/"Đã hủy") cạnh badge, để badge
+ * + tag + dòng "Đã hoàn" + nút Khôi phục/Hoàn tiền kể cùng 1 câu chuyện.
+ * Trả null khi badge đã nói đúng vòng đời (display == stored) hoặc đơn sống.
+ */
+export function orderLifecycleTag(order: Order, cash: readonly CashEntry[]): Order["status"] | null {
+  if (!isOrderVoided(order)) return null;
+  const display = orderDisplayStatus(order, cash);
+  return display === order.status ? null : order.status;
 }
 
 /**
@@ -1983,8 +2047,23 @@ export interface TicketOnlyOrderRow {
   total: number;
   paidTotal: number;
   balanceDue: number;
+  /**
+   * Trạng thái HIỂN THỊ (đợt doi-chieu 09/12, V1 — cùng luật 20:04 như
+   * orderDisplayStatus của dòng đơn): phiếu hủy/hoàn mà ĐÃ THU ĐỦ
+   * (paidTotal >= total, > 0) → "paid"; chưa thu đủ → giữ storedStatus.
+   * Trước đây status = stored thô nên lệch badge với dòng đơn cùng trạng thái.
+   */
   status: OrderStatus;
+  /** Trạng thái vòng đời gốc (stored) — dùng cho % 100/0 + dòng "Đã hoàn". */
+  storedStatus: OrderStatus;
+  /**
+   * Tag phụ vòng đời (như orderLifecycleTag của dòng đơn): stored khi
+   * display != stored ("Đã hoàn đủ"/"Đã hủy"), null khi badge đã nói đúng.
+   */
+  lifecycleTag: OrderStatus | null;
   refundAmount: number;
+  /** Ngày hẹn trả phần còn lại (ticket.dueDate) — chỉ hiển thị/đánh dấu quá hạn, không sinh tiền. */
+  dueDate?: string | null;
   originYmd: string;
   createdAt: number;
 }
@@ -2008,14 +2087,30 @@ export function buildTicketOnlyOrderRows(
     // mà chưa thu đồng nào — vd Ron còn nợ 1.500.000đ).
     if (!(sum.paidTotal > 0 || (ticket.status === "da_tra" && sum.balanceDue > 0))) continue;
     const refundAmount = ticket.status === "cancelled" ? toIntVnd(ticket.refundAmount) : 0;
-    const status: OrderStatus =
+    // V1b (đợt doi-chieu 09/12): "refunded" chỉ khi hoàn ĐỦ phần đã thu
+    // (refundAmount >= paidTotal) — như đơn (server chỉ set "refunded" khi
+    // amt >= maxRefund). Hoàn 1 phần thì stored vẫn "cancelled"; số hoàn
+    // hiện ở dòng "Đã hoàn". Trước đây refundAmount > 0 là "refunded" nên
+    // phiếu hoàn 1 phần cũng mang nhãn "Đã hoàn đủ" sai.
+    const storedStatus: OrderStatus =
       ticket.status === "cancelled"
-        ? refundAmount > 0
+        ? refundAmount > 0 && refundAmount >= sum.paidTotal
           ? "refunded"
           : "cancelled"
         : sum.balanceDue === 0
           ? "paid"
           : "partial";
+    // V1a (đợt doi-chieu 09/12, hướng (c) checker vòng 1 §5): trạng thái
+    // HIỂN THỊ theo cùng luật 20:04 như dòng đơn (orderDisplayStatus) —
+    // phiếu hủy/hoàn mà ĐÃ THU ĐỦ (paidTotal >= total, > 0) → "paid" +
+    // tag vòng đời; chưa thu đủ → giữ stored, không tag.
+    const displayStatus: OrderStatus =
+      (storedStatus === "cancelled" || storedStatus === "refunded") &&
+      sum.paidTotal > 0 &&
+      sum.paidTotal >= toIntVnd(ticket.price)
+        ? "paid"
+        : storedStatus;
+    const lifecycleTag: OrderStatus | null = displayStatus === storedStatus ? null : storedStatus;
     rows.push({
       ticketId: ticket.id,
       ref: `Phiếu · ${ticket.model || "Sửa chữa"}`,
@@ -2025,8 +2120,11 @@ export function buildTicketOnlyOrderRows(
       total: toIntVnd(ticket.price),
       paidTotal: sum.paidTotal,
       balanceDue: sum.balanceDue,
-      status,
+      status: displayStatus,
+      storedStatus,
+      lifecycleTag,
       refundAmount,
+      dueDate: ticket.dueDate ?? null,
       originYmd: ticketOriginYmd(ticket),
       createdAt: ticket.createdAt,
     });
@@ -2614,6 +2712,86 @@ export function buildJournalEntries(
 }
 
 // ============================================================================
+// 7b. LÃI TỪNG LẦN THU + LÃI LŨY KẾ CỦA 1 ĐƠN/PHIẾU (10/12, đợt
+// hien-lai-lan-thu-1012 — Q1 anh chốt: GIỮ LUẬT VỐN v6, chỉ HIỂN THỊ rõ
+// 2 số để −300.000đ không bị đọc thành lãi cuối đơn).
+// CHỈ CỘNG LẠI journal đã có (cùng cách computeOperatingFlowSummary cộng
+// realizedProfit theo sourceId) — không tính lại tiền, không đổi công thức:
+// - Mỗi dòng journal thu của đơn/phiếu ĐÃ mang profit = thu − vốn phân bổ
+//   cho lần thu đó (nhánh A :2397, nhánh B :2573) → đó là "lãi lần thu này".
+// - "Lãi lũy kế" = Σ profit các lần thu của cùng đơn/phiếu tới thời điểm đó.
+// - Đơn/phiếu hủy-hoàn: journal để profit = null → không dòng nào → UI ẩn.
+// - Phiếu chưa trả máy: profit 0 + cost 0 (chưa kết chuyển) → hasRealizedProfit
+//   false → UI ẩn, không hiện "lãi lũy kế 0đ" gây hiểu nhầm.
+// Thứ tự dòng = thứ tự allocateCostAcrossPayments đã dùng (collectYmd, createdAt).
+// ============================================================================
+
+export interface PaymentProfitLine {
+  cashEntryId: string | null;
+  collectYmd: string;
+  /** Tiền thu thật của lần thu này. */
+  thu: number;
+  /** Vốn phân bổ cho lần thu này (lần thu thật đầu ôm trọn vốn, lần sau 0). */
+  cost: number;
+  /** Lãi của lần thu này (= thu − vốn phân bổ cho lần thu đó). */
+  profitThisPayment: number;
+  /** Lãi lũy kế của toàn đơn/phiếu tới lần thu này. */
+  cumulativeProfit: number;
+}
+
+export interface PaymentProfitTimeline {
+  lines: PaymentProfitLine[];
+  /** Lãi của lần thu gần nhất (null khi chưa có lần thu nào ghi lãi). */
+  latestProfitThisPayment: number | null;
+  /** Lãi lũy kế của toàn đơn/phiếu (= Σ profit các lần thu). */
+  cumulativeProfit: number;
+  /** Có lãi thực hiện để hiện hay không (false → UI ẩn dòng lãi). */
+  hasRealizedProfit: boolean;
+}
+
+export function paymentProfitTimeline(
+  sourceId: string,
+  journal: readonly JournalEntry[],
+): PaymentProfitTimeline {
+  const rows = journal
+    .filter((e) => e.sourceId === sourceId && e.kind === "thu" && e.profit !== null)
+    .slice()
+    .sort((a, b) => (a.collectYmd || "").localeCompare(b.collectYmd || "") || (a.createdAt || 0) - (b.createdAt || 0));
+  let cumulative = 0;
+  const lines: PaymentProfitLine[] = rows.map((e) => {
+    cumulative += e.profit ?? 0;
+    return {
+      cashEntryId: e.cashEntryId ?? null,
+      collectYmd: e.collectYmd,
+      thu: e.thu,
+      cost: e.cost ?? 0,
+      profitThisPayment: e.profit ?? 0,
+      cumulativeProfit: cumulative,
+    };
+  });
+  const hasRealizedProfit = lines.some((l) => l.cost > 0 || l.profitThisPayment !== 0);
+  return {
+    lines,
+    latestProfitThisPayment: lines.length ? lines[lines.length - 1].profitThisPayment : null,
+    cumulativeProfit: cumulative,
+    hasRealizedProfit,
+  };
+}
+
+// Cổng hiển thị DUY NHẤT cho dòng lãi trên thẻ đơn/phiếu (10/12, sửa lỗi Nặng
+// checker NO-GO): SALES KHÔNG được thấy vốn/lời (luật 08/12,
+// filterStateForRole lược items[].cost → 0 cho SALES nên journal client-side
+// của SALES có vốn 0 → lãi tính lại = toàn bộ tiền thu, SAI tuyệt đối).
+// Chỉ ADMIN mới thấy dòng lãi; SALES không thấy gì (không hiện số sai, không
+// lộ lời). Dùng ở orders.tsx — 1 cổng bao cả dòng đơn lẫn dòng phiếu.
+export function shouldShowProfitLine(
+  isAdmin: boolean,
+  timeline: PaymentProfitTimeline,
+): timeline is PaymentProfitTimeline & { latestProfitThisPayment: number } {
+  return isAdmin && timeline.hasRealizedProfit && timeline.latestProfitThisPayment !== null;
+}
+
+// ============================================================================
 // 8. TỔNG HỢP CÔNG NỢ TOÀN CỬA HÀNG (KHÔNG ĐẾM TRÙNG PHIẾU ↔ ĐƠN)
 // ============================================================================
 
@@ -2812,7 +2990,9 @@ export function computeDashboardSummary(
   // mặc định, chuyển tháng là mất): thay luật cũ "Còn nợ lọc theo tháng
   // gốc". Dùng lại computeDebtSummary không truyền period (đã dùng sẵn
   // ở customers.tsx + settings.tsx). Doanh thu/lời vẫn lấy theo kỳ từ cb;
-  // Sổ quỹ giữ "Nợ kỳ này" theo kỳ như nhãn của nó.
+  // Sổ quỹ cũng hiện cùng số nợ toàn thời gian này (nhãn "Nợ toàn thời
+  // gian", đợt doi-chieu 09/12 — computeDebtSummary không lọc theo kỳ (V7),
+  // nên nhãn cũ "Nợ kỳ này" là sai chữ dù số đúng).
   const debtTotalAllTime = computeDebtSummary(orders, tickets, cash).totalDebt;
   const allJournal = buildJournalEntries(orders, tickets, cash);
 
@@ -2894,7 +3074,12 @@ export function computeDashboardSummary(
           dateYmd: orderOriginYmd(o),
           createdAt: o.createdAt || 0,
           kind: "sale" as const,
-          statusLabel: ORDER_STATUS_LABELS[o.status],
+          // C4 (rà tổng 21:03 09/12, làm lại): nhãn trạng thái ở Dashboard
+          // "Giao dịch gần đây" phải đọc cùng luật hiển thị 20:04 như badge
+          // màn Đơn hàng — đơn hoàn đủ thu đủ hiện "Đã thanh toán" ở cả 2 màn,
+          // không lệch "Đã hoàn đủ" (stored) ở Dashboard. (Trước đây đọc
+          // ORDER_STATUS_LABELS[o.status] = stored.)
+          statusLabel: ORDER_STATUS_LABELS[orderDisplayStatus(o, cash)],
         };
       }),
     ...tickets
@@ -2936,6 +3121,204 @@ export function computeDashboardSummary(
     profitToday,
     chart,
     recentTransactions,
+  };
+}
+
+// ============================================================================
+// 9b. CÔNG THỨC VẬN HÀNH — computeOperatingFlowSummary (10/12, đợt
+// cong-thuc-van-hanh-1012). Prompt nói hàm này "đã có" — KIỂM CHỨNG 10/12:
+// KHÔNG CÓ trong code (grep toàn cây = 0). Thêm mới TỐI THIỂU tại đây, CHỈ
+// ĐỌC computeDashboardSummary() + computeCashbookSummary() + các hàm per-order
+// /per-ticket/journal đã có. Không tạo sổ tiền mới, không sửa mutation cũ,
+// không tính lại tiền: mọi số đều cộng lại từ journal / state đã có.
+// - Giá vốn per-row: cộng từ journal theo sourceId (vốn ghi đủ ở lần thu thật
+//   đầu tiên theo luật v6 allocateCostAcrossPayments — không chia tỷ lệ).
+// - Phiếu link đơn sống: journal không sinh dòng thu/vốn trùng cho phiếu nên
+//   realizedCost/realizedProfit của phiếu = 0 (tiền/vốn đếm 1 lần ở đơn).
+// - Đơn hủy/hoàn: journal để cost/profit = null nên realized = 0 (loại khỏi
+//   doanh thu/lợi nhuận thực hiện, nhưng PaymentEvent gốc vẫn còn để audit).
+// ============================================================================
+
+/**
+ * Số ngày quá hạn của 1 ngày hẹn (YYYY-MM-DD) so với hôm nay. Thuần hiển thị:
+ * chưa hẹn / chưa tới hạn / sai định dạng → 0. Không sinh tiền, không giảm nợ.
+ */
+export function daysOverdue(dueDate: string | null | undefined, today: string = todayYmd()): number {
+  if (!isYmd(dueDate) || !isYmd(today)) return 0;
+  const dueMs = Date.UTC(Number(dueDate.slice(0, 4)), Number(dueDate.slice(5, 7)) - 1, Number(dueDate.slice(8, 10)));
+  const todayMs = Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10)));
+  return Math.max(0, Math.floor((todayMs - dueMs) / 86_400_000));
+}
+
+/**
+ * Ngưỡng "sắp hết hàng" — ĐỊNH NGHĨA MỚI đợt 10/12 (chưa từng có trong code,
+ * chưa từng được chốt): món quản tồn còn 1–5 cái. Anh chốt lại ngưỡng nếu khác.
+ */
+export const LOW_STOCK_THRESHOLD = 5;
+
+/** Số mã quản tồn còn hàng nhưng sắp hết (0 < qty ≤ LOW_STOCK_THRESHOLD). */
+export function lowStockCount(products: readonly Product[], threshold: number = LOW_STOCK_THRESHOLD): number {
+  const limit = Math.max(0, toIntVnd(threshold));
+  return products.filter(
+    (p) => p.status !== "da_ban" && isStockTracked(p.kind) && toIntVnd(p.qty) > 0 && toIntVnd(p.qty) <= limit,
+  ).length;
+}
+
+export interface OperatingFlowOrderRow {
+  id: string;
+  ref: string;
+  /** Tổng phải thu sau trả hàng (adjustedTotal). */
+  totalDue: number;
+  /** Tổng thu gộp (Σ PaymentEvent). */
+  paidGross: number;
+  /** "Đã thu" hiển thị — cùng số thẻ đơn đang hiện (cardPaidAmount). */
+  paidTotal: number;
+  /** Tiền tiệm thực giữ (normalizedNetCashHeld). */
+  paidNet: number;
+  balanceDue: number;
+  paidPercent: number;
+  debtPercent: number;
+  status: OrderStatus;
+  lifecycleTag: OrderStatus | null;
+  dueDate: string | null;
+  daysOverdue: number;
+  refundedAmount: number;
+  overpaymentAmount: number;
+  /** Giá vốn thực hiện (Σ journal cost theo đơn; 0 khi hủy/hoàn đủ). */
+  realizedCost: number;
+  /** Lợi nhuận thực hiện (Σ journal profit theo đơn; 0 khi hủy/hoàn đủ). */
+  realizedProfit: number;
+  realizedRevenue: number;
+}
+
+export interface OperatingFlowTicketRow {
+  id: string;
+  totalDue: number;
+  paidTotal: number;
+  balanceDue: number;
+  paidPercent: number;
+  debtPercent: number;
+  statusLabel: string;
+  dueDate: string | null;
+  daysOverdue: number;
+  /** Giá vốn / lợi nhuận thực hiện theo phiếu (0 khi phiếu link đơn sống — đếm ở đơn). */
+  realizedCost: number;
+  realizedProfit: number;
+}
+
+export interface OperatingFlowSummary {
+  dashboard: DashboardSummary;
+  cashbook: CashbookSummary;
+  orders: OperatingFlowOrderRow[];
+  tickets: OperatingFlowTicketRow[];
+  totals: {
+    /** Công nợ chưa thu TOÀN THỜI GIAN (không lọc kỳ). */
+    debtTotal: number;
+    /** Tiền hoàn trong kỳ (Σ chi hoàn journal, mode tháng thu thật). */
+    refundedTotal: number;
+    stockValue: number;
+    potentialValue: number;
+    outOfStockCount: number;
+    lowStockCount: number;
+    /** Sổ quỹ đối chiếu khớp tuyệt đối. */
+    reconciled: boolean;
+  };
+}
+
+export function computeOperatingFlowSummary(
+  products: readonly Product[],
+  orders: readonly Order[],
+  tickets: readonly RepairTicket[],
+  cash: readonly CashEntry[],
+  period: PeriodFilter,
+): OperatingFlowSummary {
+  const dashboard = computeDashboardSummary(products, orders, tickets, cash, period);
+  const cashbook = computeCashbookSummary(orders, tickets, cash, period, "collect");
+  const journal = buildJournalEntries(orders, tickets, cash);
+
+  // Giá vốn / lợi nhuận thực hiện theo từng nguồn — chỉ CỘNG LẠI từ journal
+  // (dòng có profit !== null); đơn hủy/hoàn và dòng chi hoàn có profit null → 0.
+  const realizedBySource = new Map<string, { cost: number; profit: number }>();
+  for (const e of journal) {
+    if (e.profit === null) continue;
+    const cur = realizedBySource.get(e.sourceId) ?? { cost: 0, profit: 0 };
+    cur.cost += e.cost ?? 0;
+    cur.profit += e.profit;
+    realizedBySource.set(e.sourceId, cur);
+  }
+  const realizedOf = (sourceId: string) => realizedBySource.get(sourceId) ?? { cost: 0, profit: 0 };
+
+  const orderRows: OperatingFlowOrderRow[] = orders.map((o) => {
+    const st = computeOrderPaymentState(o, cash);
+    const realized = realizedOf(o.id);
+    return {
+      id: o.id,
+      ref: o.ref,
+      totalDue: st.adjustedTotal,
+      paidGross: st.grossPaidAmount,
+      paidTotal: st.cardPaidAmount,
+      paidNet: st.normalizedNetCashHeld,
+      balanceDue: st.debtAmount,
+      paidPercent: st.paidPercent,
+      debtPercent: st.debtPercent,
+      status: orderDisplayStatus(o, cash),
+      lifecycleTag: orderLifecycleTag(o, cash),
+      dueDate: o.dueDate ?? null,
+      daysOverdue: daysOverdue(o.dueDate),
+      refundedAmount: st.refundedAmount,
+      overpaymentAmount: st.overpaymentAmount,
+      realizedCost: realized.cost,
+      realizedProfit: realized.profit,
+      realizedRevenue: st.realizedRevenue,
+    };
+  });
+
+  const ticketRows: OperatingFlowTicketRow[] = tickets.map((t) => {
+    const sum = summarizeTicketPayment(t, orders, cash);
+    const realized = realizedOf(t.id);
+    const { paidPercent, debtPercent } = paidDebtPercent({
+      isVoided: t.status === "cancelled",
+      paidAmount: sum.paidTotal,
+      total: sum.totalDue,
+    });
+    return {
+      id: t.id,
+      totalDue: sum.totalDue,
+      paidTotal: sum.paidTotal,
+      balanceDue: sum.balanceDue,
+      paidPercent,
+      debtPercent,
+      statusLabel: ticketDisplayStatus(t),
+      dueDate: t.dueDate ?? null,
+      daysOverdue: daysOverdue(t.dueDate),
+      realizedCost: realized.cost,
+      realizedProfit: realized.profit,
+    };
+  });
+
+  const refundedTotal = journal
+    .filter(
+      (e) =>
+        e.kind === "chi" &&
+        (e.sourceType === "order_refund" || e.sourceType === "ticket_refund") &&
+        inPeriodYmd(e.collectYmd, period),
+    )
+    .reduce((s, e) => s + e.chi, 0);
+
+  return {
+    dashboard,
+    cashbook,
+    orders: orderRows,
+    tickets: ticketRows,
+    totals: {
+      debtTotal: computeDebtSummary(orders, tickets, cash).totalDebt,
+      refundedTotal,
+      stockValue: dashboard.stockValue,
+      potentialValue: dashboard.potentialValue,
+      outOfStockCount: dashboard.outOfStockCount,
+      lowStockCount: lowStockCount(products),
+      reconciled: cashbook.reconciled,
+    },
   };
 }
 
@@ -3048,6 +3431,13 @@ export function groupCustomers(
     const g = ensure(key);
     touch(g, t.customerName, date, t.note);
     if (toIntVnd(t.price) <= 0) continue;
+
+    // F4 (đợt doi-chieu 09/12): phiếu HỦY không tính vào tổng mua/nợ/lần
+    // mua — như đơn hủy/hoàn ở vòng đơn trên (isOrderVoided → continue).
+    // Trước đây vòng phiếu đếm GROSS tiền đã thu của phiếu hủy (vd phiếu
+    // hoàn đủ 1.500.000đ vẫn +1.500.000đ vào tổng mua), lệch với đơn hủy/
+    // hoàn (0đ) và với Dashboard/Sổ quỹ (chỉ tính tiền thực giữ, net 0đ).
+    if (t.status === "cancelled") continue;
 
     if (linkMap.has(t.id)) {
       // Đã cộng phần đơn ở vòng trên → chỉ cộng thêm các lần trả trước của phiếu (nếu có)

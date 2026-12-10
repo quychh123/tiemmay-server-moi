@@ -183,15 +183,17 @@ describe("paidDebtPercent — 1 luật duy nhất cho đơn + dòng phiếu", ()
     const cancelled = mkTicket({ status: "cancelled", price: 1_700_000, refundAmount: 1_500_000 });
     const cashC = [mkCash({ ticketId: cancelled.id, kind: "thu", amount: 1_500_000 })];
     const rowC = buildTicketOnlyOrderRows([], [cancelled], cashC)[0];
+    // Gương của orders.tsx: % chốt theo STORED status (đợt doi-chieu 09/12,
+    // V1) — rowC display vẫn "refunded" ở ca này nên 2 cách cùng ra 100/0.
     expect(
-      paidDebtPercent({ isVoided: rowC.status === "cancelled" || rowC.status === "refunded", paidAmount: rowC.paidTotal, total: rowC.total }),
+      paidDebtPercent({ isVoided: rowC.storedStatus === "cancelled" || rowC.storedStatus === "refunded", paidAmount: rowC.paidTotal, total: rowC.total }),
     ).toEqual({ paidPercent: 100, debtPercent: 0 });
 
     const owing = mkTicket({ status: "da_tra", price: 1_500_000 });
     const cashO = [mkCash({ ticketId: owing.id, kind: "thu", amount: 500_000 })];
     const rowO = buildTicketOnlyOrderRows([], [owing], cashO)[0];
     expect(
-      paidDebtPercent({ isVoided: rowO.status === "cancelled" || rowO.status === "refunded", paidAmount: rowO.paidTotal, total: rowO.total }),
+      paidDebtPercent({ isVoided: rowO.storedStatus === "cancelled" || rowO.storedStatus === "refunded", paidAmount: rowO.paidTotal, total: rowO.total }),
     ).toEqual({ paidPercent: 33.3, debtPercent: 66.7 });
   });
 });

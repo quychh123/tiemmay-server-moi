@@ -157,7 +157,12 @@ describe("buildTicketOnlyOrderRows — don tu phieu hien trong Don hang", () => 
     ];
     const rows = buildTicketOnlyOrderRows([], [t], cash);
     expect(rows).toHaveLength(1);
-    expect(rows[0].status).toBe("refunded");
+    // V1 (đợt doi-chieu 09/12): phiếu hủy thu đủ + hoàn đủ → display "paid"
+    // + tag "refunded" (như đơn DHMX), KHÔNG còn badge "Đã hoàn đủ" nữa.
+    // Số tiền giữ nguyên: refundAmount + paidTotal không đổi.
+    expect(rows[0].status).toBe("paid");
+    expect(rows[0].storedStatus).toBe("refunded");
+    expect(rows[0].lifecycleTag).toBe("refunded");
     expect(rows[0].refundAmount).toBe(800_000);
     expect(rows[0].paidTotal).toBe(800_000);
   });
@@ -174,7 +179,11 @@ describe("buildTicketOnlyOrderRows — don tu phieu hien trong Don hang", () => 
     const cash = [cashRow({ id: "cash1", amount: 800_000, ticketId: t.id, ticketPaymentId: "tp1" })];
     const rows = buildTicketOnlyOrderRows([], [t], cash);
     expect(rows).toHaveLength(1);
-    expect(rows[0].status).toBe("cancelled");
+    // V1 (đợt doi-chieu 09/12): phiếu hủy thu đủ chưa hoàn → display "paid"
+    // + tag "cancelled" (như đơn hủy thu đủ), KHÔNG còn badge "Đã hủy" nữa.
+    expect(rows[0].status).toBe("paid");
+    expect(rows[0].storedStatus).toBe("cancelled");
+    expect(rows[0].lifecycleTag).toBe("cancelled");
   });
 
   it("don lien ket da huy/hoan thi nha link: phieu lai hien dong rieng", () => {

@@ -10,6 +10,7 @@ import {
   loadStoreState,
   upsertProduct,
 } from "../server/tiemmay-store";
+import { stripTestRecords } from "./strip-test-records";
 
 // Xóa hẳn món hàng (08/12, đợt xóa món test "TEST SP SALES 0812").
 // Món test do đội kiểm tạo lúc rà tài khoản phụ SALES 08/12 rồi không xóa
@@ -164,10 +165,10 @@ describe("XMH hanh vi: quyen + 404 + xoa han", () => {
     // Số đơn + số dòng tiền không đổi (xóa món không đụng tiền).
     expect(after.orders.length).toBe(ordersBefore + 1);
     expect(after.cash.length).toBe(cashBefore + 1);
-    // Dọn: xóa hẳn đơn test (đơn đã xóa thì không hoàn kho món đã mất — vòng
-    // hoàn kho bỏ qua món không còn trong kho, đúng luật cũ).
-    await deleteOrder({ orderId });
-    const cleaned = await loadStoreState();
+    // Dọn (luật mới 10/12: đơn đã thu tiền không xóa hẳn được — chặn 409
+    // rồi gỡ trực tiếp bản ghi test).
+    await expect(deleteOrder({ orderId })).rejects.toThrow("giao dịch tiền");
+    const cleaned = await stripTestRecords({ orderIds: [orderId] });
     expect(cleaned.orders.some((o) => o.id === orderId)).toBe(false);
     expect(cleaned.cash.length).toBe(cashBefore);
   });

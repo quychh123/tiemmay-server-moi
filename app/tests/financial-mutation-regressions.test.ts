@@ -15,6 +15,7 @@ import {
   upsertProduct,
 } from "../server/tiemmay-store";
 import { buildJournalEntries, computeDashboardSummary, summarizeTicketPayment } from "../shared/money-engine";
+import { stripTestRecords } from "./strip-test-records";
 
 describe("financial mutation safety", () => {
   it("deletes an unpaid unlinked repair ticket so an incorrect intake can be recreated", async () => {
@@ -23,20 +24,25 @@ describe("financial mutation safety", () => {
     expect(result.state.tickets.some((ticket) => ticket.id === created.ticket.id)).toBe(false);
   });
 
-  // LK3 (07/12): phiếu ghi nhầm đã thu tiền thì XÓA HẲN cả cụm (phiếu +
-  // dòng tiền trực tiếp biến mất), không còn chặn "phát sinh giao dịch".
-  it("hard-deletes a repair ticket after money is recorded (wrong intake)", async () => {
+  // LUẬT MỚI 10/12 (kiem-truoc-dang-vc31-1012, điểm 3): phiếu đã thu tiền thì
+  // KHÔNG xóa hẳn — server chặn 409, giữ audit; dùng Hủy phiếu + Hoàn tiền.
+  // Luật LK3 cũ (xóa hẳn cả cụm đã thu tiền) đã bị thay thế cho trường hợp
+  // có tiền; chỉ phiếu chưa có tiền mới xóa hẳn được.
+  it("KHONG xoa han phieu da thu tien (luat moi 10/12): 409, phieu + tien con nguyen", async () => {
     const created = await createRepairTicket({ model: "TEST-DELETE-PAID", price: 100_000 });
     await addTicketPayment({ ticketId: created.ticket.id, amount: 10_000, method: "tien_mat" });
-    const deleted = await deleteRepairTicket({ ticketId: created.ticket.id });
-    expect(deleted.state.tickets.some((ticket) => ticket.id === created.ticket.id)).toBe(false);
-    expect(deleted.state.cash.some((entry) => entry.ticketId === created.ticket.id)).toBe(false);
-    expect(deleted.cashIds.length).toBe(1);
+    await expect(deleteRepairTicket({ ticketId: created.ticket.id })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(deleteRepairTicket({ ticketId: created.ticket.id })).rejects.toThrow("giao dịch tiền");
+    const after = await loadStoreState();
+    expect(after.tickets.some((ticket) => ticket.id === created.ticket.id)).toBe(true);
+    expect(after.cash.some((entry) => entry.ticketId === created.ticket.id)).toBe(true);
+    await stripTestRecords({ ticketIds: [created.ticket.id] });
   });
 
-  // LK3 (07/12): xóa hẳn phiếu đã trả máy — đơn tự sinh + dòng tiền của
-  // đơn biến mất hoàn toàn, không còn bản ghi cancelled hay dòng audit.
-  it("hard-deletes a returned ticket with its generated order and cash rows", async () => {
+  // LK3 (07/12) — đã sửa theo luật mới 10/12: phiếu đã trả máy + có đơn thu
+  // tiền thì KHÔNG xóa hẳn (409, giữ audit). Đường xóa hẳn cả cụm + hoàn kho
+  // chỉ còn cho cụm CHƯA có tiền (variant dưới).
+  it("KHONG xoa han phieu da tra may co don thu tien (luat moi 10/12): 409, giu nguyen", async () => {
     const created = await createRepairTicket({ model: "TEST-DELETE-RETURNED", price: 100_000 });
     const checkout = await checkoutOrder({
       items: [{ ticketId: created.ticket.id, qty: 1 }],
@@ -46,17 +52,55 @@ describe("financial mutation safety", () => {
     expect(checkout.order.linkedTicketId).toBe(created.ticket.id);
     expect(checkout.state.cash.some((entry) => entry.orderId === checkout.order.id)).toBe(true);
 
-    const deleted = await deleteRepairTicket({ ticketId: created.ticket.id });
-    expect(deleted.state.tickets.some((ticket) => ticket.id === created.ticket.id)).toBe(false);
-    expect(deleted.state.orders.some((order) => order.id === checkout.order.id)).toBe(false);
-    expect(deleted.state.cash.some((entry) => entry.orderId === checkout.order.id)).toBe(false);
-    expect(deleted.state.cash.some((entry) => entry.ticketId === created.ticket.id)).toBe(false);
-    expect(deleted.state.tomb?.[`deleted_repair:${created.ticket.id}`]).toBeDefined();
+    await expect(deleteRepairTicket({ ticketId: created.ticket.id })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(deleteRepairTicket({ ticketId: created.ticket.id })).rejects.toThrow("giao dịch tiền");
+    const after = await loadStoreState();
+    expect(after.tickets.some((ticket) => ticket.id === created.ticket.id)).toBe(true);
+    expect(after.orders.some((order) => order.id === checkout.order.id)).toBe(true);
+    expect(after.cash.some((entry) => entry.orderId === checkout.order.id)).toBe(true);
+    expect(after.tomb?.[`deleted_repair:${created.ticket.id}`]).toBeUndefined();
+
+    // Variant chưa có tiền: xóa hẳn cả cụm được, đơn + phiếu biến mất, có tomb.
+    const created2 = await createRepairTicket({ model: "TEST-DELETE-RETURNED0", price: 100_000 });
+    const checkout2 = await checkoutOrder({
+      items: [{ ticketId: created2.ticket.id, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 0,
+    });
+    const deleted = await deleteRepairTicket({ ticketId: created2.ticket.id });
+    expect(deleted.state.tickets.some((ticket) => ticket.id === created2.ticket.id)).toBe(false);
+    expect(deleted.state.orders.some((order) => order.id === checkout2.order.id)).toBe(false);
+    expect(deleted.state.cash.some((entry) => entry.orderId === checkout2.order.id)).toBe(false);
+    expect(deleted.state.cash.some((entry) => entry.ticketId === created2.ticket.id)).toBe(false);
+    expect(deleted.state.tomb?.[`deleted_repair:${created2.ticket.id}`]).toBeDefined();
+    await stripTestRecords({ ticketIds: [created.ticket.id], orderIds: [checkout.order.id] });
   });
 
-  it("restores consumed pin and warehouse parts once when deleting a returned ticket", async () => {
+  // LUẬT MỚI 10/12: cụm đã thu tiền thì KHÔNG xóa hẳn (409). Hoàn kho 1 lần
+  // khi xóa vẫn được kiểm ở variant chưa có tiền dưới đây (checkout 0đ vẫn
+  // trừ kho như probe0 đã đo, xóa hẳn hoàn đủ 1 lần).
+  it("restores consumed pin and warehouse parts once when deleting a returned ticket WITHOUT money (luat moi 10/12)", async () => {
     const pin = await upsertProduct({ name: "TEST-DELETE-PIN", kind: "pin", cost: 300_000, price: 500_000, qty: 2 });
     const part = await upsertProduct({ name: "TEST-DELETE-SCREEN", kind: "linh_kien", cost: 400_000, price: 700_000, qty: 2 });
+    // Cụm đã thu tiền: xóa bị chặn, kho KHÔNG hoàn (pin/màn vẫn bị trừ 1).
+    const paid = await createRepairTicket({
+      model: "TEST-DELETE-STOCK-PAID",
+      parts: [
+        { name: "Pin", cost: 300_000, sale: 500_000, productId: pin.product.id, src: "kho" },
+        { name: "Màn", cost: 400_000, sale: 700_000, productId: part.product.id, src: "kho" },
+      ],
+      price: 1_200_000,
+    });
+    await checkoutOrder({ items: [{ ticketId: paid.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 1_200_000 });
+    const paidOrderId = (await loadStoreState()).orders.find((o) => o.linkedTicketId === paid.ticket.id)!.id;
+    const midPaid = await loadStoreState();
+    expect(midPaid.products.find((p) => p.id === pin.product.id)?.qty).toBe(1);
+    expect(midPaid.products.find((p) => p.id === part.product.id)?.qty).toBe(1);
+    await expect(deleteRepairTicket({ ticketId: paid.ticket.id })).rejects.toThrow("giao dịch tiền");
+    const afterBlock = await loadStoreState();
+    expect(afterBlock.products.find((p) => p.id === pin.product.id)?.qty).toBe(1);
+    expect(afterBlock.products.find((p) => p.id === part.product.id)?.qty).toBe(1);
+    // Cụm chưa có tiền: checkout 0đ vẫn trừ kho, xóa hẳn hoàn đủ 1 lần.
     const created = await createRepairTicket({
       model: "TEST-DELETE-STOCK",
       parts: [
@@ -65,11 +109,15 @@ describe("financial mutation safety", () => {
       ],
       price: 1_200_000,
     });
-    await checkoutOrder({ items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 1_200_000 });
+    await checkoutOrder({ items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    const mid = await loadStoreState();
+    expect(mid.products.find((p) => p.id === pin.product.id)?.qty).toBe(0);
+    expect(mid.products.find((p) => p.id === part.product.id)?.qty).toBe(0);
     const deleted = await deleteRepairTicket({ ticketId: created.ticket.id });
-    expect(deleted.state.products.find((p) => p.id === pin.product.id)?.qty).toBe(2);
-    expect(deleted.state.products.find((p) => p.id === part.product.id)?.qty).toBe(2);
+    expect(deleted.state.products.find((p) => p.id === pin.product.id)?.qty).toBe(1);
+    expect(deleted.state.products.find((p) => p.id === part.product.id)?.qty).toBe(1);
     expect(deleted.state.tickets.some((t) => t.id === created.ticket.id)).toBe(false);
+    await stripTestRecords({ ticketIds: [paid.ticket.id], orderIds: [paidOrderId] });
   });
   it("returns sold accessories to the main warehouse when an order is cancelled and refunded", async () => {
     const accessory = await upsertProduct({ name: "TEST-RETURN-CHARGER", kind: "phu_kien", cost: 80_000, price: 180_000, qty: 5 });

@@ -23,6 +23,7 @@ import {
   buildTicketOrderLinks,
   formatDisplayDate,
   formatVnd,
+  hasTicketMoneyTransaction,
   inferTicketPaymentTab,
   isYmd,
   matchesSearch,
@@ -571,6 +572,10 @@ export default function RepairsScreen() {
             // server chặn 409); ADMIN xóa cả cụm đơn thuần phiếu theo LK3.
             const canDeleteTicket =
               t.status !== "cancelled" &&
+              // 10/12 (kiem-truoc-dang-vc31-1012, điểm 3): phiếu đã phát sinh
+              // giao dịch tiền thì ẩn "Xóa phiếu" — dùng Hủy phiếu + Hoàn
+              // tiền để giữ lịch sử (server cũng chặn 409).
+              !hasTicketMoneyTransaction(t, dataset?.orders ?? [], dataset?.cash ?? []) &&
               (isAdmin ? linkedOrderIsTicketOnly || !linkedOrder : !linkedOrder);
             const partsCost = ticketPartsCost(t.parts);
             const expectedProfit = t.price - partsCost;

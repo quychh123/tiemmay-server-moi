@@ -6,6 +6,7 @@ import {
   loadStoreState,
   upsertProduct,
 } from "../server/tiemmay-store";
+import { stripTestRecords } from "./strip-test-records";
 
 // Quyền nhân viên Y NHƯ APP CŨ (0749) — đợt quyền-cũ 09/12.
 // Chạy trên store trong bộ nhớ (cùng code server thật) + router tRPC thật
@@ -108,46 +109,60 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
     }
   });
 
-  it("QC-3: SALES xoa duoc phieu KHONG don lien ket; co don song thi 409", async () => {
+  it("QC-3: SALES xoa duoc phieu KHONG don lien ket; phieu co don song DA THU tien thi 409 (luat moi 10/12: chan tien truoc chan don song)", async () => {
     const sales = appRouter.createCaller(SALES_CTX);
     const admin = appRouter.createCaller(ADMIN_CTX);
     // Phiếu không đơn: SALES xóa được.
     const free = await createRepairTicket({ model: `${TAG} IP13`, customerName: TAG, price: 500_000 });
     const del = await sales.tiemmay.deleteTicket({ ticketId: free.ticket.id });
     expect(del.state.tickets.some((t) => t.id === free.ticket.id)).toBe(false);
-    // Phiếu có đơn sống (checkout qua giỏ gắn link + trả máy): SALES bị chặn.
+    // Phiếu có đơn sống đã thu tiền: SALES bị chặn với lý do TIỀN (chặn
+    // tiền chạy trước chặn "đơn thu tiền" cũ).
     const linked = await createRepairTicket({ model: `${TAG} IP14`, customerName: TAG, price: 500_000 });
     const tid = linked.ticket.id;
-    try {
-      await admin.tiemmay.checkout({
-        items: [{ ticketId: tid, qty: 1 }],
-        customerName: TAG,
-        method: "tien_mat",
-        paidAmount: 500_000,
-      });
-      await expect(sales.tiemmay.deleteTicket({ ticketId: tid })).rejects.toThrow("đơn thu tiền");
-      // ADMIN vẫn xóa cả cụm được (LK3) — dọn sạch.
-      const gone = await admin.tiemmay.deleteTicket({ ticketId: tid });
-      expect(gone.state.tickets.some((t) => t.id === tid)).toBe(false);
-    } finally {
-      const st = await loadStoreState();
-      if (st.tickets.some((t) => t.id === tid)) await deleteRepairTicket({ ticketId: tid });
-    }
+    const co = await admin.tiemmay.checkout({
+      items: [{ ticketId: tid, qty: 1 }],
+      customerName: TAG,
+      method: "tien_mat",
+      paidAmount: 500_000,
+    });
+    await expect(sales.tiemmay.deleteTicket({ ticketId: tid })).rejects.toThrow("giao dịch tiền");
+    // ADMIN cũng KHÔNG xóa được cụm đã có tiền nữa (luật mới 10/12 — đường
+    // LK3 xóa cả cụm chỉ còn cho cụm chưa có tiền); phiếu + đơn còn nguyên.
+    await expect(admin.tiemmay.deleteTicket({ ticketId: tid })).rejects.toThrow("giao dịch tiền");
+    const st = await loadStoreState();
+    expect(st.tickets.some((t) => t.id === tid)).toBe(true);
+    expect(st.orders.some((o) => o.id === co.order.id)).toBe(true);
+    await stripTestRecords({ ticketIds: [tid], orderIds: [co.order.id] });
   });
 
-  it("QC-4: SALES xoa duoc don (DELETE kieu cu)", async () => {
+  it("QC-4: SALES xoa duoc don CHUA thu tien (DELETE kieu cu); don DA thu tien thi 409 (luat moi 10/12)", async () => {
     const sales = appRouter.createCaller(SALES_CTX);
     const admin = appRouter.createCaller(ADMIN_CTX);
-    const made = await admin.tiemmay.checkout({
+    // Đơn chưa thu tiền: SALES xóa được như cũ (quyền xóa đơn giữ nguyên).
+    const unpaid = await admin.tiemmay.checkout({
+      items: [{ name: `${TAG} dich vu`, price: 1000, qty: 1 }],
+      customerName: TAG,
+      method: "tien_mat",
+      paidAmount: 0,
+    });
+    const uid = unpaid.order.id;
+    const res = await sales.tiemmay.deleteOrder({ orderId: uid });
+    expect(res.state.orders.some((o) => o.id === uid)).toBe(false);
+    expect(res.state.cash.some((c) => c.orderId === uid)).toBe(false);
+    // Đơn đã thu tiền: SALES bị chặn 409, đơn + dòng tiền còn nguyên.
+    const paid = await admin.tiemmay.checkout({
       items: [{ name: `${TAG} dich vu`, price: 1000, qty: 1 }],
       customerName: TAG,
       method: "tien_mat",
       paidAmount: 1000,
     });
-    const oid = made.order.id;
-    const res = await sales.tiemmay.deleteOrder({ orderId: oid });
-    expect(res.state.orders.some((o) => o.id === oid)).toBe(false);
-    expect(res.state.cash.some((c) => c.orderId === oid)).toBe(false);
+    const oid = paid.order.id;
+    await expect(sales.tiemmay.deleteOrder({ orderId: oid })).rejects.toThrow("giao dịch tiền");
+    const st = await loadStoreState();
+    expect(st.orders.some((o) => o.id === oid)).toBe(true);
+    expect(st.cash.some((c) => c.orderId === oid)).toBe(true);
+    await stripTestRecords({ orderIds: [oid] });
   });
 
   it("QC-5: SALES chi sua duoc GIA BAN; tao moi mon bi chan", async () => {
@@ -205,7 +220,8 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
     });
     const linkedCash = made.order.cashId!;
     await expect(sales.tiemmay.deleteManualCash({ cashId: linkedCash })).rejects.toThrow("Không được xóa tay");
-    await admin.tiemmay.deleteOrder({ orderId: made.order.id });
+    // Don sach (luật mới 10/12: đơn đã thu tiền không xóa hẳn được).
+    await stripTestRecords({ orderIds: [made.order.id] });
   });
 
   it("QC-7: SALES xuat duoc sao luu scope ban (luoc von); ADMIN scope kho du von", async () => {

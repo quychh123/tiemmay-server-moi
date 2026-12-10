@@ -12,6 +12,8 @@ import {
   computeOrderPaymentState,
   ensureOrderPaymentEventsForDataset,
   generateShortSku,
+  hasOrderMoneyTransaction,
+  hasTicketMoneyTransaction,
   isPhoneKind,
   isProductSellable,
   isStockTracked,
@@ -1347,6 +1349,19 @@ export async function deleteOrder(input: {
   const order = state.orders.find((o) => o.id === input.orderId);
   if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Không tìm thấy đơn hàng." });
 
+  // 10/12 (kiem-truoc-dang-vc31-1012, điểm 3) — KHÓA xóa hẳn đơn đã có tiền:
+  // đơn đã phát sinh giao dịch tiền (dòng thu/chi hoàn, Payment/RefundEvent)
+  // thì không xóa cứng để giữ audit; dùng Hủy đơn + Hoàn tiền. Comment cũ ở
+  // trên đã ghi đúng luật này nhưng code chưa thực thi — nay thực thi.
+  // Luật 06/12 "đơn sai xóa hẳn" là đợt dọn cụ thể đã xong, không áp cho
+  // hành vi chung từ nay (xem BAO-CAO-BUILDER đợt này, mục điểm căng).
+  if (hasOrderMoneyTransaction(order, state.cash)) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Đơn này đã phát sinh giao dịch tiền, không thể xóa hẳn. Hãy dùng Hủy đơn + Hoàn tiền để giữ lại lịch sử.",
+    });
+  }
+
   const isLive = order.status !== "cancelled" && order.status !== "refunded";
   // Hoàn tồn kho — y hệt vòng hoàn kho của cancelOrder, chỉ hoàn khi đơn
   // còn sống (chỉ phần chưa trả — V2).
@@ -1825,6 +1840,16 @@ export async function deleteRepairTicket(
     if (!ticket) throw new TRPCError({ code: "NOT_FOUND", message: "Không tìm thấy phiếu sửa chữa." });
     if (ticket.status === "cancelled") {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Phiếu đã hủy, không xóa cứng để giữ audit." });
+    }
+
+    // 10/12 (kiem-truoc-dang-vc31-1012, điểm 3) — KHÓA xóa hẳn phiếu đã có
+    // tiền (trả trước trực tiếp, tiền của đơn liên kết, hoặc đã hoàn tiền):
+    // dùng Hủy phiếu + Hoàn tiền để giữ lại lịch sử, không xóa cứng.
+    if (hasTicketMoneyTransaction(ticket, state.orders, state.cash)) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "Phiếu này đã phát sinh giao dịch tiền, không thể xóa hẳn. Hãy dùng Hủy phiếu + Hoàn tiền để giữ lại lịch sử.",
+      });
     }
 
     const linkedOrders = state.orders.filter(

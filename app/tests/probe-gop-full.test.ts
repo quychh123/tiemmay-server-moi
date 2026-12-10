@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import {
   addTicketPayment,
+  cancelOrder,
   checkoutOrder,
   createRepairTicket,
   deleteOrder,
@@ -18,13 +19,15 @@ import {
   type Order,
   type RepairTicket,
 } from "../shared/money-engine";
+import { stripTestRecords } from "./strip-test-records";
 
 // Probe gộp đợt 07/12 (chạy trên code server thật, store trong bộ nhớ —
 // KHÔNG mock lỏng): (a) trả máy còn nợ -> tạo đơn; (b) trả trước đủ rồi
 // trả máy -> dòng phiếu, không sinh đơn trùng; (c) xóa hẳn 1 phiếu ghi
 // nhầm -> phiếu + sổ quỹ + đơn biến mất; (d) nợ toàn thời gian không đổi
 // khi chuyển tháng; (e) OTA tự động. Mọi bản ghi test mang tiền tố
-// TEST-PROBE và được xóa hẳn cuối mỗi test.
+// TEST-PROBE và được dọn cuối mỗi test (luật mới 10/12: cụm đã có tiền
+// không xóa hẳn được nữa — chặn 409 rồi gỡ trực tiếp bản ghi test).
 const platformOS = vi.hoisted(() => ({ current: "android" }));
 const buildVersion = vi.hoisted(() => ({ current: "14" }));
 const authMocks = vi.hoisted(() => ({
@@ -113,7 +116,9 @@ describe("PROBE-A: tra may con no > 0 -> checkout tao don, hien trong Don hang",
     );
     expect(sum.paidTotal).toBe(600_000);
     expect(sum.balanceDue).toBe(400_000);
-    await deleteRepairTicket({ ticketId: created.ticket.id });
+    // Don sach (luật mới 10/12: cụm đã có tiền không xóa hẳn được).
+    await expect(deleteRepairTicket({ ticketId: created.ticket.id })).rejects.toThrow("giao dịch tiền");
+    await stripTestRecords({ ticketIds: [created.ticket.id], orderIds: [checkout.order.id] });
   });
 });
 
@@ -134,12 +139,14 @@ describe("PROBE-B: tra truoc du roi tra may -> dong phieu trong Don hang, khong 
     expect(row.status).toBe("paid");
     expect(row.paidTotal).toBe(600_000);
     expect(row.balanceDue).toBe(0);
-    await deleteRepairTicket({ ticketId: created.ticket.id });
+    // Don sach (luật mới 10/12: phiếu đã trả trước không xóa hẳn được).
+    await expect(deleteRepairTicket({ ticketId: created.ticket.id })).rejects.toThrow("giao dịch tiền");
+    await stripTestRecords({ ticketIds: [created.ticket.id] });
   });
 });
 
 describe("PROBE-C: xoa han 1 phieu ghi nham -> phieu + so quy + don bien mat khong dau vet", () => {
-  it("phieu 1,7tr (pin + man kho) + tra truoc 500k + don 1,2tr -> deleteRepairTicket xoa ca 3, kho hoan dung 1 lan", async () => {
+  it("phieu 1,7tr (pin + man kho) + tra truoc 500k + don 1,2tr -> LUAT MOI 10/12: cum da co tien KHONG xoa han (409); cum chua co tien thi xoa han, kho hoan dung 1 lan", async () => {
     const pin = await upsertProduct({ name: "TEST-PROBE-C-PIN", kind: "pin", cost: 300_000, price: 500_000, qty: 2 });
     const part = await upsertProduct({ name: "TEST-PROBE-C-MAN", kind: "linh_kien", cost: 400_000, price: 700_000, qty: 2 });
     const created = await createRepairTicket({
@@ -156,16 +163,41 @@ describe("PROBE-C: xoa han 1 phieu ghi nham -> phieu + so quy + don bien mat kho
       method: "tien_mat",
       paidAmount: 1_200_000,
     });
-    const deleted = await deleteRepairTicket({ ticketId: created.ticket.id });
+    // Cụm đã có tiền: xóa bị chặn 409, phiếu + đơn + tiền còn nguyên, kho không hoàn.
+    await expect(deleteRepairTicket({ ticketId: created.ticket.id })).rejects.toThrow("giao dịch tiền");
+    const blocked = await loadStoreState();
+    expect(blocked.tickets.some((t) => t.id === created.ticket.id)).toBe(true);
+    expect(blocked.orders.some((o) => o.id === checkout.order.id)).toBe(true);
+    expect(blocked.cash.some((c) => c.ticketId === created.ticket.id)).toBe(true);
+    expect(blocked.cash.some((c) => c.orderId === checkout.order.id)).toBe(true);
+    expect(blocked.products.find((p) => p.id === pin.product.id)?.qty).toBe(1);
+    expect(blocked.products.find((p) => p.id === part.product.id)?.qty).toBe(1);
+    // Cụm chưa có tiền: checkout 0đ trừ kho (1 → 0), xóa hẳn cả cụm, kho
+    // hoàn đúng 1 lần (0 → 1), không dấu vết.
+    const created2 = await createRepairTicket({
+      model: "TEST-PROBE-C0",
+      parts: [
+        { name: "Pin", cost: 300_000, sale: 500_000, productId: pin.product.id, src: "kho" },
+        { name: "Man", cost: 400_000, sale: 700_000, productId: part.product.id, src: "kho" },
+      ],
+      price: 1_700_000,
+    });
+    const checkout2 = await checkoutOrder({
+      items: [{ ticketId: created2.ticket.id, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 0,
+    });
+    const deleted = await deleteRepairTicket({ ticketId: created2.ticket.id });
     const after = deleted.state;
-    expect(after.tickets.some((t) => t.id === created.ticket.id)).toBe(false);
-    expect(after.orders.some((o) => o.id === checkout.order.id)).toBe(false);
-    expect(after.cash.some((c) => c.ticketId === created.ticket.id)).toBe(false);
-    expect(after.cash.some((c) => c.orderId === checkout.order.id)).toBe(false);
-    expect(after.products.find((p) => p.id === pin.product.id)?.qty).toBe(2);
-    expect(after.products.find((p) => p.id === part.product.id)?.qty).toBe(2);
-    expect(deleted.cashIds.length).toBe(2);
-    expect(deleted.orderIds).toEqual([checkout.order.id]);
+    expect(after.tickets.some((t) => t.id === created2.ticket.id)).toBe(false);
+    expect(after.orders.some((o) => o.id === checkout2.order.id)).toBe(false);
+    expect(after.cash.some((c) => c.ticketId === created2.ticket.id)).toBe(false);
+    expect(after.cash.some((c) => c.orderId === checkout2.order.id)).toBe(false);
+    expect(after.products.find((p) => p.id === pin.product.id)?.qty).toBe(1);
+    expect(after.products.find((p) => p.id === part.product.id)?.qty).toBe(1);
+    expect(deleted.cashIds.length).toBe(0);
+    expect(deleted.orderIds).toEqual([checkout2.order.id]);
+    await stripTestRecords({ ticketIds: [created.ticket.id], orderIds: [checkout.order.id] });
   });
 });
 
@@ -244,12 +276,17 @@ describe("PROBE-CHK7: phieu 2 don song, xoa don cu khong null link don moi", () 
       paidAmount: 600_000,
     });
     expect(newOrder.order.status).toBe("paid");
-    const deleted = await deleteOrder({ orderId: oldOrder.order.id });
-    expect(deleted.state.orders.some((o) => o.id === oldOrder.order.id)).toBe(false);
-    expect(deleted.state.orders.some((o) => o.id === newOrder.order.id)).toBe(true);
-    expect(deleted.state.tickets.find((t) => t.id === created.ticket.id)?.linkedOrderId).toBe(newOrder.order.id);
-    await deleteOrder({ orderId: newOrder.order.id });
-    await deleteRepairTicket({ ticketId: created.ticket.id });
+    // LUẬT MỚI 10/12: đơn cũ đã thu tiền thì không xóa hẳn được (409, giữ
+    // link đơn mới); Hủy đơn cũ cũng giữ link đơn mới.
+    await expect(deleteOrder({ orderId: oldOrder.order.id })).rejects.toThrow("giao dịch tiền");
+    const blocked = await loadStoreState();
+    expect(blocked.orders.some((o) => o.id === oldOrder.order.id)).toBe(true);
+    expect(blocked.orders.some((o) => o.id === newOrder.order.id)).toBe(true);
+    expect(blocked.tickets.find((t) => t.id === created.ticket.id)?.linkedOrderId).toBe(newOrder.order.id);
+    await cancelOrder({ orderId: oldOrder.order.id, reason: "TEST-PROBE-CHK7 huy don cu" });
+    const cancelled = await loadStoreState();
+    expect(cancelled.tickets.find((t) => t.id === created.ticket.id)?.linkedOrderId).toBe(newOrder.order.id);
+    await stripTestRecords({ ticketIds: [created.ticket.id], orderIds: [oldOrder.order.id, newOrder.order.id] });
   });
 });
 

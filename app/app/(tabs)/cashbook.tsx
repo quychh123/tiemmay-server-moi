@@ -165,7 +165,12 @@ export default function CashbookScreen() {
               </View>
 
               <Text style={styles.formulaNote}>
-                {summary.reconciled ? "✓ Khớp tuyệt đối:" : "⚠ Kiểm tra:"} Cuối kỳ ({formatVnd(summary.endBalance)}) = Đầu kỳ ({formatVnd(summary.openingBalance)}) + Thu ({formatVnd(summary.thu)}) − Chi ({formatVnd(summary.chiCash)}) · Nợ kỳ này: {formatVnd(summary.debtTotal)}
+                {/* F2 (đợt doi-chieu 09/12): nhãn cũ "Nợ kỳ này" là SAI CHỮ —
+                    debtTotal là TỔNG NỢ TOÀN THỜI GIAN (luật V7 07/12: nợ hiện
+                    đủ mọi tháng, computeDebtSummary không lọc theo kỳ) nên
+                    T11 và T12 hiện cùng 1 số. Số không đổi, chỉ sửa nhãn cho
+                    đúng (khớp "Toàn thời gian" ở Dashboard). */}
+                {summary.reconciled ? "✓ Khớp tuyệt đối:" : "⚠ Kiểm tra:"} Cuối kỳ ({formatVnd(summary.endBalance)}) = Đầu kỳ ({formatVnd(summary.openingBalance)}) + Thu ({formatVnd(summary.thu)}) − Chi ({formatVnd(summary.chiCash)}) · Nợ toàn thời gian: {formatVnd(summary.debtTotal)}
               </Text>
             </View>
 
@@ -173,6 +178,12 @@ export default function CashbookScreen() {
             <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
                 Chi tiết sổ cái ({summary.entries.length} dòng)
+              </Text>
+              {/* 10/12 (hien-lai-lan-thu-1012): "Lời" mỗi dòng = lãi của lần thu
+                  đó (lần thu thật đầu ôm trọn vốn nên có thể âm) — không phải
+                  lãi cuối đơn; lãi lũy kế cả đơn xem ở Đơn hàng. */}
+              <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 8 }}>
+                Lời mỗi dòng = lãi của lần thu đó; lãi lũy kế cả đơn xem ở Đơn hàng.
               </Text>
               {summary.entries.length === 0 ? (
                 <Text style={{ color: colors.muted, fontSize: 13, paddingVertical: 14 }}>

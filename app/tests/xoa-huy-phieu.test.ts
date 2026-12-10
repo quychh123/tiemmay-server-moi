@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { eq } from "drizzle-orm";
+import { getDb } from "../server/db";
+import { tmStoreState } from "../drizzle/schema";
 import {
   addTicketPayment,
   cancelTicket,
@@ -25,8 +28,11 @@ import { buildJournalEntries } from "../shared/money-engine";
 // Test này gồm:
 //   (1) khóa tĩnh: repairs.tsx không còn Alert.alert, phải có ConfirmModal
 //       nối deleteTicket — FAIL trên code cũ, PASS trên code mới;
-//   (2) Xóa (đường nút Xóa gọi): phiếu đã thu tiền + có đơn -> deleteRepairTicket
-//       xóa hẳn phiếu + đơn + tiền, không dấu vết;
+//   (2) Xóa (đường nút Xóa gọi): LUẬT MỚI 10/12 (kiem-truoc-dang-vc31-1012,
+//       điểm 3) — phiếu đã thu tiền + có đơn thì deleteRepairTicket CHẶN 409
+//       (giữ audit, dùng Hủy phiếu + Hoàn tiền); chỉ phiếu chưa có tiền mới
+//       xóa hẳn được. Test cũ (LK3: xóa hẳn cả cụm đã thu tiền) đã bị luật
+//       mới thay thế cho trường hợp có tiền — xem XHP-4b cho ca xóa được.
 //   (3) Hủy (đường nút Hủy gọi): phiếu đã thu tiền, không đơn sống ->
 //       cancelTicket hủy mềm: phiếu còn, status cancelled, tiền giữ lại.
 // Mọi bản ghi test mang tiền tố TEST-XHP và được xóa hẳn cuối mỗi test.
@@ -72,7 +78,7 @@ describe("XHP khoa tinh: nut Xoa phieu khong dung Alert.alert (no-op tren web)",
 });
 
 describe("XHP hanh vi: Xoa = xoa han, Huy = huy mem", () => {
-  it("XHP-4: Xoa phieu da thu tien + co don -> phieu + don + tien bien mat khong dau vet", async () => {
+  it("XHP-4: Xoa phieu da thu tien + co don -> CHAN 409, phieu + don + tien con nguyen (luat moi 10/12)", async () => {
     const t = await createRepairTicket({ model: "TEST-XHP-DEL", customerName: "TEST XHP", price: 1_700_000 });
     const tid = t.ticket.id;
     await addTicketPayment({ ticketId: tid, amount: 500_000, method: "tien_mat" });
@@ -88,9 +94,50 @@ describe("XHP hanh vi: Xoa = xoa han, Huy = huy mem", () => {
     expect(before.orders.some((o) => o.id === oid)).toBe(true);
     expect(before.cash.filter((c) => c.ticketId === tid || c.orderId === oid).length).toBe(2);
 
+    // Luật mới 10/12: đã có tiền thì không xóa hẳn — server chặn 409 kèm câu tiếng Việt.
+    await expect(deleteRepairTicket({ ticketId: tid })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(deleteRepairTicket({ ticketId: tid })).rejects.toThrow("giao dịch tiền");
+
+    const after = await loadStoreState();
+    expect(after.tickets.some((x) => x.id === tid)).toBe(true);
+    expect(after.orders.some((o) => o.id === oid)).toBe(true);
+    expect(after.cash.filter((c) => c.ticketId === tid || c.orderId === oid).length).toBe(2);
+    const journal = buildJournalEntries(after.orders, after.tickets, after.cash);
+    expect(journal.some((e) => e.sourceId === tid || e.sourceId === oid)).toBe(true);
+    // Dọn (mẫu phieu-chi-pin-linhkien-0812): phiếu đã có tiền không xóa hẳn
+    // được nữa (luật mới) nên gỡ trực tiếp khỏi state clone — chỉ gỡ đúng
+    // bản ghi test này, không đụng dữ liệu khác; không có DB (chạy lẻ không
+    // clone) thì bỏ qua.
+    const db = await getDb();
+    if (db) {
+      const cur = await loadStoreState();
+      cur.tickets = cur.tickets.filter((x) => x.id !== tid);
+      cur.orders = cur.orders.filter((o) => o.id !== oid);
+      cur.cash = cur.cash.filter((c) => c.ticketId !== tid && c.orderId !== oid);
+      await db.update(tmStoreState).set({ payloadJson: JSON.stringify(cur) }).where(eq(tmStoreState.storeKey, "tiemmay_default"));
+      const cleaned = await loadStoreState();
+      expect(cleaned.tickets.some((x) => x.id === tid)).toBe(false);
+      expect(cleaned.orders.some((o) => o.id === oid)).toBe(false);
+    }
+  });
+
+  it("XHP-4b: Xoa phieu CHUA co tien + co don thuan phieu chua thu -> xoa han ca cum", async () => {
+    const t = await createRepairTicket({ model: "TEST-XHP-DEL0", customerName: "TEST XHP", price: 1_700_000 });
+    const tid = t.ticket.id;
+    const co = await checkoutOrder({
+      items: [{ ticketId: tid, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 0,
+    });
+    const oid = co.order.id;
+
+    const before = await loadStoreState();
+    expect(before.tickets.some((x) => x.id === tid)).toBe(true);
+    expect(before.orders.some((o) => o.id === oid)).toBe(true);
+    expect(before.cash.filter((c) => c.ticketId === tid || c.orderId === oid).length).toBe(0);
+
     const del = await deleteRepairTicket({ ticketId: tid });
     expect(del.orderIds).toContain(oid);
-    expect(del.cashIds.length).toBe(2);
 
     const after = await loadStoreState();
     expect(after.tickets.some((x) => x.id === tid)).toBe(false);

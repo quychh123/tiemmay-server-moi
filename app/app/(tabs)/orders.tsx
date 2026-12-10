@@ -21,19 +21,26 @@ import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
 import {
+  buildJournalEntries,
   buildTicketOnlyOrderRows,
   computeOrderPaymentState,
+  daysOverdue,
   formatDisplayDate,
   formatVnd,
+  hasOrderMoneyTransaction,
   isOrderPartialRefund,
   isOrderVoided,
   isStockTracked,
   matchesSearch,
   ORDER_STATUS_LABELS,
   orderDisplayStatus,
+  orderLifecycleTag,
   orderOriginYmd,
   orderRefundableAmount,
   paidDebtPercent,
+  paymentProfitTimeline,
+  shouldShowProfitLine,
+  type PaymentProfitTimeline,
   toIntVnd,
   validateOrderUnrefund,
   type Order,
@@ -88,7 +95,8 @@ export default function OrdersScreen() {
   // tồn bắt buộc chọn món, không trả chung chung.
   const [returnItems, setReturnItems] = useState<Record<string, number>>({});
 
-  // Modal Xóa hẳn đơn ghi nhầm (LK3) — chỉ ADMIN.
+  // Modal Xóa hẳn đơn ghi nhầm (LK3) — cả 2 scope (DELETE cũ server.js:3345,
+  // router internalProcedure), KHÔNG chỉ ADMIN — comment cũ ghi sai quyền.
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
 
   // Một dòng hiển thị trong Đơn hàng: đơn thật, hoặc khoản thu phiếu chưa
@@ -110,10 +118,18 @@ export default function OrdersScreen() {
     /** v6: % đã thu / % còn nợ, tổng sau trả hàng, tiền thu vượt (cảnh báo admin). */
     paidPercent: number;
     debtPercent: number;
+    /** Ngày hẹn trả phần còn lại + số ngày quá hạn (10/12, cong-thuc-van-hanh):
+        CHỈ hiển thị/đánh dấu, không sinh tiền, không giảm nợ. */
+    dueDate: string | null;
+    daysOverdue: number;
     adjustedTotal: number;
     returnedItemAmount: number;
     overpaymentAmount: number;
     isPartialRefund: boolean;
+    /** Lãi từng lần thu + lãi lũy kế (10/12, hien-lai-lan-thu-1012): cộng lại
+        từ journal, không tính mới — ẩn khi chưa có lãi thực hiện (đơn hủy/
+        hoàn, phiếu chưa trả máy, đơn chưa thu đồng nào). */
+    profitTimeline: PaymentProfitTimeline;
     items: Array<{ name: string; qty: number; price: number; warrantyMonths?: number }>;
     /** Đơn thật — undefined khi là dòng phiếu không đơn. */
     order?: Order;
@@ -126,6 +142,9 @@ export default function OrdersScreen() {
     const allOrders = dataset?.orders ?? [];
     const cash = dataset?.cash ?? [];
     const ticketRows = buildTicketOnlyOrderRows(allOrders, dataset?.tickets ?? [], cash);
+    // Journal build 1 lần cho cả danh sách — lãi từng lần thu + lãi lũy kế
+    // của mỗi đơn/phiếu cộng lại từ đây (10/12, hien-lai-lan-thu-1012).
+    const journal = buildJournalEntries(allOrders, dataset?.tickets ?? [], cash);
     const vms: OrderRowVM[] = [
       ...allOrders.map((o) => {
         const st = computeOrderPaymentState(o, cash);
@@ -148,10 +167,13 @@ export default function OrdersScreen() {
           refundAmount: o.refundAmount ?? 0,
           paidPercent: st.paidPercent,
           debtPercent: st.debtPercent,
+          dueDate: o.dueDate ?? null,
+          daysOverdue: daysOverdue(o.dueDate),
           adjustedTotal: st.adjustedTotal,
           returnedItemAmount: st.returnedItemAmount,
           overpaymentAmount: st.overpaymentAmount,
           isPartialRefund: st.isPartialRefund,
+          profitTimeline: paymentProfitTimeline(o.id, journal),
           items: o.items.map((it) => ({
             name: it.name,
             qty: it.qty,
@@ -171,8 +193,12 @@ export default function OrdersScreen() {
         // refunded, vd thu 1 phần rồi hủy + hoàn) cũng 100%/0% vì balanceDue
         // đã = 0 — công thức cũ paidTotal/total cho 88,2%/11,8% sai.
         // Dùng chung paidDebtPercent (1 luật = 1 implementation).
+        // 09/12 (đợt doi-chieu, V1): % chốt theo STORED status hủy/hoàn
+        // (r.storedStatus), không theo display — display "paid" của phiếu
+        // hoàn đủ thu đủ mà tính theo tỷ lệ thì vẫn ra 100% nhờ paidTotal
+        // đã kẹp bằng total, nhưng đó là trùng hợp số học, không phải luật.
         const { paidPercent, debtPercent } = paidDebtPercent({
-          isVoided: r.status === "cancelled" || r.status === "refunded",
+          isVoided: r.storedStatus === "cancelled" || r.storedStatus === "refunded",
           paidAmount: r.paidTotal,
           total: r.total,
         });
@@ -190,10 +216,13 @@ export default function OrdersScreen() {
           refundAmount: r.refundAmount,
           paidPercent,
           debtPercent,
+          dueDate: r.dueDate ?? null,
+          daysOverdue: daysOverdue(r.dueDate),
           adjustedTotal: r.total,
           returnedItemAmount: 0,
           overpaymentAmount: 0,
           isPartialRefund: false,
+          profitTimeline: paymentProfitTimeline(r.ticketId, journal),
           items: [{ name: r.itemName, qty: 1, price: r.total }],
           ticketRow: r,
         } satisfies OrderRowVM;
@@ -344,6 +373,11 @@ export default function OrdersScreen() {
               const unrefundCheck =
                 order && order.status === "refunded" ? validateOrderUnrefund(order, products, cash) : null;
               const badgeColor = statusColor(row.status);
+              // V1 (đợt doi-chieu 09/12): tag vòng đời cũng hiện cho dòng
+              // phiếu (row.ticketRow.lifecycleTag) — như dòng đơn. Dòng đơn
+              // đọc orderLifecycleTag, dòng phiếu đọc tag đã tính sẵn trong
+              // buildTicketOnlyOrderRows (cùng luật display 20:04).
+              const lifecycleTag = order ? orderLifecycleTag(order, cash) : (row.ticketRow?.lifecycleTag ?? null);
 
               return (
                 <View
@@ -367,10 +401,33 @@ export default function OrdersScreen() {
                         <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "700" }}>Thu tiền phiếu</Text>
                       ) : null}
                     </View>
-                    <View style={[styles.badge, { backgroundColor: badgeColor + "20", borderColor: badgeColor }]}>
-                      <Text style={[styles.badgeText, { color: badgeColor }]}>
-                        {ORDER_STATUS_LABELS[row.status]}
-                      </Text>
+                    <View style={{ alignItems: "flex-end", gap: 4 }}>
+                      <View style={[styles.badge, { backgroundColor: badgeColor + "20", borderColor: badgeColor }]}>
+                        <Text style={[styles.badgeText, { color: badgeColor }]}>
+                          {ORDER_STATUS_LABELS[row.status]}
+                        </Text>
+                      </View>
+                      {/* Tag phụ vòng đời (rà tổng 21:03 09/12, làm lại — phương án (a),
+                          GIỮ luật 20:04): badge "Đã thanh toán" theo luật 20:04 nhưng
+                          đơn đã hủy/hoàn thì thêm tag nhỏ ghi trạng thái vòng đời thật
+                          ("Đã hoàn đủ"/"Đã hủy") để badge + tag + dòng "Đã hoàn" + nút
+                          Khôi phục/Hoàn tiền kể cùng 1 câu chuyện. Chỉ hiện khi
+                          display != stored (orderLifecycleTag). */}
+                      {lifecycleTag ? (
+                        <View
+                          style={[
+                            styles.badge,
+                            {
+                              backgroundColor: statusColor(lifecycleTag) + "20",
+                              borderColor: statusColor(lifecycleTag),
+                            },
+                          ]}
+                        >
+                          <Text style={[styles.badgeText, { color: statusColor(lifecycleTag) }]}>
+                            {ORDER_STATUS_LABELS[lifecycleTag]}
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
                   </View>
 
@@ -413,16 +470,72 @@ export default function OrdersScreen() {
                     </View>
                   </View>
 
+                  {/* Lãi lần thu này + lãi lũy kế (10/12, hien-lai-lan-thu-1012):
+                      "lãi lần thu này" = lãi của lần thu gần nhất (lần thu thật
+                      đầu ôm trọn vốn nên có thể âm — KHÔNG phải lãi cuối đơn);
+                      "lãi lũy kế" = lãi cộng dồn của toàn đơn tới giờ (thu đủ
+                      mới là lãi cuối đơn). Ẩn khi chưa có lãi thực hiện (đơn
+                      hủy/hoàn, phiếu chưa trả máy, đơn chưa thu đồng nào).
+                      CHỈ ADMIN thấy (sửa lỗi Nặng 10/12): SALES không được
+                      thấy vốn/lời (luật 08/12) — journal client-side của
+                      SALES đã bị lược cost → 0 nên lãi tính lại sẽ sai. */}
+                  {shouldShowProfitLine(isAdmin, row.profitTimeline) ? (
+                    <Text style={{ color: colors.muted, fontSize: 12 }}>
+                      Lãi lần thu này{" "}
+                      <Text
+                        style={{
+                          color:
+                            row.profitTimeline.latestProfitThisPayment >= 0
+                              ? colors.success
+                              : colors.error,
+                          fontWeight: "800",
+                        }}
+                      >
+                        {formatVnd(row.profitTimeline.latestProfitThisPayment)}
+                      </Text>{" "}
+                      · Lãi lũy kế{" "}
+                      <Text
+                        style={{
+                          color:
+                            row.profitTimeline.cumulativeProfit >= 0 ? colors.success : colors.error,
+                          fontWeight: "800",
+                        }}
+                      >
+                        {formatVnd(row.profitTimeline.cumulativeProfit)}
+                      </Text>
+                    </Text>
+                  ) : null}
+
+                  {/* Ngày hẹn trả + quá hạn (10/12, cong-thuc-van-hanh):
+                      chỉ hiện khi còn nợ và có ngày hẹn; ngày hẹn KHÔNG tự
+                      sinh tiền — nợ chỉ giảm khi nhập Payment thật. */}
+                  {row.dueDate && row.balanceDue > 0 ? (
+                    <Text
+                      style={{
+                        color: row.daysOverdue > 0 ? colors.warning : colors.muted,
+                        fontSize: 12,
+                        fontWeight: "700",
+                      }}
+                    >
+                      Hẹn trả: {formatDisplayDate(row.dueDate)}
+                      {row.daysOverdue > 0 ? ` · Quá hạn ${row.daysOverdue} ngày` : ""}
+                    </Text>
+                  ) : null}
+
                   {row.status === "partial" ? (
                     <View style={{ flexDirection: "row" }}>
                       <View style={[styles.badge, { backgroundColor: colors.warning + "20", borderColor: colors.warning }]}>
                         <Text style={[styles.badgeText, { color: colors.warning }]}>• Chưa thu đủ</Text>
                       </View>
                     </View>
-                  ) : row.status === "refunded" || (order && order.status === "refunded") ? (
-                    // 09/12 (chip 20:04): dòng "Đã hoàn" chốt theo stored
-                    // status, không theo display — đơn hoàn đủ mà thu đủ
-                    // thì display "paid" (hàng trên) nhưng vẫn hiện "Đã hoàn".
+                  ) : (row.refundAmount ?? 0) > 0 ? (
+                    // V1c (đợt doi-chieu 09/12): dòng "Đã hoàn" hiện khi có
+                    // tiền hoàn thật (refundAmount > 0), kể cả hoàn 1 phần.
+                    // Trước đây chỉ hiện khi status stored = "refunded" nên
+                    // đơn/phiếu hủy hoàn 1 phần (vd hoàn 500k/1.7M) không
+                    // hiện số đã hoàn ở đâu trên thẻ. Đơn hoàn đủ thu đủ
+                    // (display "paid") vẫn hiện nhờ nhánh này — không cần
+                    // đọc stored riêng.
                     <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700" }}>
                       Đã hoàn {formatVnd(row.refundAmount ?? 0)}
                     </Text>
@@ -528,9 +641,12 @@ export default function OrdersScreen() {
                     {/* LK3 (07/12) — xóa hẳn đơn ghi nhầm: đơn + mọi dòng sổ
                         quỹ của đơn biến mất, phiếu liên kết (nếu có) sống
                         tiếp và gỡ link. Luật cũ DELETE /api/orders/:id cho
-                        cả 2 scope nên hiện cho cả SALES. Tiền đã thu thật
-                        thì dùng Hủy đơn + Hoàn tiền, không dùng nút này. */}
-                    {order ? (
+                        cả 2 scope nên hiện cho cả SALES. 10/12
+                        (kiem-truoc-dang-vc31-1012, điểm 3): CHỈ hiện khi đơn
+                        CHƯA phát sinh giao dịch tiền — đơn đã thu/hoàn tiền
+                        thì ẩn, dùng Hủy đơn + Hoàn tiền để giữ lịch sử
+                        (server cũng chặn 409). */}
+                    {order && !hasOrderMoneyTransaction(order, dataset?.cash ?? []) ? (
                       <Pressable
                         onPress={() => setDeleteTarget(order)}
                         style={[styles.actBtnOutline, { borderColor: colors.error }]}
@@ -1021,7 +1137,13 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   chipText: { fontSize: 12, fontWeight: "600" },
   groupLabel: { fontSize: 11, fontWeight: "800", letterSpacing: 0.8, marginTop: 4 },
-  custName: { fontSize: 16, fontWeight: "800", flex: 1 },
+  // L-b (đợt doi-chieu 09/12): tên khách ("Khách lẻ") bị cắt thành "Kh…"
+  // ở thẻ hẹp 390 — flex: 1 (= basis 0%) làm tên co lại trước khi ref
+  // (mã đơn dài) kịp xuống dòng: tên chỉ còn ~67px. Đổi sang basis "auto"
+  // (giữ grow/shrink 1): tên giữ đúng độ rộng nội dung, mã đơn không vừa
+  // thì tự xuống dòng 2 (refRow đã flexWrap: wrap); tên dài quá 1 dòng thì
+  // vẫn co + cắt có dấu … như cũ. Màn rộng không đổi (vừa 1 dòng như trước).
+  custName: { fontSize: 16, fontWeight: "800", flexGrow: 1, flexShrink: 1, flexBasis: "auto" },
   refTextSmall: { fontSize: 13, fontWeight: "800" },
   totalTextBig: { fontSize: 26, fontWeight: "800", fontVariant: ["tabular-nums"] },
   totalLabel: { fontSize: 12, marginTop: 2 },

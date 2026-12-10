@@ -21,11 +21,11 @@ import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
 import {
-  computeCashbookSummary,
-  computeDashboardSummary,
+  computeOperatingFlowSummary,
   formatDisplayDate,
   formatVnd,
   isStockTracked,
+  LOW_STOCK_THRESHOLD,
 } from "@/shared/money-engine";
 
 export default function DashboardScreen() {
@@ -35,15 +35,16 @@ export default function DashboardScreen() {
   const isWide = width >= 860;
   const { dataset, loading, syncing, period, refreshState } = useStore();
 
-  const dash = useMemo(() => {
+  // 10/12 (cong-thuc-van-hanh): 1 lần gọi computeOperatingFlowSummary thay
+  // cho 2 lần gọi computeDashboardSummary + computeCashbookSummary riêng —
+  // hàm mới chỉ đọc 2 hàm cũ nên số không đổi, chỉ khỏi tính 2 lần.
+  const flow = useMemo(() => {
     if (!dataset) return null;
-    return computeDashboardSummary(dataset.products, dataset.orders, dataset.tickets, dataset.cash, period);
+    return computeOperatingFlowSummary(dataset.products, dataset.orders, dataset.tickets, dataset.cash, period);
   }, [dataset, period]);
 
-  const cashbookCheck = useMemo(() => {
-    if (!dataset) return null;
-    return computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, "collect");
-  }, [dataset, period]);
+  const dash = flow?.dashboard ?? null;
+  const cashbookCheck = flow?.cashbook ?? null;
 
   // Số mã quản tồn (cùng tập tính tiền Vốn/Giá trị bán: trừ cường lực +
   // SIM + dịch vụ). "60 mã" ở phím tắt là tổng mã trong kho.
@@ -217,7 +218,7 @@ export default function DashboardScreen() {
                 </Text>
                 <Text style={styles.kpiSubDark}>
                   Vốn {formatVnd(dash.costOfGoods)} · Chi tay {formatVnd(dash.expenses)} · Hôm nay{" "}
-                  {formatVnd(dash.profitToday)}
+                  {formatVnd(dash.profitToday)} (lãi kỳ)
                 </Text>
               </View>
 
@@ -238,6 +239,36 @@ export default function DashboardScreen() {
                   {formatVnd(dash.debtTotal)}
                 </Text>
                 <Text style={[styles.kpiSub, { color: colors.muted }]}>Toàn thời gian</Text>
+              </View>
+            </View>
+
+            {/* Chuỗi vận hành kỳ này (10/12, cong-thuc-van-hanh):
+                Thu thực tế → Giá vốn → Lãi gộp → Chi phí → Lãi ròng.
+                Ghi chú 10/12 (hien-lai-lan-thu-1012): lãi trên là lãi KỲ,
+                không phải lãi cuối của từng đơn — lãi từng đơn xem ở Đơn hàng. */}
+            <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Chuỗi vận hành kỳ này</Text>
+              <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 8 }}>
+                Lãi kỳ — không phải lãi cuối từng đơn (xem ở Đơn hàng).
+              </Text>
+              <View style={styles.chainRow}>
+                {[
+                  { label: "Thu thực tế", value: formatVnd(dash.revenue) },
+                  { label: "Giá vốn", value: formatVnd(dash.costOfGoods) },
+                  { label: "Lãi gộp", value: formatVnd(dash.grossProfit) },
+                  { label: "Chi phí", value: formatVnd(dash.expenses) },
+                  { label: "Lãi ròng", value: formatVnd(dash.netProfit) },
+                ].map((step, idx, arr) => (
+                  <React.Fragment key={step.label}>
+                    <View style={styles.chainStep}>
+                      <Text style={[styles.chainLabel, { color: colors.muted }]}>{step.label}</Text>
+                      <Text style={[styles.chainValue, { color: colors.foreground }]}>{step.value}</Text>
+                    </View>
+                    {idx < arr.length - 1 ? (
+                      <Text style={[styles.chainArrow, { color: colors.primary }]}>→</Text>
+                    ) : null}
+                  </React.Fragment>
+                ))}
               </View>
             </View>
 
@@ -289,6 +320,20 @@ export default function DashboardScreen() {
                     <Text style={{ color: dash.outOfStockCount > 0 ? colors.warning : colors.success }}>
                       {dash.outOfStockCount} hết
                     </Text>
+                  </Text>
+                </View>
+                {/* 10/12 (cong-thuc-van-hanh): sắp hết hàng (ngưỡng ≤{LOW_STOCK_THRESHOLD})
+                    + tiền hoàn kỳ này — trước đây Dashboard không hiện 2 số này. */}
+                <View style={styles.kvRow}>
+                  <Text style={[styles.kvLabel, { color: colors.muted }]}>Sắp hết hàng (≤{LOW_STOCK_THRESHOLD})</Text>
+                  <Text style={[styles.kvValue, { color: colors.foreground }]}>
+                    {flow?.totals.lowStockCount ?? 0} mã
+                  </Text>
+                </View>
+                <View style={styles.kvRow}>
+                  <Text style={[styles.kvLabel, { color: colors.muted }]}>Tiền hoàn kỳ này</Text>
+                  <Text style={[styles.kvValue, { color: colors.foreground }]}>
+                    {formatVnd(flow?.totals.refundedTotal ?? 0)}
                   </Text>
                 </View>
               </View>
@@ -403,6 +448,12 @@ const styles = StyleSheet.create({
   kvRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 3 },
   kvLabel: { fontSize: 13 },
   kvValue: { fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  // Chuỗi vận hành (10/12): 5 bước + mũi tên, tự xuống dòng ở màn hẹp.
+  chainRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
+  chainStep: { gap: 1, minWidth: 0 },
+  chainLabel: { fontSize: 11, fontWeight: "600" },
+  chainValue: { fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  chainArrow: { fontSize: 14, fontWeight: "800" },
   chartRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingTop: 8, paddingBottom: 4 },
   barCol: { alignItems: "center", width: 22, gap: 4 },
   // Man rong + du cho: cot co dan deu de hien tron ca thang (khong cuon,
