@@ -30,6 +30,7 @@ import {
   hasOrderMoneyTransaction,
   isOrderPartialRefund,
   isOrderVoided,
+  isPhoneKind,
   isStockTracked,
   matchesSearch,
   ORDER_STATUS_LABELS,
@@ -48,6 +49,142 @@ import {
   type PaymentMethod,
   type TicketOnlyOrderRow,
 } from "@/shared/money-engine";
+
+// ============================================================================
+// Bảng tổng hợp thanh toán 2 nhóm (10/12, ap-2-nhom-vao-app-1012).
+// Phân loại là hàm THUẦN trên Order/OrderRowVM (đọc kind món + link phiếu),
+// KHÔNG phải hàm tiền: tiền lấy từ trường row đã tính sẵn bằng hàm lõi
+// (computeOrderPaymentState / summarizeTicketPayment), không tính lại.
+//   Nhóm 1 "Phụ kiện & dịch vụ": TẤT CẢ items có kind ∈ {phu_kien,
+//   cuong_luc, sim, dich_vu} VÀ không dòng nào mang ticketId VÀ
+//   linkedTicketId trống. Đơn hỗn hợp (ĐT + phụ kiện) vào nhóm 2 nguyên đơn.
+//   Đơn chỉ pin/linh_kien vào nhóm 2, ô "Đơn khác".
+//   Nhóm 1 KHÔNG BAO GIỜ hiện nợ: section nhóm 1 chỉ có Tổng / Đã thu.
+// ============================================================================
+const GROUP1_KINDS = new Set(["phu_kien", "cuong_luc", "sim", "dich_vu"]);
+
+export type OrderGroupKindCounts = {
+  phu_kien: number;
+  cuong_luc: number;
+  sim: number;
+  dich_vu: number;
+};
+
+export type OrderGroupRow = {
+  total: number;
+  paidTotal: number;
+  balanceDue: number;
+  group: 1 | 2;
+  hasPhone: boolean;
+  hasTicketLink: boolean;
+  isTicketRow: boolean;
+  kindCounts: OrderGroupKindCounts;
+};
+
+export function classifyOrderGroup(order: Pick<Order, "items" | "linkedTicketId">): 1 | 2 {
+  if (order.items.length === 0) return 2;
+  if (order.linkedTicketId) return 2;
+  for (const it of order.items) {
+    if (!GROUP1_KINDS.has(it.kind)) return 2;
+    if (it.ticketId) return 2;
+  }
+  return 1;
+}
+
+export function orderGroupFlags(order: Pick<Order, "items" | "linkedTicketId">): {
+  group: 1 | 2;
+  hasPhone: boolean;
+  hasTicketLink: boolean;
+  kindCounts: OrderGroupKindCounts;
+} {
+  const kindCounts: OrderGroupKindCounts = { phu_kien: 0, cuong_luc: 0, sim: 0, dich_vu: 0 };
+  let hasPhone = false;
+  let hasTicketLink = Boolean(order.linkedTicketId);
+  for (const it of order.items) {
+    if (isPhoneKind(it.kind)) hasPhone = true;
+    if (it.ticketId) hasTicketLink = true;
+    if (it.kind === "phu_kien") kindCounts.phu_kien += 1;
+    else if (it.kind === "cuong_luc") kindCounts.cuong_luc += 1;
+    else if (it.kind === "sim") kindCounts.sim += 1;
+    else if (it.kind === "dich_vu") kindCounts.dich_vu += 1;
+  }
+  return { group: classifyOrderGroup(order), hasPhone, hasTicketLink, kindCounts };
+}
+
+export type OrderGroupSummary = {
+  count: number;
+  total: number;
+  paid: number;
+  debt: number;
+  paidPct: number;
+  debtPct: number;
+  /** Nhóm 1 — đếm MẶT HÀNG (mỗi item đếm đúng 1 ô theo kind). */
+  phuKien: number;
+  cuongLuc: number;
+  sim: number;
+  dichVu: number;
+  /** Nhóm 2 — đếm đơn/phiếu (ô liên kết có thể giao nhau, xem ghi chú). */
+  phoneOrders: number;
+  tickets: number;
+  linkedOrders: number;
+  otherOrders: number;
+};
+
+function orderGroupPct(amount: number, total: number, empty: number): number {
+  if (total <= 0) return empty;
+  return Math.min(100, Math.max(0, Math.round((amount / total) * 100)));
+}
+
+export function summarizeOrderGroups(rows: readonly OrderGroupRow[]): {
+  g1: OrderGroupSummary;
+  g2: OrderGroupSummary;
+  totalRows: number;
+  total: number;
+  paid: number;
+  debt: number;
+} {
+  const empty = (): OrderGroupSummary => ({
+    count: 0,
+    total: 0,
+    paid: 0,
+    debt: 0,
+    paidPct: 100,
+    debtPct: 0,
+    phuKien: 0,
+    cuongLuc: 0,
+    sim: 0,
+    dichVu: 0,
+    phoneOrders: 0,
+    tickets: 0,
+    linkedOrders: 0,
+    otherOrders: 0,
+  });
+  const g1 = empty();
+  const g2 = empty();
+  for (const r of rows) {
+    const s = r.group === 1 ? g1 : g2;
+    s.count += 1;
+    s.total += r.total;
+    s.paid += r.paidTotal;
+    s.debt += r.balanceDue;
+    if (r.group === 1) {
+      s.phuKien += r.kindCounts.phu_kien;
+      s.cuongLuc += r.kindCounts.cuong_luc;
+      s.sim += r.kindCounts.sim;
+      s.dichVu += r.kindCounts.dich_vu;
+    } else {
+      if (r.hasPhone) s.phoneOrders += 1;
+      if (r.isTicketRow || r.hasTicketLink) s.tickets += 1;
+      if (!r.isTicketRow && r.hasTicketLink) s.linkedOrders += 1;
+      if (!r.hasPhone && !r.isTicketRow && !r.hasTicketLink) s.otherOrders += 1;
+    }
+  }
+  for (const s of [g1, g2]) {
+    s.paidPct = orderGroupPct(s.paid, s.total, 100);
+    s.debtPct = orderGroupPct(s.debt, s.total, 0);
+  }
+  return { g1, g2, totalRows: rows.length, total: g1.total + g2.total, paid: g1.paid + g2.paid, debt: g1.debt + g2.debt };
+}
 
 export default function OrdersScreen() {
   const colors = useColors();
@@ -136,9 +273,16 @@ export default function OrdersScreen() {
     /** Dòng phiếu gốc — chỉ có khi là dòng phiếu không đơn. */
     ticketRow?: TicketOnlyOrderRow;
     restoredAt?: number;
+    /** Nhóm tổng hợp 2 nhóm (10/12): 1 = Phụ kiện & dịch vụ, 2 = Điện thoại
+        & phiếu tiếp nhận. Kèm cờ phục vụ 4 ô phụ mỗi nhóm. */
+    group: 1 | 2;
+    hasPhone: boolean;
+    hasTicketLink: boolean;
+    isTicketRow: boolean;
+    kindCounts: OrderGroupKindCounts;
   };
 
-  const rows = useMemo(() => {
+  const allRowVms = useMemo(() => {
     const allOrders = dataset?.orders ?? [];
     const cash = dataset?.cash ?? [];
     const ticketRows = buildTicketOnlyOrderRows(allOrders, dataset?.tickets ?? [], cash);
@@ -180,6 +324,8 @@ export default function OrdersScreen() {
             price: it.price,
             warrantyMonths: it.warranty?.months,
           })),
+          ...orderGroupFlags(o),
+          isTicketRow: false,
           order: o,
           restoredAt: o.restoredAt,
         } satisfies OrderRowVM;
@@ -224,11 +370,24 @@ export default function OrdersScreen() {
           isPartialRefund: false,
           profitTimeline: paymentProfitTimeline(r.ticketId, journal),
           items: [{ name: r.itemName, qty: 1, price: r.total }],
+          group: 2,
+          hasPhone: false,
+          hasTicketLink: false,
+          isTicketRow: true,
+          kindCounts: { phu_kien: 0, cuong_luc: 0, sim: 0, dich_vu: 0 },
           ticketRow: r,
         } satisfies OrderRowVM;
       }),
     ];
-    return vms
+    return vms;
+  }, [dataset?.orders, dataset?.tickets, dataset?.cash]);
+
+  // Bảng tổng hợp 2 nhóm tính trên cùng tập `rows` đang hiển thị (chip trạng
+  // thái + ô tìm kiếm) nên tổng 2 nhóm = tổng đơn đang hiển thị. `rows` tách
+  // riêng khỏi `allRowVms` để số đếm trên pill nhóm (theo trạng thái, như
+  // chip hiện có) không bị ảnh hưởng bởi chip đang chọn.
+  const rows = useMemo(() => {
+    return allRowVms
       // Đơn đã hủy/hoàn vẫn giữ trên server để audit nhưng không hiện trong
       // luồng đang làm việc. Có thể chọn chip tương ứng để xem lịch sử.
       .filter((row) => {
@@ -244,7 +403,27 @@ export default function OrdersScreen() {
       )
       .slice()
       .sort((a, b) => b.originYmd.localeCompare(a.originYmd) || b.createdAt - a.createdAt);
-  }, [dataset?.orders, dataset?.tickets, dataset?.cash, query, statusFilter]);
+  }, [allRowVms, query, statusFilter]);
+
+  // Số đếm trên pill từng nhóm — theo trạng thái hiển thị, như chip hiện có
+  // (`counts`): "Tất cả" loại cancelled/refunded.
+  const groupPillCounts = useMemo(() => {
+    const count = (group: 1 | 2, st: "all" | "paid" | "partial") =>
+      allRowVms.filter(
+        (r) =>
+          r.group === group &&
+          (st === "all" ? r.status !== "cancelled" && r.status !== "refunded" : r.status === st),
+      ).length;
+    return {
+      g1All: count(1, "all"),
+      g1Paid: count(1, "paid"),
+      g2All: count(2, "all"),
+      g2Paid: count(2, "paid"),
+      g2Partial: count(2, "partial"),
+    };
+  }, [allRowVms]);
+
+  const groupSummary = useMemo(() => summarizeOrderGroups(rows), [rows]);
 
   const counts = useMemo(() => {
     const all = dataset?.orders ?? [];
@@ -283,6 +462,133 @@ export default function OrdersScreen() {
     if (st === "partial") return colors.warning;
     if (st === "refunded") return colors.primary;
     return colors.error;
+  }
+
+  // Bảng tổng hợp 2 nhóm — 1 hàm vẽ chung cho cả 2 section (chỉ khác config).
+  // Pill là shortcut của chip trạng thái hiện có (map về `statusFilter`),
+  // không tạo hệ lọc riêng. Nhóm 1 KHÔNG có metric/chuỗi nợ (xem screen-map §7).
+  type SummaryPill = { key: string; label: string; active: boolean; target: "all" | OrderStatus };
+  type SummaryMetric = { label: string; value: string; pct?: string; color?: string };
+  function renderGroupSummary(cfg: {
+    testID: string;
+    num: string;
+    title: string;
+    sub: string;
+    pills: SummaryPill[];
+    metrics: SummaryMetric[];
+    paidPct: number;
+    ratioRightLabel: string;
+    ratioRightValue: string;
+    tiles: Array<{ label: string; value: string }>;
+    note?: string;
+  }) {
+    return (
+      <View
+        testID={cfg.testID}
+        style={[styles.sumSection, { backgroundColor: colors.surface, borderColor: colors.primary }]}
+      >
+        <View style={styles.sumHead}>
+          <View style={[styles.sumNum, { backgroundColor: colors.primary }]}>
+            <Text style={styles.sumNumText}>{cfg.num}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.sumTitle, { color: colors.foreground }]}>{cfg.title}</Text>
+            <Text style={[styles.sumSub, { color: colors.muted }]}>{cfg.sub}</Text>
+          </View>
+        </View>
+
+        <View style={styles.sumPillRow}>
+          <Text style={[styles.sumPillLabel, { color: colors.foreground }]}>Thanh toán:</Text>
+          {cfg.pills.map((p) => (
+            <Pressable
+              key={p.key}
+              testID={`${cfg.testID}-pill-${p.key}`}
+              onPress={() => setStatusFilter(p.target)}
+              style={[
+                styles.sumPill,
+                {
+                  backgroundColor: p.active ? colors.primary : colors.background,
+                  borderColor: p.active ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.sumPillText, { color: p.active ? "#FFFFFF" : colors.foreground }]}>
+                {p.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <View style={[styles.sumBox, { backgroundColor: colors.background, borderColor: colors.primary }]}>
+          <View style={styles.sumMetrics}>
+            {cfg.metrics.map((m, idx) => (
+              <View
+                key={m.label}
+                style={[
+                  styles.sumMetric,
+                  idx < cfg.metrics.length - 1 && { borderRightWidth: 1, borderRightColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.sumMetricLabel, { color: colors.muted }]}>{m.label}</Text>
+                <Text
+                  style={[styles.sumMetricValue, { color: m.color ?? colors.foreground, fontSize: isWide ? 19 : 14 }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                >
+                  {m.value}
+                  {m.pct && isWide ? <Text style={{ color: m.color ?? colors.primary }}> {m.pct}</Text> : null}
+                </Text>
+                {/* Màn hẹp: % xuống dòng riêng — "1.500.000đ (13%)" không vừa
+                    1 dòng trong ô metric 3 cột ở 390px (bị cắt "1.500.000..."). */}
+                {m.pct && !isWide ? (
+                  <Text style={{ color: m.color ?? colors.primary, fontSize: 12, fontWeight: "800" }}>{m.pct}</Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+          <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+            <View
+              style={[
+                styles.progressFill,
+                { width: `${cfg.paidPct}%`, backgroundColor: colors.primary },
+              ]}
+            />
+          </View>
+          <View style={styles.percentRow}>
+            <Text style={{ color: colors.muted, fontSize: 12 }}>
+              Đã thu đạt{" "}
+              <Text style={{ color: colors.primary, fontWeight: "800" }}>{cfg.paidPct}%</Text>
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 12 }}>
+              {cfg.ratioRightLabel}{" "}
+              <Text style={{ color: colors.primary, fontWeight: "800" }}>{cfg.ratioRightValue}</Text>
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.sumTiles}>
+          {cfg.tiles.map((t) => (
+            <View
+              key={t.label}
+              style={[
+                styles.sumTile,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: colors.border,
+                  flexBasis: isWide ? "23%" : "47%",
+                },
+              ]}
+            >
+              <Text style={[styles.sumTileLabel, { color: colors.foreground }]}>{t.label}</Text>
+              <Text style={[styles.sumTileValue, { color: colors.primary }]}>{t.value}</Text>
+            </View>
+          ))}
+        </View>
+        {cfg.note ? (
+          <Text style={[styles.sumNote, { color: colors.muted }]}>{cfg.note}</Text>
+        ) : null}
+      </View>
+    );
   }
 
   return (
@@ -358,6 +664,71 @@ export default function OrdersScreen() {
             );
           })}
         </ScrollView>
+
+        {/* Bảng tổng hợp thanh toán 2 nhóm (10/12, ap-2-nhom-vao-app-1012):
+            kỳ Toàn thời gian (màn không có lọc kỳ); tính trên cùng tập `rows`
+            đang hiển thị nên tổng 2 nhóm = tổng đơn đang hiển thị. Nhóm 1
+            KHÔNG BAO GIỜ hiện nợ — nợ chỉ ở nhóm 2. */}
+        <View style={styles.periodLine}>
+          <Text style={[styles.periodLineText, { color: colors.muted }]}>
+            Thời gian:{" "}
+            <Text style={{ color: colors.foreground, fontWeight: "800" }}>Toàn thời gian</Text>
+          </Text>
+          <Text style={[styles.periodLineText, { color: colors.muted }]}>
+            Tổng 2 nhóm = tổng đơn đang hiển thị
+          </Text>
+        </View>
+
+        {renderGroupSummary({
+          testID: "summary-group-1",
+          num: "1",
+          title: "Phụ kiện & dịch vụ",
+          sub: "Chỉ hiển thị đơn phụ kiện, cường lực, SIM hoặc dịch vụ",
+          pills: [
+            { key: "all", label: `Tất cả (${groupPillCounts.g1All})`, active: statusFilter === "all", target: "all" },
+            { key: "paid", label: `Đã thanh toán (${groupPillCounts.g1Paid})`, active: statusFilter === "paid", target: "paid" },
+          ],
+          metrics: [
+            { label: "Tổng giá trị đơn", value: formatVnd(groupSummary.g1.total) },
+            { label: "Đã thu thực tế", value: formatVnd(groupSummary.g1.paid), pct: `(${groupSummary.g1.paidPct}%)` },
+          ],
+          paidPct: groupSummary.g1.paidPct,
+          ratioRightLabel: "Thanh toán đủ",
+          ratioRightValue: `${groupSummary.g1.paidPct}%`,
+          tiles: [
+            { label: "Mặt hàng phụ kiện", value: `${groupSummary.g1.phuKien} mặt hàng` },
+            { label: "Mặt hàng cường lực", value: `${groupSummary.g1.cuongLuc} mặt hàng` },
+            { label: "Mặt hàng SIM", value: `${groupSummary.g1.sim} mặt hàng` },
+            { label: "Mặt hàng dịch vụ", value: `${groupSummary.g1.dichVu} mặt hàng` },
+          ],
+        })}
+
+        {renderGroupSummary({
+          testID: "summary-group-2",
+          num: "2",
+          title: "Điện thoại & phiếu tiếp nhận",
+          sub: "Hiển thị đầy đủ đơn bán iPhone/Android và phiếu sửa chữa",
+          pills: [
+            { key: "all", label: `Tất cả (${groupPillCounts.g2All})`, active: statusFilter === "all", target: "all" },
+            { key: "paid", label: `Đã thu đủ (${groupPillCounts.g2Paid})`, active: statusFilter === "paid", target: "paid" },
+            { key: "debt", label: `Còn nợ (${groupPillCounts.g2Partial})`, active: statusFilter === "partial", target: "partial" },
+          ],
+          metrics: [
+            { label: "Tổng giá trị đơn", value: formatVnd(groupSummary.g2.total) },
+            { label: "Đã thu thực tế", value: formatVnd(groupSummary.g2.paid), pct: `(${groupSummary.g2.paidPct}%)` },
+            { label: "Còn phải thu", value: formatVnd(groupSummary.g2.debt), pct: `(${groupSummary.g2.debtPct}%)`, color: colors.warning },
+          ],
+          paidPct: groupSummary.g2.paidPct,
+          ratioRightLabel: "Còn nợ",
+          ratioRightValue: `${groupSummary.g2.debtPct}%`,
+          tiles: [
+            { label: "Đơn bán điện thoại", value: `${groupSummary.g2.phoneOrders} đơn` },
+            { label: "Phiếu tiếp nhận sửa chữa", value: `${groupSummary.g2.tickets} phiếu` },
+            { label: "Đơn + sửa liên kết", value: `${groupSummary.g2.linkedOrders} trường hợp` },
+            { label: "Đơn khác", value: `${groupSummary.g2.otherOrders} đơn` },
+          ],
+          note: "Số liệu phân loại có thể giao nhau; không cộng các ô phụ để suy ra tổng đơn.",
+        })}
 
         {rows.length === 0 ? (
           <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -1137,6 +1508,29 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   chipText: { fontSize: 12, fontWeight: "600" },
   groupLabel: { fontSize: 11, fontWeight: "800", letterSpacing: 0.8, marginTop: 4 },
+  // Bảng tổng hợp 2 nhóm (10/12): theo demo, tông theme qua useColors().
+  periodLine: { flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 4 },
+  periodLineText: { fontSize: 12 },
+  sumSection: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 12 },
+  sumHead: { flexDirection: "row", alignItems: "center", gap: 12 },
+  sumNum: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  sumNumText: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
+  sumTitle: { fontSize: 17, fontWeight: "800" },
+  sumSub: { fontSize: 12, marginTop: 2 },
+  sumPillRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
+  sumPillLabel: { fontSize: 13, fontWeight: "700" },
+  sumPill: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1 },
+  sumPillText: { fontSize: 12, fontWeight: "700" },
+  sumBox: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
+  sumMetrics: { flexDirection: "row" },
+  sumMetric: { flex: 1, gap: 2, paddingHorizontal: 8 },
+  sumMetricLabel: { fontSize: 12 },
+  sumMetricValue: { fontWeight: "800", fontVariant: ["tabular-nums"] },
+  sumTiles: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  sumTile: { flexGrow: 1, borderWidth: 1, borderRadius: 12, padding: 12, gap: 4 },
+  sumTileLabel: { fontSize: 12 },
+  sumTileValue: { fontSize: 15, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  sumNote: { fontSize: 11 },
   // L-b (đợt doi-chieu 09/12): tên khách ("Khách lẻ") bị cắt thành "Kh…"
   // ở thẻ hẹp 390 — flex: 1 (= basis 0%) làm tên co lại trước khi ref
   // (mã đơn dài) kịp xuống dòng: tên chỉ còn ~67px. Đổi sang basis "auto"
