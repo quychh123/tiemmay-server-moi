@@ -28,7 +28,6 @@ import {
   formatDisplayDate,
   formatVnd,
   hasOrderMoneyTransaction,
-  isOrderPartialRefund,
   isOrderVoided,
   isPhoneKind,
   isStockTracked,
@@ -123,7 +122,14 @@ export type OrderGroupSummary = {
   cuongLuc: number;
   sim: number;
   dichVu: number;
-  /** Nhóm 2 — đếm đơn/phiếu (ô liên kết có thể giao nhau, xem ghi chú). */
+  /** Nhóm 2 — đếm đơn/phiếu.
+   *  `tickets` chỉ đếm DÒNG PHIẾU (thẻ phiếu thật, có nhãn "Thu tiền phiếu"):
+   *  đơn liên kết KHÔNG đếm lại ở ô này — 5 đơn liên kết đã có ô
+   *  `linkedOrders` riêng. Đếm gộp (dòng phiếu + đơn liên kết) làm ô hiện
+   *  12 trong khi cuộn xuống chỉ đếm được 7 thẻ phiếu (video 19:23 10/12,
+   *  "Kì vậy. Cuộn xuống là biết") — đơn liên kết hiện thành THẺ ĐƠN, không
+   *  có dấu hiệu phiếu nào trên thẻ. Luật phân loại/tiền không đổi, chỉ
+   *  cách đếm ô này đổi để số ô khớp số thẻ đếm được. */
   phoneOrders: number;
   tickets: number;
   linkedOrders: number;
@@ -174,7 +180,10 @@ export function summarizeOrderGroups(rows: readonly OrderGroupRow[]): {
       s.dichVu += r.kindCounts.dich_vu;
     } else {
       if (r.hasPhone) s.phoneOrders += 1;
-      if (r.isTicketRow || r.hasTicketLink) s.tickets += 1;
+      // Ô "Phiếu tiếp nhận": CHỈ dòng phiếu (isTicketRow). Đơn liên kết
+      // (hasTicketLink) đã đếm ở ô linkedOrders — không đếm lại ở đây,
+      // nếu không số ô (12) lệch số thẻ phiếu đếm được khi cuộn (7).
+      if (r.isTicketRow) s.tickets += 1;
       if (!r.isTicketRow && r.hasTicketLink) s.linkedOrders += 1;
       if (!r.hasPhone && !r.isTicketRow && !r.hasTicketLink) s.otherOrders += 1;
     }
@@ -184,6 +193,47 @@ export function summarizeOrderGroups(rows: readonly OrderGroupRow[]): {
     s.debtPct = orderGroupPct(s.debt, s.total, 0);
   }
   return { g1, g2, totalRows: rows.length, total: g1.total + g2.total, paid: g1.paid + g2.paid, debt: g1.debt + g2.debt };
+}
+
+export type OrderGroupCountableRow = {
+  group: 1 | 2;
+  status: OrderStatus;
+  isPartialRefund: boolean;
+};
+
+/** Lọc danh sách theo tab nhóm (chia 2 tab 10/12 tối): chỉ giữ dòng thuộc
+ *  nhóm đang chọn. Hàm thuần để test được; màn áp sau statusFilter + tìm
+ *  kiếm hiện có, KHÔNG reset statusFilter/tìm kiếm khi đổi tab. */
+export function filterRowsByGroup<T extends { group: 1 | 2 }>(rows: readonly T[], group: 1 | 2): T[] {
+  return rows.filter((r) => r.group === group);
+}
+
+export type OrderGroupChipCounts = {
+  all: number;
+  paid: number;
+  partial: number;
+  partialRefund: number;
+  cancelled: number;
+  refunded: number;
+};
+
+/** Số đếm chip THANH TOÁN / HOÀN-HỦY theo tab nhóm đang chọn — tính từ cùng
+ *  tập allRowVms như chip toàn cục cũ (status hiển thị + isPartialRefund từ
+ *  computeOrderPaymentState, bằng isOrderPartialRefund), chỉ thêm lọc nhóm.
+ *  Nếu giữ đếm toàn cục thì nhãn "Tất cả (28)" sai khi tab 1 chỉ hiện 16 thẻ. */
+export function countRowsByGroup(
+  rows: readonly OrderGroupCountableRow[],
+  group: 1 | 2,
+): OrderGroupChipCounts {
+  const rs = filterRowsByGroup(rows, group);
+  return {
+    all: rs.filter((r) => r.status !== "cancelled" && r.status !== "refunded").length,
+    paid: rs.filter((r) => r.status === "paid").length,
+    partial: rs.filter((r) => r.status === "partial").length,
+    partialRefund: rs.filter((r) => r.isPartialRefund).length,
+    cancelled: rs.filter((r) => r.status === "cancelled").length,
+    refunded: rs.filter((r) => r.status === "refunded").length,
+  };
 }
 
 export default function OrdersScreen() {
@@ -197,6 +247,11 @@ export default function OrdersScreen() {
   // v6 (09/12): 2 nhóm — thanh toán (all/paid/partial) và hoàn/hủy
   // (partialRefund/cancelled/refunded). "partialRefund" = hoàn 1 phần.
   const [statusFilter, setStatusFilter] = useState<"all" | OrderStatus | "partialRefund">("all");
+
+  // Chia 2 tab theo nhóm (10/12 tối): 1 = Phụ kiện & dịch vụ, 2 = Điện thoại
+  // & phiếu tiếp nhận. Mặc định 1 (khớp thứ tự section từ trên xuống).
+  // Đổi tab chỉ đổi phạm vi hiển thị, KHÔNG reset statusFilter / tìm kiếm.
+  const [groupTab, setGroupTab] = useState<1 | 2>(1);
 
   // Modal Thu thêm tiền
   const [payOrder, setPayOrder] = useState<Order | null>(null);
@@ -386,6 +441,9 @@ export default function OrdersScreen() {
   // thái + ô tìm kiếm) nên tổng 2 nhóm = tổng đơn đang hiển thị. `rows` tách
   // riêng khỏi `allRowVms` để số đếm trên pill nhóm (theo trạng thái, như
   // chip hiện có) không bị ảnh hưởng bởi chip đang chọn.
+  // Chia 2 tab (10/12 tối): lọc thêm theo tab nhóm đang chọn — section + danh
+  // sách trong tab chỉ chứa dòng của nhóm đó; `groupSummary` tính trên `rows`
+  // này nên số trên section khớp đúng số thẻ đang hiện trong tab.
   const rows = useMemo(() => {
     return allRowVms
       // Đơn đã hủy/hoàn vẫn giữ trên server để audit nhưng không hiện trong
@@ -401,9 +459,10 @@ export default function OrdersScreen() {
           query,
         ),
       )
+      .filter((row) => row.group === groupTab)
       .slice()
       .sort((a, b) => b.originYmd.localeCompare(a.originYmd) || b.createdAt - a.createdAt);
-  }, [allRowVms, query, statusFilter]);
+  }, [allRowVms, query, statusFilter, groupTab]);
 
   // Số đếm trên pill từng nhóm — theo trạng thái hiển thị, như chip hiện có
   // (`counts`): "Tất cả" loại cancelled/refunded.
@@ -425,25 +484,11 @@ export default function OrdersScreen() {
 
   const groupSummary = useMemo(() => summarizeOrderGroups(rows), [rows]);
 
-  const counts = useMemo(() => {
-    const all = dataset?.orders ?? [];
-    const cash = dataset?.cash ?? [];
-    const ticketRows = buildTicketOnlyOrderRows(all, dataset?.tickets ?? [], cash);
-    // N1/V6 (09/12): đếm theo trạng thái hiển thị (suy từ PaymentEvent).
-    const combined: OrderStatus[] = [
-      ...all.map((o) => orderDisplayStatus(o, cash)),
-      ...ticketRows.map((r) => r.status),
-    ];
-    return {
-      all: combined.filter((s) => s !== "cancelled" && s !== "refunded").length,
-      paid: combined.filter((s) => s === "paid").length,
-      partial: combined.filter((s) => s === "partial").length,
-      // v6: "Hoàn 1 phần" = đơn đã hoàn 1 phần (chưa hoàn đủ), tách khỏi nhóm thanh toán.
-      partialRefund: all.filter((o) => isOrderPartialRefund(o, cash)).length,
-      cancelled: combined.filter((s) => s === "cancelled").length,
-      refunded: combined.filter((s) => s === "refunded").length,
-    };
-  }, [dataset?.orders, dataset?.tickets, dataset?.cash]);
+  // Số đếm chip THANH TOÁN / HOÀN-HỦY — theo TAB NHÓM đang chọn (chia 2 tab
+  // 10/12 tối): tính từ allRowVms lọc theo groupTab, dùng trạng thái hiển
+  // thị (suy từ PaymentEvent, như chip toàn cục cũ) + isPartialRefund.
+  // N1/V6 (09/12): đếm theo trạng thái hiển thị (suy từ PaymentEvent).
+  const counts = useMemo(() => countRowsByGroup(allRowVms, groupTab), [allRowVms, groupTab]);
 
   // v6: 2 hàng chip tách riêng thanh toán và hoàn/hủy (đúng ảnh mẫu).
   const paymentChips: Array<{ key: "all" | OrderStatus; label: string }> = [
@@ -679,7 +724,37 @@ export default function OrdersScreen() {
           </Text>
         </View>
 
-        {renderGroupSummary({
+        {/* Chia 2 tab theo nhóm (10/12 tối): danh sách dưới từng tab chỉ chứa
+            dòng của nhóm đó — trước đây 1 danh sách chung trộn cả 2 nhóm
+            (video 19:23: dưới section nhóm 2 là thẻ DH0121 Dây X89 nhóm 1).
+            Số (N) là số "Tất cả" của từng nhóm; 2 nút chia đều chiều rộng,
+            dùng lại style chip (primary khi active). */}
+        <View style={styles.groupTabRow}>
+          {([1, 2] as const).map((g) => {
+            const active = groupTab === g;
+            const n = g === 1 ? groupPillCounts.g1All : groupPillCounts.g2All;
+            return (
+              <Pressable
+                key={g}
+                testID={`group-tab-${g}`}
+                onPress={() => setGroupTab(g)}
+                style={[
+                  styles.groupTabBtn,
+                  {
+                    backgroundColor: active ? colors.primary : colors.surface,
+                    borderColor: active ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.groupTabText, { color: active ? "#FFFFFF" : colors.foreground }]}>
+                  {g === 1 ? `Phụ kiện & dịch vụ (${n})` : `Điện thoại & phiếu (${n})`}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {groupTab === 1 ? renderGroupSummary({
           testID: "summary-group-1",
           num: "1",
           title: "Phụ kiện & dịch vụ",
@@ -701,9 +776,7 @@ export default function OrdersScreen() {
             { label: "Mặt hàng SIM", value: `${groupSummary.g1.sim} mặt hàng` },
             { label: "Mặt hàng dịch vụ", value: `${groupSummary.g1.dichVu} mặt hàng` },
           ],
-        })}
-
-        {renderGroupSummary({
+        }) : renderGroupSummary({
           testID: "summary-group-2",
           num: "2",
           title: "Điện thoại & phiếu tiếp nhận",
@@ -732,7 +805,7 @@ export default function OrdersScreen() {
 
         {rows.length === 0 ? (
           <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={{ color: colors.muted, fontSize: 14 }}>Không có đơn hàng nào khớp bộ lọc.</Text>
+            <Text style={{ color: colors.muted, fontSize: 14 }}>Không có đơn hàng nào trong nhóm này khớp bộ lọc.</Text>
           </View>
         ) : (
           <View style={styles.list}>
@@ -1511,6 +1584,11 @@ const styles = StyleSheet.create({
   // Bảng tổng hợp 2 nhóm (10/12): theo demo, tông theme qua useColors().
   periodLine: { flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 4 },
   periodLineText: { fontSize: 12 },
+  // Chia 2 tab theo nhóm (10/12 tối): 2 nút chia đều chiều rộng, dùng lại
+  // tông chip (primary khi active, surface khi không).
+  groupTabRow: { flexDirection: "row", gap: 8 },
+  groupTabBtn: { flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, alignItems: "center" },
+  groupTabText: { fontSize: 13, fontWeight: "800" },
   sumSection: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 12 },
   sumHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   sumNum: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center" },
