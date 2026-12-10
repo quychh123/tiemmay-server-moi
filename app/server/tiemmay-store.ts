@@ -32,6 +32,7 @@ import {
   toIntVnd,
   validateIntakeDate,
   validateOrderUnrefund,
+  ymdVN,
   type CashCategory,
   type CashEntry,
   type DiscountMode,
@@ -1666,6 +1667,279 @@ export async function unrefundOrder(input: {
     const saved = await saveStoreState(state);
     return { state: saved, order };
   });
+}
+
+/**
+ * Audit 1 lần sửa ngày hoàn (VC32, 10/12/2026 — đợt dang-vc32-1012).
+ * Ghi vào `tomb` dạng JSON string (cùng tiền lệ deleteRepairTicket ghi
+ * snapshot audit vào tomb — tomb được giữ qua backup/restore, không hiện ở
+ * UI nào). Đủ 6 trường spec yêu cầu: ngày cũ, ngày mới, lý do, actorId,
+ * requestId, thời gian sửa.
+ */
+export interface RefundDateFixAudit {
+  kind: "refund_date_fix";
+  orderId: string;
+  orderRef: string;
+  cashRowId: string;
+  oldRefundDate: string | undefined;
+  oldCashDate: string;
+  newRefundDate: string;
+  reason: string;
+  actorId: string;
+  requestId: string;
+  correctedAt: number;
+  storeRevBefore: number;
+  storeRevAfter: number;
+  snapshotBeforeId: string;
+  snapshotAfterId: string;
+}
+
+export interface RefundDateFixChecks {
+  totalThuBefore: number;
+  totalThuAfter: number;
+  totalChiBefore: number;
+  totalChiAfter: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  refundChiBefore: number;
+  refundChiAfter: number;
+  orderStatus: string;
+  realizedRevenue: number;
+  netCashHeld: number;
+  paymentEventCount: number;
+  refundEventCount: number;
+  cashRowCount: number;
+}
+
+/**
+ * SỬA NGÀY HOÀN CỦA ĐƠN ĐÃ HOÀN ĐỦ (VC32, 10/12/2026 — phương án 1 anh chốt
+ * 15:02 10/12). Mutation ADMIN update-by-id duy nhất sửa được ngày hoàn:
+ * đổi nguyên tử cả 2 trường ngày của cùng 1 giao dịch hoàn
+ * (`order.refundDate` + `cash.date` của dòng chi hoàn) sang ngày mới.
+ *
+ * Bối cảnh: đơn DHMX4Q4C9Q3955168863C0 hoàn thật 05/12 nhưng 2 trường này
+ * lưu 01/12 (Migration A cũ tin `refundDate` trước `refundedAt` — code fix
+ * chống tái diễn đã có ở shared/server money-engine.ts). Sổ quỹ chi −100k
+ * là tiền hoàn THẬT, phải giữ để audit — chỉ sai ngày hiển thị.
+ *
+ * Ràng buộc (đủ 8 yêu cầu spec):
+ * 1. Kiểm tra id + rev (order.rev, cùng mẫu validateOrderUnrefund) trước khi sửa.
+ * 2. Snapshot trước VÀ sau khi sửa (createPreRestoreSnapshot đã có).
+ * 3. CHỈ sửa 2 trường ngày; KHÔNG sửa amount, status, totalCollected,
+ *    refundAmount, refundCashId — và KHÔNG đổi originDate (order.date là
+ *    ngày bán, giữ nguyên). Ngày mới phải khớp ngày hoàn thật: nếu đơn có
+ *    `refundedAt` thì newRefundDate bắt buộc = ymdVN(refundedAt); nếu
+ *    không có thì phải nằm trong [ngày bán, hôm nay].
+ * 4. Không xóa PaymentEvent, RefundEvent hay dòng sổ quỹ (chỉ gán lại
+ *    `.date` trên 2 bản ghi đã có; số lượng event/dòng tiền kiểm lại sau sửa).
+ * 5. Rebuild journal (buildJournalEntries — journal là tính toán, không
+ *    lưu) + kiểm đủ 5 điểm TRƯỚC khi save: tổng thu gộp, tổng chi hoàn,
+ *    số dư két không đổi; đơn vẫn `refunded` + hoàn đủ (netCashHeld = 0);
+ *    doanh thu/lợi nhuận thực hiện của đơn hoàn đủ vẫn = 0.
+ * 6. Ghi audit đủ 6 trường vào tomb (xem RefundDateFixAudit).
+ * 7. Chỉ ADMIN: router dùng internalAdminProcedure → SALES 403 FORBIDDEN,
+ *    không thấy endpoint; state trả về vẫn qua filterStateForRole.
+ * 8. Test trước/sau ở tests/update-refund-date-1012.test.ts.
+ *
+ * Chỉ cho phép dòng cash là dòng chi hoàn gắn RefundEvent của chính đơn này
+ * (khớp idemKey `re:<refundId>` hoặc `order.refundCashId`; đơn legacy không
+ * event thì dòng chi duy nhất của đơn hoặc đúng refundCashId) — mọi dòng
+ * khác (dòng thu, dòng chi tay, dòng của đơn khác) đều bị từ chối 409.
+ * requestId chống ghi trùng: cùng orderId + requestId đã có audit thì 409.
+ */
+export async function updateOrderRefundDate(input: {
+  orderId: string;
+  cashRowId: string;
+  newRefundDate: string;
+  expectedRev?: number;
+  reason: string;
+  requestId: string;
+  actorId: string;
+}): Promise<{
+  state: StoreDataset;
+  order: Order;
+  audit: RefundDateFixAudit;
+  checks: RefundDateFixChecks;
+}> {
+  return withStoreLock(async () => {
+    const newDate = input.newRefundDate?.trim();
+    if (!isYmd(newDate)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Ngày hoàn mới phải đúng định dạng YYYY-MM-DD." });
+    }
+    if (!input.requestId?.trim() || !input.reason?.trim() || !input.actorId?.trim()) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Thiếu lý do, requestId hoặc actorId để ghi audit." });
+    }
+    const requestId = input.requestId.trim();
+    const reason = input.reason.trim();
+
+    const pre = structuredClone(await loadStoreState());
+    const order = pre.orders.find((o) => o.id === input.orderId);
+    if (!order) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Không tìm thấy đơn hàng." });
+    }
+    if (input.expectedRev !== undefined && input.expectedRev !== null && Number(input.expectedRev) !== order.rev) {
+      throw new TRPCError({ code: "CONFLICT", message: "Đơn đã được cập nhật ở máy khác, vui lòng tải lại trước khi sửa." });
+    }
+    const auditKey = `audit_refund_date:${order.id}:${requestId}`;
+    if (pre.tomb?.[auditKey] !== undefined) {
+      throw new TRPCError({ code: "CONFLICT", message: "requestId này đã được dùng để sửa ngày hoàn cho đơn này." });
+    }
+    if (order.status !== "refunded" || toIntVnd(order.refundAmount) <= 0) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "Chỉ sửa được ngày hoàn của đơn đã hoàn tiền (đơn chưa hoàn hoặc chưa hoàn đủ thì dùng Hoàn tiền / Khôi phục).",
+      });
+    }
+    const oldRefundDate = order.refundDate;
+    if (oldRefundDate === newDate) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Ngày hoàn mới trùng với ngày hoàn đang lưu, không có gì để sửa." });
+    }
+    // Ngày hoàn thật là nguồn duy nhất: đơn có refundedAt thì ngày mới bắt
+    // buộc phải khớp đúng ngày đó (tránh sửa 01/12 sai thành 1 ngày sai khác);
+    // đơn legacy không có refundedAt thì ngày mới phải nằm trong khoảng
+    // [ngày bán, hôm nay] — hoàn tiền không thể trước ngày bán hay ở tương lai.
+    const trueYmd = ymdVN(order.refundedAt);
+    if (trueYmd) {
+      if (newDate !== trueYmd) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Ngày hoàn mới phải khớp ngày hoàn thật ${trueYmd} (theo thời điểm hoàn đã ghi).`,
+        });
+      }
+    } else if (newDate < order.date || newDate > todayYmd()) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Ngày hoàn mới phải nằm trong khoảng từ ngày bán đến hôm nay." });
+    }
+
+    // Xác định đúng 1 dòng chi hoàn của chính giao dịch hoàn này.
+    const row = pre.cash.find((c) => c.id === input.cashRowId);
+    if (!row) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Không tìm thấy dòng sổ quỹ." });
+    }
+    if (row.kind !== "chi" || row.orderId !== order.id) {
+      throw new TRPCError({ code: "CONFLICT", message: "Chỉ sửa được dòng chi hoàn gắn với đơn này (không sửa dòng thu hay dòng của đơn khác)." });
+    }
+    const linkedEvent = (order.refundEvents ?? []).find((e) => row.idemKey === `re:${e.refundId}`);
+    if ((order.refundEvents ?? []).length > 0) {
+      if (!linkedEvent) {
+        throw new TRPCError({ code: "CONFLICT", message: "Dòng sổ quỹ này không gắn với lần hoàn tiền nào của đơn." });
+      }
+      if (toIntVnd(row.amount) !== toIntVnd(linkedEvent.amount)) {
+        throw new TRPCError({ code: "CONFLICT", message: "Số tiền dòng chi hoàn không khớp với lần hoàn tiền của đơn." });
+      }
+    } else if (row.id !== order.refundCashId) {
+      const chiRows = pre.cash.filter((c) => c.orderId === order.id && c.kind === "chi");
+      if (chiRows.length !== 1 || chiRows[0].id !== row.id) {
+        throw new TRPCError({ code: "CONFLICT", message: "Không xác định được đúng 1 dòng chi hoàn của đơn này." });
+      }
+    } else if (toIntVnd(row.amount) !== toIntVnd(order.refundAmount)) {
+      throw new TRPCError({ code: "CONFLICT", message: "Số tiền dòng chi hoàn không khớp với tổng tiền hoàn của đơn." });
+    }
+    const oldCashDate = row.date;
+
+    // Tổng tiền trước sửa (journal toàn thời gian — rebuild sau sửa phải khớp).
+    const totalsBefore = refundDateFixTotals(pre.orders, pre.tickets, pre.cash);
+    const refundChiBefore = pre.cash
+      .filter((c) => c.orderId === order.id && c.kind === "chi")
+      .reduce((s, c) => s + toIntVnd(c.amount), 0);
+
+    // Snapshot TRƯỚC khi sửa (dataset nguyên trạng, chưa đổi ngày).
+    const snapBefore = await createPreRestoreSnapshot(pre, `Truoc khi sua ngay hoan ${order.ref}`);
+
+    // Đổi nguyên tử đúng 2 trường ngày — không đụng gì khác.
+    const next = structuredClone(pre);
+    const nextOrder = next.orders.find((o) => o.id === order.id)!;
+    const nextRow = next.cash.find((c) => c.id === input.cashRowId)!;
+    nextOrder.refundDate = newDate;
+    nextRow.date = newDate;
+    nextOrder.rev += 1;
+
+    // Rebuild journal + kiểm đủ 5 điểm TRƯỚC khi save (lệch là dừng, chưa ghi gì).
+    const totalsAfter = refundDateFixTotals(next.orders, next.tickets, next.cash);
+    const refundChiAfter = next.cash
+      .filter((c) => c.orderId === order.id && c.kind === "chi")
+      .reduce((s, c) => s + toIntVnd(c.amount), 0);
+    const stAfter = computeOrderPaymentState(nextOrder, next.cash);
+    const checks: RefundDateFixChecks = {
+      totalThuBefore: totalsBefore.thu,
+      totalThuAfter: totalsAfter.thu,
+      totalChiBefore: totalsBefore.chi,
+      totalChiAfter: totalsAfter.chi,
+      balanceBefore: totalsBefore.balance,
+      balanceAfter: totalsAfter.balance,
+      refundChiBefore,
+      refundChiAfter,
+      orderStatus: nextOrder.status,
+      realizedRevenue: stAfter.realizedRevenue,
+      netCashHeld: stAfter.netCashHeld,
+      paymentEventCount: (nextOrder.paymentEvents ?? []).length,
+      refundEventCount: (nextOrder.refundEvents ?? []).length,
+      cashRowCount: next.cash.length,
+    };
+    if (
+      totalsAfter.thu !== totalsBefore.thu ||
+      totalsAfter.chi !== totalsBefore.chi ||
+      totalsAfter.balance !== totalsBefore.balance ||
+      refundChiAfter !== refundChiBefore ||
+      nextOrder.status !== "refunded" ||
+      stAfter.realizedRevenue !== 0 ||
+      stAfter.netCashHeld !== 0 ||
+      (nextOrder.paymentEvents ?? []).length !== (order.paymentEvents ?? []).length ||
+      (nextOrder.refundEvents ?? []).length !== (order.refundEvents ?? []).length ||
+      next.cash.length !== pre.cash.length
+    ) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "Kiểm tra sau sửa ngày hoàn không đạt (tổng thu/chi, số dư két hoặc trạng thái đơn lệch) — đã dừng trước khi ghi.",
+      });
+    }
+
+    // Snapshot SAU khi sửa: chụp dataset đã đổi ngày (rev đã bump như
+    // saveStoreState sẽ ghi — {...next, rev: pre.rev + 1} chính là payload
+    // sau save) TRƯỚC khi save, để audit ghi đủ cả 2 snapshot id mà chỉ
+    // cần save đúng 1 lần (1 lần sửa = đúng 1 rev mới). Lưu ý nhỏ: payload
+    // snapshot sau chưa có key audit trong tomb (audit chỉ ghi vào `next`
+    // sau khi đã có snapAfter.id) — dữ liệu nghiệp vụ (ngày đã sửa) thì
+    // khớp 100% với state sau save; audit đầy đủ nằm trong state đã save.
+    const snapAfter = await createPreRestoreSnapshot(
+      { ...next, rev: pre.rev + 1 },
+      `Sau khi sua ngay hoan ${order.ref}`,
+    );
+
+    const audit: RefundDateFixAudit = {
+      kind: "refund_date_fix",
+      orderId: order.id,
+      orderRef: order.ref,
+      cashRowId: row.id,
+      oldRefundDate,
+      oldCashDate,
+      newRefundDate: newDate,
+      reason,
+      actorId: input.actorId.trim(),
+      requestId,
+      correctedAt: Date.now(),
+      storeRevBefore: pre.rev,
+      storeRevAfter: pre.rev + 1,
+      snapshotBeforeId: snapBefore.id,
+      snapshotAfterId: snapAfter.id,
+    };
+    next.tomb = { ...(next.tomb ?? {}), [auditKey]: JSON.stringify(audit) };
+
+    const saved = await saveStoreState(next);
+    const finalOrder = saved.orders.find((o) => o.id === order.id)!;
+    return { state: saved, order: finalOrder, audit, checks };
+  });
+}
+
+/** Tổng thu/chi toàn thời gian từ journal rebuild (không lọc kỳ). */
+function refundDateFixTotals(
+  orders: readonly Order[],
+  tickets: readonly RepairTicket[],
+  cash: readonly CashEntry[],
+): { thu: number; chi: number; balance: number } {
+  const entries = buildJournalEntries(orders, tickets, cash);
+  const thu = entries.reduce((s, e) => s + e.thu, 0);
+  const chi = entries.reduce((s, e) => s + e.chi, 0);
+  return { thu, chi, balance: thu - chi };
 }
 
 // ============================================================================

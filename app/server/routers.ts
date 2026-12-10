@@ -29,6 +29,7 @@ import {
   stripCostsFromProduct,
   stripCostsFromTicket,
   unrefundOrder,
+  updateOrderRefundDate,
   updateRepairTicket,
   updateRepairTicketStatus,
   upsertProduct,
@@ -327,6 +328,32 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ input }) => unrefundOrder(input)),
+
+    // SỬA NGÀY HOÀN CỦA ĐƠN ĐÃ HOÀN ĐỦ (VC32, 10/12/2026 — phương án 1 anh
+    // chốt 15:02 10/12). Mutation ADMIN update-by-id duy nhất sửa được ngày
+    // hoàn: đổi nguyên tử `order.refundDate` + `cash.date` của dòng chi hoàn
+    // sang ngày hoàn thật; KHÔNG đổi originDate/amount/status/
+    // totalCollected/refundAmount/refundCashId, không xóa event/dòng tiền.
+    // Chỉ ADMIN (internalAdminProcedure → SALES 403 FORBIDDEN, không thấy
+    // endpoint); state + đơn trả về lọc vốn như các mutation khác.
+    updateOrderRefundDate: internalAdminProcedure
+      .input(
+        z.object({
+          orderId: z.string().min(1),
+          cashRowId: z.string().min(1),
+          newRefundDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          expectedRev: z.number().int().optional(),
+          reason: z.string().trim().min(1).max(500),
+          requestId: z.string().trim().min(1).max(128),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const res = await updateOrderRefundDate({
+          ...input,
+          actorId: String(ctx.internalUser?.id ?? ctx.internalUser?.username ?? "admin"),
+        });
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), order: stripCostsFromOrder(res.order, ctx.internalUser?.role) };
+      }),
 
     // Quyền cũ POST /api/tickets (server.js:3358): cả 2 scope đều được
     // tạo phiếu. State + phiếu trả về lọc vốn theo luật cũ viewTicket.

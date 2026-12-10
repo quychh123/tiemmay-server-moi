@@ -1447,13 +1447,19 @@ export function normalizeLegacyFullyRefundedOrders(
     const missing = refundAmount - existingChi;
     const chiId = `cash_legacy_refund_${order.id}`;
     if (missing > 0 && !cash.some((c) => c.id === chiId)) {
+      // 10/12 (kiem-chi-100k-1012): ngày dòng hoàn lấy từ refundedAt TRƯỚC
+      // refundDate — refundedAt là timestamp máy chủ lúc hoàn thật, còn
+      // refundDate là chuỗi legacy có thể sai (đơn DHMX: refundDate 01/12
+      // = ngày bán, trong khi hoàn thật 05/12 08:31; dòng chi mang ngày
+      // 01/12 khiến Sổ quỹ hiện trừ 100k ngay ngày bán). refundDate chỉ
+      // là fallback khi thiếu refundedAt.
       cash.push({
         id: chiId,
         kind: "chi",
         amount: missing,
         method: order.refundMethod || order.method || "tien_mat",
         note: `Hoàn đơn ${order.ref} (legacy)`,
-        date: order.refundDate || ymdVN(order.refundedAt) || order.date,
+        date: ymdVN(order.refundedAt) || order.refundDate || order.date,
         createdAt: order.refundedAt,
         orderId: order.id,
         idemKey: `re:${eventId}`,
@@ -1754,7 +1760,9 @@ export function orderCashCollectedInPeriod(
   const pushRefundFallback = () => {
     const refundAmt = toIntVnd(order.refundAmount);
     if (refundAmt > 0) {
-      const ymd = ymdVN(order.refundDate) ?? ymdVN(order.refundedAt) ?? origin;
+      // 10/12 (kiem-chi-100k-1012): cùng thứ tự như Migration A — refundedAt
+      // (timestamp hoàn thật) trước refundDate (chuỗi legacy có thể sai ngày).
+      const ymd = ymdVN(order.refundedAt) ?? ymdVN(order.refundDate) ?? origin;
       moves.push({ ymd, delta: -refundAmt, seq: seq++ });
     } else {
       for (const c of cash.filter((c) => c.orderId === order.id && c.kind === "chi")) {
