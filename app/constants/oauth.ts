@@ -1,6 +1,7 @@
 import * as Linking from "expo-linking";
 import Constants from "expo-constants";
 import * as ReactNative from "react-native";
+import { getSelectedServerId, getServerBaseUrl, type ServerId } from "@/lib/server-select";
 
 // Extract scheme from bundle ID (last segment timestamp, prefixed with "manus")
 // e.g., "space.manus.my.app.t20240115103045" -> "manus20240115103045"
@@ -31,11 +32,17 @@ export const OWNER_NAME = env.ownerName;
 export const API_BASE_URL = env.apiBaseUrl;
 
 /**
- * Get the API base URL, deriving from current hostname if not set.
- * Metro runs on 8081, API server runs on 3000.
- * URL pattern: https://PORT-sandboxid.region.domain
+ * Get the API base URL for one server, deriving from current hostname if
+ * not set (real server, web dev only). Demo always uses its fixed entry
+ * (live URL, or EXPO_PUBLIC_DEMO_API_BASE_URL when set at build time).
+ * Called per call / per client creation — never cached at module load.
  */
-export function getApiBaseUrl(): string {
+export function getApiBaseUrlFor(serverId: ServerId): string {
+  // Máy chủ demo: entry cố định (không suy hostname, không fallback thật).
+  if (serverId === "demo") {
+    return getServerBaseUrl("demo");
+  }
+
   // If API_BASE_URL is set, use it
   if (API_BASE_URL) {
     return API_BASE_URL.replace(/\/$/, "");
@@ -56,10 +63,23 @@ export function getApiBaseUrl(): string {
   return DEFAULT_NATIVE_API_BASE_URL;
 }
 
+/**
+ * Get the API base URL of the currently selected server (default "real").
+ * Dynamic per call — the selected server can change at runtime.
+ */
+export function getApiBaseUrl(): string {
+  return getApiBaseUrlFor(getSelectedServerId());
+}
+
 export const SESSION_TOKEN_KEY = "app_session_token";
 export const USER_INFO_KEY = "manus-runtime-user-info";
 export const LOCAL_SESSION_TOKEN_KEY = "tiemmay_local_session_token";
 export const LOCAL_USER_INFO_KEY = "tiemmay_local_user_info";
+// Chọn máy chủ (11/12, đợt chon-may-chu-demo-1112): giá trị "real" | "demo",
+// mặc định "real" khi chưa có / giá trị lạ. Lưu bằng đúng cơ chế của
+// app/lib/_core/auth.ts (SecureStore native / localStorage web) qua
+// app/lib/server-select.ts — bản kép có bộ nhớ riêng nên chọn độc lập.
+export const SELECTED_SERVER_KEY = "tiemmay_selected_server";
 // Đổi tài khoản 2 chiều bằng PIN (08/12, đợt VC17): danh sách tài khoản đã
 // đăng nhập trên máy này (chỉ username/displayName/role — KHÔNG mật khẩu,
 // KHÔNG PIN) + map token giữ riêng theo từng tài khoản. Token trong map

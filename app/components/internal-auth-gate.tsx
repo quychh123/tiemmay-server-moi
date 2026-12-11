@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { trpc } from "@/lib/trpc";
+import { getServerEntries, useServerSelect, type ServerId } from "@/lib/server-select";
 import { useStore } from "@/lib/store-provider";
 import * as Auth from "@/lib/_core/auth";
 import { useColors } from "@/hooks/use-colors";
@@ -44,10 +45,94 @@ const Field = (p: any) => <TextInput {...p} placeholderTextColor={LOGIN_MUTED} s
 //   là quyết định mới của đợt này). Trong lúc khóa: KHÔNG render màn
 //   trong, KHÔNG nạp dữ liệu; token vẫn giữ nên mở khóa xong không cần
 //   nhập lại username/mật khẩu. Sai PIN 5 lần -> khóa 30 giây (y app cũ).
+export type AuthGateMode = "login" | "setup" | "migrate";
+export type AuthSetupStatus = { configured: boolean; unavailable: boolean };
+
+// 11/12 (tao-tk-demo-1112): quyết định mode từ setupStatus — CẢ 2 CHIỀU.
+// Code cũ chỉ chuyển 1 chiều sang setup nên mode kẹt ở setup khi máy chủ
+// Render ngủ lúc mở app (setupStatus lỗi -> configured:false +
+// unavailable:true), rồi không về login khi status thành configured:true.
+// - configured:true -> login (kể cả khi mode đang kẹt ở setup).
+// - Chỉ sang setup khi query THÀNH CÔNG và configured:false (máy chủ mới
+//   0 tài khoản).
+// - unavailable:true (lỗi nhất thời) -> Ở LẠI mode hiện tại + giữ banner
+//   vàng, không nhảy sang setup vì 1 lỗi nhất thời.
+// - mode "migrate" được giữ nguyên: đang chuyển tài khoản cũ thì 1 lần
+//   refetch (configured:true) không đá người dùng khỏi form giữa chừng.
+export function nextAuthGateMode(current: AuthGateMode, status: AuthSetupStatus | undefined): AuthGateMode {
+  if (!status) return current;
+  if (current === "migrate") return current;
+  if (status.configured) return "login";
+  if (status.unavailable) return current;
+  return "setup";
+}
+
+// 11/12 (ticket 03, chon-may-chu-demo-1112): chọn máy chủ trên cửa chưa
+// đăng nhập + trạng thái lỗi query setupStatus.
+//
+// - Selector chỉ hiện trên màn chưa đăng nhập (login/setup/migrate) —
+//   không hiện trên màn PIN / màn đổi tài khoản / bên trong app (các
+//   return sớm phía dưới không render nó).
+// - Đổi máy chủ: lưu lựa chọn (qua setter của layout — layout tạo lại
+//   client + QueryClient VÀ remount gate bằng key={selectedServer},
+//   ticket 04: chỉ tạo lại client thì observer đã mount không phát lại
+//   request) + reset form + lỗi cũ. Đổi qua lại nhiều lần không kẹt vì
+//   mode suy lại cả 2 chiều.
+// - LƯU Ý N2 (checker-02): saveSelectedServer() có thể reject nếu storage
+//   lỗi — handler PHẢI bắt reject: ở lại máy chủ cũ (layout không đổi
+//   state nên client không tạo lại), giữ nguyên form/mode, chỉ báo câu
+//   tiếng Việt dưới đây; không để UI rơi vào trạng thái nửa vời (không
+//   reset form, không đổi mode), không hiện mã thô.
+// - Lỗi query setupStatus (không tới được máy chủ: ngủ, mất mạng,
+//   timeout): chỉ hiện khi query đã lỗi hẳn (isError và không còn
+//   fetching — tức đã hết retry), KHÔNG đổi mode, KHÔNG hiện chữ lỗi thô
+//   (không "Failed to fetch", không mã lỗi, không stack). Nút "Thử lại"
+//   gọi status.refetch(). Banner vàng sẵn có khi server TRẢ
+//   unavailable:true KHÔNG đổi câu chữ (N3, ngoài phạm vi).
+export const SERVER_SWITCH_SAVE_ERROR_MESSAGE =
+  "Không lưu được lựa chọn máy chủ. Vẫn dùng máy chủ cũ, thử lại sau.";
+
+export function serverUnreachableMessage(serverLabel: string): string {
+  return `Không kết nối được ${serverLabel}. Kiểm tra mạng rồi bấm Thử lại.`;
+}
+
+export type SetupStatusQueryState = { isError: boolean; isFetching: boolean };
+
+export function shouldShowServerUnreachable(query: SetupStatusQueryState): boolean {
+  return query.isError && !query.isFetching;
+}
+
+export type ServerSwitchPlan = { mode: AuthGateMode; resetForm: boolean; error: string };
+
+/**
+ * Kế hoạch đổi máy chủ, ở tầng hàm thuần (test được không cần render):
+ * - Lưu thất bại -> ở lại mode cũ, KHÔNG reset form, chỉ báo câu tiếng
+ *   Việt (N2). Handler dùng nhánh này khi setter reject.
+ * - Lưu thành công -> reset form + lỗi cũ; mode = mode mà effect sẽ suy
+ *   lại khi setupStatus của máy chủ MỚI về (cùng hàm nextAuthGateMode).
+ *   Handler KHÔNG set mode từ plan này ngay lúc đổi — status.data lúc đó
+ *   vẫn là của máy chủ cũ, mode phải chờ status mới (xem handleServerChange).
+ */
+export function resolveServerSwitch(
+  current: AuthGateMode,
+  status: AuthSetupStatus | undefined,
+  saveSucceeded: boolean,
+): ServerSwitchPlan {
+  if (!saveSucceeded) {
+    return { mode: current, resetForm: false, error: SERVER_SWITCH_SAVE_ERROR_MESSAGE };
+  }
+  return { mode: nextAuthGateMode(current, status), resetForm: true, error: "" };
+}
+
 export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { refreshState } = useStore();
+  // Chọn máy chủ (ticket 03): lựa chọn + setter từ layout (context).
+  // Đặt ở đây — trước mọi return sớm — vì là hook.
+  const { selectedServer, setSelectedServer } = useServerSelect();
+  const [switchingServer, setSwitchingServer] = useState(false);
+  const [serverError, setServerError] = useState("");
   const status = trpc.auth.setupStatus.useQuery(undefined);
   const meLocal = trpc.auth.meLocal.useQuery(undefined, { enabled: false, retry: false });
   const [user, setUser] = useState<Auth.InternalUser | null>(null);
@@ -166,7 +251,11 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
     return () => clearInterval(t);
   }, [pinLockedUntil]);
 
-  useEffect(() => { if (status.data && !status.data.configured) setMode("setup"); }, [status.data]);
+  useEffect(() => {
+    if (!status.data) return;
+    const data = status.data;
+    setMode((m) => nextAuthGateMode(m, data));
+  }, [status.data]);
   if (!ready || status.isLoading) return <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}><ActivityIndicator color={colors.primary} /></View>;
 
   // Đăng xuất 1 tài khoản: revoke token hiện tại + xóa tài khoản đó khỏi
@@ -293,6 +382,47 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
     return <ScrollView style={{ flex: 1, backgroundColor: LOGIN_BG }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24, maxWidth: 520, width: "100%", alignSelf: "center" }}><Text style={{ fontSize: 28, fontWeight: "800", color: LOGIN_TEXT }}>Nhập mã PIN</Text><Text style={{ marginTop: 6, color: LOGIN_MUTED }}>Mở khóa: {pinTargetUser.displayName} ({pinTargetUser.username} · {pinTargetUser.role})</Text><View style={{ marginTop: 20, padding: 16, borderWidth: 1, borderRadius: 14, borderColor: LOGIN_BORDER, backgroundColor: LOGIN_SURFACE }}><View style={{ flexDirection: "row", gap: 10, justifyContent: "center", marginTop: 6 }}>{[0, 1, 2, 3].map((i) => <View key={i} style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: i < pinDigits.length ? colors.primary : LOGIN_BORDER }} />)}</View><TextInput value={pinDigits} onChangeText={onPinInput} placeholder="••••" placeholderTextColor={LOGIN_MUTED} secureTextEntry keyboardType="number-pad" maxLength={4} autoFocus autoCapitalize="none" editable={!pinBusy && lockLeft <= 0} style={{ borderWidth: 1, borderColor: LOGIN_BORDER, borderRadius: 10, padding: 12, marginTop: 14, backgroundColor: LOGIN_INPUT, color: LOGIN_TEXT, textAlign: "center", fontSize: 18, letterSpacing: 8 }} /><Text style={{ color: colors.error, marginTop: 10 }}>{pinError}</Text>{lockLeft > 0 ? <Text style={{ color: colors.error, marginTop: 4 }}>Nhập sai nhiều lần. Thử lại sau {Math.ceil(lockLeft / 1000)} giây</Text> : null}<Pressable disabled={pinBusy || lockLeft > 0} onPress={() => void submitPin(pinDigits)} style={{ marginTop: 14, padding: 14, borderRadius: 10, backgroundColor: colors.primary, opacity: pinBusy || lockLeft > 0 ? 0.65 : 1 }}><Text style={{ color: "#fff", textAlign: "center", fontWeight: "800" }}>{pinBusy ? "Đang kiểm tra..." : "Mở khóa"}</Text></Pressable><View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 14 }}><Pressable onPress={() => void logoutCurrent()}><Text style={{ color: colors.primary }}>Quên PIN?</Text></Pressable><Pressable onPress={() => { setPinTarget(null); setPinDigits(""); setPinError(""); setView("switcher"); }}><Text style={{ color: colors.primary }}>Đổi tài khoản ›</Text></Pressable></View>{pinTarget ? <Pressable onPress={() => { setPinTarget(null); setPinDigits(""); setPinError(""); }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>‹ Quay lại</Text></Pressable> : null}</View></ScrollView>;
   }
 
+  // Đổi máy chủ trên cửa chưa đăng nhập (ticket 03):
+  // lưu lựa chọn (setter của layout tạo lại client + QueryClient, VÀ
+  // layout remount gate bằng key={selectedServer} — ticket 04: chỉ tạo
+  // lại client thì observer useQuery đã mount KHÔNG phát lại request,
+  // remount mới làm setupStatus đọc lại từ máy chủ mới) -> effect suy
+  // lại mode -> reset form + lỗi cũ. Đổi qua lại nhiều lần không kẹt.
+  // LƯU Ý N2: setter reject (storage lỗi) -> ở lại máy chủ cũ, giữ
+  // nguyên form/mode, chỉ báo câu tiếng Việt (resolveServerSwitch,
+  // nhánh saveSucceeded=false); không reset gì, không đổi mode.
+  const handleServerChange = async (next: ServerId) => {
+    if (next === selectedServer || switchingServer) return;
+    setSwitchingServer(true);
+    setServerError("");
+    let saved = true;
+    try {
+      await setSelectedServer(next);
+    } catch {
+      saved = false;
+    }
+    const plan = resolveServerSwitch(mode, status.data, saved);
+    if (!plan.resetForm) {
+      setServerError(plan.error);
+      setSwitchingServer(false);
+      return;
+    }
+    setForm({ username: "", password: "", pin: "" });
+    setSales({ username: "", displayName: "Nhân viên bán hàng", password: "", pin: "" });
+    setError("");
+    setNotice("");
+    setSwitchingServer(false);
+    // Mode: KHÔNG set từ plan.mode ở đây — status.data lúc này vẫn là
+    // của máy chủ cũ; layout remount gate (key={selectedServer}) nên
+    // observer setupStatus mount mới trên client mới, effect trên
+    // status.data suy lại mode bằng nextAuthGateMode (cùng hàm mà
+    // resolveServerSwitch dùng). Lưu thất bại (N2) thì state lựa chọn
+    // không đổi -> key không đổi -> không remount, đã return ở trên.
+  };
+  const serverEntries = getServerEntries();
+  const selectedServerLabel =
+    serverEntries.find((e) => e.id === selectedServer)?.label ?? "Máy chủ thật";
+
   const loginPending = submitting || login.isPending;
   const submitLogin = async () => { if (loginPending) return; setSubmitting(true); try { setError(""); const result = await login.mutateAsync(form); await Auth.setLocalSessionToken(result.token); await Auth.setLocalUserInfo(result.user); const accounts = upsertSavedAccount(await Auth.getSavedAccounts(), result.user); await Auth.setSavedAccounts(accounts); await Auth.setSavedTokens(setSavedToken(await Auth.getSavedTokens(), result.user.username, result.token)); setSavedAccounts(accounts); setUser(result.user); setLocked(false); setView("app"); setPinTarget(null); /* Token đã lưu xong mới nạp dữ liệu (header tRPC đọc token theo từng request) — không thì Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null. Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số. */ void refreshState(); } catch (e) { setError(e instanceof Error ? e.message : "Đăng nhập thất bại"); } finally { setSubmitting(false); } };
   const submitSetup = async () => { try { setError(""); await setup.mutateAsync({ admin: { ...form, displayName: "Quản trị viên" }, sales }); setMode("login"); setForm({ username: form.username, password: "", pin: "" }); } catch (e) { setError(e instanceof Error ? e.message : "Không thể khởi tạo tài khoản"); } };
@@ -301,5 +431,5 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   // đăng nhập với tên tài khoản điền sẵn, đăng nhập bằng mật khẩu cũ + PIN mới.
   const submitMigrate = async () => { if (submitting || migrate.isPending) return; setSubmitting(true); try { setError(""); setNotice(""); const result = await migrate.mutateAsync(form); setMode("login"); setForm({ username: result.username, password: "", pin: "" }); setNotice("Đã chuyển tài khoản qua máy chủ mới. Đăng nhập bằng mật khẩu cũ và PIN mới vừa đặt."); } catch (e) { setError(e instanceof Error ? e.message : "Không thể chuyển tài khoản cũ"); } finally { setSubmitting(false); } };
   const input = (key: keyof typeof form) => <Field value={form[key]} onChangeText={(v: string) => setForm((x) => ({ ...x, [key]: v }))} placeholder={mode === "migrate" ? (key === "pin" ? "PIN 4 số mới" : key === "password" ? "Mật khẩu cũ (máy chủ cũ)" : "Tên đăng nhập cũ") : key === "pin" ? "PIN 4 số" : key === "password" ? "Mật khẩu (tối thiểu 8 ký tự)" : "Tên đăng nhập"} secureTextEntry={key !== "username"} keyboardType={key === "pin" ? "number-pad" : "default"} autoCapitalize="none" autoCorrect={false} />;
-  return <ScrollView style={{ flex: 1, backgroundColor: LOGIN_BG }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24, maxWidth: 520, width: "100%", alignSelf: "center" }}><Text style={{ fontSize: 28, fontWeight: "800", color: LOGIN_TEXT }}>Tiệm Máy</Text><Text style={{ marginTop: 6, color: LOGIN_MUTED }}>{mode === "setup" ? "Khởi tạo đúng 2 tài khoản nội bộ" : mode === "migrate" ? "Chuyển tài khoản cũ (máy chủ cũ) qua máy chủ mới" : "Đăng nhập nội bộ"}</Text>{status.data?.unavailable ? <Text style={{ marginTop: 12, padding: 12, borderRadius: 10, backgroundColor: "#FEF3C7", color: "#92400E" }}>Máy chủ chưa hoàn tất migration đăng nhập. Vui lòng chạy migration auth trên Render rồi bấm Làm mới.</Text> : null}<View style={{ marginTop: 20, padding: 16, borderWidth: 1, borderRadius: 14, borderColor: LOGIN_BORDER, backgroundColor: LOGIN_SURFACE }}><Text style={{ fontWeight: "800", color: LOGIN_TEXT }}>{mode === "setup" ? "ADMIN" : mode === "migrate" ? "Tài khoản cũ" : "Tài khoản"}</Text>{input("username")}{input("password")}{input("pin")}{mode === "migrate" ? <Text style={{ marginTop: 10, color: LOGIN_MUTED, fontSize: 13 }}>Mật khẩu cũ dùng để xác minh trên máy chủ cũ; sau khi chuyển, đăng nhập bằng mật khẩu cũ + PIN mới vừa đặt.</Text> : null}{mode === "setup" ? <><Text style={{ fontWeight: "800", color: LOGIN_TEXT, marginTop: 18 }}>SALES</Text><Field value={sales.username} onChangeText={(v: string) => setSales((x) => ({ ...x, username: v }))} placeholder="Tên đăng nhập SALES" autoCapitalize="none" /><Field value={sales.password} onChangeText={(v: string) => setSales((x) => ({ ...x, password: v }))} placeholder="Mật khẩu SALES" secureTextEntry autoCapitalize="none" autoCorrect={false} /><Field value={sales.pin} onChangeText={(v: string) => setSales((x) => ({ ...x, pin: v }))} placeholder="PIN SALES 4 số" secureTextEntry keyboardType="number-pad" /></> : null}<Text style={{ color: colors.error, marginTop: 10 }}>{error}</Text>{notice ? <Text style={{ color: "#15803D", marginTop: 10 }}>{notice}</Text> : null}<Pressable disabled={mode === "login" && loginPending} onPress={mode === "setup" ? submitSetup : mode === "migrate" ? submitMigrate : submitLogin} style={{ marginTop: 14, padding: 14, borderRadius: 10, backgroundColor: colors.primary, opacity: mode === "login" && loginPending ? 0.65 : 1 }}><Text style={{ color: "#fff", textAlign: "center", fontWeight: "800" }}>{mode === "setup" ? "Tạo tài khoản" : mode === "migrate" ? (submitting || migrate.isPending ? "Đang chuyển..." : "Chuyển tài khoản") : loginPending ? "Đang đăng nhập..." : "Đăng nhập"}</Text></Pressable>{mode === "migrate" ? <Pressable onPress={() => { setMode("login"); setError(""); }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>Đã có tài khoản, đăng nhập</Text></Pressable> : null}{status.data?.configured && mode === "login" ? <Pressable onPress={() => { setMode("migrate"); setError(""); setNotice(""); setForm({ username: "", password: "", pin: "" }); }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>Chuyển tài khoản cũ qua</Text></Pressable> : null}{status.data?.configured && mode !== "migrate" ? <Pressable onPress={() => setMode(mode === "login" ? "setup" : "login")}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>{mode === "login" ? "Thiết lập lại?" : "Đã có tài khoản, đăng nhập"}</Text></Pressable> : null}{savedAccounts.length > 0 && mode === "login" ? <Pressable onPress={async () => { const u = await Auth.getLocalUserInfo(); if (u) { setUser(u); setLocked(true); setPinTarget(null); setView("app"); } }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>‹ Quay lại tài khoản đã lưu</Text></Pressable> : null}</View></ScrollView>;
+  return <ScrollView style={{ flex: 1, backgroundColor: LOGIN_BG }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24, maxWidth: 520, width: "100%", alignSelf: "center" }}><Text style={{ fontSize: 28, fontWeight: "800", color: LOGIN_TEXT }}>Tiệm Máy</Text><Text style={{ marginTop: 6, color: LOGIN_MUTED }}>{mode === "setup" ? "Khởi tạo đúng 2 tài khoản nội bộ" : mode === "migrate" ? "Chuyển tài khoản cũ (máy chủ cũ) qua máy chủ mới" : "Đăng nhập nội bộ"}</Text>{/* Chọn máy chủ (ticket 03): đúng 2 lựa chọn cố định, phía trên thẻ form, chỉ trên màn chưa đăng nhập. Gọn: 2 ô cạnh nhau, URL chữ nhỏ. */}<View style={{ marginTop: 12 }}><Text style={{ color: LOGIN_MUTED, fontSize: 12, fontWeight: "700" }}>Máy chủ</Text><View style={{ flexDirection: "row", gap: 8, marginTop: 6 }}>{serverEntries.map((entry) => { const active = entry.id === selectedServer; return <Pressable key={entry.id} testID={`server-${entry.id}`} accessibilityRole="button" accessibilityState={{ selected: active, disabled: switchingServer }} disabled={switchingServer} onPress={() => void handleServerChange(entry.id)} style={{ flex: 1, paddingVertical: 10, paddingHorizontal: 10, borderWidth: 1, borderRadius: 10, borderColor: active ? colors.primary : LOGIN_BORDER, backgroundColor: active ? "#FFF7ED" : LOGIN_SURFACE, opacity: switchingServer ? 0.65 : 1 }}><Text style={{ fontWeight: "800", color: LOGIN_TEXT, fontSize: 13 }}>{entry.label}</Text><Text numberOfLines={2} style={{ marginTop: 2, color: LOGIN_MUTED, fontSize: 10 }}>{entry.url}</Text></Pressable>; })}</View>{serverError ? <Text style={{ color: colors.error, marginTop: 8 }}>{serverError}</Text> : null}{shouldShowServerUnreachable(status) ? <View style={{ marginTop: 10, padding: 12, borderRadius: 10, backgroundColor: "#FEF3C7" }}><Text style={{ color: "#92400E" }}>{serverUnreachableMessage(selectedServerLabel)}</Text><Pressable testID="server-retry" onPress={() => void status.refetch()} style={{ marginTop: 10, padding: 10, borderRadius: 8, backgroundColor: colors.primary }}><Text style={{ color: "#fff", textAlign: "center", fontWeight: "800" }}>Thử lại</Text></Pressable></View> : null}</View>{status.data?.unavailable ? <Text style={{ marginTop: 12, padding: 12, borderRadius: 10, backgroundColor: "#FEF3C7", color: "#92400E" }}>Máy chủ chưa hoàn tất migration đăng nhập. Vui lòng chạy migration auth trên Render rồi bấm Làm mới.</Text> : null}<View style={{ marginTop: 20, padding: 16, borderWidth: 1, borderRadius: 14, borderColor: LOGIN_BORDER, backgroundColor: LOGIN_SURFACE }}><Text style={{ fontWeight: "800", color: LOGIN_TEXT }}>{mode === "setup" ? "ADMIN" : mode === "migrate" ? "Tài khoản cũ" : "Tài khoản"}</Text>{input("username")}{input("password")}{input("pin")}{mode === "migrate" ? <Text style={{ marginTop: 10, color: LOGIN_MUTED, fontSize: 13 }}>Mật khẩu cũ dùng để xác minh trên máy chủ cũ; sau khi chuyển, đăng nhập bằng mật khẩu cũ + PIN mới vừa đặt.</Text> : null}{mode === "setup" ? <><Text style={{ fontWeight: "800", color: LOGIN_TEXT, marginTop: 18 }}>SALES</Text><Field value={sales.username} onChangeText={(v: string) => setSales((x) => ({ ...x, username: v }))} placeholder="Tên đăng nhập SALES" autoCapitalize="none" /><Field value={sales.password} onChangeText={(v: string) => setSales((x) => ({ ...x, password: v }))} placeholder="Mật khẩu SALES" secureTextEntry autoCapitalize="none" autoCorrect={false} /><Field value={sales.pin} onChangeText={(v: string) => setSales((x) => ({ ...x, pin: v }))} placeholder="PIN SALES 4 số" secureTextEntry keyboardType="number-pad" /></> : null}<Text style={{ color: colors.error, marginTop: 10 }}>{error}</Text>{notice ? <Text style={{ color: "#15803D", marginTop: 10 }}>{notice}</Text> : null}<Pressable disabled={mode === "login" && loginPending} onPress={mode === "setup" ? submitSetup : mode === "migrate" ? submitMigrate : submitLogin} style={{ marginTop: 14, padding: 14, borderRadius: 10, backgroundColor: colors.primary, opacity: mode === "login" && loginPending ? 0.65 : 1 }}><Text style={{ color: "#fff", textAlign: "center", fontWeight: "800" }}>{mode === "setup" ? "Tạo tài khoản" : mode === "migrate" ? (submitting || migrate.isPending ? "Đang chuyển..." : "Chuyển tài khoản") : loginPending ? "Đang đăng nhập..." : "Đăng nhập"}</Text></Pressable>{mode === "migrate" ? <Pressable onPress={() => { setMode("login"); setError(""); }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>Đã có tài khoản, đăng nhập</Text></Pressable> : null}{status.data?.configured && mode === "login" ? <Pressable onPress={() => { setMode("migrate"); setError(""); setNotice(""); setForm({ username: "", password: "", pin: "" }); }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>Chuyển tài khoản cũ qua</Text></Pressable> : null}{status.data?.configured && mode !== "migrate" ? <Pressable onPress={() => setMode(mode === "login" ? "setup" : "login")}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>{mode === "login" ? "Thiết lập lại?" : "Đã có tài khoản, đăng nhập"}</Text></Pressable> : null}{savedAccounts.length > 0 && mode === "login" ? <Pressable onPress={async () => { const u = await Auth.getLocalUserInfo(); if (u) { setUser(u); setLocked(true); setPinTarget(null); setView("app"); } }}><Text style={{ textAlign: "center", marginTop: 14, color: colors.primary }}>‹ Quay lại tài khoản đã lưu</Text></Pressable> : null}</View></ScrollView>;
 }

@@ -5,7 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
-import { Platform } from "react-native";
+import { Platform, ActivityIndicator, View } from "react-native";
 import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider } from "@/lib/theme-provider";
 import {
@@ -17,6 +17,13 @@ import {
 import type { EdgeInsets, Metrics, Rect } from "react-native-safe-area-context";
 
 import { trpc, createTRPCClient } from "@/lib/trpc";
+import {
+  ServerSelectContext,
+  loadSelectedServer,
+  saveSelectedServer,
+  type ServerId,
+  type ServerSelectContextValue,
+} from "@/lib/server-select";
 import { StoreProvider } from "@/lib/store-provider";
 import { initManusRuntime, subscribeSafeAreaInsets } from "@/lib/_core/manus-runtime";
 import { InternalAuthGate } from "@/components/internal-auth-gate";
@@ -35,6 +42,53 @@ export default function RootLayout() {
   const [insets, setInsets] = useState<EdgeInsets>(initialInsets);
   const [frame, setFrame] = useState<Rect>(initialFrame);
 
+  // Chọn máy chủ (11/12, đợt chon-may-chu-demo-1112): nạp lựa chọn đã lưu
+  // TRƯỚC khi tạo tRPC client — boot gate hiện spinner tới khi nạp xong,
+  // rồi mới tạo client + render cửa, để không gọi API nhầm máy chủ.
+  const [selectedServer, setSelectedServerState] = useState<ServerId>("real");
+  const [serverReady, setServerReady] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    loadSelectedServer()
+      .then((id) => {
+        if (!alive) return;
+        setSelectedServerState(id);
+        setServerReady(true);
+      })
+      .catch(() => {
+        // Không đọc được storage -> mặc định máy chủ thật, vẫn mở app.
+        if (alive) setServerReady(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Đổi máy chủ: lưu lựa chọn -> state đổi -> client + QueryClient tạo
+  // lại theo lựa chọn mới (useMemo bên dưới) VÀ <InternalAuthGate> remount
+  // theo key={selectedServer} (ticket 04, probe-01 NO-GO): chỉ tạo lại
+  // client là KHÔNG đủ — observer useQuery đã mount không phát lại
+  // request khi QueryClientProvider đổi client, nên status.data giữ
+  // nguyên của máy chủ cũ và effect [status.data] không suy lại mode.
+  // Remount gate -> observer mount mới trên client mới -> setupStatus
+  // phát lại tới máy chủ mới -> effect suy lại mode. Remount reset state
+  // nội bộ của gate (form/mode/user) — ĐÚNG với đổi máy chủ vì phiên là
+  // theo từng máy chủ; selector chỉ hiện trên màn chưa đăng nhập nên
+  // không mất trạng thái trong app. Lưu thất bại (N2): setter reject
+  // trước khi set state -> key không đổi -> không remount.
+  // Cửa (ticket 03) gọi qua context này.
+  const setSelectedServer = useCallback(async (serverId: ServerId) => {
+    const next = await saveSelectedServer(serverId);
+    setSelectedServerState(next);
+    return next;
+  }, []);
+
+  const serverSelectValue = useMemo<ServerSelectContextValue>(
+    () => ({ selectedServer, serverReady, setSelectedServer }),
+    [selectedServer, serverReady, setSelectedServer],
+  );
+
   // Initialize Manus runtime for cookie injection from parent container
   useEffect(() => {
     initManusRuntime();
@@ -51,8 +105,9 @@ export default function RootLayout() {
     return () => unsubscribe();
   }, [handleSafeAreaUpdate]);
 
-  // Create clients once and reuse them
-  const [queryClient] = useState(
+  // Create clients per selected server and recreate them when it changes —
+  // a new QueryClient means a fresh cache, so no data leaks across servers.
+  const queryClient = useMemo(
     () =>
       new QueryClient({
         defaultOptions: {
@@ -64,8 +119,9 @@ export default function RootLayout() {
           },
         },
       }),
+    [selectedServer],
   );
-  const [trpcClient] = useState(() => createTRPCClient());
+  const trpcClient = useMemo(() => createTRPCClient(selectedServer), [selectedServer]);
 
   // Ensure minimum 8px padding for top and bottom on mobile
   const providerInitialMetrics = useMemo(() => {
@@ -82,10 +138,11 @@ export default function RootLayout() {
 
   const content = (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      <ServerSelectContext.Provider value={serverSelectValue}>
       <trpc.Provider client={trpcClient} queryClient={queryClient}>
         <QueryClientProvider client={queryClient}>
           <StoreProvider>
-            <InternalAuthGate>
+            <InternalAuthGate key={selectedServer}>
               <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="inventory" />
@@ -100,10 +157,23 @@ export default function RootLayout() {
           </StoreProvider>
         </QueryClientProvider>
       </trpc.Provider>
+      </ServerSelectContext.Provider>
     </GestureHandlerRootView>
   );
 
   const shouldOverrideSafeArea = Platform.OS === "web";
+
+  // Boot gate: chưa nạp xong lựa chọn máy chủ thì chỉ hiện spinner,
+  // chưa tạo client, chưa render cửa (không gọi API nhầm máy chủ).
+  if (!serverReady) {
+    return (
+      <ThemeProvider>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <ActivityIndicator size="large" />
+        </View>
+      </ThemeProvider>
+    );
+  }
 
   if (shouldOverrideSafeArea) {
     return (

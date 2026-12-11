@@ -86,6 +86,17 @@ export const appRouter = router({
         await createInitialInternalUsers([{ ...input.admin, username: input.admin.username.trim().toLowerCase(), role: "ADMIN" }, { ...input.sales, username: input.sales.username.trim().toLowerCase(), role: "SALES" }]);
       } catch (error) {
         console.error("[InternalAuth] Setup failed", error);
+        // 11/12 (tao-tk-demo-1112): phân biệt "đã cấu hình rồi" với lỗi DB
+        // thật. createInitialInternalUsers throw plain Error "Internal
+        // authentication is already configured" khi máy chủ đã có tài khoản
+        // (internal-auth.ts:59) — màn setup chỉ dùng cho máy chủ mới 0 tài
+        // khoản, nên trên máy chủ đã cấu hình nút "Tạo tài khoản" không bao
+        // giờ chạy được; trả câu tiếng Việt đúng sự thật (CONFLICT, y quy
+        // ước toManageUsersError: tên đã tồn tại -> 409), không gán nhầm
+        // thành lỗi DB/migration. Lỗi DB thật mới giữ câu migration.
+        if (error instanceof Error && error.message === "Internal authentication is already configured") {
+          throw new TRPCError({ code: "CONFLICT", message: "Tài khoản đã được tạo rồi. Bấm 'Đã có tài khoản, đăng nhập'." });
+        }
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Cơ sở dữ liệu chưa sẵn sàng. Vui lòng chạy migration auth trên máy chủ." });
       }
       return { success: true } as const;

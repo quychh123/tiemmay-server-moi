@@ -2,7 +2,8 @@ import { createTRPCReact } from "@trpc/react-query";
 import { httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 import type { AppRouter } from "@/server/routers";
-import { getApiBaseUrl } from "@/constants/oauth";
+import { getApiBaseUrlFor } from "@/constants/oauth";
+import { getSelectedServerId, type ServerId } from "@/lib/server-select";
 import * as Auth from "@/lib/_core/auth";
 
 /**
@@ -16,13 +17,16 @@ export const trpc = createTRPCReact<AppRouter>();
 
 /**
  * Creates the tRPC client with proper configuration.
- * Call this once in your app's root layout.
+ * Call this once in your app's root layout — and again whenever the
+ * selected server changes (the layout recreates the client per server,
+ * so the URL is never baked once for both servers). The header reads the
+ * session token per request, from the key of the selected server.
  */
-export function createTRPCClient() {
+export function createTRPCClient(serverId: ServerId = getSelectedServerId()) {
   return trpc.createClient({
     links: [
       httpBatchLink({
-        url: `${getApiBaseUrl()}/api/trpc`,
+        url: `${getApiBaseUrlFor(serverId)}/api/trpc`,
         // tRPC v11: transformer MUST be inside httpBatchLink, not at root
         transformer: superjson,
         async headers() {
