@@ -491,10 +491,14 @@ export default function OrdersScreen() {
   const counts = useMemo(() => countRowsByGroup(allRowVms, groupTab), [allRowVms, groupTab]);
 
   // v6: 2 hàng chip tách riêng thanh toán và hoàn/hủy (đúng ảnh mẫu).
+  // 11/12 (an-no-phu-kien): đơn Nhóm 1 KHÔNG có khái niệm nợ — chip "Còn nợ"
+  // chỉ hiện ở tab Nhóm 2; tab Nhóm 1 chỉ còn Tất cả / Đã thu đủ.
   const paymentChips: Array<{ key: "all" | OrderStatus; label: string }> = [
     { key: "all", label: `Tất cả (${counts.all})` },
     { key: "paid", label: `Đã thu đủ (${counts.paid})` },
-    { key: "partial", label: `Còn nợ (${counts.partial})` },
+    ...(groupTab === 2
+      ? [{ key: "partial" as const, label: `Còn nợ (${counts.partial})` }]
+      : []),
   ];
   const refundChips: Array<{ key: "partialRefund" | OrderStatus; label: string }> = [
     { key: "partialRefund", label: `Hoàn 1 phần (${counts.partialRefund})` },
@@ -828,7 +832,7 @@ export default function OrdersScreen() {
                   key={row.key}
                   style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
                 >
-                  {/* v6: thẻ đơn theo ảnh mẫu — tên khách, tổng lớn, thanh tiến độ, 2 ô Đã thu/Còn nợ */}
+                  {/* v6: thẻ đơn theo ảnh mẫu — tên khách, tổng lớn, thanh tiến độ, ô Đã thu (+ ô nợ ở Nhóm 2) */}
                   <View style={styles.cardTop}>
                     <View style={{ flex: 1 }}>
                       <View style={styles.refRow}>
@@ -898,9 +902,13 @@ export default function OrdersScreen() {
                       Đã thanh toán{" "}
                       <Text style={{ color: colors.primary, fontWeight: "800" }}>{row.paidPercent}%</Text>
                     </Text>
-                    <Text style={{ color: colors.muted, fontSize: 12 }}>
-                      Còn nợ <Text style={{ color: colors.warning, fontWeight: "800" }}>{row.debtPercent}%</Text>
-                    </Text>
+                    {/* 11/12 (an-no-phu-kien): đơn Nhóm 1 KHÔNG có khái niệm
+                        nợ — vế % phải chỉ hiện cho Nhóm 2. */}
+                    {row.group === 2 ? (
+                      <Text style={{ color: colors.muted, fontSize: 12 }}>
+                        Còn nợ <Text style={{ color: colors.warning, fontWeight: "800" }}>{row.debtPercent}%</Text>
+                      </Text>
+                    ) : null}
                   </View>
 
                   <View style={styles.moneyBoxes}>
@@ -908,10 +916,14 @@ export default function OrdersScreen() {
                       <Text style={[styles.moneyBoxLabel, { color: colors.muted }]}>Đã thu</Text>
                       <Text style={[styles.moneyBoxVal, { color: colors.primary }]}>{formatVnd(row.paidTotal)}</Text>
                     </View>
-                    <View style={[styles.moneyBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
-                      <Text style={[styles.moneyBoxLabel, { color: colors.muted }]}>Còn nợ</Text>
-                      <Text style={[styles.moneyBoxVal, { color: colors.warning }]}>{formatVnd(row.balanceDue)}</Text>
-                    </View>
+                    {/* 11/12 (an-no-phu-kien): ô nợ chỉ hiện cho Nhóm 2;
+                        Nhóm 1 chỉ còn ô "Đã thu" (flex: 1 nên tự rộng full). */}
+                    {row.group === 2 ? (
+                      <View style={[styles.moneyBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                        <Text style={[styles.moneyBoxLabel, { color: colors.muted }]}>Còn nợ</Text>
+                        <Text style={[styles.moneyBoxVal, { color: colors.warning }]}>{formatVnd(row.balanceDue)}</Text>
+                      </View>
+                    ) : null}
                   </View>
 
                   {/* Lãi lần thu này + lãi lũy kế (10/12, hien-lai-lan-thu-1012):
@@ -952,8 +964,9 @@ export default function OrdersScreen() {
 
                   {/* Ngày hẹn trả + quá hạn (10/12, cong-thuc-van-hanh):
                       chỉ hiện khi còn nợ và có ngày hẹn; ngày hẹn KHÔNG tự
-                      sinh tiền — nợ chỉ giảm khi nhập Payment thật. */}
-                  {row.dueDate && row.balanceDue > 0 ? (
+                      sinh tiền — nợ chỉ giảm khi nhập Payment thật.
+                      11/12 (an-no-phu-kien): chỉ Nhóm 2 mới có khái niệm nợ. */}
+                  {row.group === 2 && row.dueDate && row.balanceDue > 0 ? (
                     <Text
                       style={{
                         color: row.daysOverdue > 0 ? colors.warning : colors.muted,
@@ -966,7 +979,9 @@ export default function OrdersScreen() {
                     </Text>
                   ) : null}
 
-                  {row.status === "partial" ? (
+                  {/* 11/12 (an-no-phu-kien): badge "Chưa thu đủ" là yếu tố nợ —
+                      chỉ Nhóm 2 mới hiện; nhánh "Đã hoàn" sau đó giữ nguyên. */}
+                  {row.status === "partial" && row.group === 2 ? (
                     <View style={{ flexDirection: "row" }}>
                       <View style={[styles.badge, { backgroundColor: colors.warning + "20", borderColor: colors.warning }]}>
                         <Text style={[styles.badgeText, { color: colors.warning }]}>• Chưa thu đủ</Text>
@@ -1168,9 +1183,13 @@ export default function OrdersScreen() {
           <Text style={[styles.footLine, { color: colors.foreground }]}>
             Đã thu đủ = <Text style={{ color: colors.muted }}>đã thu 100% tổng đơn.</Text>
           </Text>
-          <Text style={[styles.footLine, { color: colors.foreground }]}>
-            Còn nợ = <Text style={{ color: colors.muted }}>đã thu trước một phần, còn số dư phải thu.</Text>
-          </Text>
+          {/* 11/12 (an-no-phu-kien): dòng định nghĩa "Còn nợ" chỉ hiện ở tab
+              Nhóm 2 — tab Nhóm 1 không có khái niệm nợ. */}
+          {groupTab === 2 ? (
+            <Text style={[styles.footLine, { color: colors.foreground }]}>
+              Còn nợ = <Text style={{ color: colors.muted }}>đã thu trước một phần, còn số dư phải thu.</Text>
+            </Text>
+          ) : null}
           <Text style={[styles.footLine, { color: colors.foreground }]}>
             Hoàn 1 phần = <Text style={{ color: colors.muted }}>phát sinh trả hàng hoặc hoàn tiền sau bán.</Text>
           </Text>
@@ -1193,17 +1212,24 @@ export default function OrdersScreen() {
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>
               Thu thêm cho {payOrder ? `đơn ${payOrder.ref}` : payTicketRow?.ref}
             </Text>
-            <Text style={{ color: colors.muted, fontSize: 13 }}>
-              Còn nợ{" "}
-              {formatVnd(
-                payOrder
-                  ? computeOrderPaymentState(payOrder, dataset?.cash ?? []).debtAmount
-                  : payTicketRow?.balanceDue ?? 0,
-              )}
-              {payOrder && computeOrderPaymentState(payOrder, dataset?.cash ?? []).returnedItemAmount > 0
-                ? ` · Tổng sau trả hàng ${formatVnd(computeOrderPaymentState(payOrder, dataset?.cash ?? []).adjustedTotal)}`
-                : ""}
-            </Text>
+            {/* 11/12 (an-no-phu-kien): dòng số nợ chỉ hiện khi đơn là Nhóm 2
+                (hoặc dòng phiếu — luôn Nhóm 2); đơn Nhóm 1 không lộ số nợ. */}
+            {(!payOrder || classifyOrderGroup(payOrder) === 2) ? (
+              <Text style={{ color: colors.muted, fontSize: 13 }}>
+                Còn nợ{" "}
+                {formatVnd(
+                  payOrder
+                    ? computeOrderPaymentState(payOrder, dataset?.cash ?? []).debtAmount
+                    : payTicketRow?.balanceDue ?? 0,
+                )}
+              </Text>
+            ) : null}
+            {payOrder && computeOrderPaymentState(payOrder, dataset?.cash ?? []).returnedItemAmount > 0 ? (
+              <Text style={{ color: colors.muted, fontSize: 13 }}>
+                Tổng sau trả hàng{" "}
+                {formatVnd(computeOrderPaymentState(payOrder, dataset?.cash ?? []).adjustedTotal)}
+              </Text>
+            ) : null}
             <MoneyInput label="Số tiền thu" value={payAmt} onChangeValue={setPayAmt} />
             {payOrder &&
             payAmt >
