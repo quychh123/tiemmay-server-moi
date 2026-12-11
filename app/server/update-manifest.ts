@@ -37,10 +37,10 @@ export const TIEMMAY_APP_MANIFEST = {
   // download khớp size/sha256 (skill github_release_asset_replacement:
   // manifest sửa CUỐI, sau khi file đã có). null = chưa có bản Windows
   // quảng cáo -> app Windows rơi về đường web cũ (tải lại trang).
-  windowsVersionCode: 35,
-  windowsUrl: "https://github.com/quychh123/tiemmay-server-moi/releases/download/windows-vc35/TiemMay-Windows-VC35-Setup.exe",
-  windowsSize: 116645550,
-  windowsSha256: "c0b14da9637a03a08ab05e95dfb2914864726cc22182aff33082e418301d9175",
+  windowsVersionCode: 36,
+  windowsUrl: "https://github.com/quychh123/tiemmay-server-moi/releases/download/windows-vc36/TiemMay-Windows-VC36-Setup.exe",
+  windowsSize: 116650057,
+  windowsSha256: "dc2dface4ab504333a98357fe3a97d8b10ab47e777b52d1f090f3540aac8495f",
 } as const;
 
 export type TiemmayAppManifest = typeof TIEMMAY_APP_MANIFEST;
