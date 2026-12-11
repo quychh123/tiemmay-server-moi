@@ -22,9 +22,37 @@ import {
   computeCashbookSummary,
   formatDisplayDate,
   formatVnd,
+  type CashbookSummary,
   type CashCategory,
   type PaymentMethod,
+  type PeriodFilter,
 } from "@/shared/money-engine";
+
+// Ghi chú khi 2 chế độ tháng Sổ quỹ cho số giống nhau (10/12) — chữ Y NGUYÊN,
+// không sửa 1 từ. Chỉ hiện ở kỳ 1 tháng cụ thể, không hiện ở kỳ "Cả năm".
+export const MODES_EQUAL_NOTE =
+  "Tháng này 2 chế độ giống nhau vì chưa có khoản thu lệch tháng.";
+
+/** So 6 số trên thẻ tóm tắt (không so debtTotal: nợ toàn thời gian, không phụ thuộc kỳ). */
+export function cashbookModeSummariesEqual(a: CashbookSummary, b: CashbookSummary): boolean {
+  return (
+    a.openingBalance === b.openingBalance &&
+    a.thu === b.thu &&
+    a.chiCash === b.chiCash &&
+    a.endBalance === b.endBalance &&
+    a.vonBan === b.vonBan &&
+    a.profitNet === b.profitNet
+  );
+}
+
+/** Cổng hiện ghi chú: kỳ 1 tháng cụ thể + 2 mode giống hệt 6 số. */
+export function shouldShowModesEqualNote(
+  period: PeriodFilter,
+  a: CashbookSummary,
+  b: CashbookSummary,
+): boolean {
+  return period.month !== "all" && cashbookModeSummariesEqual(a, b);
+}
 
 export default function CashbookScreen() {
   const colors = useColors();
@@ -63,6 +91,17 @@ export default function CashbookScreen() {
     if (!dataset) return null;
     return computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, cashbookMode);
   }, [cashbookMode, dataset, period]);
+
+  // Summary của mode còn lại — chỉ để so 6 số với mode đang bật, không đổi
+  // summary hiển thị (vẫn chọn theo cashbookMode).
+  const otherModeSummary = useMemo(() => {
+    if (!dataset) return null;
+    const otherMode = cashbookMode === "collect" ? "order" : "collect";
+    return computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, otherMode);
+  }, [cashbookMode, dataset, period]);
+
+  const showModesEqualNote =
+    summary && otherModeSummary ? shouldShowModesEqualNote(period, summary, otherModeSummary) : false;
 
   async function handleAddCash() {
     await addManualCash({ kind, amount, method, category, note });
@@ -125,6 +164,12 @@ export default function CashbookScreen() {
             </Text>
           </Pressable>
         </View>
+
+        {showModesEqualNote ? (
+          <Text testID="modes-equal-note" style={{ color: colors.muted, fontSize: 12 }}>
+            {MODES_EQUAL_NOTE}
+          </Text>
+        ) : null}
 
         {summary ? (
           <>
