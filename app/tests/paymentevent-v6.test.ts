@@ -697,9 +697,11 @@ describe("v6 — backup/restore + merge không nhân đôi", () => {
 
 describe("v6 — store: checkout / thu thêm / hoàn / trả hàng", () => {
   async function makePartialOrder(total = 4_500_000, paid = 2_000_000) {
+    // Fixture dùng máy (may_iphone): phụ kiện/dịch vụ không được bán nợ
+    // (luật giảm giá giỏ hàng 11/12) nên đơn trả một phần phải là đơn máy.
     const prod = await upsertProduct({
       name: `TEST-PE-PROD-${total}-${paid}-${Date.now()}`,
-      kind: "phu_kien",
+      kind: "may_iphone",
       cost: 1_000_000,
       price: total,
       qty: 10,

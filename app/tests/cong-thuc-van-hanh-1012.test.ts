@@ -169,7 +169,7 @@ describe("công thức vận hành 10/12 — 10 test bắt buộc của prompt",
   it("3. thu tiếp 1.800.000đ qua store → 100%, nợ 0đ, tự sang Đã thu đủ", async () => {
     const prod = await upsertProduct({
       name: `TEST-CTVH-PROD-3-${Date.now()}`,
-      kind: "phu_kien",
+      kind: "may_iphone",
       cost: 1_000_000,
       price: 4_500_000,
       qty: 10,
@@ -195,7 +195,7 @@ describe("công thức vận hành 10/12 — 10 test bắt buộc của prompt",
   it("4. trả 0đ: nợ nguyên 4.500.000đ, không tạo dòng thu 0đ", async () => {
     const prod = await upsertProduct({
       name: `TEST-CTVH-PROD-4-${Date.now()}`,
-      kind: "phu_kien",
+      kind: "may_iphone",
       cost: 1_000_000,
       price: 4_500_000,
       qty: 10,
@@ -221,7 +221,7 @@ describe("công thức vận hành 10/12 — 10 test bắt buộc của prompt",
   it("5. chặn Payment làm tổng đã thu vượt tổng tiền", async () => {
     const prod = await upsertProduct({
       name: `TEST-CTVH-PROD-5-${Date.now()}`,
-      kind: "phu_kien",
+      kind: "may_iphone",
       cost: 1_000_000,
       price: 4_500_000,
       qty: 10,

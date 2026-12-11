@@ -8,7 +8,7 @@ import {
   addMonthsYmd,
   buildTicketOrderLinks,
   buildJournalEntries,
-  calcPhoneDiscount,
+  calcCartDiscount,
   computeOrderPaymentState,
   ensureOrderPaymentEventsForDataset,
   generateShortSku,
@@ -1088,12 +1088,28 @@ export async function checkoutOrder(input: {
     }
   }
 
-  // 2) Tính giảm giá CHỈ áp lên máy điện thoại
+  // 2) Tính giảm giá: giỏ có máy → CHỈ áp lên phần máy (giữ chính sách cũ);
+  //    giỏ không máy → áp lên toàn giỏ phụ kiện/dịch vụ (cơ sở = otherSubtotal).
+  //    Trường OrderDiscount.phoneSubtotal lưu CƠ SỞ tính giảm thực tế.
+  const discountBase = phoneSubtotal > 0 ? phoneSubtotal : otherSubtotal;
   const discount =
     input.discountMode && input.discountInput && input.discountInput > 0
-      ? calcPhoneDiscount(input.discountMode, input.discountInput, phoneSubtotal)
+      ? calcCartDiscount(input.discountMode, input.discountInput, discountBase)
       : undefined;
-  const total = Math.max(0, phoneSubtotal - (discount?.amount ?? 0) + otherSubtotal);
+  const total = Math.max(0, phoneSubtotal + otherSubtotal - (discount?.amount ?? 0));
+
+  // Tiền khách trả lần này (clamp 0..total, mặc định trả đủ).
+  const paidNow =
+    input.paidAmount === undefined ? total : Math.max(0, Math.min(total, toIntVnd(input.paidAmount)));
+
+  // Giỏ chỉ phụ kiện/dịch vụ (không máy, không dòng phiếu sửa): bắt buộc
+  // thanh toán đủ sau giảm giá, không ghi công nợ — chặn cả đường gọi API
+  // trực tiếp, không chỉ ẩn nút ở client. Đơn có máy HOẶC có phiếu vẫn
+  // được nợ theo luật hiện có (kể cả đường trả máy phiếu paidAmount = 0).
+  const hasTicketItem = orderItems.some((it) => it.ticketId);
+  if (phoneSubtotal <= 0 && !hasTicketItem && paidNow < total) {
+    throw new Error("Phụ kiện/dịch vụ phải thanh toán đủ sau khi giảm giá, không ghi công nợ.");
+  }
 
   // 3) Trừ tồn kho an toàn
   for (const [pid, qty] of needed) {
@@ -1110,8 +1126,6 @@ export async function checkoutOrder(input: {
   }
 
   // 4) Tạo đơn & dòng sổ quỹ theo số tiền THỰC THU
-  const paidNow =
-    input.paidAmount === undefined ? total : Math.max(0, Math.min(total, toIntVnd(input.paidAmount)));
   const isPartial = paidNow < total;
   const orderId = makeId("ord");
   const ref = makeOrderRef(state.orders);

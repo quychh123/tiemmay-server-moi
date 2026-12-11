@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -23,7 +23,7 @@ import { useStore } from "@/lib/store-provider";
 import {
   amountFromPercent,
   buildTransferContent,
-  calcPhoneDiscount,
+  calcCartDiscount,
   formatVnd,
   isPhoneKind,
   isProductSellable,
@@ -49,6 +49,34 @@ interface CartLine {
   cost: number;
   qty: number;
   warrantyId: string;
+}
+
+// Trạng thái UI của khối Giảm giá trong giỏ.
+export interface CartDiscountUiState {
+  noDiscount: boolean;
+  discountMode: DiscountMode;
+  discountMoney: number;
+  discountPercentText: string;
+}
+
+// Trạng thái giảm giá của giỏ mới — "Không giảm", số giảm = 0.
+// Dùng cho khởi tạo và cho "Xóa giỏ" (O1, 11/12): giỏ mới không mang
+// giảm giá của giỏ cũ.
+export const INITIAL_CART_DISCOUNT_UI_STATE: CartDiscountUiState = {
+  noDiscount: true,
+  discountMode: "money",
+  discountMoney: 0,
+  discountPercentText: "",
+};
+
+// Suy ra discount từ trạng thái UI giảm giá (dùng chung cho render + test O1).
+export function resolveCartDiscount(ui: CartDiscountUiState, discountBase: number) {
+  if (ui.noDiscount) return undefined;
+  const input =
+    ui.discountMode === "percent"
+      ? Number(ui.discountPercentText) || 0
+      : ui.discountMoney;
+  return calcCartDiscount(ui.discountMode, input, discountBase);
 }
 
 const SERVICE_PRESETS = [
@@ -89,9 +117,19 @@ export default function SalesScreen() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [note, setNote] = useState("");
   const [method, setMethod] = useState<PaymentMethod>("tien_mat");
-  const [discountMode, setDiscountMode] = useState<DiscountMode>("money");
-  const [discountMoney, setDiscountMoney] = useState(0);
-  const [discountPercentText, setDiscountPercentText] = useState("");
+  const [discountMode, setDiscountMode] = useState<DiscountMode>(
+    INITIAL_CART_DISCOUNT_UI_STATE.discountMode,
+  );
+  const [discountMoney, setDiscountMoney] = useState(
+    INITIAL_CART_DISCOUNT_UI_STATE.discountMoney,
+  );
+  const [discountPercentText, setDiscountPercentText] = useState(
+    INITIAL_CART_DISCOUNT_UI_STATE.discountPercentText,
+  );
+  // "Không giảm" là trạng thái UI (không lưu discount), không phải giá trị DiscountMode.
+  const [noDiscount, setNoDiscount] = useState(
+    INITIAL_CART_DISCOUNT_UI_STATE.noDiscount,
+  );
   const [partialMode, setPartialMode] = useState(false);
   const [paidNow, setPaidNow] = useState(0);
   const [dueDate, setDueDate] = useState("");
@@ -179,14 +217,31 @@ export default function SalesScreen() {
     [cart],
   );
 
-  const discount = useMemo(() => {
-    const input = discountMode === "percent" ? Number(discountPercentText) || 0 : discountMoney;
-    return calcPhoneDiscount(discountMode, input, phoneSubtotal);
-  }, [discountMode, discountMoney, discountPercentText, phoneSubtotal]);
+  // Cơ sở tính giảm: giỏ có máy → chỉ phần máy (giữ chính sách cũ);
+  // giỏ không máy → toàn giỏ phụ kiện/dịch vụ. Giỏ bán hàng không có
+  // dòng phiếu (CartLine không có ticketId) nên "chỉ PK/DV" = không máy.
+  const discountBase = phoneSubtotal > 0 ? phoneSubtotal : otherSubtotal;
+  const cartSubtotal = phoneSubtotal + otherSubtotal;
+  const isAccessoryOnly = phoneSubtotal === 0;
 
-  const grandTotal = Math.max(0, phoneSubtotal - (discount?.amount ?? 0) + otherSubtotal);
+  const discount = useMemo(
+    () =>
+      resolveCartDiscount(
+        { noDiscount, discountMode, discountMoney, discountPercentText },
+        discountBase,
+      ),
+    [noDiscount, discountMode, discountMoney, discountPercentText, discountBase],
+  );
+
+  const grandTotal = Math.max(0, cartSubtotal - (discount?.amount ?? 0));
   const effectivePaid = partialMode ? Math.min(grandTotal, paidNow) : grandTotal;
   const remainingDebt = Math.max(0, grandTotal - effectivePaid);
+
+  // Giỏ chỉ phụ kiện/dịch vụ không được ghi nợ: nếu giỏ đổi thành loại này
+  // trong lúc trả một phần đang bật thì tắt trả một phần (trả đủ grandTotal).
+  useEffect(() => {
+    if (isAccessoryOnly && partialMode) setPartialMode(false);
+  }, [isAccessoryOnly, partialMode]);
   const cartQtyCount = useMemo(() => cart.reduce((s, l) => s + l.qty, 0), [cart]);
 
   function addProductToCart(product: Product) {
@@ -267,17 +322,29 @@ export default function SalesScreen() {
   }
 
   function handleChangeDiscountMoney(val: number) {
+    setNoDiscount(false);
     setDiscountMode("money");
-    const clamped = Math.min(phoneSubtotal, Math.max(0, val));
+    const clamped = Math.min(discountBase, Math.max(0, val));
     setDiscountMoney(clamped);
-    setDiscountPercentText(phoneSubtotal > 0 ? String(percentFromAmount(clamped, phoneSubtotal)) : "");
+    setDiscountPercentText(discountBase > 0 ? String(percentFromAmount(clamped, discountBase)) : "");
   }
 
   function handleChangeDiscountPercent(txt: string) {
+    setNoDiscount(false);
     setDiscountMode("percent");
     setDiscountPercentText(txt);
     const pct = Math.min(100, Math.max(0, Number(txt.replace(",", ".")) || 0));
-    setDiscountMoney(amountFromPercent(pct, phoneSubtotal));
+    setDiscountMoney(amountFromPercent(pct, discountBase));
+  }
+
+  // O1 (11/12) — "Xóa giỏ" reset giảm giá về "Không giảm": giỏ mới không
+  // mang giảm giá của giỏ cũ (số giảm về 0).
+  function handleClearCart() {
+    setCart([]);
+    setNoDiscount(INITIAL_CART_DISCOUNT_UI_STATE.noDiscount);
+    setDiscountMode(INITIAL_CART_DISCOUNT_UI_STATE.discountMode);
+    setDiscountMoney(INITIAL_CART_DISCOUNT_UI_STATE.discountMoney);
+    setDiscountPercentText(INITIAL_CART_DISCOUNT_UI_STATE.discountPercentText);
   }
 
   async function handleCheckout() {
@@ -317,6 +384,7 @@ export default function SalesScreen() {
     bankQr.reset();
     setDiscountMoney(0);
     setDiscountPercentText("");
+    setNoDiscount(true);
     setPartialMode(false);
     setPaidNow(0);
     setDueDate("");
@@ -532,7 +600,7 @@ export default function SalesScreen() {
           Giỏ thanh toán ({cartQtyCount} món)
         </Text>
         {cart.length > 0 ? (
-          <Pressable onPress={() => setCart([])}>
+          <Pressable onPress={handleClearCart}>
             <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>Xóa giỏ</Text>
           </Pressable>
         ) : null}
@@ -618,16 +686,76 @@ export default function SalesScreen() {
             );
           })}
 
-          {phoneSubtotal > 0 ? (
+          {cart.length > 0 ? (
             <View style={[styles.subBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
               <Text style={[styles.miniLabel, { color: colors.foreground }]}>
-                Giảm giá riêng cho máy (Tổng máy: {formatVnd(phoneSubtotal)})
+                Giảm giá (
+                {phoneSubtotal > 0
+                  ? `chỉ tính trên phần máy, Tổng máy: ${formatVnd(phoneSubtotal)}`
+                  : `tính trên toàn giỏ, Tổng giỏ: ${formatVnd(otherSubtotal)}`}
+                )
               </Text>
               <View style={styles.twoCol}>
-                <View style={{ flex: 1 }}>
-                  <MoneyInput label="Giảm tiền (VNĐ)" value={discountMoney} onChangeValue={handleChangeDiscountMoney} />
+                {(
+                  [
+                    { key: "none", label: "Không giảm" },
+                    { key: "money", label: "Theo số tiền" },
+                    { key: "percent", label: "Theo %" },
+                  ] as const
+                ).map((opt) => {
+                  const active =
+                    opt.key === "none" ? noDiscount : !noDiscount && discountMode === opt.key;
+                  return (
+                    <Pressable
+                      key={opt.key}
+                      onPress={() => {
+                        if (opt.key === "none") {
+                          setNoDiscount(true);
+                        } else {
+                          setNoDiscount(false);
+                          setDiscountMode(opt.key);
+                        }
+                      }}
+                      style={[
+                        styles.methodBtn,
+                        {
+                          backgroundColor: active ? colors.foreground : colors.background,
+                          borderColor: active ? colors.foreground : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{ color: active ? colors.background : colors.foreground, fontWeight: "700", fontSize: 13 }}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {!noDiscount && discountMode === "money" ? (
+                <View style={styles.twoCol}>
+                  <View style={{ flex: 1 }}>
+                    <MoneyInput label="Giảm tiền (VNĐ)" value={discountMoney} onChangeValue={handleChangeDiscountMoney} />
+                  </View>
+                  <View style={{ width: 92, gap: 4 }}>
+                    <Text style={[styles.miniLabel, { color: colors.muted }]}>Giảm (%)</Text>
+                    <TextInput
+                      value={discountPercentText}
+                      onChangeText={handleChangeDiscountPercent}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor={colors.muted}
+                      style={[
+                        styles.smallInput,
+                        { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface },
+                      ]}
+                    />
+                  </View>
                 </View>
-                <View style={{ width: 92, gap: 4 }}>
+              ) : null}
+              {!noDiscount && discountMode === "percent" ? (
+                <View style={{ width: 120, gap: 4 }}>
                   <Text style={[styles.miniLabel, { color: colors.muted }]}>Giảm (%)</Text>
                   <TextInput
                     value={discountPercentText}
@@ -641,7 +769,7 @@ export default function SalesScreen() {
                     ]}
                   />
                 </View>
-              </View>
+              ) : null}
             </View>
           ) : null}
 
@@ -703,23 +831,25 @@ export default function SalesScreen() {
             })}
           </View>
 
-          <Pressable
-            onPress={() => {
-              setPartialMode((v) => !v);
-              if (!partialMode) setPaidNow(Math.round(grandTotal / 2));
-            }}
-            style={[
-              styles.toggleRow,
-              {
-                borderColor: partialMode ? colors.warning : colors.border,
-                backgroundColor: partialMode ? colors.warning + "18" : colors.background,
-              },
-            ]}
-          >
-            <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>
-              {partialMode ? "✓ Đang bật: Khách trả một phần (ghi nợ)" : "+ Khách trả một phần / ghi nợ"}
-            </Text>
-          </Pressable>
+          {!isAccessoryOnly ? (
+            <Pressable
+              onPress={() => {
+                setPartialMode((v) => !v);
+                if (!partialMode) setPaidNow(Math.round(grandTotal / 2));
+              }}
+              style={[
+                styles.toggleRow,
+                {
+                  borderColor: partialMode ? colors.warning : colors.border,
+                  backgroundColor: partialMode ? colors.warning + "18" : colors.background,
+                },
+              ]}
+            >
+              <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>
+                {partialMode ? "✓ Đang bật: Khách trả một phần (ghi nợ)" : "+ Khách trả một phần / ghi nợ"}
+              </Text>
+            </Pressable>
+          ) : null}
 
           {partialMode ? (
             <View style={{ gap: 8 }}>
@@ -743,28 +873,39 @@ export default function SalesScreen() {
           ) : null}
 
           <View style={[styles.summaryBox, { backgroundColor: "#1C2026" }]}>
+            <View style={styles.rowBetween}>
+              <Text style={{ color: "#9CA3AF", fontSize: 12 }}>Tạm tính</Text>
+              <Text style={{ color: "#D1D5DB", fontWeight: "700", fontSize: 13 }}>{formatVnd(cartSubtotal)}</Text>
+            </View>
             {discount ? (
               <View style={styles.rowBetween}>
-                <Text style={{ color: "#9CA3AF", fontSize: 12 }}>Giảm giá máy</Text>
+                <Text style={{ color: "#9CA3AF", fontSize: 12 }}>Giảm giá</Text>
                 <Text style={{ color: "#FBBF24", fontWeight: "700", fontSize: 13 }}>−{formatVnd(discount.amount)}</Text>
               </View>
             ) : null}
             <View style={styles.rowBetween}>
-              <Text style={{ color: "#D1D5DB", fontSize: 13, fontWeight: "600" }}>Tổng đơn</Text>
+              <Text style={{ color: "#D1D5DB", fontSize: 13, fontWeight: "600" }}>Tổng phải thu</Text>
               <Text style={styles.summaryTotal}>{formatVnd(grandTotal)}</Text>
             </View>
             <View style={styles.rowBetween}>
-              {isAdmin ? (
+              <Text style={{ color: "#9CA3AF", fontSize: 12 }}>Đã thu lần này</Text>
+              <Text style={{ color: "#4ADE80", fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+                {formatVnd(effectivePaid)}
+              </Text>
+            </View>
+            {!isAccessoryOnly ? (
+              <View style={styles.rowBetween}>
+                <Text style={{ color: "#9CA3AF", fontSize: 12 }}>Còn phải thu</Text>
+                <Text style={{ color: "#FBBF24", fontWeight: "700", fontSize: 13 }}>{formatVnd(remainingDebt)}</Text>
+              </View>
+            ) : null}
+            {isAdmin ? (
+              <View style={styles.rowBetween}>
                 <Text style={{ color: "#9CA3AF", fontSize: 11 }}>
                   Vốn {formatVnd(totalCost)} · Lời dự kiến {formatVnd(grandTotal - totalCost)}
                 </Text>
-              ) : (
-                <Text style={{ color: "#9CA3AF", fontSize: 11 }}>Tổng tiền khách trả</Text>
-              )}
-              <Text style={{ color: "#4ADE80", fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
-                Thu {formatVnd(effectivePaid)}
-              </Text>
-            </View>
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.twoCol}>

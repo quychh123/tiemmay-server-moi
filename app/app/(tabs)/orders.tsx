@@ -1187,7 +1187,7 @@ export default function OrdersScreen() {
               Nhóm 2 — tab Nhóm 1 không có khái niệm nợ. */}
           {groupTab === 2 ? (
             <Text style={[styles.footLine, { color: colors.foreground }]}>
-              Còn nợ = <Text style={{ color: colors.muted }}>đã thu trước một phần, còn số dư phải thu.</Text>
+              Còn nợ = <Text style={{ color: colors.muted }}>nợ đã xác nhận lúc trả tiền — trả thiếu hoặc chưa trả đồng nào lúc xác nhận thì phần thiếu thành nợ, còn số dư phải thu.</Text>
             </Text>
           ) : null}
           <Text style={[styles.footLine, { color: colors.foreground }]}>

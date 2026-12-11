@@ -168,9 +168,11 @@ async function makeFullOrder(total: number, qty = 1) {
   return { prod, order };
 }
 
-/** Đơn partial: tổng total, đã thu paid (qua checkout payNow). */
+/** Đơn partial: tổng total, đã thu paid (qua checkout payNow).
+ *  Fixture dùng máy (may_iphone): phụ kiện/dịch vụ không được bán nợ
+ *  (luật giảm giá giỏ hàng 11/12) nên đơn trả một phần phải là đơn máy. */
 async function makePartialOrder(total: number, paid: number) {
-  const { product: prod } = await upsertProduct({ name: "Cáp SF", kind: "phu_kien", cost: Math.round(total / 4), price: total, qty: 10 });
+  const { product: prod } = await upsertProduct({ name: "Cáp SF", kind: "may_iphone", cost: Math.round(total / 4), price: total, qty: 10 });
   const { order } = await checkoutOrder({
     items: [{ productId: prod.id, qty: 1, price: total, cost: prod.cost }],
     method: "tien_mat",

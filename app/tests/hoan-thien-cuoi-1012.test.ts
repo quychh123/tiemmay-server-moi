@@ -180,7 +180,7 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
   it("F2. trả 60% (2.700.000đ, vốn 3.000.000đ): nợ 1.800.000đ (40%), lãi lần thu −300.000đ, lãi lũy kế −300.000đ", async () => {
     const prod = await upsertProduct({
       name: `TEST-HTC-F2-${Date.now()}`,
-      kind: "phu_kien",
+      kind: "may_iphone",
       cost: 3_000_000,
       price: 4_500_000,
       qty: 10,
@@ -215,7 +215,7 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
   it("F3. thu nốt 40% (1.800.000đ): nợ 0đ, lãi lần thu +1.800.000đ, lãi lũy kế +1.500.000đ", async () => {
     const prod = await upsertProduct({
       name: `TEST-HTC-F3-${Date.now()}`,
-      kind: "phu_kien",
+      kind: "may_iphone",
       cost: 3_000_000,
       price: 4_500_000,
       qty: 10,
@@ -263,7 +263,7 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
   it("F5. chặn thu vượt + chặn Payment 0đ", async () => {
     const prod = await upsertProduct({
       name: `TEST-HTC-F5-${Date.now()}`,
-      kind: "phu_kien",
+      kind: "may_iphone",
       cost: 3_000_000,
       price: 4_500_000,
       qty: 10,
@@ -315,7 +315,7 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
   it("F7. hủy đơn chưa thu: hoàn kho đúng, không hoàn tiền giả", async () => {
     const prod = await upsertProduct({
       name: `TEST-HTC-F7-${Date.now()}`,
-      kind: "phu_kien",
+      kind: "may_iphone",
       cost: 1_000_000,
       price: 4_500_000,
       qty: 10,
@@ -326,10 +326,10 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
       paidAmount: 0,
     });
     const before = await loadStoreState();
-    expect(before.products.find((p) => p.id === prod.product.id)!.qty).toBe(9);
+    expect(before.products.find((p) => p.id === prod.product.id)!.qty).toBe(0); // máy chỉ có 1 chiếc
     const cancelled = await cancelOrder({ orderId: order.id, reason: "Khách đổi ý" });
     expect(cancelled.order.status).toBe("cancelled");
-    expect(cancelled.state.products.find((p) => p.id === prod.product.id)!.qty).toBe(10); // hoàn kho đúng
+    expect(cancelled.state.products.find((p) => p.id === prod.product.id)!.qty).toBe(1); // hoàn kho đúng
     expect(cancelled.order.refundEvents ?? []).toHaveLength(0); // không hoàn tiền giả
     expect(cancelled.state.cash.filter((c) => c.orderId === order.id && c.kind === "chi")).toHaveLength(0);
     const flow = computeOperatingFlowSummary([], [cancelled.order], [], cancelled.state.cash, PERIOD);

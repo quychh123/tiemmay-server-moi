@@ -45,8 +45,10 @@ describe("V6 pill gio: luat hien/an", () => {
     expect(salesSrc).toContain("cartQtyCount = useMemo(() => cart.reduce((s, l) => s + l.qty, 0), [cart])");
     expect(salesSrc).toContain("cartQtyCount > 0 && mobileStep === \"catalog\"");
     expect(salesSrc).toContain("Xóa giỏ");
-    // Nút "Xóa giỏ" gọi setCart([]) (onPress đặt trước chữ trong JSX).
-    expect(salesSrc).toMatch(/onPress=\{\(\) => setCart\(\[\]\)\}/);
+    // Nút "Xóa giỏ" gọi handleClearCart, và handleClearCart reset giỏ về
+    // rỗng (O1, 11/12: kèm reset giảm giá về "Không giảm").
+    expect(salesSrc).toContain("onPress={handleClearCart}");
+    expect(salesSrc).toMatch(/function handleClearCart\(\) \{[\s\S]*?setCart\(\[\]\)/);
     // Một state giỏ duy nhất: không có state riêng nào khác giữ số đếm pill.
     const cartStates = salesSrc.match(/const \[cart, setCart\] = useState<CartLine\[\]>\(\[\]\)/g);
     expect(cartStates).toHaveLength(1);

@@ -58,6 +58,10 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    // L1 (11/12): <input> web có min-content ~170px mặc định; không có
+    // minWidth 0 thì ô không co đủ trong hàng hẹp (390px) và đẩy hậu tố
+    // "đ" tràn khỏi inputBox. minWidth 0 cho phép TextInput co đúng.
+    minWidth: 0,
     fontSize: 15,
     fontWeight: "600",
     fontVariant: ["tabular-nums"],

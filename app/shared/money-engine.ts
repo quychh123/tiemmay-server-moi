@@ -742,12 +742,17 @@ export function resolveWarranty(id: string | undefined, kind: string, unitPrice:
   return { id: "none", months: 0, touch: false, label: "Không bảo hành" };
 }
 
-export function calcPhoneDiscount(
+/**
+ * Giảm giá chung trên một cơ sở (base) bất kỳ: có máy thì base là tổng máy,
+ * không máy thì base là toàn giỏ phụ kiện/dịch vụ. Cap theo base, % cap 100,
+ * VNĐ nguyên; trả undefined khi base/input <= 0.
+ */
+export function calcCartDiscount(
   mode: DiscountMode,
   input: number,
-  phoneSubtotal: number,
+  base: number,
 ): OrderDiscount | undefined {
-  const pt = Math.max(0, toIntVnd(phoneSubtotal));
+  const pt = Math.max(0, toIntVnd(base));
   if (pt <= 0 || !Number.isFinite(input) || input <= 0) return undefined;
   const amount =
     mode === "percent"
@@ -755,6 +760,14 @@ export function calcPhoneDiscount(
       : Math.min(pt, Math.trunc(input));
   if (amount <= 0) return undefined;
   return { mode, input, amount, phoneSubtotal: pt };
+}
+
+export function calcPhoneDiscount(
+  mode: DiscountMode,
+  input: number,
+  phoneSubtotal: number,
+): OrderDiscount | undefined {
+  return calcCartDiscount(mode, input, phoneSubtotal);
 }
 
 export function percentFromAmount(amount: number, total: number): number {
@@ -2824,6 +2837,13 @@ export function computeDebtSummary(
   let overlap = 0;
   for (const t of tickets) {
     if (t.status === "cancelled") continue;
+    // 11/12 (no-don-chua-tra-may): nợ phiếu chỉ xác nhận lúc khách trả tiền
+    // (ở giỏ thanh toán / lúc trả máy thu tiền). Phiếu chưa trả máy (sua_xong,
+    // dang_sua, nhan_may...) dù chưa thu đồng nào cũng chỉ là "chưa thanh
+    // toán", KHÔNG phải "còn nợ" — không cộng balanceDue vào tổng nợ.
+    // Không bắt buộc paymentModel === "debt": phiếu da_tra đời cũ trả thiếu
+    // nhưng chưa có trường này vẫn là nợ đã xác nhận qua việc trả máy.
+    if (t.status !== "da_tra") continue;
     // V7: nợ phiếu cũng không lọc theo tháng gốc (cùng luật với nợ đơn).
     const tSum = summarizeTicketPayment(t, orders, cash, linkMap);
     ticketDebt += tSum.balanceDue;
@@ -3477,7 +3497,11 @@ export function groupCustomers(
       });
       g.totalPaid += sum.paidTotal;
     }
-    if (sum.balanceDue > 0) {
+    // 11/12 (no-don-chua-tra-may, vòng 2): nợ phiếu ở Khách hàng cũng chỉ
+    // tính khi phiếu đã trả máy — cùng guard với computeDebtSummary.
+    // Phiếu sua_xong chờ trả máy & kết sổ chưa xác nhận nợ (chưa qua giỏ /
+    // trả máy thu tiền), không cộng balanceDue vào nợ khách.
+    if (t.status === "da_tra" && sum.balanceDue > 0) {
       g.debt += sum.balanceDue;
     }
   }

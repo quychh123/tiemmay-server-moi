@@ -140,8 +140,11 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
     const sales = appRouter.createCaller(SALES_CTX);
     const admin = appRouter.createCaller(ADMIN_CTX);
     // Đơn chưa thu tiền: SALES xóa được như cũ (quyền xóa đơn giữ nguyên).
+    // Đơn chưa thu phải là đơn máy: phụ kiện/dịch vụ không được bán nợ
+    // (luật giảm giá giỏ hàng 11/12) nên checkout 0đ dịch vụ bị chặn.
+    const unpaidPhone = await upsertProduct({ name: `${TAG}-MAY-UNPAID`, kind: "may_iphone", cost: 8_000_000, price: 10_000_000, qty: 1 });
     const unpaid = await admin.tiemmay.checkout({
-      items: [{ name: `${TAG} dich vu`, price: 1000, qty: 1 }],
+      items: [{ productId: unpaidPhone.product.id, qty: 1 }],
       customerName: TAG,
       method: "tien_mat",
       paidAmount: 0,
@@ -162,7 +165,7 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
     const st = await loadStoreState();
     expect(st.orders.some((o) => o.id === oid)).toBe(true);
     expect(st.cash.some((c) => c.orderId === oid)).toBe(true);
-    await stripTestRecords({ orderIds: [oid] });
+    await stripTestRecords({ orderIds: [oid], productIds: [unpaidPhone.product.id] });
   });
 
   it("QC-5: SALES chi sua duoc GIA BAN; tao moi mon bi chan", async () => {

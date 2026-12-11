@@ -90,18 +90,21 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     expect(blocked.orders.some((o) => o.id === soldAccessory.order.id)).toBe(true);
     expect(blocked.cash.some((c) => c.orderId === soldAccessory.order.id)).toBe(true);
     expect(blocked.products.find((p) => p.id === accessory.product.id)?.qty).toBe(3);
-    // Đường xóa hẳn + hoàn kho vẫn còn cho đơn CHƯA thu tiền: tạo đơn phụ
-    // kiện chưa thu (tồn 3 → 1), xóa hẳn được, tồn hoàn về 3.
+    // Đường xóa hẳn + hoàn kho vẫn còn cho đơn CHƯA thu tiền: tạo đơn máy
+    // chưa thu (máy chỉ được bán nợ nên checkout 0đ được; phụ kiện/dịch vụ
+    // thì không) — tồn 1 → 0, xóa hẳn được, tồn hoàn về 1.
+    const unpaidPhone = await upsertProduct({ name: "TEST-LK3-IP13-UNPAID", kind: "may_iphone", cost: 8_000_000, price: 10_000_000, qty: 1 });
     const unpaidAccessory = await checkoutOrder({
-      items: [{ productId: accessory.product.id, qty: 2 }],
+      items: [{ productId: unpaidPhone.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
     });
-    expect((await loadStoreState()).products.find((p) => p.id === accessory.product.id)?.qty).toBe(1);
+    expect((await loadStoreState()).products.find((p) => p.id === unpaidPhone.product.id)?.qty).toBe(0);
     const deleted = await deleteOrder({ orderId: unpaidAccessory.order.id });
     expect(deleted.state.orders.some((o) => o.id === unpaidAccessory.order.id)).toBe(false);
     expect(deleted.state.cash.some((c) => c.orderId === unpaidAccessory.order.id)).toBe(false);
-    expect(deleted.state.products.find((p) => p.id === accessory.product.id)?.qty).toBe(3);
+    expect(deleted.state.products.find((p) => p.id === unpaidPhone.product.id)?.qty).toBe(1);
+    expect(deleted.state.products.find((p) => p.id === unpaidPhone.product.id)?.status).toBe("trong_kho");
     expect(deleted.cashIds.length).toBe(0);
     // Don khac khong bi anh huong.
     expect(deleted.state.orders.some((o) => o.id === soldPhone.order.id)).toBe(true);
@@ -312,20 +315,22 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
   });
 
   it("LK3-7: deleteOrder tren don da huy CHUA thu tien khong hoan kho 2 lan", async () => {
-    const accessory = await upsertProduct({ name: "TEST-LK3-CXL", kind: "phu_kien", cost: 80_000, price: 180_000, qty: 5 });
+    // Đơn chưa thu phải là đơn máy: phụ kiện/dịch vụ không được bán nợ
+    // (luật giảm giá giỏ hàng 11/12) nên checkout 0đ phụ kiện bị chặn.
+    const accessory = await upsertProduct({ name: "TEST-LK3-CXL", kind: "may_iphone", cost: 8_000_000, price: 10_000_000, qty: 1 });
     const sold = await checkoutOrder({
       items: [{ productId: accessory.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
     });
-    expect(sold.state.products.find((p) => p.id === accessory.product.id)?.qty).toBe(4);
+    expect(sold.state.products.find((p) => p.id === accessory.product.id)?.qty).toBe(0);
     await cancelOrder({ orderId: sold.order.id, reason: "TEST-LK3 huy don" });
     const cancelled = await loadStoreState();
-    expect(cancelled.products.find((p) => p.id === accessory.product.id)?.qty).toBe(5);
+    expect(cancelled.products.find((p) => p.id === accessory.product.id)?.qty).toBe(1);
     expect(cancelled.orders.find((o) => o.id === sold.order.id)?.status).toBe("cancelled");
 
     const deleted = await deleteOrder({ orderId: sold.order.id });
-    expect(deleted.state.products.find((p) => p.id === accessory.product.id)?.qty).toBe(5);
+    expect(deleted.state.products.find((p) => p.id === accessory.product.id)?.qty).toBe(1);
     expect(deleted.state.orders.some((o) => o.id === sold.order.id)).toBe(false);
     // Don da huy van giu trong lich su truoc khi xoa han (khong mat som).
     expect(cancelled.orders.some((o) => o.id === sold.order.id)).toBe(true);
