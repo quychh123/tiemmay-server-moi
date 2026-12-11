@@ -172,7 +172,7 @@ describe("performAutomaticUpdate — nhánh web đi qua cầu Windows khi có hq
     expect(bridge.install).toHaveBeenCalledTimes(1);
   });
   it("web thường (không cầu) -> đường web cũ (fetch manifest)", async () => {
-    mockFetchJson(200, { ...MANIFEST_WIN24, version: "2026.12.09.0800" });
+    mockFetchJson(200, { ...MANIFEST_WIN24, version: "2026.12.12.0800" });
     const r = await performAutomaticUpdate();
     expect(r.status).toBe("web");
     if (r.status === "web") expect(r.newer).toBe(true);

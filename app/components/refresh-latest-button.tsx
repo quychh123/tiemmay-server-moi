@@ -1,11 +1,13 @@
 import React, { useState } from "react";
-import { Alert, Linking, Pressable, StyleSheet, Text } from "react-native";
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import {
   formatApkSize,
   getInstalledVersionInfo,
+  getWindowsUpdateBridge,
   performAutomaticUpdate,
   type ServerAppVersion,
+  type WindowsUpdateProgress,
 } from "@/lib/app-updates";
 
 interface RefreshLatestButtonProps {
@@ -40,6 +42,8 @@ export function RefreshLatestButton({
   onNativeRefresh,
 }: RefreshLatestButtonProps) {
   const [phase, setPhase] = useState<"idle" | "checking" | "downloading">("idle");
+  const [progress, setProgress] = useState<WindowsUpdateProgress | null>(null);
+  const [cancelRequested, setCancelRequested] = useState(false);
   const busy = syncing || phase !== "idle";
 
   function updateInfoText(server: {
@@ -78,8 +82,13 @@ export function RefreshLatestButton({
   async function handleRefresh() {
     if (busy) return;
     setPhase("checking");
+    setProgress(null);
+    setCancelRequested(false);
     try {
-      const result = await performAutomaticUpdate((p) => setPhase(p));
+      const result = await performAutomaticUpdate(
+        (p) => setPhase(p),
+        (p) => setProgress(p),
+      );
       // OTA đã cập nhật: app tự reload -> màn PIN -> bản mới. Dòng dưới chỉ
       // chạy được trong môi trường test khi reload bị mock.
       if (result.status === "updated") return;
@@ -92,6 +101,9 @@ export function RefreshLatestButton({
         );
         return;
       }
+      // Hủy tải là hành động của user, KHÔNG phải lỗi: chỉ về "Cập nhật",
+      // không hiện Alert lỗi, không làm mới dữ liệu.
+      if (result.status === "windows-cancelled") return;
       await onNativeRefresh();
       if (result.status === "up-to-date") {
         Alert.alert(
@@ -127,12 +139,35 @@ export function RefreshLatestButton({
       Alert.alert("Không kiểm tra được cập nhật", `${message}. Dữ liệu hiện tại đã được làm mới nếu có thể.`);
     } finally {
       setPhase("idle");
+      setProgress(null);
     }
   }
 
+  // Nút Hủy lúc đang tải (11/12): main đã hỗ trợ hq-update-cancel từ trước
+  // (dọn file dở) nhưng renderer chưa bao giờ gọi. Bấm Hủy -> install trả
+  // reason "cancelled" -> nút về "Cập nhật", bấm lại được ngay.
+  async function handleCancel() {
+    if (phase !== "downloading" || cancelRequested) return;
+    setCancelRequested(true);
+    const bridge = getWindowsUpdateBridge();
+    if (!bridge) return;
+    try {
+      await bridge.cancel();
+    } catch {
+      // Main đã nhận cờ hủy trước khi install trả về; lỗi gọi cầu ở đây
+      // không đổi được gì nên nuốt lặng, nút vẫn về "Cập nhật" ở finally.
+    }
+  }
+
+  // %/MB lúc tải (11/12): "Đang tải... 45% · 50,1 MB / 111,3 MB" (dùng lại
+  // formatApkSize). Chưa có tiến độ nào (mới bắt đầu) thì giữ nhãn cũ.
   const label =
     phase === "downloading"
-      ? "Đang tải bản mới..."
+      ? progress && progress.total
+        ? `Đang tải... ${Math.round((progress.received / progress.total) * 100)}% · ${formatApkSize(progress.received)} / ${formatApkSize(progress.total)}`
+        : progress
+          ? `Đang tải... ${formatApkSize(progress.received)}`
+          : "Đang tải bản mới..."
       : phase === "checking"
         ? "Đang kiểm tra..."
         : syncing
@@ -140,24 +175,45 @@ export function RefreshLatestButton({
           : "Cập nhật";
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Cập nhật — Kiểm tra và nhận bản mới nhất từ máy chủ"
-      disabled={busy}
-      onPress={() => void handleRefresh()}
-      style={({ pressed }) => [
-        styles.button,
-        { backgroundColor, borderColor, opacity: pressed || busy ? 0.65 : 1 },
-      ]}
-    >
-      <IconSymbol name="arrow.clockwise" size={16} color={color} />
-      <Text style={[styles.title, { color }]}>{label}</Text>
-      <Text style={[styles.hint, { color }]}>{"Kiểm tra bản mới từ máy chủ"}</Text>
-    </Pressable>
+    <View style={styles.wrap}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Cập nhật — Kiểm tra và nhận bản mới nhất từ máy chủ"
+        disabled={busy}
+        onPress={() => void handleRefresh()}
+        style={({ pressed }) => [
+          styles.button,
+          { backgroundColor, borderColor, opacity: pressed || busy ? 0.65 : 1 },
+        ]}
+      >
+        <IconSymbol name="arrow.clockwise" size={16} color={color} />
+        <Text style={[styles.title, { color }]}>{label}</Text>
+        <Text style={[styles.hint, { color }]}>{"Kiểm tra bản mới từ máy chủ"}</Text>
+      </Pressable>
+      {phase === "downloading" ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Hủy tải bản mới"
+          disabled={cancelRequested}
+          onPress={() => void handleCancel()}
+          style={({ pressed }) => [
+            styles.cancelButton,
+            { borderColor, opacity: pressed || cancelRequested ? 0.65 : 1 },
+          ]}
+        >
+          <Text style={[styles.cancelTitle, { color }]}>{cancelRequested ? "Đang hủy..." : "Hủy"}</Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
   button: {
     minHeight: 40,
     borderWidth: 1,
@@ -168,6 +224,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
+  cancelButton: {
+    minHeight: 40,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  cancelTitle: { fontSize: 12, fontWeight: "800" },
   title: { fontSize: 12, fontWeight: "800" },
   hint: { fontSize: 9, opacity: 0.72, maxWidth: 118 },
 });

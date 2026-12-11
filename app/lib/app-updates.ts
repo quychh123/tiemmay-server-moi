@@ -67,6 +67,14 @@ export interface ServerAppVersion {
  * Windows chỉ hiện "tải lại trang" (không đổi gì) — đó là lỗi đợt này
  * sửa: từ VC24, web gọi cầu này để tự tải + cài lặng lẽ + mở lại bản mới.
  */
+/** 1 tiến độ tải do main gửi (mỗi ≥ 200 ms) — cancelled/error là cờ phụ. */
+export interface WindowsUpdateProgress {
+  received: number;
+  total: number | null;
+  cancelled?: boolean;
+  error?: boolean;
+}
+
 export interface WindowsUpdateBridge {
   check: () => Promise<{
     ok: boolean;
@@ -80,7 +88,9 @@ export interface WindowsUpdateBridge {
   ) => Promise<{ ok: boolean; reason?: string }>;
   cancel: () => Promise<{ ok: boolean }>;
   getVersionCode: () => Promise<{ ok: boolean; versionCode?: number | null }>;
-  onProgress: (cb: (p: { received: number; total: number | null }) => void) => void;
+  onProgress: (cb: (p: WindowsUpdateProgress) => void) => void;
+  /** Gỡ listener tiến độ (vỏ mới có; vỏ cũ không có thì bỏ qua). */
+  offProgress?: (cb: (p: WindowsUpdateProgress) => void) => void;
 }
 
 export function getWindowsUpdateBridge(): WindowsUpdateBridge | null {
@@ -281,6 +291,27 @@ export function decideWindowsUpdatePath(input: {
 }
 
 /**
+ * Lý do lỗi từ vỏ Windows -> câu tiếng Việt hiện Alert (11/12, sửa lỗi
+ * nút Cập nhật Windows: không hiện mã thô như "timeout"/"sha256").
+ * "cancelled" KHÔNG có ở đây — hủy là hành động của user, không phải lỗi
+ * (performWindowsUpdate trả status "windows-cancelled", không throw).
+ */
+export function windowsUpdateErrorMessage(reason?: string): string {
+  switch (reason) {
+    case "timeout":
+      return "Mạng chậm hoặc bị ngắt khi tải bản mới. Kiểm tra lại mạng rồi bấm Cập nhật lại.";
+    case "size":
+      return "File tải về không đúng dung lượng. Kiểm tra lại mạng rồi bấm Cập nhật lại.";
+    case "sha256":
+      return "File tải về bị lỗi (không khớp mã kiểm tra). Kiểm tra lại mạng rồi bấm Cập nhật lại.";
+    case "launch":
+      return "Không chạy được bộ cài đặt Windows. Bấm Cập nhật lại để tải lại bản mới.";
+    default:
+      return "Không tải được bản cập nhật Windows. Kiểm tra lại mạng rồi bấm Cập nhật lại.";
+  }
+}
+
+/**
  * Luồng cập nhật Windows TỰ ĐỘNG trong app (09/12 — anh chốt "update 2 bản"):
  *  bấm Cập nhật -> cầu Electron kiểm tra manifest (cùng nguồn với OTA
  *  Android) -> có bản Windows mới thì TỰ tải Setup.exe -> vỏ cài lặng lẽ
@@ -293,6 +324,7 @@ export function decideWindowsUpdatePath(input: {
  */
 export async function performWindowsUpdate(
   onPhase?: (phase: "checking" | "downloading") => void,
+  onProgress?: (p: WindowsUpdateProgress) => void,
 ): Promise<AutomaticUpdateResult> {
   const bridge = getWindowsUpdateBridge();
   if (!bridge) {
@@ -302,6 +334,9 @@ export async function performWindowsUpdate(
   onPhase?.("checking");
   const checked = await bridge.check();
   if (!checked.ok || !checked.manifest) {
+    if (checked.reason === "timeout") {
+      throw new Error("Hết thời gian chờ máy chủ khi kiểm tra bản cập nhật Windows. Kiểm tra lại mạng rồi bấm Cập nhật lại.");
+    }
     throw new Error("Không kiểm tra được bản cập nhật Windows. Kiểm tra lại mạng rồi bấm Cập nhật lại.");
   }
   const server = normalizeServerVersion(checked.manifest);
@@ -322,10 +357,23 @@ export async function performWindowsUpdate(
     return { status: "web", newer: webChecked.newer, server: webChecked.server };
   }
   onPhase?.("downloading");
-  const res = await bridge.install(server.windowsUrl, server.windowsSize ?? null, server.windowsSha256 ?? null);
-  if (!res.ok) {
-    if (res.reason === "cancelled") throw new Error("Đã hủy tải bản cập nhật Windows.");
-    throw new Error("Không tải được bản cập nhật Windows. Kiểm tra lại mạng rồi bấm Cập nhật lại.");
+  // Hiện %/MB lúc tải (11/12): main đã gửi tiến độ mỗi ≥ 200 ms từ trước
+  // nhưng performWindowsUpdate chưa bao giờ đăng ký nhận. Gỡ listener sau
+  // khi xong (vỏ cũ không có offProgress thì bỏ qua, không crash).
+  const progressCb = (p: WindowsUpdateProgress) => {
+    if (!p.cancelled && !p.error) onProgress?.(p);
+  };
+  if (onProgress) bridge.onProgress(progressCb);
+  try {
+    const res = await bridge.install(server.windowsUrl, server.windowsSize ?? null, server.windowsSha256 ?? null);
+    if (!res.ok) {
+      // Hủy là hành động của user, KHÔNG phải lỗi: trả status riêng để nút
+      // chỉ về "Cập nhật", không hiện Alert lỗi.
+      if (res.reason === "cancelled") return { status: "windows-cancelled" };
+      throw new Error(windowsUpdateErrorMessage(res.reason));
+    }
+  } finally {
+    if (onProgress) bridge.offProgress?.(progressCb);
   }
   // Vỏ đã chạy bộ cài lặng lẽ + sẽ tự tắt app; dòng này chỉ tới được
   // trong test khi app.quit bị mock.
@@ -337,6 +385,7 @@ export type AutomaticUpdateResult =
   | { status: "up-to-date"; installed: InstalledVersionInfo }
   | { status: "native-required"; server: ServerAppVersion }
   | { status: "windows-updating"; server: ServerAppVersion }
+  | { status: "windows-cancelled" }
   | { status: "web"; newer: boolean; server: ServerAppVersion | null };
 
 /** 1 luật duy nhất chọn đường cập nhật (08/12, đợt VC17). */
@@ -389,11 +438,12 @@ export function decideUpdatePath(input: {
  */
 export async function performAutomaticUpdate(
   onPhase?: (phase: "checking" | "downloading") => void,
+  onProgress?: (p: WindowsUpdateProgress) => void,
 ): Promise<AutomaticUpdateResult> {
   if (Platform.OS === "web") {
     // Windows (vỏ Electron): tự tải + cài lặng lẽ qua cầu hqUpdate.
     // Web thường: không có cầu, tải lại trang là có bản mới.
-    if (getWindowsUpdateBridge()) return performWindowsUpdate(onPhase);
+    if (getWindowsUpdateBridge()) return performWindowsUpdate(onPhase, onProgress);
     const checked = await checkRenderAppVersion();
     return { status: "web", newer: checked.newer, server: checked.server };
   }
