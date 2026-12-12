@@ -70,15 +70,20 @@ describe("tab Giao dịch (điều hướng)", () => {
     // Tổng quan vẫn chỉ ADMIN (ẩn với SALES khi đã đọc xong role).
     expect(LAYOUT_SRC).toContain("href: hideAdminTab ? null : undefined");
     expect(LAYOUT_SRC).toContain("useIsAdmin");
-    // Tab bar vẫn hiện trên web (điều hướng web = tab bar, không có sidebar
-    // riêng): display:none CHỈ được nằm trong tabBarItemStyle của 2 tab ẩn
-    // (xẹp slot trống, probe 12/12: 23/23 PASS, 4 tab giãn đủ chiều rộng,
-    // bấm tab + push /orders + /cashbook vẫn chạy). Reference thêm
-    // display:none lên toàn bộ tab bar sẽ làm web mất điều hướng nên cấm:
-    // tabBarStyle không được chứa display, và toàn file chỉ có đúng 2 chỗ
-    // display:none (orders + cashbook).
-    expect(LAYOUT_SRC).not.toMatch(/tabBarStyle:\s*\{[^}]*display\s*:/);
+    // Tab bar vẫn hiện trên web ở mọi màn TRỪ Dashboard (Finance 5.0,
+    // 12/12: Dashboard web đã có sidebar riêng nên ẩn tab dưới ở màn index
+    // để khỏi trùng điều hướng; các màn khác trên web vẫn dùng tab bar).
+    // display:none CHỈ được ở đúng 3 chỗ: tabBarItemStyle của 2 tab ẩn
+    // (orders + cashbook, xẹp slot trống, probe 12/12: 23/23 PASS — 2 lần
+    // `display: "none"`) và tabBarStyle của màn index, và chỗ index PHẢI
+    // gắn với Platform.OS === "web" (ternary `? "none" : undefined` nên
+    // không đếm bằng regex `display: "none"`).
+    const tabBarStyleWithDisplay = LAYOUT_SRC.match(/tabBarStyle:\s*\{[^}]*display[^}]*\}/g) ?? [];
+    expect(tabBarStyleWithDisplay).toHaveLength(1);
+    expect(tabBarStyleWithDisplay[0]).toContain('Platform.OS === "web"');
     expect(LAYOUT_SRC.match(/display:\s*"none"/g)?.length ?? 0).toBe(2);
+    const indexBlock = LAYOUT_SRC.slice(LAYOUT_SRC.indexOf('name="index"'), LAYOUT_SRC.indexOf('name="sales"'));
+    expect(indexBlock).toContain('tabBarStyle: { display: Platform.OS === "web" ? "none" : undefined }');
   });
 });
 

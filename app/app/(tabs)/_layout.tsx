@@ -54,6 +54,11 @@ export default function TabLayout() {
           href: hideAdminTab ? null : undefined,
           title: "Tổng quan",
           tabBarIcon: ({ color }) => <IconSymbol size={23} name="house.fill" color={color} />,
+          // Web (Windows, Finance 5.0): Dashboard đã có sidebar riêng nên
+          // ẩn thanh tab dưới ở màn này để khỏi trùng điều hướng. Chỉ ẩn ở
+          // màn index (sidebar chỉ có ở Dashboard); các màn khác trên web
+          // vẫn dùng tab bar để điều hướng. Android giữ tab như cũ.
+          tabBarStyle: { display: Platform.OS === "web" ? "none" : undefined },
         }}
       />
       <Tabs.Screen

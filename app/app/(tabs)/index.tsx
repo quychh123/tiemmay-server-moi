@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import React, { useMemo } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,6 +18,7 @@ import {
   getInstalledVersionInfo,
 } from "@/lib/app-updates";
 import { ScreenContainer } from "@/components/screen-container";
+import { DashboardWeb } from "@/components/dashboard-web";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
@@ -45,6 +47,20 @@ export default function DashboardScreen() {
 
   const dash = flow?.dashboard ?? null;
   const cashbookCheck = flow?.cashbook ?? null;
+
+  // Chart Dashboard web (Finance 5.0, mẫu HTML 12/12): LUÔN 12 cột tháng
+  // của năm đang chọn — dùng đúng nguồn số tháng của kỳ "Cả năm" (cùng hàm
+  // computeOperatingFlowSummary, period month "all"), không dùng cột ngày
+  // khi chọn tháng cụ thể. Chỉ Dashboard web dùng (prop yearChart); nhánh
+  // native không đụng (không đọc yearChart).
+  const yearFlow = useMemo(() => {
+    if (!dataset) return null;
+    return computeOperatingFlowSummary(dataset.products, dataset.orders, dataset.tickets, dataset.cash, {
+      ...period,
+      month: "all",
+    });
+  }, [dataset, period]);
+  const yearChart = yearFlow?.dashboard?.chart ?? [];
 
   // Số mã quản tồn (cùng tập tính tiền Vốn/Giá trị bán: trừ cường lực +
   // SIM + dịch vụ). "60 mã" ở phím tắt là tổng mã trong kho.
@@ -131,6 +147,28 @@ export default function DashboardScreen() {
         </View>
       );
     });
+
+  // Web (Windows, Finance 5.0 — mẫu anh gửi 12/12): Dashboard mới có
+  // sidebar + hero + KPI + flow + chart + activity, số thật từ store.
+  // Đặt SAU mọi hook/memo để không đổi thứ tự hook; Android đi tiếp
+  // layout cũ bên dưới, không đụng.
+  if (Platform.OS === "web") {
+    return (
+      <AdminOnlyGate>
+        <DashboardWeb
+          dash={dash}
+          yearChart={yearChart}
+          reconciled={cashbookCheck?.reconciled ?? false}
+          lowStockCount={flow?.totals.lowStockCount ?? 0}
+          refundedTotal={flow?.totals.refundedTotal ?? 0}
+          storeName={dataset?.storeName || "Tiệm Máy"}
+          loading={loading}
+          syncing={syncing}
+          refreshState={refreshState}
+        />
+      </AdminOnlyGate>
+    );
+  }
 
   // Dashboard chứa lời/két/nợ/vốn kho nên chỉ ADMIN (AdminOnlyGate chặn
   // cả đường URL trực tiếp; tab Tổng quan cũng ẩn với SALES ở _layout).
