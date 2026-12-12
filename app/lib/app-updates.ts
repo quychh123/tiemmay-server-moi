@@ -29,7 +29,7 @@ function normalizeRenderUrl(input: string): string {
 // cập nhật): sort phụ kiện giữ vị trí (sortAccessoriesInPlace), hiện BẢN
 // trên Android, OTA lỗi không báo sai "mới nhất", Windows tự tải + cài
 // lặng lẽ qua cầu Electron (window.hqUpdate) = 2026.12.09.0727.
-export const APP_CODE_VERSION = "2026.12.12.1937";
+export const APP_CODE_VERSION = "2026.12.12.2140";
 
 // Manifest cập nhật nằm trên MÁY CHỦ MỚI (tiemmay-api), KHÔNG phải máy chủ
 // dữ liệu (renderConfig.baseUrl = máy chủ cũ 0749). Endpoint
