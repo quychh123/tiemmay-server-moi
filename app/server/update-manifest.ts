@@ -30,7 +30,7 @@ export const TIEMMAY_APP_MANIFEST = {
   // bundle web mới đã lên Render) — trước lúc đó web vẫn báo đúng "mới
   // nhất" vì bundle đang chạy cũng là bản cũ. Thiếu jsVersion thì app web
   // KHÔNG được báo "mới nhất" giả mà phải throw (xem checkWebJsVersion).
-  jsVersion: "2026.12.12.2140",
+  jsVersion: "2026.12.12.2341",
   display: "1.0.0 (VC16)",
   versionCode: 16,
   url: "https://expo.dev/artifacts/eas/NOXV8u4wUo_YO6aysrtUmtmpTqBp0lhkgHmrYC8WNPM.apk",
