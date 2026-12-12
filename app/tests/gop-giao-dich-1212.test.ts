@@ -45,9 +45,14 @@ describe("tab Giao dịch (điều hướng)", () => {
     expect(ordersBlock).toContain("tabBarButton: () => null");
     // Khong con option href (chu "href" trong comment giai thich khong tinh).
     expect(ordersBlock).not.toMatch(/^\s*href:/m);
+    // Slot flex:1 cua tab an phai xep (12/12: tabBarButton null chi go
+    // nut, wrapper van chiem 2/6 chieu rong -> 4 tab chi chiem 2/3, nhan
+    // bi cat o 390px). tabBarItemStyle display:none xep wrapper do.
+    expect(ordersBlock).toContain('tabBarItemStyle: { display: "none" }');
     const cashbookBlock = LAYOUT_SRC.slice(LAYOUT_SRC.indexOf('name="cashbook"'));
     expect(cashbookBlock).toContain("tabBarButton: () => null");
     expect(cashbookBlock).not.toMatch(/^\s*href:/m);
+    expect(cashbookBlock).toContain('tabBarItemStyle: { display: "none" }');
     expect(LAYOUT_SRC).toContain('name="orders"');
     expect(LAYOUT_SRC).toContain('name="cashbook"');
     expect(LAYOUT_SRC).not.toMatch(/^\s*href: null/m);
@@ -66,9 +71,14 @@ describe("tab Giao dịch (điều hướng)", () => {
     expect(LAYOUT_SRC).toContain("href: hideAdminTab ? null : undefined");
     expect(LAYOUT_SRC).toContain("useIsAdmin");
     // Tab bar vẫn hiện trên web (điều hướng web = tab bar, không có sidebar
-    // riêng; reference thêm display:none sẽ làm web mất điều hướng).
-    expect(LAYOUT_SRC).not.toContain('display: "none"');
-    expect(LAYOUT_SRC).not.toContain("display:'none'");
+    // riêng): display:none CHỈ được nằm trong tabBarItemStyle của 2 tab ẩn
+    // (xẹp slot trống, probe 12/12: 23/23 PASS, 4 tab giãn đủ chiều rộng,
+    // bấm tab + push /orders + /cashbook vẫn chạy). Reference thêm
+    // display:none lên toàn bộ tab bar sẽ làm web mất điều hướng nên cấm:
+    // tabBarStyle không được chứa display, và toàn file chỉ có đúng 2 chỗ
+    // display:none (orders + cashbook).
+    expect(LAYOUT_SRC).not.toMatch(/tabBarStyle:\s*\{[^}]*display\s*:/);
+    expect(LAYOUT_SRC.match(/display:\s*"none"/g)?.length ?? 0).toBe(2);
   });
 });
 

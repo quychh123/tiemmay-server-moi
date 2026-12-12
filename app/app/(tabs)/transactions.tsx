@@ -1,6 +1,7 @@
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
+import { ErrorBoundary } from "@/components/error-boundary";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer } from "@/components/screen-container";
@@ -20,32 +21,51 @@ import { useStore } from "@/lib/store-provider";
 // nút Sổ quỹ chỉ hiện khi roleLoaded && isAdmin (không lóe, không lộ SALES).
 // Sổ quỹ còn được AdminOnlyGate chặn ở chính cashbook.tsx nên SALES gõ
 // thẳng route vẫn không thấy số ADMIN; backend chặn vốn/lãi/số dư SALES.
+// Nút "Cập nhật" đọc store (syncing/refreshState) — tách thành component
+// con để lỗi store chỉ làm mất nút này (boundary fallback null), không làm
+// trắng cả màn. Trước đây useStore() nằm ngay thân TransactionsScreen nên
+// lỗi ở bất kỳ phần con phụ thuộc store nào cũng unmount cả màn (app chưa
+// có error boundary nào). (12/12, màn Giao dịch trắng trên Android thật
+// sau OTA VC40.)
+function TransactionsRefreshButton() {
+  const colors = useColors();
+  const { syncing, refreshState } = useStore();
+  return (
+    <RefreshLatestButton
+      color={colors.foreground}
+      borderColor={colors.border}
+      backgroundColor={colors.surface}
+      syncing={syncing}
+      onNativeRefresh={refreshState}
+    />
+  );
+}
+
 export default function TransactionsScreen() {
   const colors = useColors();
   const router = useRouter();
-  const { syncing, refreshState } = useStore();
   const { isAdmin, roleLoaded } = useIsAdmin();
   const showCashbook = roleLoaded && isAdmin;
 
   return (
     <ScreenContainer>
-      <ToastBanner />
+      <ErrorBoundary fallback={null}>
+        <ToastBanner />
+      </ErrorBoundary>
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.title, { color: colors.foreground }]}>Giao dịch</Text>
             <Text style={[styles.subtitle, { color: colors.muted }]}>Đơn hàng và dòng tiền trong cùng một khu vực</Text>
           </View>
-          <RefreshLatestButton
-            color={colors.foreground}
-            borderColor={colors.border}
-            backgroundColor={colors.surface}
-            syncing={syncing}
-            onNativeRefresh={refreshState}
-          />
+          <ErrorBoundary fallback={null}>
+            <TransactionsRefreshButton />
+          </ErrorBoundary>
         </View>
 
-        <PeriodBar />
+        <ErrorBoundary fallback={null}>
+          <PeriodBar />
+        </ErrorBoundary>
 
         <View style={[styles.tabBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Pressable

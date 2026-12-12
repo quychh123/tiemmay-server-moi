@@ -88,7 +88,12 @@ export default function TabLayout() {
           // web (probe 12/12: /orders hiện rồi bật về / ngay, cả dạng
           // "/(tabs)/orders" lẫn "/orders"). tabBarButton () => null chỉ ẩn
           // nút, route vẫn là tab thường nên push đi đúng.
+          // NHƯNG tabBarButton null chỉ gỡ nút, wrapper flex:1 của route vẫn
+          // còn -> 2 tab ẩn chiếm 2/6 chiều rộng (probe 12/12: 4 tab chỉ
+          // chiếm 2/3, 1/3 phải trống; nhãn Tổng quan/Bán nhanh bị cắt ở
+          // 390px). tabBarItemStyle display:none xẹp luôn wrapper đó.
           tabBarButton: () => null,
+          tabBarItemStyle: { display: "none" },
           title: "Đơn hàng",
           tabBarIcon: ({ color }) => <IconSymbol size={23} name="doc.text.fill" color={color} />,
         }}
@@ -100,6 +105,7 @@ export default function TabLayout() {
           // AdminOnlyGate trong cashbook.tsx chặn (SALES gõ thẳng route
           // cũng không vào được), không chỉ dựa vào ẩn tab.
           tabBarButton: () => null,
+          tabBarItemStyle: { display: "none" },
           title: "Sổ quỹ",
           tabBarIcon: ({ color }) => <IconSymbol size={23} name="banknote.fill" color={color} />,
         }}
