@@ -22,11 +22,14 @@ import {
   normalizeCuongLucType,
   normalizeLegacyFullyRefundedOrders,
   normalizeOrderPaymentStatusForDataset,
+  normalizeTicketMachine,
   orderRefundableAmount,
   productUnitCost,
   resolveWarranty,
   summarizeOrderPayment,
   summarizeTicketPayment,
+  ticketMachines,
+  ticketMachinesGrandTotals,
   ticketPartsCost,
   todayYmd,
   toIntVnd,
@@ -45,6 +48,7 @@ import {
   type RefundEvent,
   type RepairTicket,
   type StoreDataset,
+  type TicketMachine,
   type TicketPart,
   type TicketPaymentIntent,
   type TicketStatus,
@@ -1197,6 +1201,15 @@ export async function checkoutOrder(input: {
     } else {
       t.warrantyUntil = null;
     }
+    // 12/12 phiếu nhiều máy: BH từng máy theo BH riêng của máy;
+    // ticket-level = máy đầu.
+    if (Array.isArray(t.machines) && t.machines.length > 0) {
+      for (const m of t.machines) {
+        m.warrantyUntil =
+          m.warrantyMonths > 0 ? addMonthsYmd(ymd, m.warrantyMonths) : m.warrantyTest7 ? addDaysYmd(ymd, 7) : null;
+      }
+      t.warrantyUntil = t.machines[0].warrantyUntil ?? null;
+    }
     t.paymentMethod = input.method;
     t.method = input.method;
     if (isPartial) {
@@ -2003,8 +2016,29 @@ function assertExternalPartSale(
   }
 }
 
+/**
+ * Chuẩn hóa mảng machines thô từ client/router (12/12, phiếu nhiều máy).
+ * undefined/null → null (đường legacy). Mảng rỗng → lỗi (phiếu cần ≥1 máy).
+ * Máy nào thiếu model → lỗi tiếng Việt đúng số máy đó. Linh kiện thiếu id
+ * thì cấp id mới; id máy thiếu thì cấp id mới.
+ */
+function normalizeMachinesInput(raw: unknown): TicketMachine[] | null {
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw) || raw.length === 0) throw new Error("Phiếu cần có ít nhất một máy.");
+  const out: TicketMachine[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const m = normalizeTicketMachine(raw[i], makeId("tmc"));
+    if (!m) throw new Error(`Máy số ${i + 1}: vui lòng nhập đời máy.`);
+    for (const part of m.parts) {
+      if (!part.id) part.id = makeId("tp");
+    }
+    out.push(m);
+  }
+  return out;
+}
+
 export async function createRepairTicket(input: {
-  model: string;
+  model?: string;
   imei?: string;
   color?: string;
   customerName?: string;
@@ -2022,13 +2056,24 @@ export async function createRepairTicket(input: {
   warrantyTest7?: boolean;
   expectedReturnDate?: string | null;
   date?: string;
+  /** Đường phiếu nhiều máy (12/12): mảng máy thô; có machines thì bắt tên+SĐT + model từng máy, gộp trường tổng hợp từ mọi máy. */
+  machines?: unknown;
 }): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
   return withStoreLock(async () => {
     const state = structuredClone(await loadStoreState());
-    const model = String(input.model || "").trim();
+    // 12/12 phiếu nhiều máy: chuẩn hóa từng máy; thiếu model máy nào thì
+    // báo đúng số máy đó bằng tiếng Việt.
+    const machines = normalizeMachinesInput(input.machines);
+    if (machines) {
+      if (!String(input.customerName || "").trim()) throw new Error("Vui lòng nhập tên khách hàng.");
+      if (!String(input.customerPhone || "").trim()) throw new Error("Vui lòng nhập số điện thoại khách hàng.");
+    }
+    const model = machines ? machines[0].model : String(input.model || "").trim();
     if (!model) throw new Error("Vui lòng nhập đời máy.");
 
-    const parts: TicketPart[] = (input.parts ?? [])
+    const parts: TicketPart[] = machines
+      ? machines.flatMap((m) => m.parts)
+      : (input.parts ?? [])
       .filter((p) => String(p.name || "").trim().length > 0)
       .map((p) => {
         const isWarehouse = p.src === "kho" || (p.src !== "ngoai" && Boolean(p.productId));
@@ -2070,10 +2115,16 @@ export async function createRepairTicket(input: {
       needed.set(prod.id, cnt);
     }
 
-    const laborFee = Math.max(0, toIntVnd(input.laborFee));
+    const laborFee = machines ? ticketMachinesGrandTotals(machines).laborFee : Math.max(0, toIntVnd(input.laborFee));
     const partsSale = parts.reduce((s, p) => s + p.sale, 0);
-    const computedPrice = input.price !== undefined && input.price >= 0 ? toIntVnd(input.price) : partsSale + laborFee;
-    const ymd = isYmd(input.date) ? input.date : todayYmd();
+    // Đường machines: giá phiếu luôn = tổng từng máy (bỏ qua input.price);
+    // đường legacy giữ nguyên hành vi cũ.
+    const computedPrice = machines
+      ? partsSale + laborFee
+      : input.price !== undefined && input.price >= 0
+        ? toIntVnd(input.price)
+        : partsSale + laborFee;
+    const ymd = machines ? machines[0].date : isYmd(input.date) ? input.date : todayYmd();
 
     const ticket: RepairTicket = {
       id: makeId("tkt"),
@@ -2081,14 +2132,14 @@ export async function createRepairTicket(input: {
       createdAt: Date.now(),
       status: "nhan_may",
       model,
-      imei: String(input.imei || "").trim(),
+      imei: machines ? machines[0].imei : String(input.imei || "").trim(),
       color: String(input.color || "").trim(),
       customerName: String(input.customerName || "").trim(),
       customerPhone: String(input.customerPhone || "").trim(),
-      intake: String(input.intake || "").trim(),
+      intake: machines ? machines[0].intake : String(input.intake || "").trim(),
       note: String(input.note || "").trim(),
       partsNote: parts.map((p) => `${p.src === "kho" ? "[Kho]" : "[Ngoài]"} ${p.name}`).join(", "),
-      unlockPassword: String(input.unlockPassword || "").trim(),
+      unlockPassword: machines ? machines[0].unlockPassword : String(input.unlockPassword || "").trim(),
       conditionTags: input.conditionTags ?? [],
       accessories: input.accessories ?? [],
       repairDirection: input.repairDirection || "Sửa chữa",
@@ -2097,13 +2148,14 @@ export async function createRepairTicket(input: {
       costTotal: ticketPartsCost(parts),
       price: computedPrice,
       costBasisTotal: computedPrice,
-      warrantyMonths: Math.max(0, toIntVnd(input.warrantyMonths)),
-      warrantyTest7: Boolean(input.warrantyTest7),
+      warrantyMonths: machines ? machines[0].warrantyMonths : Math.max(0, toIntVnd(input.warrantyMonths)),
+      warrantyTest7: machines ? machines[0].warrantyTest7 : Boolean(input.warrantyTest7),
       warrantyUntil: null,
       returnDate: null,
       paidAt: null,
       expectedReturnDate: isYmd(input.expectedReturnDate) ? input.expectedReturnDate : null,
       method: "tien_mat",
+      machines: machines ?? undefined,
       rev: 1,
     };
 
@@ -2281,6 +2333,8 @@ export async function updateRepairTicket(input: {
   warrantyMonths?: number;
   warrantyTest7?: boolean;
   date?: string;
+  /** Đường phiếu nhiều máy (12/12): mảng máy thô; có machines thì gộp linh kiện mọi máy thành parts phẳng, chạy chung luật kiểm bên dưới. */
+  machines?: unknown;
 }): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
   return withStoreLock(async () => {
     const state = structuredClone(await loadStoreState());
@@ -2291,6 +2345,15 @@ export async function updateRepairTicket(input: {
     }
     if (ticket.status === "da_tra") {
       throw new Error("Phiếu đã trả máy và kết sổ không thể sửa danh sách linh kiện.");
+    }
+
+    // 12/12 phiếu nhiều máy: chuẩn hóa từng máy, gộp linh kiện mọi máy
+    // thành parts phẳng để chạy chung block kiểm (pin ≤1/phiếu, linh kiện
+    // kho, giá thay ngoài kho, tồn kho) bên dưới.
+    let machines: TicketMachine[] | null = null;
+    if (input.machines !== undefined) {
+      machines = normalizeMachinesInput(input.machines);
+      if (machines) input.parts = machines.flatMap((m) => m.parts);
     }
 
     if (input.model !== undefined) {
@@ -2366,6 +2429,26 @@ export async function updateRepairTicket(input: {
 
     if (input.laborFee !== undefined) {
       ticket.laborFee = Math.max(0, toIntVnd(input.laborFee));
+    }
+
+    if (machines) {
+      // Gộp trường tổng hợp từ mọi máy (model/IMEI/ngày/BH lấy từ máy đầu);
+      // parts/costTotal đã gộp qua input.parts ở block trên.
+      const first = machines[0];
+      const totals = ticketMachinesGrandTotals(machines);
+      ticket.machines = machines;
+      ticket.model = first.model;
+      ticket.imei = first.imei;
+      ticket.unlockPassword = first.unlockPassword;
+      ticket.intake = first.intake;
+      ticket.date = first.date;
+      ticket.laborFee = totals.laborFee;
+      ticket.warrantyMonths = first.warrantyMonths;
+      ticket.warrantyTest7 = first.warrantyTest7;
+    } else if (Array.isArray(ticket.machines) && ticket.machines.length > 0) {
+      // Sửa kiểu legacy trên phiếu đã có machines (client cũ): suy lại 1 máy
+      // từ trường tổng hợp để machines không lệch tiền/linh kiện.
+      ticket.machines = ticketMachines(ticket, { forceLegacy: true });
     }
 
     const partsSale = ticket.parts.reduce((s, p) => s + Math.max(0, toIntVnd(p.sale)), 0);
@@ -2449,6 +2532,15 @@ export async function updateRepairTicketStatus(input: {
         : ticket.warrantyTest7
           ? addDaysYmd(ymd, 7)
           : null;
+    // 12/12 phiếu nhiều máy: BH từng máy theo BH riêng của máy;
+    // ticket-level = máy đầu (giữ nguyên hiển thị đơn cũ).
+    if (Array.isArray(ticket.machines) && ticket.machines.length > 0) {
+      for (const m of ticket.machines) {
+        m.warrantyUntil =
+          m.warrantyMonths > 0 ? addMonthsYmd(ymd, m.warrantyMonths) : m.warrantyTest7 ? addDaysYmd(ymd, 7) : null;
+      }
+      ticket.warrantyUntil = ticket.machines[0].warrantyUntil ?? null;
+    }
 
     const existingSum = summarizeTicketPayment(ticket, state.orders, state.cash);
     const remaining = existingSum.balanceDue;

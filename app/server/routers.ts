@@ -66,6 +66,29 @@ const ticketStatusEnum = z.enum([
 ]);
 const cashCategoryEnum = z.enum(["operating", "inventory_purchase", "capital", "other"]);
 
+/** 1 máy trong phiếu nhiều máy (12/12, demo phiếu nhiều máy). */
+const ticketPartSchema = z.object({
+  id: z.string().optional(),
+  name: z.string(),
+  cost: z.number(),
+  sale: z.number(),
+  productId: z.string().nullable(),
+  src: z.string().optional(),
+});
+const ticketMachineSchema = z.object({
+  id: z.string().optional(),
+  model: z.string(),
+  imei: z.string().optional(),
+  unlockPassword: z.string().optional(),
+  intake: z.string().optional(),
+  date: z.string().optional(),
+  parts: z.array(ticketPartSchema).optional(),
+  laborFee: z.number().optional(),
+  warrantyMonths: z.number().int().optional(),
+  warrantyTest7: z.boolean().optional(),
+  warrantyUntil: z.string().nullable().optional(),
+});
+
 export const appRouter = router({
   system: systemRouter,
   auth: router({
@@ -371,7 +394,7 @@ export const appRouter = router({
     createTicket: internalProcedure
       .input(
         z.object({
-          model: z.string().min(1),
+          model: z.string().min(1).optional(),
           imei: z.string().optional(),
           color: z.string().optional(),
           customerName: z.string().optional(),
@@ -382,24 +405,15 @@ export const appRouter = router({
           conditionTags: z.array(z.string()).optional(),
           accessories: z.array(z.string()).optional(),
           repairDirection: z.string().optional(),
-          parts: z
-            .array(
-              z.object({
-                id: z.string().optional(),
-                name: z.string(),
-                cost: z.number(),
-                sale: z.number(),
-                productId: z.string().nullable(),
-                src: z.string().optional(),
-              }),
-            )
-            .optional(),
+          parts: z.array(ticketPartSchema).optional(),
           laborFee: z.number().optional(),
           price: z.number().optional(),
           warrantyMonths: z.number().int().optional(),
           warrantyTest7: z.boolean().optional(),
           expectedReturnDate: z.string().nullable().optional(),
           date: z.string().optional(),
+          // 12/12 phiếu nhiều máy: có machines thì model legacy không bắt buộc.
+          machines: z.array(ticketMachineSchema).optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
@@ -421,23 +435,14 @@ export const appRouter = router({
           intake: z.string().optional(),
           note: z.string().optional(),
           unlockPassword: z.string().optional(),
-          parts: z
-            .array(
-              z.object({
-                id: z.string().optional(),
-                name: z.string(),
-                cost: z.number(),
-                sale: z.number(),
-                productId: z.string().nullable(),
-                src: z.string().optional(),
-              }),
-            )
-            .optional(),
+          parts: z.array(ticketPartSchema).optional(),
           laborFee: z.number().optional(),
           price: z.number().optional(),
           warrantyMonths: z.number().int().optional(),
           warrantyTest7: z.boolean().optional(),
           date: z.string().optional(),
+          // 12/12 phiếu nhiều máy.
+          machines: z.array(ticketMachineSchema).optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {

@@ -221,6 +221,29 @@ export interface TicketPart {
   src?: string;
 }
 
+/**
+ * Một máy trong phiếu tiếp nhận nhiều máy (12/12, demo phiếu nhiều máy):
+ * 1 phiếu · 1 khách · nhiều máy độc lập. Mỗi máy có model/IMEI/mật khẩu/
+ * tình trạng/ngày nhận, linh kiện, tiền công, bảo hành và tổng tiền riêng.
+ * Phiếu cũ không có `machines` thì `ticketMachines()` suy ra đúng 1 máy từ
+ * trường legacy (model/imei/parts/laborFee/warranty/date) — không vỡ dữ
+ * liệu cũ. Trường tổng hợp trên phiếu (parts/laborFee/price/costTotal)
+ * vẫn là nguồn thật duy nhất của tiền: gộp từ mọi máy.
+ */
+export interface TicketMachine {
+  id: string;
+  model: string;
+  imei: string;
+  unlockPassword: string;
+  intake: string;
+  date: string; // ngày tiếp nhận từng máy YYYY-MM-DD
+  parts: TicketPart[];
+  laborFee: number;
+  warrantyMonths: number;
+  warrantyTest7: boolean;
+  warrantyUntil?: string | null;
+}
+
 export interface RepairTicket {
   id: string;
   date: string; // ngày nhận YYYY-MM-DD
@@ -275,7 +298,118 @@ export interface RepairTicket {
   remainingAmount?: number;
   retainedAmount?: number;
   refundedParts?: Array<{ productId: string | null; name: string; qty: number; note?: string }>;
+  /**
+   * Nhiều máy trên 1 phiếu (12/12, demo phiếu nhiều máy). Phiếu cũ không có
+   * trường này → đọc qua `ticketMachines()` (suy ra 1 máy từ trường legacy).
+   * Trường tổng hợp (parts/laborFee/price/costTotal/model/imei/...) trên
+   * phiếu vẫn là gộp từ mọi máy — mọi logic tiền/kho/đơn/nợ chạy trên đó.
+   */
+  machines?: TicketMachine[];
   rev: number;
+}
+
+/** Chuẩn hóa 1 linh kiện thô thành TicketPart; tên trống → null (bỏ dòng). */
+export function normalizeTicketPart(raw: unknown): TicketPart | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const p = raw as Record<string, unknown>;
+  const name = typeof p.name === "string" ? p.name.trim() : "";
+  if (!name) return null;
+  const productId =
+    typeof p.productId === "string" && p.productId.trim() ? p.productId.trim() : null;
+  const isWarehouse = p.src === "kho" || (p.src !== "ngoai" && productId !== null);
+  return {
+    id: typeof p.id === "string" && p.id.trim() ? p.id.trim() : undefined,
+    name,
+    cost: Math.max(0, toIntVnd(p.cost)),
+    sale: Math.max(0, toIntVnd(p.sale)),
+    productId: isWarehouse ? productId : null,
+    src: isWarehouse ? "kho" : "ngoai",
+  };
+}
+
+/** Chuẩn hóa 1 máy thô; model trống/không phải object → null. */
+export function normalizeTicketMachine(raw: unknown, fallbackId: string): TicketMachine | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const m = raw as Record<string, unknown>;
+  const model = typeof m.model === "string" ? m.model.trim() : "";
+  if (!model) return null;
+  const parts: TicketPart[] = Array.isArray(m.parts)
+    ? m.parts.map((p) => normalizeTicketPart(p)).filter((p): p is TicketPart => p !== null)
+    : [];
+  return {
+    id: typeof m.id === "string" && m.id.trim() ? m.id.trim() : fallbackId,
+    model,
+    imei: typeof m.imei === "string" ? m.imei.trim() : "",
+    unlockPassword: typeof m.unlockPassword === "string" ? m.unlockPassword.trim() : "",
+    intake: typeof m.intake === "string" ? m.intake.trim() : "",
+    date: isYmd(m.date) ? m.date : todayYmd(),
+    parts,
+    laborFee: Math.max(0, toIntVnd(m.laborFee)),
+    warrantyMonths: Math.max(0, toIntVnd(m.warrantyMonths)),
+    warrantyTest7: Boolean(m.warrantyTest7),
+    warrantyUntil: isYmd(m.warrantyUntil) ? m.warrantyUntil : null,
+  };
+}
+
+/**
+ * Lấy danh sách máy của 1 phiếu. Phiếu cũ không có `machines` → suy ra đúng
+ * 1 máy từ trường legacy (model/imei/parts/laborFee/warranty/date) — phiếu
+ * cũ hiển thị/làm việc như 1 máy, không mất dữ liệu. `forceLegacy: true`
+ * thì luôn suy từ trường tổng hợp (dùng khi sửa kiểu legacy trên phiếu đã
+ * có machines để machines không lệch tiền/linh kiện).
+ */
+export function ticketMachines(t: RepairTicket, opts?: { forceLegacy?: boolean }): TicketMachine[] {
+  if (!opts?.forceLegacy && Array.isArray(t.machines) && t.machines.length > 0) return t.machines;
+  return [
+    {
+      id: `legacy_${t.id}`,
+      model: t.model,
+      imei: t.imei || "",
+      unlockPassword: t.unlockPassword || "",
+      intake: t.intake || "",
+      date: isYmd(t.date) ? t.date : todayYmd(),
+      parts: t.parts ?? [],
+      laborFee: toIntVnd(t.laborFee),
+      warrantyMonths: toIntVnd(t.warrantyMonths),
+      warrantyTest7: Boolean(t.warrantyTest7),
+      warrantyUntil: t.warrantyUntil ?? null,
+    },
+  ];
+}
+
+/** Tổng tiền 1 máy: giá gốc linh kiện + giá thay linh kiện + tiền công. */
+export function ticketMachineTotals(m: Pick<TicketMachine, "parts" | "laborFee">): {
+  partsCost: number;
+  partsSale: number;
+  laborFee: number;
+  total: number;
+} {
+  const partsCost = ticketPartsCost(m.parts);
+  const partsSale = ticketPartsSale(m.parts);
+  const laborFee = toIntVnd(m.laborFee);
+  return { partsCost, partsSale, laborFee, total: partsSale + laborFee };
+}
+
+/** Tổng toàn phiếu: số máy + tổng từng máy + tổng giá gốc + tổng giá trị phiếu. */
+export function ticketMachinesGrandTotals(machines: readonly TicketMachine[]): {
+  machineCount: number;
+  partsCost: number;
+  partsSale: number;
+  laborFee: number;
+  total: number;
+} {
+  let partsCost = 0;
+  let partsSale = 0;
+  let laborFee = 0;
+  let total = 0;
+  for (const m of machines) {
+    const t = ticketMachineTotals(m);
+    partsCost += t.partsCost;
+    partsSale += t.partsSale;
+    laborFee += t.laborFee;
+    total += t.total;
+  }
+  return { machineCount: machines.length, partsCost, partsSale, laborFee, total };
 }
 
 export interface CashEntry {

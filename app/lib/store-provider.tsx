@@ -14,6 +14,7 @@ import {
   type PeriodFilter,
   type ProductKind,
   type StoreDataset,
+  type TicketMachine,
   type TicketPart,
   type TicketPaymentIntent,
   type TicketStatus,
@@ -119,7 +120,7 @@ interface StoreContextValue {
   deleteTicket: (input: { ticketId: string }) => Promise<void>;
 
   createTicket: (input: {
-    model: string;
+    model?: string;
     imei?: string;
     color?: string;
     customerName?: string;
@@ -137,6 +138,8 @@ interface StoreContextValue {
     warrantyTest7?: boolean;
     expectedReturnDate?: string | null;
     date?: string;
+    /** 12/12 phiếu nhiều máy: có machines thì model legacy không bắt buộc. */
+    machines?: Array<Omit<TicketMachine, "id"> & { id?: string }>;
   }) => Promise<void>;
   updateTicket: (input: {
     ticketId: string;
@@ -154,6 +157,8 @@ interface StoreContextValue {
     price?: number;
     warrantyMonths?: number;
     warrantyTest7?: boolean;
+    /** 12/12 phiếu nhiều máy. */
+    machines?: Array<Omit<TicketMachine, "id"> & { id?: string }>;
   }) => Promise<void>;
   updateTicketStatus: (input: {
     ticketId: string;

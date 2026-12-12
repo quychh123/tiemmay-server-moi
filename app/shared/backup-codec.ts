@@ -21,6 +21,7 @@ import {
   normalizeCuongLucType,
   normalizeLegacyFullyRefundedOrders,
   normalizeOrderPaymentStatusForDataset,
+  normalizeTicketMachine,
   toIntVnd,
   todayYmd,
   type CashEntry,
@@ -348,6 +349,16 @@ export function adaptRawTicket(raw: Record<string, unknown>): RepairTicket | nul
           .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
           .map((p) => ({ productId: p.productId ? str(p.productId) : null, name: str(p.name), qty: Math.max(0, toIntVnd(p.qty, 1)), note: str(p.note) || undefined }))
           .filter((p) => Boolean(p.productId) || Boolean(p.name))
+      : undefined,
+    // 12/12 phiếu nhiều máy: đọc machines (máy nào thiếu model thì bỏ);
+    // phiếu cũ không có machines → undefined, đọc qua ticketMachines().
+    machines: Array.isArray(raw.machines)
+      ? (() => {
+          const list = raw.machines
+            .map((m, i) => normalizeTicketMachine(m, `restore_${id}_m${i + 1}`))
+            .filter((m): m is NonNullable<typeof m> => m !== null);
+          return list.length > 0 ? list : undefined;
+        })()
       : undefined,
     rev: toIntVnd(raw.rev),
   };

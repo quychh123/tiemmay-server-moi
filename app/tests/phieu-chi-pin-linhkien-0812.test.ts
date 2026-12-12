@@ -57,8 +57,10 @@ describe("V3 khoa tinh: tab Trong kho chi pin + linh kien", () => {
   it("V3-1: handleSelectWarehouseProduct khong con nhanh phu_kien (SALES khoCost = 0)", () => {
     // Nhánh cũ: isAdmin || pin || linh_kien ? prod.cost : 0 — sau khi bỏ
     // phu_kien khỏi tập chọn thì mọi món tới được đều lấy prod.cost thẳng.
+    // 12/12 phiếu nhiều máy: handler nhận thêm machineKey, giá gốc ghi qua
+    // updateMachine({ khoCost: prod.cost }) — hành vi giữ nguyên.
     expect(repairsSrc).not.toContain('prod.kind === "pin" || prod.kind === "linh_kien" ? prod.cost : 0');
-    expect(repairsSrc).toContain("setKhoCost(prod.cost)");
+    expect(repairsSrc).toContain("khoCost: prod.cost");
   });
 
   it("V3-2: server co chot chan kind ngoai pin/linh_kien", () => {
