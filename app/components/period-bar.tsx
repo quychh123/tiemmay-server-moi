@@ -4,10 +4,32 @@ import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
 import { availableFilterYears } from "@/shared/money-engine";
 
-export function PeriodBar() {
+// activeColor: màu nút đang chọn — mặc định tông app (chip năm dùng
+// colors.foreground, chip tháng dùng colors.primary); Dashboard Android
+// mẫu 2 truyền #b18be8 để khớp tông demo (chữ trắng trên nền tím).
+// inactiveBg/inactiveText/inactiveBorder: màu chip KHÔNG chọn — mặc định
+// tông app (colors.surface/foreground/border). Dashboard Android mẫu 2
+// truyền màu mẫu (nền #192225, chữ #9aa9a5, viền #334144) vì Dashboard
+// ép palette tối của mẫu, không theo theme sáng/tối của máy — nếu để
+// mặc định thì máy ở theme sáng chip sẽ trắng chói trên nền tối (bắt
+// được ở probe Chrome headless 12/12).
+export function PeriodBar({
+  activeColor,
+  inactiveBg,
+  inactiveText,
+  inactiveBorder,
+}: {
+  activeColor?: string;
+  inactiveBg?: string;
+  inactiveText?: string;
+  inactiveBorder?: string;
+}) {
   const colors = useColors();
   const { dataset, period, setPeriod } = useStore();
   const years = availableFilterYears(dataset?.orders ?? [], dataset?.cash ?? []);
+  const inactiveBgColor = inactiveBg ?? colors.surface;
+  const inactiveTextColor = inactiveText ?? colors.foreground;
+  const inactiveBorderColor = inactiveBorder ?? colors.border;
 
   return (
     <View style={styles.wrap}>
@@ -21,34 +43,34 @@ export function PeriodBar() {
               style={[
                 styles.chip,
                 {
-                  backgroundColor: active ? colors.foreground : colors.surface,
-                  borderColor: active ? colors.foreground : colors.border,
+                  backgroundColor: active ? (activeColor ?? colors.foreground) : inactiveBgColor,
+                  borderColor: active ? (activeColor ?? colors.foreground) : inactiveBorderColor,
                 },
               ]}
             >
-              <Text style={[styles.chipText, { color: active ? colors.background : colors.foreground }]}>
+              <Text style={[styles.chipText, { color: active ? (activeColor ? "#FFFFFF" : colors.background) : inactiveTextColor }]}>
                 Năm {y}
               </Text>
             </Pressable>
           );
         })}
 
-        <View style={[styles.sep, { backgroundColor: colors.border }]} />
+        <View style={[styles.sep, { backgroundColor: inactiveBorderColor }]} />
 
         <Pressable
           onPress={() => setPeriod({ ...period, month: "all" })}
           style={[
             styles.chip,
             {
-              backgroundColor: period.month === "all" ? colors.primary : colors.surface,
-              borderColor: period.month === "all" ? colors.primary : colors.border,
+              backgroundColor: period.month === "all" ? (activeColor ?? colors.primary) : inactiveBgColor,
+              borderColor: period.month === "all" ? (activeColor ?? colors.primary) : inactiveBorderColor,
             },
           ]}
         >
           <Text
             style={[
               styles.chipText,
-              { color: period.month === "all" ? "#FFFFFF" : colors.foreground },
+              { color: period.month === "all" ? "#FFFFFF" : inactiveTextColor },
             ]}
           >
             Cả năm
@@ -64,12 +86,12 @@ export function PeriodBar() {
               style={[
                 styles.chip,
                 {
-                  backgroundColor: active ? colors.primary : colors.surface,
-                  borderColor: active ? colors.primary : colors.border,
+                  backgroundColor: active ? (activeColor ?? colors.primary) : inactiveBgColor,
+                  borderColor: active ? (activeColor ?? colors.primary) : inactiveBorderColor,
                 },
               ]}
             >
-              <Text style={[styles.chipText, { color: active ? "#FFFFFF" : colors.foreground }]}>
+              <Text style={[styles.chipText, { color: active ? "#FFFFFF" : inactiveTextColor }]}>
                 Thg {m}
               </Text>
             </Pressable>

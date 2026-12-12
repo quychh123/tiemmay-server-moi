@@ -30,16 +30,20 @@ const MOCK_NUMBERS = [
 ];
 
 describe("Dashboard Windows (web) — Finance 5.0", () => {
-  it("chỉ đổi bản web: index.tsx gate Platform.OS === 'web' sang DashboardWeb, Android giữ layout cũ", () => {
+  it("chỉ đổi bản web: index.tsx gate Platform.OS === 'web' sang DashboardWeb; Android dùng DashboardAndroid (mẫu 2, 12/12)", () => {
     expect(INDEX_SRC).toContain('Platform.OS === "web"');
     expect(INDEX_SRC).toContain("DashboardWeb");
     expect(INDEX_SRC).toContain('from "@/components/dashboard-web"');
-    // Layout Android cũ còn nguyên bên dưới (không xóa/thay).
-    expect(INDEX_SRC).toContain("BẢN MỚI NHẤT TỪ MÁY CHỦ");
-    expect(INDEX_SRC).toContain("Chuỗi vận hành kỳ này");
-    expect(INDEX_SRC).toContain("Tồn kho hiện tại");
-    expect(INDEX_SRC).toContain("Giao dịch gần đây");
-    expect(INDEX_SRC).toContain("ScreenContainer");
+    // Android (native) KHÔNG còn layout cũ inline trong index.tsx — đã
+    // chuyển sang component riêng DashboardAndroid theo mẫu 2 Retail Flow
+    // (đợt android-dashboard-mau2-1212, 12/12). Nhánh web không đụng.
+    expect(INDEX_SRC).toContain("DashboardAndroid");
+    expect(INDEX_SRC).toContain('from "@/components/dashboard-android"');
+    expect(INDEX_SRC).not.toContain("BẢN MỚI NHẤT TỪ MÁY CHỦ");
+    expect(INDEX_SRC).not.toContain("Chuỗi vận hành kỳ này");
+    expect(INDEX_SRC).not.toContain("Tồn kho hiện tại");
+    expect(INDEX_SRC).not.toContain("Giao dịch gần đây");
+    expect(INDEX_SRC).not.toContain("ScreenContainer");
     // Web nhận đúng dữ liệu đã tính (không tính lại, không công thức mới).
     expect(INDEX_SRC).toContain("dash={dash}");
     // Chart web luôn 12 cột tháng: index tính thêm yearChart bằng cùng hàm
