@@ -1,8 +1,11 @@
-import React, { useState } from "react";
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Alert, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { ConfirmModal } from "@/components/confirm-modal";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import {
+  applyWebOtaUpdate,
+  checkPendingWebUpdate,
   formatApkSize,
   getInstalledVersionInfo,
   getWindowsUpdateBridge,
@@ -46,6 +49,39 @@ export function RefreshLatestButton({
   const [progress, setProgress] = useState<WindowsUpdateProgress | null>(null);
   const [cancelRequested, setCancelRequested] = useState(false);
   const busy = syncing || phase !== "idle";
+  // Hộp thoại thay Alert.alert trên web (12/12): Alert.alert là no-op trên
+  // web (react-native-web 0.21.4: `static alert() {}`) nên bấm Cập nhật
+  // xong không hiện gì cả — đã bắt được bằng probe (flow chạy đủ, Alert
+  // gọi rồi nhưng DOM không đổi). Trên web hiện ConfirmModal thật (Modal
+  // chạy được trên web, mẫu đã dùng ở repairs/orders/accounts); trên
+  // native giữ Alert.alert như cũ.
+  type WebAlertButton = { text: string; style?: "cancel" | "default" | "destructive"; onPress?: () => void };
+  type WebAlert = { title: string; message: string; buttons: WebAlertButton[] };
+  const [webAlert, setWebAlert] = useState<WebAlert | null>(null);
+  function showAlert(title: string, message: string, buttons?: WebAlertButton[]): void {
+    if (Platform.OS !== "web") {
+      Alert.alert(title, message, buttons);
+      return;
+    }
+    setWebAlert({ title, message, buttons: buttons && buttons.length > 0 ? buttons : [{ text: "Đóng" }] });
+  }
+  // Kiểm lại sau reload (Web-OTA, 12/12): lần mount đầu đọc cờ chờ — khớp
+  // stamp thì báo thành công, chưa khớp thì báo chưa nhận được bản mới.
+  // Cờ đọc xong là xóa nên chỉ báo 1 lần (ref chống double-mount).
+  const pendingCheckedRef = useRef(false);
+  useEffect(() => {
+    if (pendingCheckedRef.current) return;
+    pendingCheckedRef.current = true;
+    const pending = checkPendingWebUpdate();
+    if (pending.status === "updated") {
+      showAlert("Đã cập nhật thành công", `Đã cập nhật thành công lên phiên bản ${pending.version}.`);
+    } else if (pending.status === "not-applied") {
+      showAlert(
+        "Chưa nhận được bản mới",
+        `Bản mới (${pending.version}) chưa về tới máy. Bấm Cập nhật để thử lại.`,
+      );
+    }
+  }, []);
 
   function updateInfoText(server: {
     display?: string;
@@ -65,7 +101,7 @@ export function RefreshLatestButton({
   }
 
   function nativeRequiredAlert(server: ServerAppVersion): void {
-    Alert.alert(
+    showAlert(
       "Có bản cập nhật mới",
       `${updateInfoText(server)}\n\nBản này thay đổi phần hệ thống nên cần cài gói mới 1 lần duy nhất. Từ lần sau, bấm Cập nhật là app tự cập nhật, không cần cài lại.`,
       [
@@ -78,6 +114,32 @@ export function RefreshLatestButton({
         },
       ],
     );
+  }
+
+  function webUpdateInfoText(server: ServerAppVersion): string {
+    const installed = getInstalledVersionInfo();
+    return [
+      `Phiên bản mới: ${server.jsVersion || server.version}`,
+      `Bản đang dùng: ${installed.display}`,
+    ].join("\n");
+  }
+
+  /** Bấm "Cập nhật ngay" sau khi đã hỏi: tải bundle mới rồi reload. Tải
+   * lỗi thì báo rõ, bản đang dùng giữ nguyên (applyWebOtaUpdate không
+   * reload khi lỗi). Reload thành công thì dòng sau không chạy được. */
+  async function applyWebOtaUpdateNow(server: ServerAppVersion) {
+    if (busy) return;
+    setPhase("downloading");
+    setProgress(null);
+    try {
+      await applyWebOtaUpdate(server, (p) => setPhase(p));
+    } catch (error) {
+      const message = toVietnameseErrorMessage(error, "Không xác định");
+      showAlert("Không cập nhật được", `${message}. Bản đang dùng vẫn giữ nguyên.`);
+    } finally {
+      setPhase("idle");
+      setProgress(null);
+    }
   }
 
   async function handleRefresh() {
@@ -96,7 +158,7 @@ export function RefreshLatestButton({
       // Windows: vỏ đã chạy bộ cài lặng lẽ + sẽ tự tắt app để mở lại bản
       // mới (dòng dưới chỉ chạy được trong test khi app.quit bị mock).
       if (result.status === "windows-updating") {
-        Alert.alert(
+        showAlert(
           "Đang cài đặt bản mới",
           "Windows đang tự cài bản mới. App sẽ tự tắt rồi mở lại bản mới, không cần bấm thêm gì.",
         );
@@ -105,11 +167,37 @@ export function RefreshLatestButton({
       // Hủy tải là hành động của user, KHÔNG phải lỗi: chỉ về "Cập nhật",
       // không hiện Alert lỗi, không làm mới dữ liệu.
       if (result.status === "windows-cancelled") return;
+      // Vỏ Windows cũ (còn cầu hqUpdate): KHÔNG chạy installer cũ nữa
+      // (bẫy cài lại VC42, shell vẫn cũ) — báo cần cài tay 1 lần bản
+      // migration để chuyển sang cập nhật qua mạng.
+      if (result.status === "windows-migration-required") {
+        showAlert(
+          "Cần cài đặt Windows 1 lần",
+          "Windows đã chuyển sang cập nhật qua mạng (không dùng bộ cài nữa). Đóng hẳn app rồi chạy file cài đặt mới (bản migration) 1 lần. Từ lần sau, bấm Cập nhật là app tự cập nhật, không cần cài lại.",
+        );
+        return;
+      }
+      // Web-OTA: có stamp JS mới — hỏi trước rồi mới tải + reload.
+      if (result.status === "web-update-available") {
+        await onNativeRefresh();
+        showAlert(
+          "Đã có phiên bản mới",
+          `${webUpdateInfoText(result.server)}\n\nBấm "Cập nhật ngay" để tải bản mới rồi mở lại app.`,
+          [
+            { text: "Để sau", style: "cancel" as const },
+            {
+              text: "Cập nhật ngay",
+              onPress: () => void applyWebOtaUpdateNow(result.server),
+            },
+          ],
+        );
+        return;
+      }
       await onNativeRefresh();
       if (result.status === "up-to-date") {
-        Alert.alert(
+        showAlert(
           "Đã kiểm tra cập nhật",
-          `Bạn đang dùng bản mới nhất (${result.installed.display}).`,
+          `Bạn đang dùng phiên bản mới nhất (${result.installed.display}).`,
         );
         return;
       }
@@ -119,15 +207,15 @@ export function RefreshLatestButton({
       }
       // Web: tải lại trang là có bản mới.
       if (result.newer && result.server) {
-        Alert.alert(
+        showAlert(
           "Có bản cập nhật mới",
           `${updateInfoText(result.server)}\n\nTải lại trang web để nhận bản mới.`,
           [{ text: "Đóng", style: "cancel" as const }],
         );
       } else {
-        Alert.alert(
+        showAlert(
           "Đã kiểm tra cập nhật",
-          `Bạn đang dùng bản mới nhất (${getInstalledVersionInfo().display}).`,
+          `Bạn đang dùng phiên bản mới nhất (${getInstalledVersionInfo().display}).`,
         );
       }
     } catch (error) {
@@ -137,7 +225,7 @@ export function RefreshLatestButton({
       } catch {
         // Giữ lỗi kiểm tra ban đầu làm thông báo chính; không tạo rejection.
       }
-      Alert.alert("Không kiểm tra được cập nhật", `${message}. Dữ liệu hiện tại đã được làm mới nếu có thể.`);
+      showAlert("Không kiểm tra được cập nhật", `${message}. Dữ liệu hiện tại đã được làm mới nếu có thể.`);
     } finally {
       setPhase("idle");
       setProgress(null);
@@ -204,6 +292,26 @@ export function RefreshLatestButton({
         >
           <Text style={[styles.cancelTitle, { color }]}>{cancelRequested ? "Đang hủy..." : "Hủy"}</Text>
         </Pressable>
+      ) : null}
+      {webAlert ? (
+        <ConfirmModal
+          visible
+          title={webAlert.title}
+          message={webAlert.message}
+          singleAction={webAlert.buttons.length === 1}
+          confirmLabel={(webAlert.buttons.find((b) => b.style !== "cancel") ?? webAlert.buttons[0]).text}
+          cancelLabel={webAlert.buttons.find((b) => b.style === "cancel")?.text ?? "Đóng"}
+          onConfirm={() => {
+            const btn = webAlert.buttons.find((b) => b.style !== "cancel") ?? webAlert.buttons[0];
+            setWebAlert(null);
+            btn.onPress?.();
+          }}
+          onCancel={() => {
+            const btn = webAlert.buttons.find((b) => b.style === "cancel");
+            setWebAlert(null);
+            btn?.onPress?.();
+          }}
+        />
       ) : null}
     </View>
   );

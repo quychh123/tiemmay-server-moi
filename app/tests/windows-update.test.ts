@@ -273,13 +273,15 @@ describe("performWindowsUpdate — cầu hqUpdate mock", () => {
   });
 });
 
-describe("performAutomaticUpdate — web + cầu Windows: hủy đi xuyên suốt, không throw", () => {
-  it("install cancelled -> {status:'windows-cancelled'} (nút chỉ về Cập nhật, không Alert lỗi)", async () => {
+describe("performAutomaticUpdate — web + cầu Windows cũ: KHÔNG chạy installer nữa (Web-OTA 12/12)", () => {
+  it("vỏ cũ còn cầu hqUpdate -> {status:'windows-migration-required'}, KHÔNG gọi install (không cài lại VC42)", async () => {
     const bridge = makeBridge({
       install: vi.fn(async () => ({ ok: false, reason: "cancelled" })),
     });
     setBridge(bridge);
     const r = await performAutomaticUpdate();
-    expect(r).toEqual({ status: "windows-cancelled" });
+    expect(r).toEqual({ status: "windows-migration-required" });
+    expect(bridge.install).not.toHaveBeenCalled();
+    expect(bridge.check).not.toHaveBeenCalled();
   });
 });

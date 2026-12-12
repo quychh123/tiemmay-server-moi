@@ -47,6 +47,10 @@ const CHECK_TIMEOUT_MS = 30_000;
 
 export interface ServerAppVersion {
   version: string;
+  /** Stamp JS hiện tại trên server (12/12, Windows Web/PWA OTA) — bản web
+   * so với APP_CODE_VERSION đang chạy. `version` là version APK, không
+   * dùng để so stamp JS. null/thiếu = máy chủ chưa công bố stamp web. */
+  jsVersion?: string | null;
   display?: string;
   notes?: string;
   url?: string | null;
@@ -184,6 +188,7 @@ function vietnameseFetchError(error: unknown): Error {
 export function normalizeServerVersion(raw: Record<string, unknown>): ServerAppVersion {
   return {
     version: String(raw.version || "").trim(),
+    jsVersion: typeof raw.jsVersion === "string" ? raw.jsVersion : null,
     display: typeof raw.display === "string" ? raw.display : String(raw.version || "").trim(),
     notes: typeof raw.notes === "string" ? raw.notes : "",
     url: typeof raw.url === "string" ? raw.url : null,
@@ -238,6 +243,153 @@ export async function checkRenderAppVersion(baseUrl?: string): Promise<{
     throw vietnameseFetchError(error);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Windows Web/PWA OTA (12/12 — anh chốt "Windows chạy app web từ server,
+ * bấm Cập nhật thì tải bundle mới và reload", thay cho bộ cài NSIS).
+ *
+ * Luật: chỉ so STAMP JS (`server.jsVersion` với `APP_CODE_VERSION` đang
+ * chạy). `version` trong manifest là version APK (đóng băng VC16 cho đợt
+ * JS-only) nên KHÔNG dùng để so — so nó sẽ luôn ra "mới nhất" giả
+ * (1346 < 1604). Máy chủ chưa có jsVersion thì THROW câu tiếng Việt,
+ * không báo "mới nhất" giả (bài học 07/12: lỗi kiểm tra bị nuốt thành
+ * newer:false).
+ */
+export function isNewerJsVersion(
+  serverJsVersion: string | null | undefined,
+  installedCodeVersion: string,
+): boolean {
+  const s = String(serverJsVersion || "").trim();
+  if (!s) return false;
+  return compareVersions(s, installedCodeVersion) > 0;
+}
+
+/**
+ * Kiểm tra stamp JS mới cho bản web (Windows shell mới + web thường).
+ * Trả {server, newer}. Thiếu jsVersion hoặc lỗi mạng/HTTP đều throw câu
+ * tiếng Việt — người gọi hiện lỗi, KHÔNG báo "mới nhất" giả.
+ */
+export async function checkWebJsVersion(): Promise<{
+  server: ServerAppVersion;
+  newer: boolean;
+}> {
+  const checked = await checkRenderAppVersion();
+  const server = checked.server;
+  if (!server) throw new Error("Máy chủ chưa có thông tin bản mới. Thử lại sau.");
+  const jsVersion = String(server.jsVersion || "").trim();
+  if (!jsVersion) {
+    throw new Error("Máy chủ chưa công bố phiên bản web mới. Thử lại sau khi có bản phát hành mới.");
+  }
+  const installed = getInstalledVersionInfo();
+  return { server, newer: isNewerJsVersion(jsVersion, installed.codeVersion) };
+}
+
+/** Khóa sessionStorage ghi trước khi reload để nhận bản mới (xem dưới). */
+export const PENDING_WEB_UPDATE_KEY = "tiemmay.pendingWebUpdate";
+
+/**
+ * Áp bản web mới đã kiểm: tải trước bundle mới để XÁC NHẬN tải được rồi
+ * mới reload — KHÔNG làm kiểu chỉ fetch('/api/state') + reload (chỉ tải
+ * lại dữ liệu, không đảm bảo code mới). Tải lỗi thì throw câu tiếng Việt,
+ * giữ nguyên bản đang chạy (không reload, không ghi cờ). KHÔNG xóa dữ
+ * liệu khi cập nhật (phiên đăng nhập giữ nguyên — reload về màn PIN, xem
+ * prepareForUpdateRestart).
+ *
+ * Cách tải trước: fetch index.html mới (`cache:"no-store"` để qua mặt
+ * cache trình duyệt) → lấy các URL JS/CSS kèm hash trong đó → fetch từng
+ * file (cache mặc định để trình duyệt giữ lại, reload dùng luôn). Tên file
+ * kèm hash nên file mới là URL mới, không bao giờ bị trả lại bundle cũ do
+ * cache (index.html cũng `max-age=0`). Sau reload, cờ chờ + stamp đang
+ * chạy được kiểm lại ở checkPendingWebUpdate() — KHÔNG báo thành công
+ * trước khi app khởi động lại bằng bundle mới.
+ */
+export async function applyWebOtaUpdate(
+  server: ServerAppVersion,
+  onPhase?: (phase: "checking" | "downloading") => void,
+): Promise<"reloading"> {
+  const target = String(server.jsVersion || "").trim();
+  if (!target) throw new Error("Máy chủ trả về bản cập nhật không có số phiên bản web.");
+  if (typeof window === "undefined" || typeof window.location === "undefined") {
+    throw new Error("Không tải lại được trang web để nhận bản mới.");
+  }
+  onPhase?.("downloading");
+  // 1. Index mới (không cache) — nếu CDN còn giữ index cũ ≤5 phút thì
+  // index này vẫn trỏ bundle cũ; khi đó bước 3 không tải được bundle mới
+  // và bước kiểm sau reload sẽ báo "chưa nhận được bản mới" (trung thực).
+  let indexHtml: string;
+  try {
+    const res = await fetch(new URL("/", window.location.href).toString(), {
+      method: "GET",
+      headers: { Accept: "text/html" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    indexHtml = await res.text();
+  } catch (error) {
+    if (error instanceof Error && /Máy chủ|phiên bản|mạng|thời gian chờ|HTTP/.test(error.message)) throw error;
+    throw vietnameseFetchError(error);
+  }
+  // 2. Tải trước mọi asset JS/CSS kèm hash trong index mới. Lỗi 1 file
+  // là dừng, giữ nguyên bản đang chạy.
+  const assetUrls = Array.from(
+    new Set(
+      Array.from(indexHtml.matchAll(/\/_expo\/static\/[^\s"'<>]+\.(?:js|css)/g)).map((m) => m[0]),
+    ),
+  );
+  if (assetUrls.length === 0) {
+    throw new Error("Không đọc được danh sách file bản mới từ máy chủ. Kiểm tra lại mạng rồi bấm Cập nhật lại.");
+  }
+  try {
+    for (const rel of assetUrls) {
+      const res = await fetch(new URL(rel, window.location.href).toString(), {
+        method: "GET",
+        signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await res.arrayBuffer();
+    }
+  } catch (error) {
+    if (error instanceof Error && /Máy chủ|phiên bản|mạng|thời gian chờ|HTTP/.test(error.message)) throw error;
+    throw vietnameseFetchError(error);
+  }
+  // 3. Ghi cờ chờ rồi reload. Chỉ tới được đây khi bundle mới tải được.
+  try {
+    window.sessionStorage?.setItem(PENDING_WEB_UPDATE_KEY, JSON.stringify({ target, at: Date.now() }));
+  } catch {
+    // sessionStorage không ghi được (chế độ ẩn danh chặt...) — vẫn reload,
+    // chỉ mất thông báo "đã cập nhật thành công" sau đó, không mất bản mới.
+  }
+  window.location.reload();
+  return "reloading";
+}
+
+/**
+ * Kiểm lại sau reload (gọi 1 lần lúc mount nút Cập nhật): cờ chờ còn thì
+ * so stamp đang chạy với stamp đích — khớp thì bản mới đã nhận ("updated"),
+ * chưa khớp thì bundle mới chưa về ("not-applied", VD CDN còn giữ index
+ * cũ). Cờ đọc xong là xóa (chỉ báo 1 lần). Không có cờ → "none".
+ */
+export function checkPendingWebUpdate(): (
+  | { status: "updated"; version: string }
+  | { status: "not-applied"; version: string }
+  | { status: "none" }
+) {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return { status: "none" };
+    const raw = window.sessionStorage.getItem(PENDING_WEB_UPDATE_KEY);
+    if (!raw) return { status: "none" };
+    window.sessionStorage.removeItem(PENDING_WEB_UPDATE_KEY);
+    const parsed = JSON.parse(raw) as { target?: unknown };
+    const target = typeof parsed.target === "string" ? parsed.target : "";
+    if (!target) return { status: "none" };
+    return compareVersions(APP_CODE_VERSION, target) >= 0
+      ? { status: "updated", version: target }
+      : { status: "not-applied", version: target };
+  } catch {
+    return { status: "none" };
   }
 }
 
@@ -386,7 +538,11 @@ export type AutomaticUpdateResult =
   | { status: "native-required"; server: ServerAppVersion }
   | { status: "windows-updating"; server: ServerAppVersion }
   | { status: "windows-cancelled" }
-  | { status: "web"; newer: boolean; server: ServerAppVersion | null };
+  | { status: "web"; newer: boolean; server: ServerAppVersion | null }
+  /** Web-OTA (12/12): có stamp JS mới, UI hỏi rồi gọi applyWebOtaUpdate. */
+  | { status: "web-update-available"; server: ServerAppVersion }
+  /** Vỏ Windows cũ còn cầu hqUpdate: cần cài tay 1 lần bản migration. */
+  | { status: "windows-migration-required" };
 
 /** 1 luật duy nhất chọn đường cập nhật (08/12, đợt VC17). */
 export type UpdatePath = "ota" | "native-required" | "up-to-date";
@@ -441,11 +597,15 @@ export async function performAutomaticUpdate(
   onProgress?: (p: WindowsUpdateProgress) => void,
 ): Promise<AutomaticUpdateResult> {
   if (Platform.OS === "web") {
-    // Windows (vỏ Electron): tự tải + cài lặng lẽ qua cầu hqUpdate.
-    // Web thường: không có cầu, tải lại trang là có bản mới.
-    if (getWindowsUpdateBridge()) return performWindowsUpdate(onPhase, onProgress);
-    const checked = await checkRenderAppVersion();
-    return { status: "web", newer: checked.newer, server: checked.server };
+    // Web-OTA (12/12 — anh chốt Windows chạy app web từ server): vỏ
+    // Electron mới + web thường đều kiểm stamp JS rồi tải bundle mới +
+    // reload — KHÔNG còn đường bộ cài NSIS.
+    // Vỏ cũ còn cầu hqUpdate thì KHÔNG chạy installer cũ nữa (bẫy cài
+    // lại VC42, shell vẫn cũ) — báo cần cài tay 1 lần bản migration.
+    if (getWindowsUpdateBridge()) return { status: "windows-migration-required" };
+    const checked = await checkWebJsVersion();
+    if (!checked.newer) return { status: "up-to-date", installed: getInstalledVersionInfo() };
+    return { status: "web-update-available", server: checked.server };
   }
   onPhase?.("checking");
   // OTA lỗi (VD mất mạng, server OTA không tới được) thì GHI NHẬN lỗi

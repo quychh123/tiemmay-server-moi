@@ -10,6 +10,9 @@ interface ConfirmModalProps {
   cancelLabel?: string;
   destructive?: boolean;
   busy?: boolean;
+  // Chỉ 1 nút hành động (thông báo): ẩn nút Hủy. Dùng cho các Alert.alert
+  // 1 nút trên web — Alert.alert là no-op trên web nên phải hiện Modal thật.
+  singleAction?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -22,6 +25,7 @@ export function ConfirmModal({
   cancelLabel = "Hủy bỏ",
   destructive = false,
   busy = false,
+  singleAction = false,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
@@ -34,20 +38,22 @@ export function ConfirmModal({
           <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>
           <Text style={[styles.message, { color: colors.muted }]}>{message}</Text>
           <View style={styles.actions}>
-            <Pressable
-              disabled={busy}
-              onPress={onCancel}
-              style={({ pressed }) => [
-                styles.btn,
-                {
-                  borderColor: colors.border,
-                  backgroundColor: colors.background,
-                  opacity: pressed || busy ? 0.65 : 1,
-                },
-              ]}
-            >
-              <Text style={[styles.btnText, { color: colors.foreground }]}>{cancelLabel}</Text>
-            </Pressable>
+            {singleAction ? null : (
+              <Pressable
+                disabled={busy}
+                onPress={onCancel}
+                style={({ pressed }) => [
+                  styles.btn,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: colors.background,
+                    opacity: pressed || busy ? 0.65 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.btnText, { color: colors.foreground }]}>{cancelLabel}</Text>
+              </Pressable>
+            )}
             <Pressable
               disabled={busy}
               onPress={onConfirm}

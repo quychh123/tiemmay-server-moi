@@ -21,6 +21,16 @@ export const TIEMMAY_APP_MANIFEST = {
   app: "tiemmay",
   // Stamp = APP_CODE_VERSION của bản build mới (xem app/lib/app-updates.ts).
   version: "2026.12.08.1346",
+  // Stamp JS hiện tại — nguồn duy nhất để bản WEB (Windows web-OTA) so
+  // "bản đang chạy" với "bản mới trên server" (12/12, Windows Web/PWA OTA).
+  // `version` ở trên là version APK (đóng băng ở VC16 cho đợt JS-only) nên
+  // KHÔNG dùng nó để so stamp JS (1346 < 1604 nên luôn ra "mới nhất" giả).
+  // QUY TRÌNH ĐĂNG: mỗi lần phát hành stamp mới (APP_CODE_VERSION đổi) thì
+  // sửa jsVersion ở đây cùng lúc với manifest (bước manifest CUỐI, sau khi
+  // bundle web mới đã lên Render) — trước lúc đó web vẫn báo đúng "mới
+  // nhất" vì bundle đang chạy cũng là bản cũ. Thiếu jsVersion thì app web
+  // KHÔNG được báo "mới nhất" giả mà phải throw (xem checkWebJsVersion).
+  jsVersion: "2026.12.12.1604",
   display: "1.0.0 (VC16)",
   versionCode: 16,
   url: "https://expo.dev/artifacts/eas/NOXV8u4wUo_YO6aysrtUmtmpTqBp0lhkgHmrYC8WNPM.apk",

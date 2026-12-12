@@ -259,26 +259,25 @@ describe("performAutomaticUpdate — luồng TỰ ĐỘNG, không còn tải APK
     globalThis.fetch = vi.fn(async () => { throw new TypeError("Network request failed"); }) as unknown as typeof fetch;
     await expect(performAutomaticUpdate()).rejects.toThrow(/Không có mạng/);
   });
-  it("web + manifest moi hon stamp da cai (2026.12.12.0800 > 1512) -> {status:'web', newer:true} (tải lại trang là có bản mới)", async () => {
+  it("web + jsVersion mới hơn stamp đang chạy -> {status:'web-update-available'} (không gọi OTA Android)", async () => {
     platformOS.current = "web";
-    mockFetchJson(200, { ...MANIFEST_VC16, version: "2026.12.12.0800" });
+    mockFetchJson(200, { ...MANIFEST_VC16, jsVersion: "2026.12.12.1700" });
     const r = await performAutomaticUpdate();
-    expect(r).toEqual({ status: "web", newer: true, server: expect.objectContaining({ versionCode: 16 }) });
+    expect(r.status).toBe("web-update-available");
+    if (r.status === "web-update-available") expect(r.server.jsVersion).toBe("2026.12.12.1700");
     expect(updatesMocks.checkForUpdateAsync).not.toHaveBeenCalled();
   });
-  it("web + manifest VC16 that (1346 < stamp da cai 0727) -> {status:'web', newer:false}", async () => {
+  it("web + jsVersion bằng stamp đang chạy -> 'up-to-date'", async () => {
+    platformOS.current = "web";
+    mockFetchJson(200, { ...MANIFEST_VC16, jsVersion: APP_CODE_VERSION });
+    const r = await performAutomaticUpdate();
+    expect(r.status).toBe("up-to-date");
+    if (r.status === "up-to-date") expect(r.installed.display).toBe(APP_CODE_VERSION);
+  });
+  it("web + manifest KHÔNG có jsVersion -> THROW (không báo sai 'mới nhất')", async () => {
     platformOS.current = "web";
     mockFetchJson(200, { ...MANIFEST_VC16, version: "2026.12.08.1346" });
-    const r = await performAutomaticUpdate();
-    expect(r.status).toBe("web");
-    if (r.status === "web") expect(r.newer).toBe(false);
-  });
-  it("web + manifest VC14 -> {status:'web', newer:false}", async () => {
-    platformOS.current = "web";
-    mockFetchJson(200, MANIFEST_VC14);
-    const r = await performAutomaticUpdate();
-    expect(r.status).toBe("web");
-    if (r.status === "web") expect(r.newer).toBe(false);
+    await expect(performAutomaticUpdate()).rejects.toThrow(/chưa công bố phiên bản web mới/);
   });
 });
 

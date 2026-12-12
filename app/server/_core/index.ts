@@ -36,6 +36,7 @@ async function startServer() {
   const tiemmayVersion = () => ({
     app: TIEMMAY_APP_MANIFEST.app,
     version: TIEMMAY_APP_MANIFEST.version,
+    jsVersion: TIEMMAY_APP_MANIFEST.jsVersion,
     display: TIEMMAY_APP_MANIFEST.display,
     notes: TIEMMAY_APP_MANIFEST.notes,
     url: TIEMMAY_APP_MANIFEST.url,
