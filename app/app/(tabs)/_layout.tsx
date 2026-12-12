@@ -11,6 +11,25 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const bottomPadding = Platform.OS === "web" ? 10 : Math.max(insets.bottom, 8);
   const tabBarHeight = 60 + bottomPadding;
+  // tabBarStyle DÙNG CHUNG cho navigator + màn index: React Navigation
+  // gộp options bằng Object.assign NÔNG — tabBarStyle riêng của 1 màn
+  // THAY HẲN tabBarStyle của navigator (không gộp sâu). Trước đây màn
+  // index chỉ đặt { display: ... } nên backgroundColor/border/height của
+  // navigator bị mất trên màn đó, tab bar rơi về màu card trắng của
+  // DefaultTheme (NavigationContainer không đặt theme riêng; máy anh ở
+  // chế độ sáng) — đúng ảnh anh gửi sau khi lên 1937: icon tím (primary
+  // mới đã áp, vì tabBarActiveTintColor là option riêng, không nằm trong
+  // tabBarStyle) nhưng nền trắng. Web không lộ vì tab bar màn index bị
+  // display:none nên probe chỉ đo được các màn khác (nơi screenOptions
+  // còn nguyên) — probe web 29/29 PASS mà máy thật vẫn trắng.
+  const tabBarStyle = {
+    paddingTop: 8,
+    paddingBottom: bottomPadding,
+    height: tabBarHeight,
+    backgroundColor: colors.surface,
+    borderTopColor: colors.border,
+    borderTopWidth: 1,
+  };
   // Quyền tab (08/12, luật cũ): SALES chỉ còn Bán nhanh / Đơn hàng / Sửa
   // chữa. Tổng quan (Dashboard: lời, két, nợ, vốn kho) và Sổ quỹ chỉ ADMIN.
   // Sửa chữa trước đây ẩn với SALES là sai luật — SALES xem phiếu (không
@@ -38,14 +57,7 @@ export default function TabLayout() {
           fontWeight: "700",
           marginTop: 2,
         },
-        tabBarStyle: {
-          paddingTop: 8,
-          paddingBottom: bottomPadding,
-          height: tabBarHeight,
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          borderTopWidth: 1,
-        },
+        tabBarStyle,
       }}
     >
       <Tabs.Screen
@@ -58,7 +70,10 @@ export default function TabLayout() {
           // ẩn thanh tab dưới ở màn này để khỏi trùng điều hướng. Chỉ ẩn ở
           // màn index (sidebar chỉ có ở Dashboard); các màn khác trên web
           // vẫn dùng tab bar để điều hướng. Android giữ tab như cũ.
-          tabBarStyle: { display: Platform.OS === "web" ? "none" : undefined },
+          // PHẢI spread tabBarStyle chung (xem chú thích ở trên): đặt
+          // { display: ... } riêng sẽ thay hẳn style navigator, mất nền.
+          tabBarStyle:
+            Platform.OS === "web" ? { ...tabBarStyle, display: "none" } : tabBarStyle,
         }}
       />
       <Tabs.Screen

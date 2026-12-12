@@ -75,15 +75,20 @@ describe("tab Giao dịch (điều hướng)", () => {
     // để khỏi trùng điều hướng; các màn khác trên web vẫn dùng tab bar).
     // display:none CHỈ được ở đúng 3 chỗ: tabBarItemStyle của 2 tab ẩn
     // (orders + cashbook, xẹp slot trống, probe 12/12: 23/23 PASS — 2 lần
-    // `display: "none"`) và tabBarStyle của màn index, và chỗ index PHẢI
-    // gắn với Platform.OS === "web" (ternary `? "none" : undefined` nên
-    // không đếm bằng regex `display: "none"`).
-    const tabBarStyleWithDisplay = LAYOUT_SRC.match(/tabBarStyle:\s*\{[^}]*display[^}]*\}/g) ?? [];
-    expect(tabBarStyleWithDisplay).toHaveLength(1);
-    expect(tabBarStyleWithDisplay[0]).toContain('Platform.OS === "web"');
-    expect(LAYOUT_SRC.match(/display:\s*"none"/g)?.length ?? 0).toBe(2);
+    // `display: "none"`) và tabBarStyle của màn index (web thêm
+    // display:none vào style chung — 1 lần `display: "none"` nữa).
+    // (SỬA 12/12, fix-tabbar-trang-1212: màn index trước đây đặt
+    // `tabBarStyle: { display: ... }` RIÊNG — React Navigation gộp
+    // options bằng Object.assign nông nên nó THAY HẲN style navigator,
+    // mất backgroundColor, tab bar trắng trên Android thật sau 1937.
+    // Nay màn index spread tabBarStyle dùng chung + display:none trên
+    // web; chỗ index PHẢI gắn với Platform.OS === "web".)
     const indexBlock = LAYOUT_SRC.slice(LAYOUT_SRC.indexOf('name="index"'), LAYOUT_SRC.indexOf('name="sales"'));
-    expect(indexBlock).toContain('tabBarStyle: { display: Platform.OS === "web" ? "none" : undefined }');
+    expect(indexBlock).toContain("...tabBarStyle");
+    expect(indexBlock).toContain('display: "none"');
+    expect(indexBlock).toContain('Platform.OS === "web"');
+    expect(indexBlock).not.toContain("tabBarStyle: { display:");
+    expect(LAYOUT_SRC.match(/display:\s*"none"/g)?.length ?? 0).toBe(3);
   });
 });
 
