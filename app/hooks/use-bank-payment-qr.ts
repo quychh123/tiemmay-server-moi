@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import type { PaymentRequestResult } from "@/server/bankopenapi";
 import { formatVnd } from "@/shared/money-engine";
+import { toVietnameseErrorMessage } from "@/lib/error-message";
 
 /**
  * Trạng thái tạo mã VietQR + kiểm tra tiền về qua Bank Open API, dùng chung
@@ -32,7 +33,7 @@ export function useBankPaymentQr() {
         setBoaQr(result);
         return result;
       } catch (e) {
-        const msg = e instanceof Error ? e.message : "Không tạo được mã QR — thử lại sau.";
+        const msg = toVietnameseErrorMessage(e, "Không tạo được mã QR — thử lại sau.");
         setCreateError(msg);
         return null;
       } finally {
@@ -60,7 +61,7 @@ export function useBankPaymentQr() {
       );
       return result.paid;
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Không kiểm tra được — thử lại sau.";
+      const msg = toVietnameseErrorMessage(e, "Không kiểm tra được — thử lại sau.");
       setCheckMessage(msg);
       return false;
     } finally {

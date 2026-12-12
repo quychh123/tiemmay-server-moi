@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { toVietnameseErrorMessage } from "@/lib/error-message";
 
 export default function OAuthCallback() {
   const router = useRouter();
@@ -192,13 +193,13 @@ export default function OAuthCallback() {
         } else {
           console.error("[OAuth] No session token in result");
           setStatus("error");
-          setErrorMessage("No session token received");
+          setErrorMessage("Không nhận được phiên đăng nhập");
         }
       } catch (error) {
         console.error("[OAuth] Callback error");
         setStatus("error");
         setErrorMessage(
-          error instanceof Error ? error.message : "Failed to complete authentication",
+          toVietnameseErrorMessage(error, "Không hoàn tất được đăng nhập"),
         );
       }
     };

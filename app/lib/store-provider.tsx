@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
+import { toVietnameseErrorMessage } from "@/lib/error-message";
 import {
   buildTicketOrderLinks,
   resolvePureTicketCheckoutDate,
@@ -265,7 +266,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // thì không bắn request 401 vô ích.
       await stateQuery.refetch();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Không thể đồng bộ dữ liệu.";
+      const msg = toVietnameseErrorMessage(err, "Không thể đồng bộ dữ liệu.");
       notify("error", msg);
     } finally {
       setSyncing(false);
@@ -280,7 +281,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await fn();
         if (okMsg) notify("success", okMsg);
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Thao tác thất bại.";
+        const msg = toVietnameseErrorMessage(err, "Thao tác thất bại.");
         notify("error", msg);
         throw err;
       } finally {

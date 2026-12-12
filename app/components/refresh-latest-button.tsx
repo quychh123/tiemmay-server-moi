@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { toVietnameseErrorMessage } from "@/lib/error-message";
 import {
   formatApkSize,
   getInstalledVersionInfo,
@@ -130,7 +131,7 @@ export function RefreshLatestButton({
         );
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Không xác định";
+      const message = toVietnameseErrorMessage(error, "Không xác định");
       try {
         await onNativeRefresh();
       } catch {

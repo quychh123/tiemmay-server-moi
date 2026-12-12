@@ -18,6 +18,7 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
+import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { trpc } from "@/lib/trpc";
 import type { BackupReconciliationPreview } from "@/shared/backup-codec";
 import { formatVnd } from "@/shared/money-engine";
@@ -98,7 +99,7 @@ export default function BackupScreen() {
       setExportPass("");
       setExportPass2("");
     } catch (err) {
-      notify("error", err instanceof Error ? err.message : "Không thể xuất tệp sao lưu.");
+      notify("error", toVietnameseErrorMessage(err, "Không thể xuất tệp sao lưu."));
     }
   }
 
@@ -130,7 +131,7 @@ export default function BackupScreen() {
       notify("success", "Giải mã và đối chiếu thành công! Kiểm tra bảng chênh lệch trước khi khôi phục.");
     } catch (err) {
       setPreview(null);
-      notify("error", err instanceof Error ? err.message : "Giải mã tệp sao lưu thất bại.");
+      notify("error", toVietnameseErrorMessage(err, "Giải mã tệp sao lưu thất bại."));
     }
   }
 
@@ -169,7 +170,7 @@ export default function BackupScreen() {
       );
     } catch (err) {
       setConfirmApplyOpen(false);
-      notify("error", err instanceof Error ? err.message : "Khôi phục thất bại.");
+      notify("error", toVietnameseErrorMessage(err, "Khôi phục thất bại."));
     }
   }
 

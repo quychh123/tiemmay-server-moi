@@ -71,8 +71,24 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="transactions"
+        options={{
+          title: "Giao dịch",
+          tabBarIcon: ({ color }) => <IconSymbol size={23} name="doc.text.fill" color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="orders"
         options={{
+          // Ẩn khỏi tab bar (vào bằng màn Giao dịch) nhưng route vẫn còn để
+          // rollback + deep link (repairs.tsx push /(tabs)/orders). Không
+          // sửa gì trong orders.tsx.
+          // DÙNG tabBarButton thay vì href:null: href:null khiến expo-router
+          // đánh dấu route hidden, router.push tới tab ẩn bị bật về "/" trên
+          // web (probe 12/12: /orders hiện rồi bật về / ngay, cả dạng
+          // "/(tabs)/orders" lẫn "/orders"). tabBarButton () => null chỉ ẩn
+          // nút, route vẫn là tab thường nên push đi đúng.
+          tabBarButton: () => null,
           title: "Đơn hàng",
           tabBarIcon: ({ color }) => <IconSymbol size={23} name="doc.text.fill" color={color} />,
         }}
@@ -80,7 +96,10 @@ export default function TabLayout() {
       <Tabs.Screen
         name="cashbook"
         options={{
-          href: hideAdminTab ? null : undefined,
+          // Như orders: ẩn khỏi tab bar, route vẫn còn. Quyền vẫn do
+          // AdminOnlyGate trong cashbook.tsx chặn (SALES gõ thẳng route
+          // cũng không vào được), không chỉ dựa vào ẩn tab.
+          tabBarButton: () => null,
           title: "Sổ quỹ",
           tabBarIcon: ({ color }) => <IconSymbol size={23} name="banknote.fill" color={color} />,
         }}

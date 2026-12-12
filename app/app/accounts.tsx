@@ -16,6 +16,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import * as Auth from "@/lib/_core/auth";
 import { trpc } from "@/lib/trpc";
+import { toVietnameseErrorMessage } from "@/lib/error-message";
 
 type Role = "ADMIN" | "SALES";
 type AccountRow = { id: number; username: string; displayName: string; role: Role };
@@ -71,7 +72,7 @@ export default function AccountsScreen() {
       setRole("SALES");
       await utils.auth.listUsers.invalidate();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Không thể tạo tài khoản");
+      setError(toVietnameseErrorMessage(e, "Không thể tạo tài khoản"));
     }
   };
 
@@ -86,7 +87,7 @@ export default function AccountsScreen() {
       await utils.auth.listUsers.invalidate();
     } catch (e) {
       setConfirmRole(null);
-      setError(e instanceof Error ? e.message : "Không thể đổi vai trò");
+      setError(toVietnameseErrorMessage(e, "Không thể đổi vai trò"));
     }
   };
 
@@ -100,7 +101,7 @@ export default function AccountsScreen() {
       await utils.auth.listUsers.invalidate();
     } catch (e) {
       setConfirmDelete(null);
-      setError(e instanceof Error ? e.message : "Không thể xóa tài khoản");
+      setError(toVietnameseErrorMessage(e, "Không thể xóa tài khoản"));
     }
   };
 
