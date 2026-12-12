@@ -9,10 +9,13 @@ import { availableFilterYears } from "@/shared/money-engine";
 // mẫu 2 truyền #b18be8 để khớp tông demo (chữ trắng trên nền tím).
 // inactiveBg/inactiveText/inactiveBorder: màu chip KHÔNG chọn — mặc định
 // tông app (colors.surface/foreground/border). Dashboard Android mẫu 2
-// truyền màu mẫu (nền #192225, chữ #9aa9a5, viền #334144) vì Dashboard
-// ép palette tối của mẫu, không theo theme sáng/tối của máy — nếu để
-// mặc định thì máy ở theme sáng chip sẽ trắng chói trên nền tối (bắt
-// được ở probe Chrome headless 12/12).
+// truyền màu mẫu (nền #192225, chữ #9aa9a5, viền #334144): nền/viền
+// trùng mặc định vì theme app nay là tông tối mẫu 2; chỉ chữ khác
+// (mẫu dùng mờ #9aa9a5, mặc định dùng foreground #eff5f2).
+// (Trước đợt đồng đều tông 12/12: theme theo máy nên máy ở theme sáng
+// chip mặc định sẽ trắng chói trên nền tối của Dashboard — bắt được ở
+// probe Chrome headless 12/12; nay theme đã là mẫu 2 nên không còn
+// trường hợp đó.)
 export function PeriodBar({
   activeColor,
   inactiveBg,

@@ -1,21 +1,9 @@
-import { useEffect, useState } from "react";
-import { useColorScheme as useRNColorScheme } from "react-native";
-
 /**
- * To support static rendering, this value needs to be re-calculated on the client side for web
+ * Web: luôn "dark" — app chỉ có 1 theme duy nhất (mẫu 2 tối).
+ * Trước đây hook này đọc scheme hệ thống của trình duyệt nên các màn
+ * dùng useColors() trên web sáng theo máy (trong khi ThemeProvider trên
+ * native đã ép dark). Không cần hydration: giá trị là hằng số.
  */
 export function useColorScheme() {
-  const [hasHydrated, setHasHydrated] = useState(false);
-
-  useEffect(() => {
-    setHasHydrated(true);
-  }, []);
-
-  const colorScheme = useRNColorScheme();
-
-  if (hasHydrated) {
-    return colorScheme;
-  }
-
-  return "light";
+  return "dark" as const;
 }
