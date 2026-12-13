@@ -1,3 +1,4 @@
+import * as Clipboard from "expo-clipboard";
 import React, { useMemo, useState } from "react";
 import {
   Modal,
@@ -10,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { ConfirmModal } from "@/components/confirm-modal";
+import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
@@ -17,6 +19,7 @@ import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
+import { useShowCost } from "@/lib/counter-mode";
 import { useStore } from "@/lib/store-provider";
 import {
   CASH_CATEGORY_LABELS,
@@ -25,6 +28,7 @@ import {
   formatVnd,
   type CashbookSummary,
   type CashCategory,
+  type JournalEntry,
   type PaymentMethod,
   type PeriodFilter,
 } from "@/shared/money-engine";
@@ -65,6 +69,7 @@ export default function CashbookScreen() {
     cashbookMode,
     setCashbookMode,
     syncing,
+    notify,
     addManualCash,
     deleteManualCash,
   } = useStore();
@@ -76,6 +81,13 @@ export default function CashbookScreen() {
   const [category, setCategory] = useState<CashCategory>("operating");
   const [note, setNote] = useState("");
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  // Đợt v2.0 (chế độ quầy): ô VỐN HÀNG BÁN / LỜI RÒNG + "Gốc · Lời" mỗi dòng
+  // gate bằng showCost (màn này chỉ ADMIN vào được, nút toggle luôn hiện).
+  const showCost = useShowCost();
+
+  // Đợt v2.0 (Giai đoạn 4): lọc Thu/Chi + modal chi tiết giao dịch.
+  const [txFilter, setTxFilter] = useState<"all" | "thu" | "chi">("all");
+  const [txDetail, setTxDetail] = useState<JournalEntry | null>(null);
 
   // Sổ quỹ tính trên TOÀN BỘ dòng tiền (dataset.cash) — cùng 1 đầu vào với
   // Dashboard (index.tsx) và settings.tsx, để 1 luật = 1 implementation
@@ -92,6 +104,16 @@ export default function CashbookScreen() {
     if (!dataset) return null;
     return computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, cashbookMode);
   }, [cashbookMode, dataset, period]);
+
+  // Đợt v2.0 (Giai đoạn 4): danh sách đã lọc Thu/Chi + số đếm từng chip.
+  const filteredEntries = useMemo(() => {
+    if (!summary) return [];
+    if (txFilter === "thu") return summary.entries.filter((e) => e.thu > 0);
+    if (txFilter === "chi") return summary.entries.filter((e) => e.chi > 0);
+    return summary.entries;
+  }, [summary, txFilter]);
+  const thuCount = summary ? summary.entries.filter((e) => e.thu > 0).length : 0;
+  const chiCount = summary ? summary.entries.filter((e) => e.chi > 0).length : 0;
 
   // Summary của mode còn lại — chỉ để so 6 số với mode đang bật, không đổi
   // summary hiển thị (vẫn chọn theo cashbookMode).
@@ -119,6 +141,7 @@ export default function CashbookScreen() {
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
         <View style={styles.headerRow}>
           <Text style={[styles.pageTitle, { color: colors.foreground }]}>Sổ quỹ</Text>
+          <CounterModeToggle />
           <Pressable
             onPress={() => setAddOpen(true)}
             style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
@@ -187,7 +210,9 @@ export default function CashbookScreen() {
                 </View>
                 <View style={styles.heroCell}>
                   <Text style={styles.heroLbl}>CHI TIỀN / CK</Text>
-                  <Text style={[styles.heroVal, { color: colors.error }]}>−{formatVnd(summary.chiCash)}</Text>
+                  <Text style={[styles.heroVal, { color: colors.error }]}>
+                    {summary.chiCash > 0 ? `−${formatVnd(summary.chiCash)}` : formatVnd(0)}
+                  </Text>
                 </View>
               </View>
 
@@ -198,15 +223,32 @@ export default function CashbookScreen() {
                   <Text style={styles.heroLbl}>CUỐI KỲ (THỰC KÉT)</Text>
                   <Text style={[styles.heroVal, { color: colors.foreground }]}>{formatVnd(summary.endBalance)}</Text>
                 </View>
+                {showCost ? (
+                  <View style={styles.heroCell}>
+                    <Text style={styles.heroLbl}>VỐN HÀNG BÁN</Text>
+                    <Text style={styles.heroVal}>{formatVnd(summary.vonBan)}</Text>
+                  </View>
+                ) : null}
+                {showCost ? (
+                  <View style={styles.heroCell}>
+                    <Text style={styles.heroLbl}>LỜI RÒNG</Text>
+                    <Text style={[styles.heroVal, { color: summary.profitNet >= 0 ? colors.success : colors.error }]}>
+                      {formatVnd(summary.profitNet)}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              <View style={styles.divider} />
+
+              <View style={styles.heroRow}>
                 <View style={styles.heroCell}>
-                  <Text style={styles.heroLbl}>VỐN HÀNG BÁN</Text>
-                  <Text style={styles.heroVal}>{formatVnd(summary.vonBan)}</Text>
+                  <Text style={styles.heroLbl}>THU TIỀN MẶT</Text>
+                  <Text style={[styles.heroVal, { color: colors.success }]}>+{formatVnd(summary.thuCash)}</Text>
                 </View>
                 <View style={styles.heroCell}>
-                  <Text style={styles.heroLbl}>LỜI RÒNG</Text>
-                  <Text style={[styles.heroVal, { color: summary.profitNet >= 0 ? colors.success : colors.error }]}>
-                    {formatVnd(summary.profitNet)}
-                  </Text>
+                  <Text style={styles.heroLbl}>THU CHUYỂN KHOẢN</Text>
+                  <Text style={[styles.heroVal, { color: colors.success }]}>+{formatVnd(summary.thuTransfer)}</Text>
                 </View>
               </View>
 
@@ -228,18 +270,54 @@ export default function CashbookScreen() {
               {/* 10/12 (hien-lai-lan-thu-1012): "Lời" mỗi dòng = lãi của lần thu
                   đó (lần thu thật đầu ôm trọn vốn nên có thể âm) — không phải
                   lãi cuối đơn; lãi lũy kế cả đơn xem ở Đơn hàng. */}
-              <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 8 }}>
-                Lời mỗi dòng = lãi của lần thu đó; lãi lũy kế cả đơn xem ở Đơn hàng.
-              </Text>
-              {summary.entries.length === 0 ? (
+              {showCost ? (
+                <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 8 }}>
+                  Lời mỗi dòng = lãi của lần thu đó; lãi lũy kế cả đơn xem ở Đơn hàng.
+                </Text>
+              ) : null}
+              {/* Đợt v2.0 (Giai đoạn 4): chip lọc Tất cả/Khoản thu/Khoản chi + đếm. */}
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+                {([
+                  { key: "all", label: `Tất cả (${summary.entries.length})` },
+                  { key: "thu", label: `Khoản thu (${thuCount})` },
+                  { key: "chi", label: `Khoản chi (${chiCount})` },
+                ] as const).map((chip) => {
+                  const active = txFilter === chip.key;
+                  return (
+                    <Pressable
+                      key={chip.key}
+                      onPress={() => setTxFilter(chip.key)}
+                      style={{
+                        paddingHorizontal: 11,
+                        paddingVertical: 6,
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        borderColor: active ? colors.primary : colors.border,
+                        backgroundColor: active ? colors.primary : colors.surface,
+                      }}
+                    >
+                      <Text style={{ color: active ? "#FFFFFF" : colors.foreground, fontSize: 12, fontWeight: "700" }}>
+                        {chip.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {filteredEntries.length === 0 ? (
                 <Text style={{ color: colors.muted, fontSize: 13, paddingVertical: 14 }}>
-                  Chưa có dòng thu/chi nào trong kỳ này.
+                  {txFilter === "all"
+                    ? "Chưa có dòng thu/chi nào trong kỳ này."
+                    : "Không có khoản thu/chi nào trong kỳ này."}
                 </Text>
               ) : (
-                summary.entries.map((entry) => {
+                filteredEntries.map((entry) => {
                   const displayYmd = cashbookMode === "order" ? entry.originYmd : entry.collectYmd;
                   return (
-                    <View key={entry.id} style={[styles.entryRow, { borderBottomColor: colors.border }]}>
+                    <Pressable
+                      key={entry.id}
+                      onPress={() => setTxDetail(entry)}
+                      style={[styles.entryRow, { borderBottomColor: colors.border }]}
+                    >
                       <View style={{ flex: 1, gap: 2 }}>
                         <Text style={[styles.entryNote, { color: colors.foreground }]}>{entry.note}</Text>
                         <Text style={[styles.entryMeta, { color: colors.muted }]}>
@@ -269,10 +347,12 @@ export default function CashbookScreen() {
                         {entry.chi > 0 ? (
                           <Text style={[styles.amtText, { color: colors.error }]}>−{formatVnd(entry.chi)}</Text>
                         ) : null}
-                        <Text style={[styles.subNum, { color: colors.muted }]}>
-                          Gốc: {entry.cost === null ? "—" : formatVnd(entry.cost)} · Lời:{" "}
-                          {entry.profit === null ? "—" : formatVnd(entry.profit)}
-                        </Text>
+                        {showCost ? (
+                          <Text style={[styles.subNum, { color: colors.muted }]}>
+                            Gốc: {entry.cost === null ? "—" : formatVnd(entry.cost)} · Lời:{" "}
+                            {entry.profit === null ? "—" : formatVnd(entry.profit)}
+                          </Text>
+                        ) : null}
                       </View>
                       {entry.deletable && entry.cashEntryId ? (
                         <Pressable
@@ -282,7 +362,7 @@ export default function CashbookScreen() {
                           <IconSymbol name="trash.fill" size={16} color={colors.error} />
                         </Pressable>
                       ) : null}
-                    </View>
+                    </Pressable>
                   );
                 })
               )}
@@ -402,6 +482,75 @@ export default function CashbookScreen() {
           setDeleteId(null);
         }}
       />
+
+      {/* Modal Chi tiết giao dịch (đợt v2.0, Giai đoạn 4): bấm 1 dòng sổ quỹ để xem + chép mã dòng. */}
+      <Modal visible={txDetail !== null} transparent animationType="fade" onRequestClose={() => setTxDetail(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Chi tiết giao dịch</Text>
+            {txDetail ? (
+              <>
+                <View style={{ gap: 4 }}>
+                  <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "700" }}>{txDetail.note}</Text>
+                  {txDetail.thu > 0 ? (
+                    <Text style={{ color: colors.success, fontSize: 15, fontWeight: "800" }}>
+                      +{formatVnd(txDetail.thu)}
+                    </Text>
+                  ) : null}
+                  {txDetail.chi > 0 ? (
+                    <Text style={{ color: colors.error, fontSize: 15, fontWeight: "800" }}>
+                      −{formatVnd(txDetail.chi)}
+                    </Text>
+                  ) : null}
+                  <Text style={{ color: colors.muted, fontSize: 13 }}>
+                    Ngày thu/chi: {formatDisplayDate(txDetail.collectYmd)}
+                    {txDetail.originYmd && txDetail.originYmd !== txDetail.collectYmd
+                      ? ` · Ngày gốc: ${formatDisplayDate(txDetail.originYmd)}`
+                      : ""}
+                  </Text>
+                  <Text style={{ color: colors.muted, fontSize: 13 }}>
+                    {txDetail.method === "chuyen_khoan" ? "Chuyển khoản" : "Tiền mặt"}
+                    {txDetail.category ? ` · ${CASH_CATEGORY_LABELS[txDetail.category]}` : ""}
+                    {` · Nguồn: ${
+                      txDetail.sourceType.startsWith("ticket")
+                        ? "Phiếu sửa chữa"
+                        : txDetail.sourceType.startsWith("order")
+                          ? "Đơn hàng"
+                          : "Thủ công"
+                    }`}
+                  </Text>
+                  {txDetail.sourceType.startsWith("order") ? (
+                    <Text style={{ color: colors.muted, fontSize: 13 }}>
+                      Đơn: {dataset?.orders.find((o) => o.id === txDetail.sourceId)?.ref ?? txDetail.sourceId}
+                    </Text>
+                  ) : null}
+                  {showCost && txDetail.profit !== null ? (
+                    <Text style={{ color: colors.muted, fontSize: 13 }}>
+                      Gốc: {txDetail.cost === null ? "—" : formatVnd(txDetail.cost)} · Lời: {formatVnd(txDetail.profit)}
+                    </Text>
+                  ) : null}
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>Mã dòng: {txDetail.id}</Text>
+                </View>
+              </>
+            ) : null}
+            <View style={styles.modalActions}>
+              <Pressable
+                onPress={async () => {
+                  if (!txDetail) return;
+                  await Clipboard.setStringAsync(txDetail.id);
+                  notify("success", "Đã sao chép mã dòng");
+                }}
+                style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+              >
+                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Sao chép mã đầy đủ</Text>
+              </Pressable>
+              <Pressable onPress={() => setTxDetail(null)} style={[styles.mBtn, { borderColor: colors.border }]}>
+                <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScreenContainer>
     </AdminOnlyGate>
   );

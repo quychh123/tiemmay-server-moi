@@ -27,16 +27,20 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
-import { ToastBanner } from "@/components/period-bar";
+import { ToastBanner, WeekModeRow, changePeriodKeepingWeek } from "@/components/period-bar";
+import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { useIsAdmin } from "@/hooks/use-is-admin";
+import { useShowCost } from "@/lib/counter-mode";
 import { useStore } from "@/lib/store-provider";
 import {
   availableFilterYears,
   formatDisplayDate,
   formatVnd,
   LOW_STOCK_THRESHOLD,
+  percentFromAmount,
   type DashboardSummary,
+  type LowStockItem,
 } from "@/shared/money-engine";
 
 // Bảng màu mẫu Finance 5.0 cho bản web — lấy Y NGUYÊN từ token theme
@@ -84,6 +88,8 @@ export interface DashboardWebProps {
   yearChart: Array<{ label: string; revenue: number }>;
   reconciled: boolean;
   lowStockCount: number;
+  /** Món quản tồn sắp hết (đợt v2.0) — tính ở index.tsx từ dataset.products. */
+  lowStockItems: LowStockItem[];
   refundedTotal: number;
   storeName: string;
   loading: boolean;
@@ -217,19 +223,23 @@ function Sidebar({
 function WebFilter() {
   const { dataset, period, setPeriod } = useStore();
   const years = availableFilterYears(dataset?.orders ?? [], dataset?.cash ?? []);
+  // Đợt v2.0 (lọc Tháng/Tuần): đổi năm/tháng giữ đúng mode tuần qua helper
+  // dùng chung với PeriodBar; hàng toggle + chip tuần ở dưới.
+  const changePeriod = (next: typeof period) => setPeriod(changePeriodKeepingWeek(period, next));
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+    <View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
       {years.map((y) => (
         <Pressable
           key={y}
-          onPress={() => setPeriod({ ...period, year: y })}
+          onPress={() => changePeriod({ ...period, year: y })}
           style={[styles.filterChip, period.year === y && styles.filterChipActive]}
         >
           <Text style={[styles.filterText, period.year === y && styles.filterTextDark]}>Năm {y}</Text>
         </Pressable>
       ))}
       <Pressable
-        onPress={() => setPeriod({ ...period, month: "all" })}
+        onPress={() => changePeriod({ ...period, month: "all" })}
         style={[styles.filterChip, period.month === "all" && styles.filterChipActive]}
       >
         <Text style={[styles.filterText, period.month === "all" && styles.filterTextDark]}>Cả năm</Text>
@@ -237,29 +247,40 @@ function WebFilter() {
       {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
         <Pressable
           key={m}
-          onPress={() => setPeriod({ ...period, month: m })}
+          onPress={() => changePeriod({ ...period, month: m })}
           style={[styles.filterChip, period.month === m && styles.filterChipActive]}
         >
           <Text style={[styles.filterText, period.month === m && styles.filterTextDark]}>T{m}</Text>
         </Pressable>
       ))}
-    </ScrollView>
+      </ScrollView>
+      <WeekModeRow activeColor={PAL.lime} inactiveBg={PAL.chipBg} inactiveText={PAL.chipText} inactiveBorder={PAL.line} />
+    </View>
   );
 }
 
-export function DashboardWeb({ dash, yearChart, reconciled, lowStockCount, refundedTotal, storeName, loading, syncing, refreshState }: DashboardWebProps) {
+export function DashboardWeb({ dash, yearChart, reconciled, lowStockCount, lowStockItems, refundedTotal, storeName, loading, syncing, refreshState }: DashboardWebProps) {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const { isAdmin } = useIsAdmin();
+  // Đợt v2.0 (chế độ quầy): leadFoot + flow steps vốn/lãi gate bằng showCost.
+  const showCost = useShowCost();
   const { period } = useStore();
   const narrow = width < 850;
   const kpiNarrow = width < 560;
   // Chart mẫu: luôn 12 cột tháng (yearChart), không phụ thuộc kỳ đang chọn.
   const maxChart = useMemo(() => Math.max(1, ...yearChart.map((c) => c.revenue)), [yearChart]);
-  const heroLabel = `Doanh thu thực hiện · ${period.month === "all" ? `cả năm ${period.year}` : `tháng ${period.month}`}`;
+  // Đợt v2.0 (lọc Tháng/Tuần): nhãn kỳ hiện tuần đang chọn khi ở mode tuần.
+  const weekLabel =
+    period.mode === "week" && period.weekStart && period.weekEnd
+      ? `${period.weekStart.slice(8)}–${period.weekEnd.slice(8)}/${String(period.month).padStart(2, "0")}`
+      : null;
+  const heroLabel = `Doanh thu thực hiện · ${weekLabel ? `tuần ${weekLabel}` : period.month === "all" ? `cả năm ${period.year}` : `tháng ${period.month}`}`;
   // Tiêu đề thẻ theo đúng mẫu HTML.
   const chartTitle = "Doanh thu theo tháng";
-  const selectedLabel = period.month === "all" ? `Cả năm ${period.year}` : `Tháng ${period.month} / ${period.year}`;
+  const selectedLabel = weekLabel
+    ? `Tuần ${weekLabel} / ${period.year}`
+    : period.month === "all" ? `Cả năm ${period.year}` : `Tháng ${period.month} / ${period.year}`;
   const mainPad = narrow ? 14 : 28;
 
   // "Báo cáo lợi nhuận": cuộn tới + làm nổi thẻ đối soát lợi nhuận.
@@ -345,6 +366,7 @@ export function DashboardWeb({ dash, yearChart, reconciled, lowStockCount, refun
               syncing={syncing}
               onNativeRefresh={refreshState}
             />
+            <CounterModeToggle />
             <Pressable
               onPress={() => router.push("/accounts")}
               style={({ pressed }) => [styles.rolePill, { opacity: pressed ? 0.7 : 1 }]}
@@ -382,15 +404,15 @@ export function DashboardWeb({ dash, yearChart, reconciled, lowStockCount, refun
                 <View style={styles.leadFoot}>
                   <View>
                     <Text style={styles.muted}>Lãi ròng kỳ này</Text>
-                    <Text style={styles.leadFootVal}>{formatVnd(dash.netProfit)}</Text>
+                    <Text style={styles.leadFootVal}>{showCost ? formatVnd(dash.netProfit) : "—"}</Text>
                   </View>
                   <View>
                     <Text style={styles.muted}>Giá vốn</Text>
-                    <Text style={styles.leadFootVal}>{formatVnd(dash.costOfGoods)}</Text>
+                    <Text style={styles.leadFootVal}>{showCost ? formatVnd(dash.costOfGoods) : "—"}</Text>
                   </View>
                   <View>
                     <Text style={styles.muted}>Chi phí</Text>
-                    <Text style={styles.leadFootVal}>{formatVnd(dash.expenses)}</Text>
+                    <Text style={styles.leadFootVal}>{showCost ? formatVnd(dash.expenses) : "—"}</Text>
                   </View>
                 </View>
               </View>
@@ -459,10 +481,10 @@ export function DashboardWeb({ dash, yearChart, reconciled, lowStockCount, refun
                 <View style={styles.flow}>
                   {[
                     { label: "Thực thu", value: formatVnd(dash.revenue) },
-                    { label: "Giá vốn", value: formatVnd(dash.costOfGoods) },
-                    { label: "Lãi gộp", value: formatVnd(dash.grossProfit) },
-                    { label: "Chi phí", value: formatVnd(dash.expenses) },
-                    { label: "Lãi ròng", value: formatVnd(dash.netProfit) },
+                    { label: "Giá vốn", value: showCost ? formatVnd(dash.costOfGoods) : "—" },
+                    { label: "Lãi gộp", value: showCost ? formatVnd(dash.grossProfit) : "—" },
+                    { label: "Chi phí", value: showCost ? formatVnd(dash.expenses) : "—" },
+                    { label: "Lãi ròng", value: showCost ? formatVnd(dash.netProfit) : "—" },
                   ].map((step, idx, arr) => (
                     <View key={step.label} style={[styles.step, idx === arr.length - 1 && styles.stepLast]}>
                       <Text style={styles.stepLabel}>{step.label}</Text>
@@ -491,6 +513,19 @@ export function DashboardWeb({ dash, yearChart, reconciled, lowStockCount, refun
                   <Text style={styles.muted}>Tiền hoàn kỳ này</Text>
                   <Text style={styles.stockVal}>{formatVnd(refundedTotal)}</Text>
                 </View>
+                <View style={styles.stockHead}>
+                  <Text style={styles.h2}>Món sắp hết</Text>
+                </View>
+                {lowStockItems.length === 0 ? (
+                  <Text style={styles.emptyText}>Không có món sắp hết.</Text>
+                ) : (
+                  lowStockItems.map((p, idx, arr) => (
+                    <View key={p.id} style={[styles.stockLine, idx === arr.length - 1 && styles.stockLineLast]}>
+                      <Text style={styles.muted} numberOfLines={1}>{p.name}</Text>
+                      <Text style={[styles.stockVal, { color: PAL.orange }]}>Còn {p.qty}</Text>
+                    </View>
+                  ))
+                )}
               </View>
 
               <View style={[styles.card, styles.chartCard]}>
@@ -527,6 +562,38 @@ export function DashboardWeb({ dash, yearChart, reconciled, lowStockCount, refun
                   <Text style={[styles.stockVal, { color: PAL.lime }]}>{selectedLabel}</Text>
                 </View>
               </View>
+            </View>
+
+            {/* Doanh thu theo mảng kinh doanh (đợt v2.0, demo): tỉ lệ %
+                doanh thu thực hiện theo nhóm Sửa chữa/Phụ kiện/Bán máy. */}
+            <View style={[styles.card, styles.activityCard]}>
+              <View style={styles.cardHead}>
+                <Text style={styles.h2}>Doanh thu theo mảng kinh doanh</Text>
+                <Text style={styles.muted}>Doanh thu thực hiện · {formatVnd(dash.revenueBreakdown.total)}</Text>
+              </View>
+              <View style={styles.segBar}>
+                {dash.revenueBreakdown.total > 0 ? (
+                  <>
+                    <View style={{ flex: dash.revenueBreakdown.repair, backgroundColor: PAL.lime }} />
+                    <View style={{ flex: dash.revenueBreakdown.accessory, backgroundColor: PAL.yellow }} />
+                    <View style={{ flex: dash.revenueBreakdown.device, backgroundColor: PAL.orange }} />
+                  </>
+                ) : (
+                  <View style={{ flex: 1, backgroundColor: PAL.line }} />
+                )}
+              </View>
+              {[
+                { label: "Sửa chữa", value: dash.revenueBreakdown.repair },
+                { label: "Phụ kiện", value: dash.revenueBreakdown.accessory },
+                { label: "Bán máy", value: dash.revenueBreakdown.device },
+              ].map((g, idx) => (
+                <View key={g.label} style={[styles.stockLine, idx === 2 && styles.stockLineLast]}>
+                  <Text style={styles.muted}>{g.label}</Text>
+                  <Text style={styles.stockVal}>
+                    {percentFromAmount(g.value, dash.revenueBreakdown.total)}% · {formatVnd(g.value)}
+                  </Text>
+                </View>
+              ))}
             </View>
 
             {/* Giao dịch gần đây */}
@@ -654,6 +721,8 @@ const styles = StyleSheet.create({
   stepLabel: { color: PAL.muted, fontSize: 9 },
   stepVal: { color: PAL.txt, fontSize: 12, fontWeight: "700" },
   stockHead: { marginTop: 4 },
+  // Thẻ tỉ lệ nhóm (đợt v2.0): thanh 3 đoạn.
+  segBar: { flexDirection: "row", height: 10, borderRadius: 999, overflow: "hidden", backgroundColor: PAL.line, marginTop: 4 },
   stockLine: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: PAL.line },
   stockLineLast: { borderBottomWidth: 0 },
   stockVal: { color: PAL.txt, fontSize: 12, fontWeight: "700" },

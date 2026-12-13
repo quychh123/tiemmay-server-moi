@@ -32,6 +32,11 @@ import type { OrderStatus } from "../shared/money-engine";
 
 // orders.tsx là màn React Native — mock mọi import UI/hook, chỉ giữ
 // money-engine thật (hàm thuần cần kiểm nằm cùng file màn).
+// Đợt v2.0: orders.tsx/cashbook.tsx chép mã bằng expo-clipboard — không mock thì chuỗi expo kéo __DEV__ vào test.
+vi.mock("expo-clipboard", () => ({
+  setStringAsync: vi.fn(async () => undefined),
+  getStringAsync: vi.fn(async () => ""),
+}));
 vi.mock("react-native", () => ({
   Modal: () => null,
   Pressable: () => null,
@@ -257,7 +262,9 @@ describe("T5 — source thật của màn Đơn hàng", () => {
 
   it("danh sách lọc theo tab (row.group === groupTab) sau statusFilter + tìm kiếm", () => {
     expect(src).toContain(".filter((row) => row.group === groupTab)");
-    expect(src).toContain("countRowsByGroup(allRowVms, groupTab)");
+    // Đợt v2.0 (lọc Tháng/Tuần): số đếm chip tính trên tập dòng trong kỳ
+    // đang chọn (periodRows), không còn all-time như trước.
+    expect(src).toContain("countRowsByGroup(periodRows, groupTab)");
   });
 
   it("đổi tab không reset statusFilter / tìm kiếm (onPress chỉ setGroupTab)", () => {

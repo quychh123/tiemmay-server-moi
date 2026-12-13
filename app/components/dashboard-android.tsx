@@ -10,18 +10,22 @@ import {
   View,
 } from "react-native";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
+import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useIsAdmin } from "@/hooks/use-is-admin";
+import { useShowCost } from "@/lib/counter-mode";
 import type {
   CashbookSummary,
   DashboardSummary,
+  LowStockItem,
   OperatingFlowSummary,
 } from "@/shared/money-engine";
 import {
   formatDisplayDate,
   formatVnd,
   LOW_STOCK_THRESHOLD,
+  percentFromAmount,
 } from "@/shared/money-engine";
 
 // Dashboard Android theo mẫu 2 Retail Flow
@@ -64,6 +68,8 @@ export interface DashboardAndroidProps {
   dash: DashboardSummary | null;
   cashbook: CashbookSummary | null;
   totals: OperatingFlowSummary["totals"] | null;
+  /** Món quản tồn sắp hết (đợt v2.0, thẻ "Món sắp hết") — tính ở index.tsx từ dataset.products. */
+  lowStockItems: LowStockItem[];
   storeName: string;
   loading: boolean;
   syncing: boolean;
@@ -76,6 +82,7 @@ export function DashboardAndroid({
   dash,
   cashbook,
   totals,
+  lowStockItems,
   storeName,
   loading,
   syncing,
@@ -85,6 +92,8 @@ export function DashboardAndroid({
 }: DashboardAndroidProps) {
   const router = useRouter();
   const { isAdmin } = useIsAdmin();
+  // Đợt v2.0 (chế độ quầy): ô Giá vốn/Lãi ròng hero gate bằng showCost.
+  const showCost = useShowCost();
   const greeting = useMemo(() => greetingForHour(new Date().getHours()), []);
 
   // Trạng thái máy chủ thật từ store (syncing/error/dataset) — không bịa.
@@ -130,6 +139,7 @@ export function DashboardAndroid({
               <Text style={styles.brandSub}>RETAIL WORKSPACE 5.0</Text>
             </View>
           </View>
+          <CounterModeToggle />
           <Pressable
             onPress={() => router.push("/accounts")}
             style={({ pressed }) => [styles.adminPill, { opacity: pressed ? 0.7 : 1 }]}
@@ -192,14 +202,18 @@ export function DashboardAndroid({
                   <Text style={styles.flowLabel}>Đã thu</Text>
                   <Text style={styles.flowValue}>{formatVnd(dash.revenue)}</Text>
                 </View>
-                <View style={styles.flowCell}>
-                  <Text style={styles.flowLabel}>Giá vốn</Text>
-                  <Text style={styles.flowValue}>{formatVnd(dash.costOfGoods)}</Text>
-                </View>
-                <View style={styles.flowCell}>
-                  <Text style={styles.flowLabel}>Lãi ròng</Text>
-                  <Text style={[styles.flowValue, { color: C.good }]}>{formatVnd(dash.netProfit)}</Text>
-                </View>
+                {showCost ? (
+                  <View style={styles.flowCell}>
+                    <Text style={styles.flowLabel}>Giá vốn</Text>
+                    <Text style={styles.flowValue}>{formatVnd(dash.costOfGoods)}</Text>
+                  </View>
+                ) : null}
+                {showCost ? (
+                  <View style={styles.flowCell}>
+                    <Text style={styles.flowLabel}>Lãi ròng</Text>
+                    <Text style={[styles.flowValue, { color: C.good }]}>{formatVnd(dash.netProfit)}</Text>
+                  </View>
+                ) : null}
               </View>
             </View>
 
@@ -242,7 +256,14 @@ export function DashboardAndroid({
                 cashbook đã tính sẵn, không đổi chế độ). */}
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Hoạt động tài chính</Text>
-              <Text style={styles.sectionTag}>SỔ QUỸ</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                {cashbook.reconciled ? (
+                  <Text testID="recon-badge" style={{ color: C.good, fontSize: 10, fontWeight: "800" }}>
+                    ✓ Khớp sổ cái
+                  </Text>
+                ) : null}
+                <Text style={styles.sectionTag}>SỔ QUỸ</Text>
+              </View>
             </View>
             <View style={styles.panel}>
               <View style={styles.finRow}>
@@ -261,6 +282,20 @@ export function DashboardAndroid({
               </View>
               <View style={styles.finRow}>
                 <View>
+                  <Text style={styles.finLabel}>Thu tiền mặt</Text>
+                  <Text style={styles.finSub}>Tiền mặt trong kỳ</Text>
+                </View>
+                <Text style={[styles.finValue, { color: C.good }]}>+{formatVnd(cashbook.thuCash)}</Text>
+              </View>
+              <View style={styles.finRow}>
+                <View>
+                  <Text style={styles.finLabel}>Thu chuyển khoản</Text>
+                  <Text style={styles.finSub}>Chuyển khoản trong kỳ</Text>
+                </View>
+                <Text style={[styles.finValue, { color: C.good }]}>+{formatVnd(cashbook.thuTransfer)}</Text>
+              </View>
+              <View style={styles.finRow}>
+                <View>
                   <Text style={styles.finLabel}>Chi tiền / chuyển khoản</Text>
                   <Text style={styles.finSub}>Trong kỳ</Text>
                 </View>
@@ -273,6 +308,54 @@ export function DashboardAndroid({
                 </View>
                 <Text style={[styles.finValue, { color: C.good }]}>{formatVnd(cashbook.endBalance)}</Text>
               </View>
+              <View style={[styles.finRow, styles.finRowLast, { borderTopWidth: 1, borderTopColor: C.line, paddingTop: 8 }]}>
+                <View>
+                  <Text style={styles.finLabel}>Đầu kỳ + Thu − Chi = Cuối kỳ</Text>
+                  <Text style={styles.finSub}>Công thức đối soát</Text>
+                </View>
+                {showCost ? (
+                  <Text style={[styles.finValue, { color: C.good }]}>Lãi ròng {formatVnd(cashbook.profitNet)}</Text>
+                ) : null}
+              </View>
+            </View>
+
+            {/* Doanh thu theo mảng kinh doanh (đợt v2.0, demo): tỉ lệ %
+                doanh thu thực hiện theo nhóm Sửa chữa/Phụ kiện/Bán máy. */}
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Doanh thu theo mảng kinh doanh</Text>
+              <Text style={styles.sectionTag}>DOANH THU THỰC HIỆN</Text>
+            </View>
+            <View style={styles.panel}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <Text style={styles.finLabel}>Doanh thu thực hiện</Text>
+                <Text style={styles.finValue}>{formatVnd(dash.revenueBreakdown.total)}</Text>
+              </View>
+              <View style={styles.segBar}>
+                {dash.revenueBreakdown.total > 0 ? (
+                  <>
+                    <View style={{ flex: dash.revenueBreakdown.repair, backgroundColor: C.accent }} />
+                    <View style={{ flex: dash.revenueBreakdown.accessory, backgroundColor: C.good }} />
+                    <View style={{ flex: dash.revenueBreakdown.device, backgroundColor: C.warn }} />
+                  </>
+                ) : (
+                  <View style={{ flex: 1, backgroundColor: C.line }} />
+                )}
+              </View>
+              {[
+                { label: "Sửa chữa", color: C.accent, value: dash.revenueBreakdown.repair },
+                { label: "Phụ kiện", color: C.good, value: dash.revenueBreakdown.accessory },
+                { label: "Bán máy", color: C.warn, value: dash.revenueBreakdown.device },
+              ].map((g, idx) => (
+                <View key={g.label} style={[styles.finRow, styles.segRow, idx === 2 && styles.finRowLast]}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <View style={[styles.segDot, { backgroundColor: g.color }]} />
+                    <Text style={styles.finLabel}>{g.label}</Text>
+                  </View>
+                  <Text style={styles.finValue}>
+                    {percentFromAmount(g.value, dash.revenueBreakdown.total)}% · {formatVnd(g.value)}
+                  </Text>
+                </View>
+              ))}
             </View>
 
             {/* Tình trạng hàng hóa */}
@@ -309,11 +392,38 @@ export function DashboardAndroid({
               </View>
             </View>
 
-            {/* Giao dịch mới nhất */}
+            {/* Món sắp hết (đợt v2.0, demo): tên + số lượng còn, bấm → Kho hàng. */}
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Giao dịch mới nhất</Text>
+              <Text style={styles.sectionTitle}>Món sắp hết</Text>
+              <Pressable onPress={() => router.push("/inventory")}>
+                <Text style={styles.sectionTag}>KHO HÀNG →</Text>
+              </Pressable>
+            </View>
+            <View style={styles.panel}>
+              {lowStockItems.length === 0 ? (
+                <Text style={styles.emptyText}>Không có món sắp hết.</Text>
+              ) : (
+                lowStockItems.map((p, idx, arr) => (
+                  <Pressable
+                    key={p.id}
+                    onPress={() => router.push("/inventory")}
+                    style={[styles.txRow, idx === arr.length - 1 && styles.txRowLast]}
+                  >
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.txTitle} numberOfLines={1}>{p.name}</Text>
+                      <Text style={styles.txSub}>Mã quản tồn · sắp hết hàng</Text>
+                    </View>
+                    <Text style={[styles.txAmt, { color: C.warn }]}>Còn {p.qty}</Text>
+                  </Pressable>
+                ))
+              )}
+            </View>
+
+            {/* Hoạt động gần đây */}
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Hoạt động gần đây</Text>
               <Pressable onPress={() => router.push("/(tabs)/transactions")}>
-                <Text style={styles.sectionTag}>CHI TIẾT →</Text>
+                <Text style={styles.sectionTag}>MỞ SỔ QUỸ ›</Text>
               </Pressable>
             </View>
             <View style={styles.panel}>
@@ -417,6 +527,10 @@ const styles = StyleSheet.create({
   finLabel: { color: C.text, fontSize: 10, fontWeight: "700" },
   finSub: { color: C.muted, fontSize: 8, marginTop: 3 },
   finValue: { color: C.text, fontSize: 10, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  // Thẻ tỉ lệ nhóm (đợt v2.0): thanh 3 đoạn + chấm màu mỗi nhóm.
+  segBar: { flexDirection: "row", height: 10, borderRadius: 999, overflow: "hidden", marginTop: 10, backgroundColor: C.line },
+  segRow: { paddingTop: 8, paddingBottom: 8 },
+  segDot: { width: 8, height: 8, borderRadius: 999 },
   emptyText: { color: C.muted, fontSize: 13, paddingVertical: 8 },
   txRow: {
     flexDirection: "row",

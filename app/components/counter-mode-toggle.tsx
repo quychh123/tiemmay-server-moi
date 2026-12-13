@@ -1,0 +1,43 @@
+import React from "react";
+import { Pressable, StyleSheet, Text } from "react-native";
+import { useColors } from "@/hooks/use-colors";
+import { useIsAdmin } from "@/hooks/use-is-admin";
+import { useCounterMode } from "@/lib/counter-mode";
+
+// Nút chuyển chế độ quầy (đợt v2.0, Q1/H1): chỉ ADMIN thấy — SALES trả null
+// nên không bao giờ thấy nút hay bật được xem vốn. Bấm để GIẤU vốn/lãi
+// (hiện "Nhân viên quầy") hoặc hiện lại (hiện "Chế độ Admin"). Toàn app:
+// đặt ở header các màn có vốn/lãi.
+export function CounterModeToggle() {
+  const colors = useColors();
+  const { isAdmin } = useIsAdmin();
+  const { counterMode, toggleCounterMode } = useCounterMode();
+  if (!isAdmin) return null;
+  return (
+    <Pressable
+      testID="counter-mode-toggle"
+      onPress={toggleCounterMode}
+      style={[
+        styles.pill,
+        {
+          backgroundColor: counterMode ? colors.primary : colors.surface,
+          borderColor: counterMode ? colors.primary : colors.border,
+        },
+      ]}
+    >
+      <Text style={[styles.pillText, { color: counterMode ? "#FFFFFF" : colors.foreground }]}>
+        {counterMode ? "Chế độ Admin" : "Nhân viên quầy"}
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  pill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  pillText: { fontSize: 12, fontWeight: "700" },
+});

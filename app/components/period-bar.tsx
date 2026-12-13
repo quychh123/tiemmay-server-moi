@@ -2,7 +2,136 @@ import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
-import { availableFilterYears } from "@/shared/money-engine";
+import {
+  availableFilterYears,
+  currentWeekOfMonth,
+  todayYmd,
+  weeksOfMonth,
+  type PeriodFilter,
+  type WeekRange,
+} from "@/shared/money-engine";
+
+/** Tuần mặc định cho (năm, tháng): tuần chứa hôm nay, không thì tuần đầu tháng. */
+function defaultWeekFor(year: number, month: number): WeekRange {
+  return currentWeekOfMonth(year, month, todayYmd()) ?? weeksOfMonth(year, month)[0];
+}
+
+/**
+ * Đổi kỳ giữ đúng mode tuần (đợt v2.0): "Cả năm" thì bỏ mode tuần; đang ở
+ * mode tuần mà đổi năm/tháng thì tính lại tuần mặc định của (năm, tháng)
+ * mới; còn lại giữ nguyên kỳ mới. Dùng chung PeriodBar + WebFilter.
+ */
+export function changePeriodKeepingWeek(current: PeriodFilter, next: PeriodFilter): PeriodFilter {
+  if (next.month === "all") return { year: next.year, month: "all" };
+  if (current.mode === "week") {
+    const w = defaultWeekFor(next.year, next.month);
+    return { year: next.year, month: next.month, mode: "week", weekStart: w.start, weekEnd: w.end };
+  }
+  return next;
+}
+
+/**
+ * Hàng toggle [Tháng | Tuần] + chip tuần (đợt v2.0, lọc Tháng/Tuần 13/12).
+ * Dùng chung cho PeriodBar (Android/Sổ quỹ/Tổng quan Android) và Dashboard
+ * web (WebFilter có hàng năm/tháng riêng). Tuần = Thứ 2–CN trong tháng đang
+ * chọn, cắt gọn trong tháng; "Cả năm" thì không có chế độ tuần.
+ */
+export function WeekModeRow({
+  activeColor,
+  inactiveBg,
+  inactiveText,
+  inactiveBorder,
+}: {
+  activeColor?: string;
+  inactiveBg?: string;
+  inactiveText?: string;
+  inactiveBorder?: string;
+}) {
+  const colors = useColors();
+  const { period, setPeriod } = useStore();
+  const isWeek = period.mode === "week";
+  const monthIsAll = period.month === "all";
+  const weeks = period.month === "all" ? [] : weeksOfMonth(period.year, period.month);
+  const activeBg = activeColor ?? colors.primary;
+  const inactiveBgColor = inactiveBg ?? colors.surface;
+  const inactiveTextColor = inactiveText ?? colors.foreground;
+  const inactiveBorderColor = inactiveBorder ?? colors.border;
+
+  const toWeek = () => {
+    if (period.month === "all") return;
+    const w = defaultWeekFor(period.year, period.month);
+    setPeriod({ year: period.year, month: period.month, mode: "week", weekStart: w.start, weekEnd: w.end });
+  };
+  const toMonth = () => setPeriod({ year: period.year, month: period.month });
+
+  return (
+    <View style={styles.modeWrap}>
+      <View style={styles.modeRow}>
+        <Pressable
+          onPress={toMonth}
+          style={[
+            styles.modeChip,
+            {
+              backgroundColor: !isWeek ? activeBg : inactiveBgColor,
+              borderColor: !isWeek ? activeBg : inactiveBorderColor,
+            },
+          ]}
+        >
+          <Text style={[styles.modeChipText, { color: !isWeek ? "#FFFFFF" : inactiveTextColor }]}>Tháng</Text>
+        </Pressable>
+        <Pressable
+          onPress={toWeek}
+          disabled={monthIsAll}
+          style={[
+            styles.modeChip,
+            {
+              backgroundColor: isWeek ? activeBg : inactiveBgColor,
+              borderColor: isWeek ? activeBg : inactiveBorderColor,
+              opacity: monthIsAll ? 0.45 : 1,
+            },
+          ]}
+        >
+          <Text style={[styles.modeChipText, { color: isWeek ? "#FFFFFF" : inactiveTextColor }]}>Tuần</Text>
+        </Pressable>
+        {isWeek && !monthIsAll ? (
+          <Text style={[styles.modeHint, { color: colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
+        ) : null}
+      </View>
+      {isWeek && !monthIsAll ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+          {weeks.map((w) => {
+            const active = period.weekStart === w.start;
+            return (
+              <Pressable
+                key={w.start}
+                onPress={() =>
+                  setPeriod({
+                    year: period.year,
+                    month: period.month,
+                    mode: "week",
+                    weekStart: w.start,
+                    weekEnd: w.end,
+                  })
+                }
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? activeBg : inactiveBgColor,
+                    borderColor: active ? activeBg : inactiveBorderColor,
+                  },
+                ]}
+              >
+                <Text style={[styles.chipText, { color: active ? "#FFFFFF" : inactiveTextColor }]}>
+                  {w.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}
 
 // activeColor: màu nút đang chọn — mặc định tông app (chip năm dùng
 // colors.foreground, chip tháng dùng colors.primary); Dashboard Android
@@ -32,6 +161,10 @@ export function PeriodBar({
   const inactiveTextColor = inactiveText ?? colors.foreground;
   const inactiveBorderColor = inactiveBorder ?? colors.border;
 
+  // Đợt v2.0 (lọc Tháng/Tuần): đang ở mode tuần mà đổi năm/tháng thì tính
+  // lại tuần mặc định của (năm, tháng) mới; "Cả năm" thì bỏ mode tuần.
+  const changePeriod = (next: PeriodFilter) => setPeriod(changePeriodKeepingWeek(period, next));
+
   return (
     <View style={styles.wrap}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
@@ -40,7 +173,7 @@ export function PeriodBar({
           return (
             <Pressable
               key={y}
-              onPress={() => setPeriod({ ...period, year: y })}
+              onPress={() => changePeriod({ ...period, year: y })}
               style={[
                 styles.chip,
                 {
@@ -59,7 +192,7 @@ export function PeriodBar({
         <View style={[styles.sep, { backgroundColor: inactiveBorderColor }]} />
 
         <Pressable
-          onPress={() => setPeriod({ ...period, month: "all" })}
+          onPress={() => changePeriod({ ...period, month: "all" })}
           style={[
             styles.chip,
             {
@@ -83,7 +216,7 @@ export function PeriodBar({
           return (
             <Pressable
               key={m}
-              onPress={() => setPeriod({ ...period, month: m })}
+              onPress={() => changePeriod({ ...period, month: m })}
               style={[
                 styles.chip,
                 {
@@ -99,6 +232,12 @@ export function PeriodBar({
           );
         })}
       </ScrollView>
+      <WeekModeRow
+        activeColor={activeColor}
+        inactiveBg={inactiveBg}
+        inactiveText={inactiveText}
+        inactiveBorder={inactiveBorder}
+      />
     </View>
   );
 }
@@ -136,6 +275,17 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: 12, fontWeight: "600" },
   sep: { width: 1, height: 18, marginHorizontal: 4 },
+  // Hàng toggle Tháng/Tuần (đợt v2.0).
+  modeWrap: { marginTop: 8, gap: 6 },
+  modeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  modeChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  modeChipText: { fontSize: 12, fontWeight: "700" },
+  modeHint: { fontSize: 11, marginLeft: 2 },
   toast: {
     marginHorizontal: 16,
     marginTop: 8,

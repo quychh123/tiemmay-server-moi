@@ -28,6 +28,11 @@ import {
 
 // orders.tsx là màn React Native — mock mọi import UI/hook, chỉ giữ
 // money-engine thật (hàm thuần cần kiểm nằm cùng file màn).
+// Đợt v2.0: orders.tsx/cashbook.tsx chép mã bằng expo-clipboard — không mock thì chuỗi expo kéo __DEV__ vào test.
+vi.mock("expo-clipboard", () => ({
+  setStringAsync: vi.fn(async () => undefined),
+  getStringAsync: vi.fn(async () => ""),
+}));
 vi.mock("react-native", () => ({
   Modal: () => null,
   Pressable: () => null,

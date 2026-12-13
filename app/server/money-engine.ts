@@ -948,21 +948,44 @@ export function amountFromPercent(percent: number, total: number): number {
   return Math.min(total, Math.round((total * percent) / 100));
 }
 
-export function buildTransferContent(items: Array<{ kind?: string; name?: string }>, ref: string): string {
-  const labels = (items || [])
-    .map((it) => {
-      const name = String(it?.name || "").trim();
-      if (!name) return "";
-      return it.kind === "phu_kien" ? `PK - ${name}` : name;
-    })
-    .filter(Boolean);
-  if (!labels.length) return ref || "TIEMMAY";
-  const plain = stripDiacritics(labels.join(" - ")).replace(/\s+/g, " ").trim();
-  let out = plain.slice(0, 25);
-  if (plain.length > 25 && plain[25] !== " " && out[24] !== " ") {
+/**
+ * Nội dung chuyển khoản cho VietQR (demo POS v1 + v2.0, cứng hóa 13/12 đợt v2.0):
+ * - Tiền tố theo loại: "DV" khi toàn bộ món là dịch vụ, còn lại "PK".
+ * - In hoa, bỏ dấu, lọc ký tự lạ (chỉ giữ A-Z 0-9 khoảng trắng và "-").
+ * - Cắt 42 ký tự, không cắt dở từ; kèm tiền " - 120K" khi có tổng tiền.
+ * - Không có món nào → trả về ref (mã đơn) như cũ.
+ */
+export function buildTransferContent(
+  items: Array<{ kind?: string; name?: string }>,
+  ref: string,
+  total?: number,
+): string {
+  const list = items || [];
+  const names = list.map((it) => String(it?.name || "").trim()).filter(Boolean);
+  if (!names.length) return ref || "TIEMMAY";
+  const allService = list.filter((it) => String(it?.name || "").trim()).every((it) => it.kind === "dich_vu");
+  const prefix = allService ? "DV" : "PK";
+  const plain = stripDiacritics(`${prefix} - ${names.join(" - ")}`)
+    .toUpperCase()
+    .replace(/[^A-Z0-9 \-]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  let out = plain.slice(0, 42);
+  if (plain.length > 42 && plain[42] !== " " && out[41] !== " ") {
     out = out.replace(/\s+\S*$/, "");
   }
-  return out.replace(/-+$/, "").trim() || ref;
+  out = out.replace(/-+$/, "").trim();
+  const amount = Math.max(0, toIntVnd(total ?? 0));
+  if (amount > 0) {
+    out = `${out} - ${Math.round(amount / 1000)}K`;
+  }
+  return out || ref;
+}
+
+/** Rút gọn mã đơn dài trên thẻ: ≤ 10 ký tự giữ nguyên, dài hơn → "#..." + 6 ký tự cuối (demo v2.0). */
+export function formatShortOrderCode(code: string): string {
+  const s = String(code || "");
+  return s.length <= 10 ? s : `#...${s.slice(-6)}`;
 }
 
 export function buildVietQrImageUrl(
@@ -2241,6 +2264,62 @@ export function computeRealizedRevenueTotals(
   return { realizedRevenue, cashCollectedNet, orderCount, repairCount };
 }
 
+// Nhóm 1 = chỉ phụ kiện/cường lực/SIM/dịch vụ, không link phiếu (đơn bán lẻ
+// thu đủ 100%, không nợ). Chuyển từ orders.tsx sang đây đợt v2.0 để hàm tỉ lệ
+// nhóm dùng chung 1 implementation; orders.tsx import lại + giữ re-export.
+export const GROUP1_KINDS = new Set(["phu_kien", "cuong_luc", "sim", "dich_vu"]);
+
+export function classifyOrderGroup(order: Pick<Order, "items" | "linkedTicketId">): 1 | 2 {
+  if (order.items.length === 0) return 2;
+  if (order.linkedTicketId) return 2;
+  for (const it of order.items) {
+    if (!GROUP1_KINDS.has(it.kind)) return 2;
+    if (it.ticketId) return 2;
+  }
+  return 1;
+}
+
+export interface RevenueBreakdown {
+  /** Doanh thu thực hiện từ phiếu sửa chữa (phiếu đã trả không đơn sống + đơn link phiếu). */
+  repair: number;
+  /** Doanh thu thực hiện từ đơn Nhóm 1 (phụ kiện/cường lực/SIM/dịch vụ). */
+  accessory: number;
+  /** Doanh thu thực hiện từ đơn Nhóm 2 không link phiếu (bán máy + đơn hỗn hợp). */
+  device: number;
+  /** Tổng = realizedRevenue (chỉ tiền đã thu thật, lần thu đầu ôm trọn vốn). */
+  total: number;
+}
+
+/**
+ * Tỉ lệ doanh thu thực hiện theo nhóm (đợt v2.0, thẻ "Doanh thu theo mảng kinh
+ * doanh"): dùng lại đúng phép gán kỳ của computeRealizedRevenueTotals nên
+ * tổng 3 nhóm = total, không đếm trùng phiếu ↔ đơn. Đơn link phiếu tính vào
+ * Sửa chữa (tiền phiếu), đơn Nhóm 2 không link phiếu tính vào Bán máy.
+ */
+export function computeRevenueBreakdown(
+  orders: readonly Order[],
+  tickets: readonly RepairTicket[],
+  cash: readonly CashEntry[],
+  period?: PeriodFilter,
+): RevenueBreakdown {
+  const totals = computeRealizedRevenueTotals(orders, tickets, cash, period);
+  let accessory = 0;
+  let device = 0;
+  for (const o of orders) {
+    const st = computeOrderPaymentState(o, cash);
+    const realizedInPeriod = orderRealizedRevenueInPeriod(o, st.realizedRevenue, cash, period);
+    if (realizedInPeriod <= 0) continue;
+    if (classifyOrderGroup(o) === 1) {
+      accessory += realizedInPeriod;
+    } else if (!o.linkedTicketId && !(o.items ?? []).some((it) => it.ticketId)) {
+      device += realizedInPeriod;
+    }
+    // Đơn link phiếu: tiền phiếu, tính vào Sửa chữa qua phần dư bên dưới.
+  }
+  const repair = Math.max(0, totals.realizedRevenue - accessory - device);
+  return { repair, accessory, device, total: totals.realizedRevenue };
+}
+
 // ============================================================================
 // 6b. DÒNG ĐƠN TỪ PHIẾU KHÔNG CÓ ĐƠN SỐNG (HIỆN TRONG MÀN ĐƠN HÀNG)
 // ============================================================================
@@ -2411,13 +2490,80 @@ export interface JournalEntry {
 export interface PeriodFilter {
   year: number;
   month: number | "all";
+  /** Chế độ lọc kỳ: "month" (mặc định — hành vi cũ) hoặc "week" (tuần Thứ 2–CN trong tháng đang chọn, cắt gọn trong tháng). */
+  mode?: "month" | "week";
+  /** Tuần đang chọn (chỉ khi mode === "week"): ngày bắt đầu/kết thúc YYYY-MM-DD, đã cắt gọn trong tháng. */
+  weekStart?: string;
+  weekEnd?: string;
+}
+
+export interface WeekRange {
+  start: string;
+  end: string;
+  label: string;
+}
+
+const DAY_MS = 86400000;
+
+/** Ngày YYYY-MM-DD từ timestamp UTC. */
+function ymdFromUtcMs(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/**
+ * Các tuần Thứ 2–Chủ nhật giao với tháng, cắt gọn trong tháng (đợt v2.0, lọc
+ * Tháng/Tuần 13/12): mỗi ngày trong tháng thuộc đúng 1 tuần nên tổng các tuần
+ * = tổng tháng. Nhãn "08–14/12" (ngày đầu–ngày cuối/tháng).
+ */
+export function weeksOfMonth(year: number, month: number): WeekRange[] {
+  const monthStart = Date.UTC(year, month - 1, 1);
+  const monthEnd = Date.UTC(year, month, 0);
+  const firstDowMon0 = (new Date(monthStart).getUTCDay() + 6) % 7; // Thứ 2 = 0
+  let weekMon = monthStart - firstDowMon0 * DAY_MS;
+  const out: WeekRange[] = [];
+  while (weekMon <= monthEnd) {
+    const start = Math.max(weekMon, monthStart);
+    const end = Math.min(weekMon + 6 * DAY_MS, monthEnd);
+    const s = new Date(start);
+    const e = new Date(end);
+    out.push({
+      start: ymdFromUtcMs(start),
+      end: ymdFromUtcMs(end),
+      label: `${String(s.getUTCDate()).padStart(2, "0")}–${String(e.getUTCDate()).padStart(2, "0")}/${String(month).padStart(2, "0")}`,
+    });
+    weekMon += 7 * DAY_MS;
+  }
+  return out;
+}
+
+/** Tuần chứa ngày todayYmd trong tháng đang chọn (null khi hôm nay không thuộc tháng đó). */
+export function currentWeekOfMonth(year: number, month: number, todayYmd: string): WeekRange | null {
+  if (!isYmd(todayYmd)) return null;
+  return weeksOfMonth(year, month).find((w) => w.start <= todayYmd && todayYmd <= w.end) ?? null;
 }
 
 export function inPeriodYmd(ymd: string, period: PeriodFilter): boolean {
   if (!isYmd(ymd)) return false;
+  if (
+    period.mode === "week" &&
+    period.month !== "all" &&
+    isYmd(period.weekStart) &&
+    isYmd(period.weekEnd)
+  ) {
+    return ymd >= (period.weekStart as string) && ymd <= (period.weekEnd as string);
+  }
   if (Number(ymd.slice(0, 4)) !== period.year) return false;
   if (period.month === "all") return true;
   return Number(ymd.slice(5, 7)) === period.month;
+}
+
+/** Ngày bắt đầu kỳ: tuần → weekStart; tháng → YYYY-MM-01; cả năm → YYYY-01-01 (dùng cho số dư đầu kỳ). */
+export function periodStartYmd(period: PeriodFilter): string {
+  if (period.mode === "week" && period.month !== "all" && isYmd(period.weekStart)) {
+    return period.weekStart as string;
+  }
+  if (period.month === "all") return `${period.year}-01-01`;
+  return `${period.year}-${String(period.month).padStart(2, "0")}-01`;
 }
 
 export function periodStartMonthKey(period: PeriodFilter): string {
@@ -3092,6 +3238,10 @@ export interface CashbookSummary {
   openingBalance: number;
   /** Tổng thu trong kỳ = Σ(entries.thu) */
   thu: number;
+  /** Tổng thu tiền mặt trong kỳ (đợt v2.0: tách Tiền mặt/Chuyển khoản trong hero) */
+  thuCash: number;
+  /** Tổng thu chuyển khoản trong kỳ (đợt v2.0) */
+  thuTransfer: number;
   /** Tổng chi tiền mặt/CK trong kỳ = Σ(entries.chi) */
   chiCash: number;
   /** Tổng vốn hàng đã bán / sửa trong kỳ */
@@ -3128,14 +3278,16 @@ export function computeCashbookSummary(
     .filter((e) => inPeriodYmd(ymdOf(e), period))
     .sort((a, b) => ymdOf(b).localeCompare(ymdOf(a)) || b.createdAt - a.createdAt);
 
-  const startKey = periodStartMonthKey(period);
+  const startYmd = periodStartYmd(period);
   const openingBalance = all
-    .filter((e) => ymdOf(e).slice(0, 7) < startKey)
+    .filter((e) => ymdOf(e) < startYmd)
     .reduce((s, e) => s + e.thu - e.chi, 0);
 
   const allTimeBalance = all.reduce((s, e) => s + e.thu - e.chi, 0);
 
   const thu = entries.reduce((s, e) => s + e.thu, 0);
+  const thuCash = entries.filter((e) => e.method === "tien_mat").reduce((s, e) => s + e.thu, 0);
+  const thuTransfer = entries.filter((e) => e.method === "chuyen_khoan").reduce((s, e) => s + e.thu, 0);
   const chiCash = entries.reduce((s, e) => s + e.chi, 0);
   const vonBan = entries.reduce((s, e) => s + (e.profit !== null && e.cost !== null ? e.cost : 0), 0);
   const tongGocVaChi = entries.reduce((s, e) => s + (e.cost ?? 0), 0);
@@ -3157,6 +3309,8 @@ export function computeCashbookSummary(
     entries,
     openingBalance,
     thu,
+    thuCash,
+    thuTransfer,
     chiCash,
     vonBan,
     tongGocVaChi,
@@ -3181,6 +3335,12 @@ export interface DashboardSummary {
       thực thu trong kỳ (PaymentEvent − RefundEvent trong tháng, kẹp trần
       adjustedTotal) — khác `revenue` ở chỗ hoàn tiền đã trừ. */
   cashCollectedNet: number;
+  /** Tổng thu tiền mặt trong kỳ (đợt v2.0: tách Tiền mặt/Chuyển khoản). */
+  thuCash: number;
+  /** Tổng thu chuyển khoản trong kỳ (đợt v2.0). */
+  thuTransfer: number;
+  /** Doanh thu thực hiện theo nhóm Sửa chữa/Phụ kiện/Bán máy (đợt v2.0). */
+  revenueBreakdown: RevenueBreakdown;
   grossProfit: number;
   costOfGoods: number;
   expenses: number;
@@ -3279,6 +3439,17 @@ export function computeDashboardSummary(
         .reduce((s, e) => s + e.thu, 0);
       chart.push({ label: `T${m}`, revenue: rev });
     }
+  } else if (period.mode === "week" && isYmd(period.weekStart) && isYmd(period.weekEnd)) {
+    // Đợt v2.0 (lọc Tháng/Tuần): tuần → 7 cột ngày Thứ 2–CN, nhãn T2..CN.
+    const weekLabels = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+    const startMs = Date.parse(`${period.weekStart}T00:00:00Z`);
+    for (let i = 0; i < 7; i++) {
+      const key = new Date(startMs + i * DAY_MS).toISOString().slice(0, 10);
+      const rev = businessEntries
+        .filter((e) => e.collectYmd === key)
+        .reduce((s, e) => s + e.thu, 0);
+      chart.push({ label: weekLabels[i], revenue: rev });
+    }
   } else {
     const daysInMonth = new Date(Date.UTC(period.year, period.month, 0)).getUTCDate();
     for (let d = 1; d <= daysInMonth; d++) {
@@ -3340,6 +3511,9 @@ export function computeDashboardSummary(
     revenue,
     realizedRevenue: realizedTotals.realizedRevenue,
     cashCollectedNet: realizedTotals.cashCollectedNet,
+    thuCash: cb.thuCash,
+    thuTransfer: cb.thuTransfer,
+    revenueBreakdown: computeRevenueBreakdown(orders, tickets, cash, period),
     grossProfit: cb.profitGross,
     costOfGoods: cb.vonBan,
     expenses: cb.expenses,
@@ -3397,6 +3571,24 @@ export function lowStockCount(products: readonly Product[], threshold: number = 
   return products.filter(
     (p) => p.status !== "da_ban" && isStockTracked(p.kind) && toIntVnd(p.qty) > 0 && toIntVnd(p.qty) <= limit,
   ).length;
+}
+
+export interface LowStockItem {
+  id: string;
+  name: string;
+  qty: number;
+  kind: string;
+}
+
+/** Danh sách món quản tồn sắp hết (đợt v2.0, thẻ "Món sắp hết"): tên + số lượng còn, xếp theo qty tăng dần. */
+export function lowStockItems(products: readonly Product[], threshold: number = LOW_STOCK_THRESHOLD): LowStockItem[] {
+  const limit = Math.max(0, toIntVnd(threshold));
+  return products
+    .filter(
+      (p) => p.status !== "da_ban" && isStockTracked(p.kind) && toIntVnd(p.qty) > 0 && toIntVnd(p.qty) <= limit,
+    )
+    .map((p) => ({ id: p.id, name: p.name, qty: toIntVnd(p.qty), kind: p.kind }))
+    .sort((a, b) => a.qty - b.qty || a.name.localeCompare(b.name));
 }
 
 export interface OperatingFlowOrderRow {

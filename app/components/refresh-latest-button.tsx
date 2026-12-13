@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
     minHeight: 40,
     borderWidth: 1,
     borderRadius: 10,
-    paddingHorizontal: 10,
+    paddingHorizontal: 14,
     paddingVertical: 5,
     flexDirection: "row",
     alignItems: "center",
@@ -343,5 +343,5 @@ const styles = StyleSheet.create({
   },
   cancelTitle: { fontSize: 12, fontWeight: "800" },
   title: { fontSize: 12, fontWeight: "800" },
-  hint: { fontSize: 9, opacity: 0.72, maxWidth: 118 },
+  hint: { fontSize: 9, opacity: 0.72, maxWidth: 150 },
 });

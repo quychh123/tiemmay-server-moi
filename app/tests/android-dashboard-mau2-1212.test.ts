@@ -149,9 +149,10 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
     expect(ANDROID_SRC).toContain("MÃ HẾT TỒN");
     expect(ANDROID_SRC).toContain("SẮP HẾT HÀNG");
     expect(ANDROID_SRC).toContain("TIỀN HOÀN KỲ NÀY");
-    // Giao dịch mới nhất (hiện 4, bấm CHI TIẾT mở màn Giao dịch).
-    expect(ANDROID_SRC).toContain("Giao dịch mới nhất");
-    expect(ANDROID_SRC).toContain("CHI TIẾT →");
+    // Hoạt động gần đây (đợt v2.0 đổi tên từ "Giao dịch mới nhất" theo demo;
+    // hiện 4, bấm "Mở Sổ quỹ ›" mở màn Giao dịch).
+    expect(ANDROID_SRC).toContain("Hoạt động gần đây");
+    expect(ANDROID_SRC).toContain("MỞ SỔ QUỸ");
     expect(ANDROID_SRC).toContain("slice(0, 4)");
     expect(ANDROID_SRC).toContain("Chưa có giao dịch nào trong kỳ.");
     // Loading giữ nguyên.

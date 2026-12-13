@@ -41,12 +41,15 @@ describe("V6 pill gio: luat hien/an", () => {
     expect(pillVisible({ isWide: true, cartQtyCount: 1, mobileStep: "catalog" })).toBe(false);
   });
 
-  it("V6-4: khoa tinh — pill doc cartQtyCount suy tu state cart, Xoa gio setCart([])", () => {
+  it("V6-4: khoa tinh — thanh gio co dinh doc cartQtyCount suy tu state cart, Xoa gio setCart([])", () => {
     expect(salesSrc).toContain("cartQtyCount = useMemo(() => cart.reduce((s, l) => s + l.qty, 0), [cart])");
-    expect(salesSrc).toContain("cartQtyCount > 0 && mobileStep === \"catalog\"");
+    // Đợt v2.0: pill nổi "Giỏ (n)" đã bỏ, thay bằng thanh tóm tắt giỏ CỐ
+    // ĐỊNH phía dưới — vẫn chỉ hiện khi giỏ có món (cartQtyCount > 0).
+    expect(salesSrc).toContain("!isWide && cartQtyCount > 0");
+    expect(salesSrc).toContain("styles.bottomBar");
     expect(salesSrc).toContain("Xóa giỏ");
     // Nút "Xóa giỏ" gọi handleClearCart, và handleClearCart reset giỏ về
-    // rỗng (O1, 11/12: kèm reset giảm giá về "Không giảm").
+    // rỗng (O1, 11/12: kèm reset giảm giá về "Không giảm"; đợt v2.0 reset đủ).
     expect(salesSrc).toContain("onPress={handleClearCart}");
     expect(salesSrc).toMatch(/function handleClearCart\(\) \{[\s\S]*?setCart\(\[\]\)/);
     // Một state giỏ duy nhất: không có state riêng nào khác giữ số đếm pill.

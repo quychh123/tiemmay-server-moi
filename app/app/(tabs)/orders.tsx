@@ -1,3 +1,4 @@
+import * as Clipboard from "expo-clipboard";
 import React, { useMemo, useState } from "react";
 import {
   Modal,
@@ -10,8 +11,9 @@ import {
   View,
 } from "react-native";
 import { ConfirmModal } from "@/components/confirm-modal";
+import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
-import { ToastBanner } from "@/components/period-bar";
+import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
@@ -19,15 +21,19 @@ import { VietQrModal } from "@/components/vietqr-modal";
 import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
+import { useShowCost } from "@/lib/counter-mode";
 import { useStore } from "@/lib/store-provider";
 import {
   buildJournalEntries,
   buildTicketOnlyOrderRows,
+  classifyOrderGroup,
   computeOrderPaymentState,
   daysOverdue,
   formatDisplayDate,
+  formatShortOrderCode,
   formatVnd,
   hasOrderMoneyTransaction,
+  inPeriodYmd,
   isOrderVoided,
   isPhoneKind,
   isStockTracked,
@@ -59,9 +65,9 @@ import {
 //   linkedTicketId trống. Đơn hỗn hợp (ĐT + phụ kiện) vào nhóm 2 nguyên đơn.
 //   Đơn chỉ pin/linh_kien vào nhóm 2, ô "Đơn khác".
 //   Nhóm 1 KHÔNG BAO GIỜ hiện nợ: section nhóm 1 chỉ có Tổng / Đã thu.
-// ============================================================================
-const GROUP1_KINDS = new Set(["phu_kien", "cuong_luc", "sim", "dich_vu"]);
-
+//   classifyOrderGroup sống ở money-engine (1 implementation duy nhất, đợt
+//   v2.0); re-export để test cũ import từ file này vẫn chạy.
+export { classifyOrderGroup } from "@/shared/money-engine";
 export type OrderGroupKindCounts = {
   phu_kien: number;
   cuong_luc: number;
@@ -79,16 +85,6 @@ export type OrderGroupRow = {
   isTicketRow: boolean;
   kindCounts: OrderGroupKindCounts;
 };
-
-export function classifyOrderGroup(order: Pick<Order, "items" | "linkedTicketId">): 1 | 2 {
-  if (order.items.length === 0) return 2;
-  if (order.linkedTicketId) return 2;
-  for (const it of order.items) {
-    if (!GROUP1_KINDS.has(it.kind)) return 2;
-    if (it.ticketId) return 2;
-  }
-  return 1;
-}
 
 export function orderGroupFlags(order: Pick<Order, "items" | "linkedTicketId">): {
   group: 1 | 2;
@@ -240,8 +236,10 @@ export default function OrdersScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
-  const { dataset, syncing, refreshState, addOrderPayment, addTicketPayment, cancelOrder, deleteOrder, refundOrder, returnOrderItems, unrefundOrder } = useStore();
+  const { dataset, period, syncing, notify, refreshState, addOrderPayment, addTicketPayment, cancelOrder, deleteOrder, refundOrder, returnOrderItems, unrefundOrder } = useStore();
   const { isAdmin } = useIsAdmin();
+  // Đợt v2.0 (chế độ quầy): dòng "Lãi lần thu này · Lãi lũy kế" gate bằng showCost.
+  const showCost = useShowCost();
 
   const [query, setQuery] = useState("");
   // v6 (09/12): 2 nhóm — thanh toán (all/paid/partial) và hoàn/hủy
@@ -290,6 +288,9 @@ export default function OrdersScreen() {
   // Modal Xóa hẳn đơn ghi nhầm (LK3) — cả 2 scope (DELETE cũ server.js:3345,
   // router internalProcedure), KHÔNG chỉ ADMIN — comment cũ ghi sai quyền.
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
+
+  // Modal Hóa đơn chỉ-đọc (đợt v2.0): xem mã đầy đủ + chép mã đơn.
+  const [invoiceRow, setInvoiceRow] = useState<OrderRowVM | null>(null);
 
   // Một dòng hiển thị trong Đơn hàng: đơn thật, hoặc khoản thu phiếu chưa
   // có đơn sống (dòng phiếu — xem buildTicketOnlyOrderRows). Hai loại gộp
@@ -437,6 +438,14 @@ export default function OrdersScreen() {
     return vms;
   }, [dataset?.orders, dataset?.tickets, dataset?.cash]);
 
+  // Đợt v2.0 (lọc Tháng/Tuần): tập dòng trong kỳ đang chọn (ngày đơn) —
+  // số đếm pill/chip + bảng tổng hợp đều tính trên tập này, khớp đúng số
+  // thẻ đang hiện trong kỳ.
+  const periodRows = useMemo(
+    () => allRowVms.filter((row) => inPeriodYmd(row.originYmd, period)),
+    [allRowVms, period],
+  );
+
   // Bảng tổng hợp 2 nhóm tính trên cùng tập `rows` đang hiển thị (chip trạng
   // thái + ô tìm kiếm) nên tổng 2 nhóm = tổng đơn đang hiển thị. `rows` tách
   // riêng khỏi `allRowVms` để số đếm trên pill nhóm (theo trạng thái, như
@@ -445,7 +454,7 @@ export default function OrdersScreen() {
   // sách trong tab chỉ chứa dòng của nhóm đó; `groupSummary` tính trên `rows`
   // này nên số trên section khớp đúng số thẻ đang hiện trong tab.
   const rows = useMemo(() => {
-    return allRowVms
+    return periodRows
       // Đơn đã hủy/hoàn vẫn giữ trên server để audit nhưng không hiện trong
       // luồng đang làm việc. Có thể chọn chip tương ứng để xem lịch sử.
       .filter((row) => {
@@ -462,13 +471,13 @@ export default function OrdersScreen() {
       .filter((row) => row.group === groupTab)
       .slice()
       .sort((a, b) => b.originYmd.localeCompare(a.originYmd) || b.createdAt - a.createdAt);
-  }, [allRowVms, query, statusFilter, groupTab]);
+  }, [periodRows, query, statusFilter, groupTab]);
 
   // Số đếm trên pill từng nhóm — theo trạng thái hiển thị, như chip hiện có
   // (`counts`): "Tất cả" loại cancelled/refunded.
   const groupPillCounts = useMemo(() => {
     const count = (group: 1 | 2, st: "all" | "paid" | "partial") =>
-      allRowVms.filter(
+      periodRows.filter(
         (r) =>
           r.group === group &&
           (st === "all" ? r.status !== "cancelled" && r.status !== "refunded" : r.status === st),
@@ -480,7 +489,7 @@ export default function OrdersScreen() {
       g2Paid: count(2, "paid"),
       g2Partial: count(2, "partial"),
     };
-  }, [allRowVms]);
+  }, [periodRows]);
 
   const groupSummary = useMemo(() => summarizeOrderGroups(rows), [rows]);
 
@@ -488,7 +497,7 @@ export default function OrdersScreen() {
   // 10/12 tối): tính từ allRowVms lọc theo groupTab, dùng trạng thái hiển
   // thị (suy từ PaymentEvent, như chip toàn cục cũ) + isPartialRefund.
   // N1/V6 (09/12): đếm theo trạng thái hiển thị (suy từ PaymentEvent).
-  const counts = useMemo(() => countRowsByGroup(allRowVms, groupTab), [allRowVms, groupTab]);
+  const counts = useMemo(() => countRowsByGroup(periodRows, groupTab), [periodRows, groupTab]);
 
   // v6: 2 hàng chip tách riêng thanh toán và hoàn/hủy (đúng ảnh mẫu).
   // 11/12 (an-no-phu-kien): đơn Nhóm 1 KHÔNG có khái niệm nợ — chip "Còn nợ"
@@ -646,6 +655,7 @@ export default function OrdersScreen() {
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
         <View style={styles.headerRow}>
           <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Đơn hàng</Text>
+          <CounterModeToggle />
           <RefreshLatestButton
             color={colors.foreground}
             borderColor={colors.border}
@@ -654,6 +664,9 @@ export default function OrdersScreen() {
             onNativeRefresh={refreshState}
           />
         </View>
+
+        {/* Đợt v2.0 (lọc Tháng/Tuần): đơn lọc theo kỳ (ngày đơn). */}
+        <PeriodBar />
 
         <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <IconSymbol name="magnifyingglass" size={18} color={colors.muted} />
@@ -839,7 +852,7 @@ export default function OrdersScreen() {
                         <Text style={[styles.custName, { color: colors.foreground }]} numberOfLines={1}>
                           {row.customerName || "Khách lẻ"}
                         </Text>
-                        <Text style={[styles.refTextSmall, { color: colors.primary }]}>{row.ref}</Text>
+                        <Text style={[styles.refTextSmall, { color: colors.primary }]}>{formatShortOrderCode(row.ref)}</Text>
                       </View>
                       <Text style={[styles.subLine, { color: colors.muted }]} numberOfLines={1}>
                         {row.items.map((i) => i.name).join(", ")}
@@ -935,7 +948,7 @@ export default function OrdersScreen() {
                       CHỈ ADMIN thấy (sửa lỗi Nặng 10/12): SALES không được
                       thấy vốn/lời (luật 08/12) — journal client-side của
                       SALES đã bị lược cost → 0 nên lãi tính lại sẽ sai. */}
-                  {shouldShowProfitLine(isAdmin, row.profitTimeline) ? (
+                  {shouldShowProfitLine(showCost, row.profitTimeline) ? (
                     <Text style={{ color: colors.muted, fontSize: 12 }}>
                       Lãi lần thu này{" "}
                       <Text
@@ -1028,6 +1041,12 @@ export default function OrdersScreen() {
 
                   {/* Thanh thao tác theo trạng thái */}
                   <View style={styles.actionRow}>
+                    <Pressable
+                      onPress={() => setInvoiceRow(row)}
+                      style={[styles.actBtnOutline, { borderColor: colors.border }]}
+                    >
+                      <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "700" }}>Xem hóa đơn</Text>
+                    </Pressable>
                     {row.status === "partial" && order ? (
                       <Pressable
                         onPress={() => {
@@ -1576,6 +1595,69 @@ export default function OrdersScreen() {
           setUnrefundTarget(null);
         }}
       />
+
+      {/* Modal Hóa đơn chỉ-đọc (đợt v2.0, demo): mã đầy đủ + chép mã đơn. */}
+      <Modal visible={invoiceRow !== null} transparent animationType="fade" onRequestClose={() => setInvoiceRow(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Hóa đơn</Text>
+            {invoiceRow ? (
+              <>
+                <View style={{ gap: 4 }}>
+                  <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "700" }}>
+                    Mã đơn: {invoiceRow.ref}
+                  </Text>
+                  <Text style={{ color: colors.muted, fontSize: 13 }}>
+                    {invoiceRow.customerName || "Khách lẻ"}
+                    {invoiceRow.customerPhone ? ` · ${invoiceRow.customerPhone}` : ""} · {formatDisplayDate(invoiceRow.originYmd)}
+                  </Text>
+                  <Text style={{ color: colors.muted, fontSize: 13 }}>
+                    Trạng thái: {ORDER_STATUS_LABELS[invoiceRow.status]}
+                  </Text>
+                </View>
+                <View style={{ gap: 4 }}>
+                  {invoiceRow.items.map((it, idx) => (
+                    <View key={`${invoiceRow.key}-inv-${idx}`} style={styles.itemLine}>
+                      <Text style={[styles.itemName, { color: colors.foreground }]}>
+                        {it.qty}× {it.name}
+                      </Text>
+                      <Text style={[styles.itemPrice, { color: colors.muted }]}>{formatVnd(it.price * it.qty)}</Text>
+                    </View>
+                  ))}
+                </View>
+                <View style={{ gap: 4 }}>
+                  <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "700" }}>
+                    Tổng: {formatVnd(invoiceRow.total)}
+                  </Text>
+                  <Text style={{ color: colors.success, fontSize: 13 }}>
+                    Đã thu: {formatVnd(invoiceRow.paidTotal)}
+                  </Text>
+                  {invoiceRow.balanceDue > 0 ? (
+                    <Text style={{ color: colors.error, fontSize: 13 }}>
+                      Còn nợ: {formatVnd(invoiceRow.balanceDue)}
+                    </Text>
+                  ) : null}
+                </View>
+              </>
+            ) : null}
+            <View style={styles.modalActions}>
+              <Pressable
+                onPress={async () => {
+                  if (!invoiceRow) return;
+                  await Clipboard.setStringAsync(invoiceRow.ref);
+                  notify("success", "Đã sao chép mã đơn");
+                }}
+                style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+              >
+                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Sao chép mã đơn</Text>
+              </Pressable>
+              <Pressable onPress={() => setInvoiceRow(null)} style={[styles.mBtn, { borderColor: colors.border }]}>
+                <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Mã VietQR động (Bank Open API) cho khoản thu nợ đang mở */}
       <VietQrModal

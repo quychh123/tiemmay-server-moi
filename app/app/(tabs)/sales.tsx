@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
 import { ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
@@ -18,8 +19,8 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { VietQrModal } from "@/components/vietqr-modal";
 import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
 import { useColors } from "@/hooks/use-colors";
-import { useIsAdmin } from "@/hooks/use-is-admin";
 import { SchemeColors } from "@/constants/theme";
+import { useShowCost } from "@/lib/counter-mode";
 import { useStore } from "@/lib/store-provider";
 import {
   amountFromPercent,
@@ -96,7 +97,9 @@ export default function SalesScreen() {
   // ô "Giá gốc (vốn)" ở form dịch vụ nhanh. Checkout hàng kho server tự
   // tính vốn từ DB nên ẩn hiển thị không làm sai đơn; dịch vụ nhanh do
   // SALES thêm thì ghi vốn 0 (ADMIN thêm mới nhập được vốn).
-  const { isAdmin } = useIsAdmin();
+  // Đợt v2.0 (chế độ quầy): gate vốn/lãi bằng showCost = ADMIN và không ở
+  // chế độ quầy — ADMIN bấm nút "Nhân viên quầy" thì các dòng này ẩn đi.
+  const showCost = useShowCost();
   const { width } = useWindowDimensions();
   const isWide = width >= 900;
   const { dataset, checkout, upsertProduct, syncing, notify, refreshState } = useStore();
@@ -135,6 +138,12 @@ export default function SalesScreen() {
   const [paidNow, setPaidNow] = useState(0);
   const [dueDate, setDueDate] = useState("");
   const [qrOpen, setQrOpen] = useState(false);
+  // Đợt v2.0 (Bán nhanh theo demo): khối khách thu gọn, tiền khách đưa +
+  // tiền thối, modal hoàn tất sau checkout.
+  const [customerOpen, setCustomerOpen] = useState(false);
+  const [cashInput, setCashInput] = useState(0);
+  const [cashEdited, setCashEdited] = useState(false);
+  const [doneOrder, setDoneOrder] = useState<{ ref: string; change: number } | null>(null);
 
   // Sửa giá món "Chưa có giá" ngay trên màn Bán hàng — luật cũ M-8
   // (PATCH /api/products/:id, server.js:3265-3291): scope ban chỉ được
@@ -237,6 +246,10 @@ export default function SalesScreen() {
   const grandTotal = Math.max(0, cartSubtotal - (discount?.amount ?? 0));
   const effectivePaid = partialMode ? Math.min(grandTotal, paidNow) : grandTotal;
   const remainingDebt = Math.max(0, grandTotal - effectivePaid);
+  // Đợt v2.0 (Bán nhanh): tiền khách đưa — chưa sửa thì mặc định đúng tiền
+  // (grandTotal); chỉ tính tiền thối khi trả tiền mặt đủ, không trả một phần.
+  const cashGiven = cashEdited ? cashInput : grandTotal;
+  const cashChange = method === "tien_mat" && !partialMode ? Math.max(0, cashGiven - grandTotal) : 0;
 
   // Giỏ chỉ phụ kiện/dịch vụ không được ghi nợ: nếu giỏ đổi thành loại này
   // trong lúc trả một phần đang bật thì tắt trả một phần (trả đủ grandTotal).
@@ -305,17 +318,42 @@ export default function SalesScreen() {
     notify("success", `Đã thêm dịch vụ "${cleanName}" vào giỏ.`);
   }
 
+  // Đợt v2.0 (Bán nhanh): đọc giỏ từ closure (không notify trong updater
+  // của setState — updater phải thuần); chạm trần tồn thì báo, không tăng lén.
   function updateQty(key: string, delta: number) {
-    setCart((prev) =>
-      prev
-        .map((l) => {
-          if (l.key !== key) return l;
-          const limit = l.product ? maxCartQty(l.product) : 99;
-          const nextQty = Math.min(limit, l.qty + delta);
-          return { ...l, qty: nextQty };
-        })
-        .filter((l) => l.qty > 0),
-    );
+    const line = cart.find((l) => l.key === key);
+    if (!line) return;
+    if (delta > 0 && line.product) {
+      const limit = maxCartQty(line.product);
+      if (line.qty >= limit) {
+        notify("info", `Đã đạt giới hạn tồn kho (${limit}) cho ${line.name}.`);
+        return;
+      }
+    }
+    setCart(cart.map((l) => (l.key === key ? { ...l, qty: l.qty + delta } : l)).filter((l) => l.qty > 0));
+  }
+
+  // Đợt v2.0 (Bán nhanh): nút ✕ xóa từng món trong giỏ.
+  function removeLine(key: string) {
+    setCart(cart.filter((l) => l.key !== key));
+  }
+
+  // Đợt v2.0 (Bán nhanh): reset đủ mọi trạng thái phụ của giỏ — dùng chung
+  // cho "Xoá giỏ" và sau khi checkout xong (giỏ mới sạch hoàn toàn).
+  function resetCartExtras() {
+    setNoDiscount(INITIAL_CART_DISCOUNT_UI_STATE.noDiscount);
+    setDiscountMode(INITIAL_CART_DISCOUNT_UI_STATE.discountMode);
+    setDiscountMoney(INITIAL_CART_DISCOUNT_UI_STATE.discountMoney);
+    setDiscountPercentText(INITIAL_CART_DISCOUNT_UI_STATE.discountPercentText);
+    setCustomerName("");
+    setCustomerPhone("");
+    setNote("");
+    setMethod("tien_mat");
+    setPartialMode(false);
+    setPaidNow(0);
+    setDueDate("");
+    setCashInput(0);
+    setCashEdited(false);
   }
 
   function updateWarranty(key: string, warrantyId: string) {
@@ -340,12 +378,11 @@ export default function SalesScreen() {
 
   // O1 (11/12) — "Xóa giỏ" reset giảm giá về "Không giảm": giỏ mới không
   // mang giảm giá của giỏ cũ (số giảm về 0).
+  // Đợt v2.0 (Bán nhanh): reset ĐỦ — giỏ + giảm giá + tên/SĐT/ghi chú +
+  // phương thức + trả một phần + đã thu + ngày hẹn + tiền khách đưa.
   function handleClearCart() {
     setCart([]);
-    setNoDiscount(INITIAL_CART_DISCOUNT_UI_STATE.noDiscount);
-    setDiscountMode(INITIAL_CART_DISCOUNT_UI_STATE.discountMode);
-    setDiscountMoney(INITIAL_CART_DISCOUNT_UI_STATE.discountMoney);
-    setDiscountPercentText(INITIAL_CART_DISCOUNT_UI_STATE.discountPercentText);
+    resetCartExtras();
   }
 
   async function handleCheckout() {
@@ -353,7 +390,14 @@ export default function SalesScreen() {
       notify("error", "Giỏ hàng đang trống.");
       return;
     }
-    await checkout({
+    // Đợt v2.0 (Bán nhanh): tiền mặt đưa chưa đủ tổng phải thu thì chặn,
+    // không ghi đơn.
+    if (method === "tien_mat" && !partialMode && cashGiven < grandTotal) {
+      notify("error", `Tiền khách đưa chưa đủ — còn thiếu ${formatVnd(grandTotal - cashGiven)}.`);
+      return;
+    }
+    const change = cashChange;
+    const result = await checkout({
       items: cart.map((l) =>
         l.product
           ? {
@@ -379,17 +423,12 @@ export default function SalesScreen() {
       dueDate: partialMode && dueDate.trim() ? dueDate.trim() : null,
     });
     setCart([]);
-    setCustomerName("");
-    setCustomerPhone("");
-    setNote("");
+    resetCartExtras();
     bankQr.reset();
-    setDiscountMoney(0);
-    setDiscountPercentText("");
-    setNoDiscount(true);
-    setPartialMode(false);
-    setPaidNow(0);
-    setDueDate("");
+    setQrOpen(false);
     setMobileStep("catalog");
+    // Đợt v2.0 (Bán nhanh): modal hoàn tất — mã đơn + tiền thối (nếu có).
+    setDoneOrder({ ref: result.ref, change });
   }
 
   const transferContent = buildTransferContent(
@@ -405,6 +444,7 @@ export default function SalesScreen() {
     { key: "sim", label: "SIM" },
     { key: "may_iphone", label: "iPhone" },
     { key: "may_android", label: "Android" },
+    { key: "dich_vu", label: "Dịch vụ" },
     { key: "linh_kien", label: "Linh kiện" },
   ];
 
@@ -454,7 +494,7 @@ export default function SalesScreen() {
             style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
           />
           <View style={styles.twoCol}>
-            {isAdmin ? (
+            {showCost ? (
               <View style={{ flex: 1 }}>
                 <MoneyInput label="Giá gốc (vốn)" value={svcCost} onChangeValue={setSvcCost} />
               </View>
@@ -464,7 +504,7 @@ export default function SalesScreen() {
             </View>
           </View>
           <View style={styles.rowBetween}>
-            {isAdmin ? (
+            {showCost ? (
               <Text style={{ color: svcPrice - svcCost >= 0 ? colors.success : colors.error, fontSize: 12, fontWeight: "700" }}>
                 Lời dự kiến: {formatVnd(svcPrice - svcCost)}
               </Text>
@@ -564,7 +604,7 @@ export default function SalesScreen() {
                       : ""}
                     {p.imei ? ` · IMEI ${p.imei.slice(-6)}` : ""}
                     {p.kind !== "cuong_luc" && p.kind !== "sim" ? ` · Tồn ${p.qty}` : ""}
-                    {isAdmin ? (
+                    {showCost ? (
                       <>
                         {" · Gốc "}
                         {formatVnd(p.cost)}
@@ -637,7 +677,7 @@ export default function SalesScreen() {
                       <Text style={{ color: colors.foreground, fontWeight: "700" }}>
                         {formatVnd(line.price * line.qty)}
                       </Text>
-                      {isAdmin ? (
+                      {showCost ? (
                         <>
                           {" · Gốc "}
                           {formatVnd(line.cost * line.qty)}
@@ -652,6 +692,14 @@ export default function SalesScreen() {
                     <Text style={[styles.qtyVal, { color: colors.foreground }]}>{line.qty}</Text>
                     <Pressable onPress={() => updateQty(line.key, 1)} style={[styles.qtyBtn, { borderColor: colors.border }]}>
                       <Text style={{ color: colors.foreground, fontWeight: "800" }}>+</Text>
+                    </Pressable>
+                    {/* Đợt v2.0 (Bán nhanh): nút ✕ xóa từng món. */}
+                    <Pressable
+                      onPress={() => removeLine(line.key)}
+                      style={[styles.qtyBtn, { borderColor: colors.border }]}
+                      accessibilityLabel={`Xóa ${line.name} khỏi giỏ`}
+                    >
+                      <Text style={{ color: colors.error, fontWeight: "800" }}>✕</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -774,40 +822,57 @@ export default function SalesScreen() {
             </View>
           ) : null}
 
-          <View style={styles.twoCol}>
-            <TextInput
-              value={customerName}
-              onChangeText={setCustomerName}
-              placeholder="Tên khách (tùy chọn)"
-              placeholderTextColor={colors.muted}
-              style={[
-                styles.textInput,
-                { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
-              ]}
-            />
-            <TextInput
-              value={customerPhone}
-              onChangeText={setCustomerPhone}
-              keyboardType="phone-pad"
-              placeholder="SĐT khách"
-              placeholderTextColor={colors.muted}
-              style={[
-                styles.textInput,
-                { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
-              ]}
-            />
-          </View>
-
-          <TextInput
-            value={note}
-            onChangeText={setNote}
-            placeholder="Ghi chú đơn hàng..."
-            placeholderTextColor={colors.muted}
-            style={[
-              styles.textInput,
-              { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
-            ]}
-          />
+          {/* Đợt v2.0 (Bán nhanh): khối khách thu gọn dạng accordion (như demo
+              POS v1) — mặc định đóng, chỉ hiện tóm tắt tên/SĐT đã nhập. */}
+          <Pressable
+            onPress={() => setCustomerOpen((v) => !v)}
+            style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.background }]}
+          >
+            <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>
+              Khách hàng
+              {customerName || customerPhone
+                ? ` · ${customerName}${customerName && customerPhone ? " · " : ""}${customerPhone}`
+                : " (tùy chọn)"}
+            </Text>
+            <Text style={{ color: colors.muted, fontWeight: "800" }}>{customerOpen ? "▲" : "▼"}</Text>
+          </Pressable>
+          {customerOpen ? (
+            <View style={{ gap: 8 }}>
+              <View style={styles.twoCol}>
+                <TextInput
+                  value={customerName}
+                  onChangeText={setCustomerName}
+                  placeholder="Tên khách (tùy chọn)"
+                  placeholderTextColor={colors.muted}
+                  style={[
+                    styles.textInput,
+                    { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+                  ]}
+                />
+                <TextInput
+                  value={customerPhone}
+                  onChangeText={setCustomerPhone}
+                  keyboardType="phone-pad"
+                  placeholder="SĐT khách"
+                  placeholderTextColor={colors.muted}
+                  style={[
+                    styles.textInput,
+                    { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+                  ]}
+                />
+              </View>
+              <TextInput
+                value={note}
+                onChangeText={setNote}
+                placeholder="Ghi chú đơn hàng..."
+                placeholderTextColor={colors.muted}
+                style={[
+                  styles.textInput,
+                  { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+                ]}
+              />
+            </View>
+          ) : null}
 
           <View style={styles.twoCol}>
             {(["tien_mat", "chuyen_khoan"] as PaymentMethod[]).map((m) => {
@@ -831,6 +896,70 @@ export default function SalesScreen() {
               );
             })}
           </View>
+
+          {method === "tien_mat" && !partialMode ? (
+            <View style={[styles.subBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+              <MoneyInput
+                label="Tiền khách đưa"
+                value={cashInput}
+                onChangeValue={(v) => {
+                  setCashInput(v);
+                  setCashEdited(true);
+                }}
+                helperText={
+                  cashGiven >= grandTotal
+                    ? `Tiền thối: ${formatVnd(cashGiven - grandTotal)}`
+                    : `Còn thiếu: ${formatVnd(grandTotal - cashGiven)}`
+                }
+              />
+              <View style={styles.cashQuickRow}>
+                {(
+                  [
+                    { key: "exact", label: "Đúng tiền", value: grandTotal },
+                    { key: "150k", label: "150k", value: 150000 },
+                    { key: "200k", label: "200k", value: 200000 },
+                    { key: "500k", label: "500k", value: 500000 },
+                  ] as const
+                ).map((q) => (
+                  <Pressable
+                    key={q.key}
+                    onPress={() => {
+                      setCashInput(q.value);
+                      setCashEdited(true);
+                    }}
+                    style={[
+                      styles.cashQuickChip,
+                      {
+                        backgroundColor: cashEdited && cashInput === q.value ? colors.primary : colors.surface,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: cashEdited && cashInput === q.value ? "#FFFFFF" : colors.foreground,
+                        fontSize: 12,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {q.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text
+                style={{
+                  color: cashGiven >= grandTotal ? colors.success : colors.error,
+                  fontSize: 13,
+                  fontWeight: "800",
+                }}
+              >
+                {cashGiven >= grandTotal
+                  ? `Tiền thối: ${formatVnd(cashGiven - grandTotal)}`
+                  : `Còn thiếu: ${formatVnd(grandTotal - cashGiven)}`}
+              </Text>
+            </View>
+          ) : null}
 
           {!isAccessoryOnly ? (
             <Pressable
@@ -900,7 +1029,7 @@ export default function SalesScreen() {
                 <Text style={{ color: colors.warning, fontWeight: "700", fontSize: 13 }}>{formatVnd(remainingDebt)}</Text>
               </View>
             ) : null}
-            {isAdmin ? (
+            {showCost ? (
               <View style={styles.rowBetween}>
                 <Text style={{ color: colors.muted, fontSize: 11 }}>
                   Vốn {formatVnd(totalCost)} · Lời dự kiến {formatVnd(grandTotal - totalCost)}
@@ -910,19 +1039,26 @@ export default function SalesScreen() {
           </View>
 
           <View style={styles.twoCol}>
-            {method === "chuyen_khoan" && effectivePaid > 0 ? (
+            {/* Đợt v2.0 (Bán nhanh): nút VietQR LUÔN hiện (không giấu sau khi
+                chọn Chuyển khoản) — bấm là chuyển phương thức sang chuyển
+                khoản rồi mở mã. */}
+            {effectivePaid > 0 ? (
               <Pressable
-                onPress={() => setQrOpen(true)}
+                onPress={() => {
+                  setMethod("chuyen_khoan");
+                  setQrOpen(true);
+                }}
                 style={[styles.qrBtn, { borderColor: colors.primary, backgroundColor: colors.primary + "16" }]}
               >
                 <IconSymbol name="qrcode" size={18} color={colors.primary} />
                 <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>VietQR</Text>
               </Pressable>
             ) : null}
-            {method === "chuyen_khoan" && effectivePaid > 0 && bankQr.configured ? (
+            {effectivePaid > 0 && bankQr.configured ? (
               <Pressable
                 disabled={bankQr.creating}
                 onPress={async () => {
+                  setMethod("chuyen_khoan");
                   const result = await bankQr.createQr({
                     amount: effectivePaid,
                     ref: draftRef,
@@ -963,7 +1099,13 @@ export default function SalesScreen() {
   return (
     <ScreenContainer>
       <ToastBanner />
-      <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.container,
+          isWide && styles.containerWide,
+          !isWide && cartQtyCount > 0 && { paddingBottom: 100 },
+        ]}
+      >
         <View style={styles.rowBetween}>
           <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Bán hàng nhanh</Text>
           <RefreshLatestButton
@@ -994,16 +1136,7 @@ export default function SalesScreen() {
             <IconSymbol name="externaldrive.fill" size={15} color={colors.foreground} />
             <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "800" }}>Sao lưu</Text>
           </Pressable>
-          {!isWide && cartQtyCount > 0 && mobileStep === "catalog" ? (
-            <Pressable
-              onPress={() => setMobileStep("cart")}
-              style={[styles.jumpCartBtn, { backgroundColor: colors.primary }]}
-            >
-              <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>
-                Giỏ ({cartQtyCount}) · {formatVnd(grandTotal)} →
-              </Text>
-            </Pressable>
-          ) : null}
+          <CounterModeToggle />
         </View>
 
         {/* Thanh chuyển 2 bước gọn gàng trên màn hình dọc Android */}
@@ -1023,7 +1156,7 @@ export default function SalesScreen() {
                   fontWeight: "800",
                 }}
               >
-                1. Chọn hàng & Dịch vụ
+                1. Chọn hàng
               </Text>
             </Pressable>
             <Pressable
@@ -1058,6 +1191,25 @@ export default function SalesScreen() {
         )}
       </ScrollView>
 
+      {/* Đợt v2.0 (Bán nhanh): thanh tóm tắt giỏ CỐ ĐỊNH phía dưới (theo demo)
+          — thay pill nổi "Giỏ (n) · Xđ" trùng lặp đã bỏ ở header. */}
+      {!isWide && cartQtyCount > 0 ? (
+        <Pressable
+          onPress={() => setMobileStep(mobileStep === "catalog" ? "cart" : "catalog")}
+          style={[styles.bottomBar, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        >
+          <View>
+            <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "800" }}>
+              Giỏ ({cartQtyCount} món)
+            </Text>
+            <Text style={{ color: colors.primary, fontSize: 15, fontWeight: "800" }}>{formatVnd(grandTotal)}</Text>
+          </View>
+          <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "800" }}>
+            {mobileStep === "catalog" ? "Xem giỏ →" : "← Chọn hàng"}
+          </Text>
+        </Pressable>
+      ) : null}
+
       <VietQrModal
         visible={qrOpen}
         bank={dataset?.bank}
@@ -1070,11 +1222,50 @@ export default function SalesScreen() {
         checking={bankQr.checking}
         checkMessage={bankQr.checkMessage}
         checkPaid={bankQr.checkPaid}
+        onConfirmReceived={() => {
+          setQrOpen(false);
+          void handleCheckout();
+        }}
         onClose={() => {
           setQrOpen(false);
           bankQr.reset();
         }}
       />
+
+      {/* Đợt v2.0 (Bán nhanh): modal hoàn tất sau checkout — mã đơn + tiền
+          thối (nếu có) + đường đi tiếp. */}
+      <Modal visible={doneOrder !== null} transparent animationType="fade" onRequestClose={() => setDoneOrder(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Đã tạo đơn {doneOrder?.ref}</Text>
+            {doneOrder && doneOrder.change > 0 ? (
+              <Text style={{ color: colors.success, fontSize: 15, fontWeight: "800" }}>
+                Tiền thối: {formatVnd(doneOrder.change)}
+              </Text>
+            ) : null}
+            <Text style={{ color: colors.muted, fontSize: 13 }}>
+              Đơn đã ghi vào Sổ quỹ và Đơn hàng. Giỏ đã được làm sạch để bán đơn tiếp theo.
+            </Text>
+            <View style={styles.modalActions}>
+              <Pressable
+                onPress={() => {
+                  setDoneOrder(null);
+                  router.push("/cashbook");
+                }}
+                style={[styles.mBtn, { borderColor: colors.border }]}
+              >
+                <Text style={{ color: colors.foreground, fontWeight: "600" }}>Xem Sổ quỹ</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setDoneOrder(null)}
+                style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+              >
+                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>+ Tạo đơn mới</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Modal sửa giá món "Chưa có giá" (luật cũ M-8): chỉ đổi giá bán
           khách; server lược mọi trường khác với SALES. */}
@@ -1215,4 +1406,25 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 17, fontWeight: "800" },
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 6 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  // Đợt v2.0 (Bán nhanh): gợi ý nhanh tiền khách đưa + thanh giỏ cố định.
+  cashQuickRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  cashQuickChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1 },
+  bottomBar: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    bottom: 12,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
 });

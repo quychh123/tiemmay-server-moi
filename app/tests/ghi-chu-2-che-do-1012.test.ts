@@ -35,6 +35,11 @@ import {
 
 // cashbook.tsx là màn React Native — mock mọi import UI/hook, chỉ giữ
 // money-engine thật (helper thuần cần kiểm nằm cùng file màn).
+// Đợt v2.0: orders.tsx/cashbook.tsx chép mã bằng expo-clipboard — không mock thì chuỗi expo kéo __DEV__ vào test.
+vi.mock("expo-clipboard", () => ({
+  setStringAsync: vi.fn(async () => undefined),
+  getStringAsync: vi.fn(async () => ""),
+}));
 vi.mock("react-native", () => ({
   Modal: () => null,
   Platform: { OS: "web", select: (spec: Record<string, unknown>) => spec.web ?? spec.default },
@@ -47,12 +52,15 @@ vi.mock("react-native", () => ({
   View: () => null,
 }));
 vi.mock("@/components/confirm-modal", () => ({ ConfirmModal: () => null }));
+vi.mock("@/components/counter-mode-toggle", () => ({ CounterModeToggle: () => null }));
 vi.mock("@/components/money-input", () => ({ MoneyInput: () => null }));
 vi.mock("@/components/period-bar", () => ({ PeriodBar: () => null, ToastBanner: () => null }));
 vi.mock("@/components/screen-container", () => ({ ScreenContainer: () => null }));
 vi.mock("@/components/admin-only-gate", () => ({ AdminOnlyGate: () => null }));
 vi.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
 vi.mock("@/hooks/use-colors", () => ({ useColors: () => ({}) }));
+vi.mock("@/hooks/use-is-admin", () => ({ useIsAdmin: () => ({ isAdmin: true, roleLoaded: true }) }));
+vi.mock("@/lib/counter-mode", () => ({ useShowCost: () => true }));
 vi.mock("@/lib/store-provider", () => ({ useStore: () => ({}) }));
 
 import {

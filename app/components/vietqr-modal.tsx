@@ -1,6 +1,8 @@
+import * as Clipboard from "expo-clipboard";
 import React from "react";
 import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
+import { useStore } from "@/lib/store-provider";
 import { buildVietQrImageUrl, formatVnd, vietQrCloseGuard, type StoreBankInfo } from "@/shared/money-engine";
 
 interface VietQrModalProps {
@@ -21,6 +23,12 @@ interface VietQrModalProps {
   checking?: boolean;
   checkMessage?: string | null;
   checkPaid?: boolean;
+  /**
+   * Đợt v2.0 (Bán nhanh): nút "Đã nhận tiền & Hoàn tất" — gọi đúng đường
+   * checkout của màn hình (L7: không tự checkout khi tiền về, chỉ khi người
+   * bán bấm xác nhận).
+   */
+  onConfirmReceived?: () => void;
 }
 
 /**
@@ -40,8 +48,10 @@ export function VietQrModal({
   checking,
   checkMessage,
   checkPaid,
+  onConfirmReceived,
 }: VietQrModalProps) {
   const colors = useColors();
+  const { notify } = useStore();
   const qrUrl = buildVietQrImageUrl(bank, amount, content);
   // QR động Bank Open API ưu tiên; không có thì QR tĩnh sẵn có (img.vietqr.io).
   const shownQr = boaQrImageDataUrl ?? qrUrl;
@@ -111,6 +121,37 @@ export function VietQrModal({
               Đã nhận tiền — bấm Thanh toán để ghi sổ, đừng đóng khi chưa ghi sổ.
             </Text>
           ) : null}
+          {/* Đợt v2.0 (Bán nhanh): chép STK + chép nội dung + nút hoàn tất
+              gọi đúng handleCheckout của màn hình (không tự checkout). */}
+          <View style={styles.copyRow}>
+            <Pressable
+              onPress={async () => {
+                if (!bank?.account) return;
+                await Clipboard.setStringAsync(bank.account);
+                notify("success", "Đã sao chép số tài khoản");
+              }}
+              style={[styles.copyBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
+            >
+              <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>Chép STK</Text>
+            </Pressable>
+            <Pressable
+              onPress={async () => {
+                await Clipboard.setStringAsync(shownContent);
+                notify("success", "Đã sao chép nội dung chuyển khoản");
+              }}
+              style={[styles.copyBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
+            >
+              <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>Chép nội dung</Text>
+            </Pressable>
+          </View>
+          {onConfirmReceived ? (
+            <Pressable
+              onPress={onConfirmReceived}
+              style={[styles.confirmBtn, { backgroundColor: colors.success }]}
+            >
+              <Text style={styles.closeBtnText}>Đã nhận tiền &amp; Hoàn tất</Text>
+            </Pressable>
+          ) : null}
           <Pressable onPress={onClose} style={[styles.closeBtn, { backgroundColor: colors.primary }]}>
             <Text style={styles.closeBtnText}>{vietQrCloseGuard(checkPaid).closeLabel}</Text>
           </Pressable>
@@ -155,6 +196,21 @@ const styles = StyleSheet.create({
   },
   infoLine: { fontSize: 13 },
   closeBtn: {
+    width: "100%",
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: "center",
+  },
+  // Đợt v2.0 (Bán nhanh): hàng chép STK/nội dung + nút hoàn tất xanh.
+  copyRow: { flexDirection: "row", gap: 8, width: "100%" },
+  copyBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+  },
+  confirmBtn: {
     width: "100%",
     paddingVertical: 12,
     borderRadius: 10,

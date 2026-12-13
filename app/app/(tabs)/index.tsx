@@ -4,7 +4,7 @@ import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { DashboardAndroid } from "@/components/dashboard-android";
 import { DashboardWeb } from "@/components/dashboard-web";
 import { useStore } from "@/lib/store-provider";
-import { computeOperatingFlowSummary } from "@/shared/money-engine";
+import { computeOperatingFlowSummary, lowStockItems } from "@/shared/money-engine";
 
 export default function DashboardScreen() {
   const { dataset, loading, syncing, period, error, refreshState } = useStore();
@@ -19,6 +19,12 @@ export default function DashboardScreen() {
 
   const dash = flow?.dashboard ?? null;
   const cashbookCheck = flow?.cashbook ?? null;
+
+  // Đợt v2.0: danh sách món sắp hết cho thẻ "Món sắp hết" (cả 2 dashboard).
+  const lowStockList = useMemo(
+    () => (dataset ? lowStockItems(dataset.products) : []),
+    [dataset],
+  );
 
   // Chart Dashboard web (Finance 5.0, mẫu HTML 12/12): LUÔN 12 cột tháng
   // của năm đang chọn — dùng đúng nguồn số tháng của kỳ "Cả năm" (cùng hàm
@@ -46,6 +52,7 @@ export default function DashboardScreen() {
           yearChart={yearChart}
           reconciled={cashbookCheck?.reconciled ?? false}
           lowStockCount={flow?.totals.lowStockCount ?? 0}
+          lowStockItems={lowStockList}
           refundedTotal={flow?.totals.refundedTotal ?? 0}
           storeName={dataset?.storeName || "Tiệm Máy"}
           loading={loading}
@@ -66,6 +73,7 @@ export default function DashboardScreen() {
         dash={dash}
         cashbook={cashbookCheck}
         totals={flow?.totals ?? null}
+        lowStockItems={lowStockList}
         storeName={dataset?.storeName || "Tiệm Máy"}
         loading={loading}
         syncing={syncing}

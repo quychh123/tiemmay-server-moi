@@ -694,7 +694,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
             <Text style={{ color: colors.primary, fontSize: 10.5, fontWeight: "700", textAlign: "center" }}>+ Thêm máy thứ 3</Text>
           </Pressable>
         </View>
-        <Text style={{ color: colors.muted, fontSize: 10, textAlign: "center" }}>
+        <Text style={{ color: colors.muted, fontSize: 10, textAlign: "center", paddingHorizontal: 16 }}>
           Nhấn nút để thêm thông tin điện thoại cùng khách hàng vào cùng phiếu
         </Text>
       </View>
@@ -958,7 +958,7 @@ const nativeStyles = StyleSheet.create({
     marginTop: 4,
   },
   checkBox: { width: 15, height: 15, borderRadius: 4, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  addPartCard: { borderWidth: 1, borderRadius: 10, padding: 8, gap: 6, marginTop: 5 },
+  addPartCard: { borderWidth: 1, borderRadius: 10, padding: 12, gap: 6, marginTop: 5 },
   smallAddBtn: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 7 },
   // 13/12 fix cuộn §1/§2: dòng linh kiện đã thêm (compact "Tên · SL 1 · giá · [X]").
   addedPartRow: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 4, gap: 4 },

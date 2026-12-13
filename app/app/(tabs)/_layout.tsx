@@ -5,6 +5,7 @@ import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
+import { CounterModeProvider } from "@/lib/counter-mode";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -39,8 +40,9 @@ export default function TabLayout() {
   const hideAdminTab = roleLoaded && !isAdmin;
 
   return (
-    <Tabs
-      screenOptions={{
+    <CounterModeProvider>
+      <Tabs
+        screenOptions={{
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         headerShown: false,
@@ -131,5 +133,6 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+    </CounterModeProvider>
   );
 }

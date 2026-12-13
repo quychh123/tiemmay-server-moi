@@ -13,8 +13,9 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { ConfirmModal } from "@/components/confirm-modal";
+import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
-import { ToastBanner } from "@/components/period-bar";
+import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { RepairsFormNative, RepairsFormFooter } from "@/components/repairs-form-native";
 import { RepairsFormWeb } from "@/components/repairs-form-web";
@@ -23,6 +24,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
+import { useShowCost } from "@/lib/counter-mode";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { useStore, newIdemKey } from "@/lib/store-provider";
 import {
@@ -30,6 +32,7 @@ import {
   formatDisplayDate,
   formatVnd,
   hasTicketMoneyTransaction,
+  inPeriodYmd,
   isYmd,
   matchesSearch,
   PRODUCT_KIND_LABELS,
@@ -257,13 +260,15 @@ export default function RepairsScreen() {
   // Mẫu 2 tối — CHỈ WEB (Windows): form mới ở RepairsFormWeb; native giữ
   // nguyên form cũ bên dưới (cổng theo Platform.OS, mẫu index.tsx:41).
   const isWeb = Platform.OS === "web";
-  const { dataset, syncing, notify, refreshState, createTicket, updateTicket, updateTicketStatus, addTicketPayment, cancelTicket, deleteTicket } = useStore();
+  const { dataset, period, syncing, notify, refreshState, createTicket, updateTicket, updateTicketStatus, addTicketPayment, cancelTicket, deleteTicket } = useStore();
   // SALES xem phiếu nhưng KHÔNG thấy giá gốc/lời và không tạo/sửa/trả máy/
   // nhận trả trước (các mutation đó server chỉ cho ADMIN). Thu nợ phiếu đã
   // trả máy thì SALES được thu ở đây (phiếu mồ côi) hoặc tab Đơn hàng
   // (phiếu có đơn sống) — server chặn trả trước theo role. Xem _layout:
   // SALES có tab Sửa chữa.
   const { isAdmin } = useIsAdmin();
+  // Đợt v2.0 (chế độ quầy): dòng Giá gốc/Lời gate bằng showCost.
+  const showCost = useShowCost();
 
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | TicketStatus>("all");
@@ -339,6 +344,8 @@ export default function RepairsScreen() {
 
   const tickets = useMemo(() => {
     return (dataset?.tickets ?? [])
+      // Đợt v2.0 (lọc Tháng/Tuần): chỉ phiếu tiếp nhận trong kỳ đang chọn.
+      .filter((t) => inPeriodYmd(t.date, period))
       .filter((t) => (statusFilter === "all" ? true : t.status === statusFilter))
       .filter((t) =>
         // 12/12 phiếu nhiều máy: tìm khớp model/IMEI/lỗi của MỌI máy trong phiếu.
@@ -351,7 +358,7 @@ export default function RepairsScreen() {
       )
       .slice()
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
-  }, [dataset?.tickets, query, statusFilter]);
+  }, [dataset?.tickets, period, query, statusFilter]);
 
   // Thông tin phục vụ nút Xóa phiếu: đơn liên kết + có phải đơn thuần phiếu
   // + có dòng tiền trả trước trực tiếp không. Dùng chung cho thẻ phiếu và
@@ -723,6 +730,7 @@ export default function RepairsScreen() {
           </View>
           {/* Quyền cũ POST /api/tickets (server.js:3358): nhân viên được
               tạo phiếu — nút Thêm phiếu hiện cho cả SALES lẫn ADMIN. */}
+          <CounterModeToggle />
           <Pressable onPress={openCreateModal} style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
             <IconSymbol name="plus" size={16} color="#FFFFFF" />
             <Text style={styles.primaryBtnText}>Thêm phiếu</Text>
@@ -747,6 +755,9 @@ export default function RepairsScreen() {
           </View>
           <IconSymbol name="chevron.right" size={18} color="#FFFFFF" />
         </Pressable>
+
+        {/* Đợt v2.0 (lọc Tháng/Tuần): phiếu lọc theo kỳ (ngày tiếp nhận). */}
+        <PeriodBar />
 
         <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <IconSymbol name="magnifyingglass" size={18} color={colors.muted} />
@@ -879,7 +890,7 @@ export default function RepairsScreen() {
                     {/* Luật cũ viewTicket: chỉ ẩn costTotal (tổng vốn
                         phiếu) ở scope ban — dòng Giá gốc/Lời này giữ
                         ADMIN-only; giá từng linh kiện hiện ở dưới cho cả 2. */}
-                    {isAdmin ? (
+                    {showCost ? (
                       <Text style={{ color: colors.muted, fontSize: 11 }}>
                         Giá gốc: {formatVnd(partsCost)} · Lời: {formatVnd(expectedProfit)}
                       </Text>
@@ -953,7 +964,7 @@ export default function RepairsScreen() {
                                   <Text style={{ color: colors.muted, fontSize: 11, fontVariant: ["tabular-nums"] }}>
                                     Gốc {formatVnd(p.cost)} → Thay{" "}
                                     <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(p.sale)}</Text>
-                                    {isAdmin ? (
+                                    {showCost ? (
                                       <>
                                         {" · "}
                                         <Text style={{ color: partProfit >= 0 ? colors.success : colors.error, fontWeight: "700" }}>

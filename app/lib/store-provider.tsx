@@ -72,7 +72,7 @@ interface StoreContextValue {
     dueDate?: string | null;
     /** L1 (13/12, N1): khóa chống checkout trùng — provider tự sinh mỗi lần bấm nếu không có. */
     idempotencyKey?: string;
-  }) => Promise<void>;
+  }) => Promise<{ ref: string; id: string }>;
   addOrderPayment: (input: {
     orderId: string;
     amount: number;
@@ -287,12 +287,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [notify, stateQuery.refetch]);
 
   // Helper bọc mutation (chỉ còn chế độ tRPC máy chủ mới)
+  // Đợt v2.0 (Bán nhanh): generic — trả về kết quả của fn để màn hình dùng
+  // được (vd checkout trả { ref, id } cho modal hoàn tất); lỗi vẫn notify
+  // + throw như cũ, các action cũ (fn void) không đổi hành vi.
   const runAction = useCallback(
-    async (fn: () => Promise<void>, okMsg?: string) => {
+    async <T,>(fn: () => Promise<T>, okMsg?: string): Promise<T> => {
       setSyncing(true);
       try {
-        await fn();
+        const result = await fn();
         if (okMsg) notify("success", okMsg);
+        return result;
       } catch (err) {
         const msg = toVietnameseErrorMessage(err, "Thao tác thất bại.");
         notify("error", msg);
@@ -314,6 +318,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           idempotencyKey: input.idempotencyKey ?? newIdemKey(),
         });
         utils.tiemmay.getState.setData(undefined, res.state);
+        return { ref: res.order.ref, id: res.order.id };
       }, "Đã tạo đơn hàng thành công."),
     [checkoutMut, runAction, utils.tiemmay.getState],
   );
