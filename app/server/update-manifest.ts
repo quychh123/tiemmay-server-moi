@@ -20,7 +20,7 @@
 export const TIEMMAY_APP_MANIFEST = {
   app: "tiemmay",
   // Stamp = APP_CODE_VERSION của bản build mới (xem app/lib/app-updates.ts).
-  version: "2026.12.08.1346",
+  version: "2026.12.13.1118",
   // Stamp JS hiện tại — nguồn duy nhất để bản WEB (Windows web-OTA) so
   // "bản đang chạy" với "bản mới trên server" (12/12, Windows Web/PWA OTA).
   // `version` ở trên là version APK (đóng băng ở VC16 cho đợt JS-only) nên
@@ -30,12 +30,12 @@ export const TIEMMAY_APP_MANIFEST = {
   // bundle web mới đã lên Render) — trước lúc đó web vẫn báo đúng "mới
   // nhất" vì bundle đang chạy cũng là bản cũ. Thiếu jsVersion thì app web
   // KHÔNG được báo "mới nhất" giả mà phải throw (xem checkWebJsVersion).
-  jsVersion: "2026.12.13.1028",
-  display: "1.0.0 (VC16)",
-  versionCode: 16,
-  url: "https://expo.dev/artifacts/eas/NOXV8u4wUo_YO6aysrtUmtmpTqBp0lhkgHmrYC8WNPM.apk",
-  size: 54809318,
-  sha256: "c4e844eef88587d0f3f3e0f5981ad8f65676470bb0f324a25940edde648cae73",
+  jsVersion: "2026.12.13.1118",
+  display: "1.0.0 (VC19)",
+  versionCode: 19,
+  url: "https://expo.dev/artifacts/eas/qUDbuboln3D23sETmWyAdC4Kmcl-zOFrbaPcIvWBESE.apk",
+  size: 55029110,
+  sha256: "968ee4aee13dbaa086b027d1f41b314ee2667c167f89728cd8e9c73041c03c33",
   notes:
     "Bản 1.0.0 (VC15) — chạy máy chủ mới: " +
     "fix nút Xóa/Hủy phiếu, fix nút Đăng xuất bị cắt lệch, " +
