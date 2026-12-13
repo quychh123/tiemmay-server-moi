@@ -237,6 +237,7 @@ export interface TicketMachine {
   unlockPassword: string;
   intake: string;
   date: string; // ngày tiếp nhận từng máy YYYY-MM-DD
+  slipDate?: string; // ngày tiếp nhận ghi trên phiếu YYYY-MM-DD (13/12, Android) — mặc định = date, lưu theo từng máy; phiếu cũ không có
   parts: TicketPart[];
   laborFee: number;
   warrantyMonths: number;
@@ -343,6 +344,7 @@ export function normalizeTicketMachine(raw: unknown, fallbackId: string): Ticket
     unlockPassword: typeof m.unlockPassword === "string" ? m.unlockPassword.trim() : "",
     intake: typeof m.intake === "string" ? m.intake.trim() : "",
     date: isYmd(m.date) ? m.date : todayYmd(),
+    slipDate: typeof m.slipDate === "string" && isYmd(m.slipDate) ? m.slipDate : undefined,
     parts,
     laborFee: Math.max(0, toIntVnd(m.laborFee)),
     warrantyMonths: Math.max(0, toIntVnd(m.warrantyMonths)),

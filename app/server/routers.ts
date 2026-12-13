@@ -82,6 +82,7 @@ const ticketMachineSchema = z.object({
   unlockPassword: z.string().optional(),
   intake: z.string().optional(),
   date: z.string().optional(),
+  slipDate: z.string().optional(),
   parts: z.array(ticketPartSchema).optional(),
   laborFee: z.number().optional(),
   warrantyMonths: z.number().int().optional(),

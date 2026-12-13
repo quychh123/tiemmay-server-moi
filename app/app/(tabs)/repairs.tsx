@@ -16,6 +16,7 @@ import { ConfirmModal } from "@/components/confirm-modal";
 import { MoneyInput } from "@/components/money-input";
 import { ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
+import { RepairsFormNative } from "@/components/repairs-form-native";
 import { RepairsFormWeb } from "@/components/repairs-form-web";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
@@ -27,7 +28,6 @@ import {
   formatDisplayDate,
   formatVnd,
   hasTicketMoneyTransaction,
-  inferTicketPaymentTab,
   isYmd,
   matchesSearch,
   PRODUCT_KIND_LABELS,
@@ -36,8 +36,6 @@ import {
   TICKET_STATUS_LIST,
   ticketDisplayStatus,
   ticketMachines,
-  ticketMachinesGrandTotals,
-  ticketMachineTotals,
   ticketPartsCost,
   ticketPaymentBadge,
   todayYmd,
@@ -75,11 +73,11 @@ export interface DraftMachine {
   unlockPassword: string;
   intake: string;
   intakeDate: string;
+  slipDate: string; // ngày tiếp nhận ghi trên phiếu (13/12, Android) — mặc định = intakeDate
   parts: DraftPart[];
   laborFee: number;
   warrantyMonths: number;
   warrantyTest7: boolean;
-  partSourceTab: "kho" | "ngoai";
   warehouseSearch: string;
   selectedProdId: string | null;
   khoCost: number;
@@ -98,11 +96,11 @@ function newDraftMachine(index: number): DraftMachine {
     unlockPassword: "",
     intake: "",
     intakeDate: todayYmd(),
+    slipDate: todayYmd(),
     parts: [],
     laborFee: 0,
     warrantyMonths: 3,
     warrantyTest7: false,
-    partSourceTab: "kho",
     warehouseSearch: "",
     selectedProdId: null,
     khoCost: 0,
@@ -170,13 +168,11 @@ export default function RepairsScreen() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [note, setNote] = useState("");
   const [draftMachines, setDraftMachines] = useState<DraftMachine[]>([newDraftMachine(0)]);
+  // Tab máy đang chọn ở form native (demo Android: tab ngang + 1 máy hiện).
+  const [activeMachineIdx, setActiveMachineIdx] = useState(0);
   // Cuộn tới máy mới khi bấm "Thêm máy thứ N" (theo demo).
   const formScrollRef = useRef<ScrollViewInstance | null>(null);
   const machineYRef = useRef<Record<string, number>>({});
-  // V12 (09/12, luật 01/12): tab thanh toán tự nhận khi mở form phiếu —
-  // chỉ là chỉ dấu, không tạo dòng tiền khi lưu. Phiếu MỚI mặc định "đủ".
-  const [payTab, setPayTab] = useState<"paid" | "unpaid">("paid");
-  const [payTabPrepay, setPayTabPrepay] = useState(0);
 
   // Modal trả máy (chuyển sang da_tra)
   const [returnTarget, setReturnTarget] = useState<RepairTicket | null>(null);
@@ -258,27 +254,6 @@ export default function RepairsScreen() {
   };
   const deleteInfo = deleteTarget ? ticketDeleteInfo(deleteTarget) : null;
 
-  // Tổng kết tiền theo thời gian thực trên phiếu đang nhập (12/12 phiếu
-  // nhiều máy: tổng riêng từng máy + tổng toàn phiếu).
-  const draftSummary = useMemo(() => {
-    const perMachine = draftMachines.map((m) => ({ localKey: m.localKey, ...ticketMachineTotals(m) }));
-    const grand = ticketMachinesGrandTotals(
-      draftMachines.map((m) => ({ ...m, id: m.id ?? m.localKey, date: m.intakeDate })),
-    );
-    let khoCostTotal = 0;
-    let ngoaiCostTotal = 0;
-    for (const m of draftMachines) {
-      for (const p of m.parts) {
-        if (p.src === "kho") khoCostTotal += p.cost;
-        else ngoaiCostTotal += p.cost;
-      }
-    }
-    const costTotal = grand.partsCost;
-    const customerTotal = grand.total;
-    const expectedProfit = customerTotal - costTotal;
-    return { perMachine, grand, khoCostTotal, ngoaiCostTotal, costTotal, partsSaleTotal: grand.partsSale, customerTotal, expectedProfit };
-  }, [draftMachines]);
-
   function updateMachine(localKey: string, patch: Partial<DraftMachine>) {
     setDraftMachines((prev) => prev.map((m) => (m.localKey === localKey ? { ...m, ...patch } : m)));
   }
@@ -293,15 +268,31 @@ export default function RepairsScreen() {
     }, 120);
   }
 
+  // Form native (demo Android): 2 nút "+ Thêm máy thứ 2/3" — thêm tới
+  // đủ N máy rồi chuyển tab tới máy cuối; đủ rồi thì chỉ chuyển tab.
+  function addMachineTo(target: number) {
+    if (draftMachines.length >= target) {
+      setActiveMachineIdx(target - 1);
+      return;
+    }
+    const next = [...draftMachines];
+    while (next.length < target) next.push(newDraftMachine(next.length));
+    setDraftMachines(next);
+    setActiveMachineIdx(next.length - 1);
+  }
+
   function removeMachine(localKey: string) {
     if (draftMachines.length <= 1) {
       notify("error", "Phiếu cần có ít nhất một máy.");
       return;
     }
-    setDraftMachines((prev) => prev.filter((m) => m.localKey !== localKey));
+    const next = draftMachines.filter((m) => m.localKey !== localKey);
+    setDraftMachines(next);
+    setActiveMachineIdx((cur) => Math.min(cur, next.length - 1));
   }
 
   function resetForm() {
+    setActiveMachineIdx(0);
     setEditingTicketId(null);
     setColor("");
     setCustomerName("");
@@ -313,17 +304,11 @@ export default function RepairsScreen() {
 
   function openCreateModal() {
     resetForm();
-    setPayTab("paid");
-    setPayTabPrepay(0);
     setFormOpen(true);
   }
 
   function openEditModal(t: RepairTicket) {
     resetForm();
-    // V12: tự nhận tab thanh toán từ trạng thái + số đã thu (luật 01/12).
-    const sum = summarizeTicketPayment(t, dataset?.orders ?? [], dataset?.cash ?? [], linkMap);
-    setPayTab(inferTicketPaymentTab(t, sum));
-    setPayTabPrepay(sum.paidTotal);
     setEditingTicketId(t.id);
     setColor(t.color || "");
     setCustomerName(t.customerName || "");
@@ -340,6 +325,7 @@ export default function RepairsScreen() {
         unlockPassword: m.unlockPassword || "",
         intake: m.intake || "",
         intakeDate: isYmd(m.date) ? m.date : todayYmd(),
+        slipDate: isYmd(m.slipDate) ? m.slipDate : isYmd(m.date) ? m.date : todayYmd(),
         parts: (m.parts ?? []).map((p, pIdx) => {
           const isKho = isWarehousePart(p);
           const prod = p.productId ? (dataset?.products ?? []).find((x) => x.id === p.productId) : undefined;
@@ -357,8 +343,7 @@ export default function RepairsScreen() {
         laborFee: m.laborFee || 0,
         warrantyMonths: m.warrantyMonths || 0,
         warrantyTest7: Boolean(m.warrantyTest7),
-        partSourceTab: "kho",
-        warehouseSearch: "",
+            warehouseSearch: "",
         selectedProdId: null,
         khoCost: 0,
         khoSale: 0,
@@ -502,6 +487,17 @@ export default function RepairsScreen() {
         notify("error", `Máy số ${i + 1}: ${intakeDateError}`);
         return;
       }
+      // Ngày tiếp nhận trên phiếu (13/12, Android): trống thì lấy ngày
+      // tiếp nhận; sai định dạng / tương lai thì chặn như ngày tiếp nhận.
+      const slipDateYmd = m.slipDate.trim() || intakeDateYmd;
+      if (!isYmd(slipDateYmd)) {
+        notify("error", `Máy số ${i + 1}: Ngày tiếp nhận trên phiếu không đúng định dạng YYYY-MM-DD.`);
+        return;
+      }
+      if (slipDateYmd > todayYmd()) {
+        notify("error", `Máy số ${i + 1}: Ngày tiếp nhận trên phiếu không được là ngày tương lai.`);
+        return;
+      }
       // Nếu người dùng đã gõ dở linh kiện ngoài kho nhưng quên bấm "+ Thêm",
       // tự gom vào máy đó.
       const finalParts: TicketPart[] = m.parts.map((p) => ({
@@ -528,6 +524,7 @@ export default function RepairsScreen() {
         unlockPassword: m.unlockPassword.trim(),
         intake: m.intake.trim(),
         date: intakeDateYmd,
+        slipDate: slipDateYmd,
         parts: finalParts,
         laborFee: m.laborFee,
         warrantyMonths: m.warrantyMonths,
@@ -1016,538 +1013,32 @@ export default function RepairsScreen() {
                   onClose={() => setFormOpen(false)}
                 />
               ) : (
-                <>
-
-              {/* §01 THÔNG TIN KHÁCH HÀNG — 12/12 phiếu nhiều máy: tên + SĐT
-                  nhập 1 lần, không lặp lại trong từng máy (theo demo). */}
-              <Text style={[styles.sectionLabel, { color: colors.muted }]}>1. THÔNG TIN KHÁCH HÀNG</Text>
-              <View style={styles.twoCol}>
-                <TextInput
-                  value={customerName}
-                  onChangeText={setCustomerName}
-                  placeholder="Tên khách hàng *"
-                  placeholderTextColor={colors.muted}
-                  style={[styles.textInput, { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                <RepairsFormNative
+                  colors={colors}
+                  syncing={syncing}
+                  editingTicketId={editingTicketId}
+                  customerName={customerName}
+                  customerPhone={customerPhone}
+                  onCustomerName={setCustomerName}
+                  onCustomerPhone={setCustomerPhone}
+                  draftMachines={draftMachines}
+                  warrantyPresets={WARRANTY_PRESETS}
+                  activeMachineIdx={activeMachineIdx}
+                  onActiveMachineIdx={setActiveMachineIdx}
+                  warehousePartsFor={warehousePartsFor}
+                  selectedWarehouseProductFor={selectedWarehouseProductFor}
+                  updateMachine={updateMachine}
+                  addMachineTo={addMachineTo}
+                  removeMachine={removeMachine}
+                  handleSelectWarehouseProduct={handleSelectWarehouseProduct}
+                  handleAddWarehousePart={handleAddWarehousePart}
+                  handleAddExternalPart={handleAddExternalPart}
+                  updateDraftPartPrice={updateDraftPartPrice}
+                  removeDraftPart={removeDraftPart}
+                  handleSaveTicket={handleSaveTicket}
+                  handleSaveAndAddAnother={handleSaveAndAddAnother}
+                  onClose={() => setFormOpen(false)}
                 />
-                <TextInput
-                  value={customerPhone}
-                  onChangeText={setCustomerPhone}
-                  placeholder="SĐT khách *"
-                  keyboardType="phone-pad"
-                  placeholderTextColor={colors.muted}
-                  style={[styles.textInput, { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
-                />
-              </View>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>
-                Mã phiếu: {editingTicketId ?? "Tự sinh khi lưu"} · Tên và số điện thoại khách chỉ lưu một lần, không lặp lại trong từng máy.
-              </Text>
-
-              {/* 12/12 phiếu nhiều máy: mỗi máy là 1 khối riêng (model/IMEI/
-                  mật khẩu/tình trạng/ngày nhận, linh kiện, tiền công, BH,
-                  tổng riêng) — theo demo. */}
-              {draftMachines.map((m, mi) => {
-                const mSummary = draftSummary.perMachine.find((p) => p.localKey === m.localKey) ?? {
-                  partsCost: 0,
-                  partsSale: 0,
-                  laborFee: 0,
-                  total: 0,
-                };
-                const mWarehouseParts = warehousePartsFor(m.warehouseSearch);
-                const mSelectedWarehouseProduct = selectedWarehouseProductFor(m);
-                return (
-                  <View
-                    key={m.localKey}
-                    onLayout={(e) => {
-                      machineYRef.current[m.localKey] = e.nativeEvent.layout.y;
-                    }}
-                    style={[styles.machineBlock, { borderColor: colors.border, backgroundColor: colors.background }]}
-                  >
-                    <View style={styles.headerRow}>
-                      <Text style={[styles.sectionLabel, { color: colors.foreground }]}>{`02.${mi + 1} · THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN`}</Text>
-                      <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "700" }}>
-                        Chi tiết riêng · {mi + 1}/{draftMachines.length}
-                      </Text>
-                      {draftMachines.length > 1 ? (
-                        <Pressable onPress={() => removeMachine(m.localKey)} style={{ padding: 4 }}>
-                          <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>Xóa máy</Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                    <TextInput
-                      value={m.model}
-                      onChangeText={(v) => updateMachine(m.localKey, { model: v })}
-                      placeholder="Đời máy (VD: iPhone 13 Pro Max) *"
-                      placeholderTextColor={colors.muted}
-                      style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
-                    />
-                    <View style={styles.twoCol}>
-                      <TextInput
-                        value={m.imei}
-                        onChangeText={(v) => updateMachine(m.localKey, { imei: v })}
-                        placeholder="IMEI / Serial"
-                        placeholderTextColor={colors.muted}
-                        style={[styles.textInput, { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
-                      />
-                      <TextInput
-                        value={m.unlockPassword}
-                        onChangeText={(v) => updateMachine(m.localKey, { unlockPassword: v })}
-                        placeholder="Mật khẩu mở máy"
-                        placeholderTextColor={colors.muted}
-                        style={[styles.textInput, { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
-                      />
-                    </View>
-                    <TextInput
-                      value={m.intake}
-                      onChangeText={(v) => updateMachine(m.localKey, { intake: v })}
-                      placeholder="Tình trạng tiếp nhận / lỗi báo khách"
-                      placeholderTextColor={colors.muted}
-                      style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
-                    />
-                    {/* Ngày tiếp nhận: ô nhập ngày dạng text, cùng kiểu ô Hạn trả nợ
-                        (YYYY-MM-DD) ở sales.tsx — app không có DatePicker native. */}
-                    <View>
-                      <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700", marginBottom: 4 }}>
-                        Ngày tiếp nhận
-                      </Text>
-                      <TextInput
-                        value={m.intakeDate}
-                        onChangeText={(v) => updateMachine(m.localKey, { intakeDate: v })}
-                        placeholder="Ngày tiếp nhận (YYYY-MM-DD)"
-                        placeholderTextColor={colors.muted}
-                        style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
-                      />
-                      {isYmd(m.intakeDate.trim()) ? (
-                        <Text style={{ color: colors.muted, fontSize: 11, marginTop: 4 }}>
-                          Ngày ghi trên phiếu: {formatDisplayDate(m.intakeDate.trim())} · Chọn được ngày đã qua để ghi bù
-                        </Text>
-                      ) : null}
-                    </View>
-
-              {/* KHỐI 2: LINH KIỆN THAY THẾ — PHÂN BIỆT RÕ TRONG KHO & NGOÀI KHO */}
-              <View style={[styles.sectionBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.sectionLabel, { color: colors.foreground }]}>
-                  LINH KIỆN THAY THẾ (GIÁ GỐC + GIÁ THAY)
-                </Text>
-
-                {/* Tab chọn nguồn linh kiện */}
-                <View style={styles.twoCol}>
-                  <Pressable
-                    onPress={() => updateMachine(m.localKey, { partSourceTab: "kho" })}
-                    style={[
-                      styles.tabBtn,
-                      {
-                        backgroundColor: m.partSourceTab === "kho" ? colors.primary : colors.surface,
-                        borderColor: m.partSourceTab === "kho" ? colors.primary : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: m.partSourceTab === "kho" ? "#FFFFFF" : colors.foreground, fontSize: 12, fontWeight: "800" }}>
-                      Linh kiện TRONG KHO
-                    </Text>
-                    <Text style={{ color: m.partSourceTab === "kho" ? "#FFE4D6" : colors.muted, fontSize: 10 }}>
-                      Tự trừ tồn kho khi trả máy
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => updateMachine(m.localKey, { partSourceTab: "ngoai" })}
-                    style={[
-                      styles.tabBtn,
-                      {
-                        backgroundColor: m.partSourceTab === "ngoai" ? "#6366F1" : colors.surface,
-                        borderColor: m.partSourceTab === "ngoai" ? "#6366F1" : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: m.partSourceTab === "ngoai" ? "#FFFFFF" : colors.foreground, fontSize: 12, fontWeight: "800" }}>
-                      Linh kiện NGOÀI KHO
-                    </Text>
-                    <Text style={{ color: m.partSourceTab === "ngoai" ? "#E0E7FF" : colors.muted, fontSize: 10 }}>
-                      Mua ngoài · Không trừ tồn kho
-                    </Text>
-                  </Pressable>
-                </View>
-
-                {m.partSourceTab === "kho" ? (
-                  <View style={{ gap: 8 }}>
-                    <TextInput
-                      value={m.warehouseSearch}
-                      onChangeText={(v) => updateMachine(m.localKey, { warehouseSearch: v })}
-                      placeholder="Tìm pin, màn hình, linh kiện có trong kho..."
-                      placeholderTextColor={colors.muted}
-                      style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
-                    />
-
-                    {mWarehouseParts.length === 0 ? (
-                      <Text style={{ color: colors.muted, fontSize: 12 }}>
-                        Không có linh kiện/pin nào còn tồn kho phù hợp. Bạn có thể chuyển sang tab "Linh kiện NGOÀI KHO".
-                      </Text>
-                    ) : (
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                        {mWarehouseParts.slice(0, 24).map((prod) => {
-                          const active = m.selectedProdId === prod.id;
-                          return (
-                            <Pressable
-                              key={prod.id}
-                              onPress={() => handleSelectWarehouseProduct(m.localKey, prod)}
-                              style={[
-                                styles.whChip,
-                                {
-                                  backgroundColor: active ? colors.primary : colors.surface,
-                                  borderColor: active ? colors.primary : colors.border,
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={{ color: active ? "#FFFFFF" : colors.foreground, fontSize: 12, fontWeight: "700" }}
-                                numberOfLines={1}
-                              >
-                                {prod.name}
-                              </Text>
-                              <Text style={{ color: active ? "#FFE4D6" : colors.muted, fontSize: 10 }}>
-                                Tồn {prod.qty}
-                                {/* Giá gốc lấy từ kho hiện với cả SALES
-                                    (luật cũ server.js:762-767, chỉ pin/
-                                    linh_kien); tab này giờ chỉ còn 2 loại
-                                    đó nên hiện thẳng, không còn nhánh phụ kiện. */}
-                                {` · Gốc ${formatVnd(prod.cost)}`}
-                                {` · Bán ${formatVnd(prod.price)}`}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </ScrollView>
-                    )}
-
-                    {mSelectedWarehouseProduct ? (
-                      <View style={[styles.addPartCard, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
-                        <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700" }}>
-                          Đã chọn kho: {mSelectedWarehouseProduct.name} (còn {mSelectedWarehouseProduct.qty})
-                        </Text>
-                        <View style={styles.twoCol}>
-                          <View style={{ flex: 1 }}>
-                            <MoneyInput label="Giá gốc (vốn kho)" value={m.khoCost} onChangeValue={(v) => updateMachine(m.localKey, { khoCost: v })} />
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <MoneyInput label="Giá thay (tính khách)" value={m.khoSale} onChangeValue={(v) => updateMachine(m.localKey, { khoSale: v })} />
-                          </View>
-                        </View>
-                        <View style={styles.headerRow}>
-                          <Text style={{ color: m.khoSale - m.khoCost >= 0 ? colors.success : colors.error, fontSize: 12, fontWeight: "700" }}>
-                            Lời linh kiện: {formatVnd(m.khoSale - m.khoCost)}
-                          </Text>
-                          <Pressable
-                            onPress={() => handleAddWarehousePart(m.localKey)}
-                            style={[styles.smallAddBtn, { backgroundColor: colors.primary }]}
-                          >
-                            <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>+ Thêm từ kho</Text>
-                          </Pressable>
-                        </View>
-                      </View>
-                    ) : null}
-                  </View>
-                ) : (
-                  <View style={[styles.addPartCard, { backgroundColor: colors.surface, borderColor: "#6366F1" }]}>
-                    <TextInput
-                      value={m.extName}
-                      onChangeText={(v) => updateMachine(m.localKey, { extName: v })}
-                      placeholder="Tên linh kiện mua ngoài (VD: Màn OLED 13PM, IC nguồn...)"
-                      placeholderTextColor={colors.muted}
-                      style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
-                    />
-                    <View style={styles.twoCol}>
-                      <View style={{ flex: 1 }}>
-                        <MoneyInput
-                          label="Giá gốc (nhập ngoài, không bắt buộc)"
-                          value={m.extCost}
-                          onChangeValue={(v) => updateMachine(m.localKey, { extCost: v })}
-                          helperText="Để trống = 0đ, lời tính theo giá thay"
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <MoneyInput label="Giá thay (tính khách)" value={m.extSale} onChangeValue={(v) => updateMachine(m.localKey, { extSale: v })} />
-                      </View>
-                    </View>
-                    <View style={styles.headerRow}>
-                      <Text style={{ color: m.extSale - m.extCost >= 0 ? colors.success : colors.error, fontSize: 12, fontWeight: "700" }}>
-                        Lời linh kiện: {formatVnd(m.extSale - m.extCost)}
-                      </Text>
-                      <Pressable
-                        onPress={() => handleAddExternalPart(m.localKey)}
-                        style={[styles.smallAddBtn, { backgroundColor: "#6366F1" }]}
-                      >
-                        <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>+ Thêm ngoài kho</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                )}
-
-                {/* Danh sách linh kiện đã thêm vào máy này (chỉnh sửa trực tiếp Giá gốc & Giá thay) */}
-                {m.parts.length > 0 ? (
-                  <View style={{ gap: 8, marginTop: 4 }}>
-                    <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "700" }}>
-                      DANH SÁCH LINH KIỆN MÁY NÀY ({m.parts.length}):
-                    </Text>
-                    {m.parts.map((part) => {
-                      const kho = part.src === "kho";
-                      const pProfit = part.sale - part.cost;
-                      return (
-                        <View
-                          key={part.localKey}
-                          style={[
-                            styles.draftPartItem,
-                            {
-                              backgroundColor: colors.surface,
-                              borderColor: kho ? colors.primary + "66" : "#6366F166",
-                            },
-                          ]}
-                        >
-                          <View style={styles.headerRow}>
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
-                              <View
-                                style={[
-                                  styles.srcPill,
-                                  {
-                                    backgroundColor: kho ? colors.primary + "1A" : "#6366F11F",
-                                    borderColor: kho ? colors.primary : "#6366F1",
-                                  },
-                                ]}
-                              >
-                                <Text style={{ color: kho ? colors.primary : "#6366F1", fontSize: 10, fontWeight: "800" }}>
-                                  {kho ? "TRONG KHO" : "NGOÀI KHO"}
-                                </Text>
-                              </View>
-                              <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700", flex: 1 }} numberOfLines={1}>
-                                {part.name}
-                              </Text>
-                            </View>
-                            <Pressable onPress={() => removeDraftPart(m.localKey, part.localKey)} style={{ padding: 4 }}>
-                              <IconSymbol name="trash.fill" size={16} color={colors.error} />
-                            </Pressable>
-                          </View>
-
-                          <View style={styles.twoCol}>
-                            <View style={{ flex: 1 }}>
-                              <MoneyInput
-                                label="Giá gốc"
-                                value={part.cost}
-                                onChangeValue={(v) => updateDraftPartPrice(m.localKey, part.localKey, "cost", v)}
-                              />
-                            </View>
-                            <View style={{ flex: 1 }}>
-                              <MoneyInput
-                                label="Giá thay"
-                                value={part.sale}
-                                onChangeValue={(v) => updateDraftPartPrice(m.localKey, part.localKey, "sale", v)}
-                              />
-                            </View>
-                          </View>
-
-                          <Text style={{ color: pProfit >= 0 ? colors.success : colors.error, fontSize: 11, fontWeight: "700" }}>
-                            Lời món này: {formatVnd(pProfit)} · {kho ? "Sẽ trừ tồn kho khi trả máy" : "Không trừ tồn kho"}
-                          </Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-                ) : null}
-              </View>
-
-              {/* TIỀN CÔNG & BẢO HÀNH của máy này */}
-              <Text style={[styles.sectionLabel, { color: colors.muted }]}>TIỀN CÔNG & BẢO HÀNH</Text>
-              <MoneyInput label="Tiền công sửa chữa" value={m.laborFee} onChangeValue={(v) => updateMachine(m.localKey, { laborFee: v })} />
-
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                {WARRANTY_PRESETS.map((w) => {
-                  const active = m.warrantyMonths === w.months && m.warrantyTest7 === w.test7;
-                  return (
-                    <Pressable
-                      key={w.label}
-                      onPress={() => updateMachine(m.localKey, { warrantyMonths: w.months, warrantyTest7: w.test7 })}
-                      style={[
-                        styles.chip,
-                        {
-                          backgroundColor: active ? colors.foreground : colors.background,
-                          borderColor: active ? colors.foreground : colors.border,
-                        },
-                      ]}
-                    >
-                      <Text style={{ color: active ? colors.background : colors.foreground, fontSize: 12, fontWeight: "600" }}>
-                        {w.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-
-              {/* Tổng tiền riêng của máy này */}
-              <View style={[styles.summaryBox, { backgroundColor: "#1C2026" }]}>
-                <View style={styles.sumRow}>
-                  <Text style={styles.sumLabel}>Tổng giá gốc linh kiện</Text>
-                  <Text style={styles.sumVal}>{formatVnd(mSummary.partsCost)}</Text>
-                </View>
-                <View style={styles.sumRow}>
-                  <Text style={styles.sumLabel}>Tổng giá thay linh kiện</Text>
-                  <Text style={styles.sumVal}>{formatVnd(mSummary.partsSale)}</Text>
-                </View>
-                <View style={styles.sumRow}>
-                  <Text style={styles.sumLabel}>Tiền công thợ</Text>
-                  <Text style={styles.sumVal}>{formatVnd(m.laborFee)}</Text>
-                </View>
-                <View style={[styles.sumDivider, { backgroundColor: "#334155" }]} />
-                <View style={styles.sumRow}>
-                  <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "800" }}>TỔNG TIỀN MÁY NÀY</Text>
-                  <Text style={{ color: "#FDBA74", fontSize: 17, fontWeight: "900", fontVariant: ["tabular-nums"] }}>
-                    {formatVnd(mSummary.total)}
-                  </Text>
-                </View>
-              </View>
-                  </View>
-                );
-              })}
-
-              {/* Nút Thêm máy thứ N (theo demo) — bấm là tự cuộn tới máy mới */}
-              <Pressable
-                onPress={addMachine}
-                style={[styles.addMachineBtn, { backgroundColor: colors.primary + "14", borderColor: colors.primary }]}
-              >
-                <View style={[styles.addMachineArrow, { backgroundColor: colors.primary }]}>
-                  <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "900" }}>↓</Text>
-                </View>
-                <View style={{ gap: 2 }}>
-                  <Text style={{ color: colors.primary, fontSize: 14, fontWeight: "800" }}>
-                    Thêm máy thứ {draftMachines.length + 1}
-                  </Text>
-                  <Text style={{ color: colors.muted, fontSize: 11 }}>
-                    {draftMachines.length === 1
-                      ? "Nhấn mũi tên để mở thêm thông tin điện thoại cùng khách hàng"
-                      : "Nhấn mũi tên để thêm điện thoại tiếp theo vào cùng phiếu"}
-                  </Text>
-                </View>
-              </Pressable>
-
-              {/* §03 TỔNG HỢP TOÀN PHIẾU (theo demo): số máy, tổng từng máy,
-                  tổng giá gốc, TỔNG GIÁ TRỊ PHIẾU */}
-              <Text style={[styles.sectionLabel, { color: colors.muted }]}>3. TỔNG HỢP TOÀN PHIẾU</Text>
-              <View style={[styles.summaryBox, { backgroundColor: "#1C2026" }]}>
-                {draftMachines.map((dm, di) => {
-                  const t = draftSummary.perMachine.find((p) => p.localKey === dm.localKey) ?? { total: 0 };
-                  return (
-                    <View key={dm.localKey} style={styles.sumRow}>
-                      <Text style={styles.sumLabel}>
-                        Máy {di + 1}
-                        {dm.model.trim() ? ` · ${dm.model.trim()}` : ""}
-                      </Text>
-                      <Text style={styles.sumVal}>{formatVnd(t.total)}</Text>
-                    </View>
-                  );
-                })}
-                <Text style={{ color: "#94A3B8", fontSize: 11 }}>
-                  Số máy: {draftSummary.grand.machineCount} · Trong kho: {formatVnd(draftSummary.khoCostTotal)} ·
-                  Ngoài kho: {formatVnd(draftSummary.ngoaiCostTotal)}
-                </Text>
-                <View style={styles.sumRow}>
-                  <Text style={styles.sumLabel}>Tổng giá gốc linh kiện</Text>
-                  <Text style={styles.sumVal}>{formatVnd(draftSummary.costTotal)}</Text>
-                </View>
-                <View style={styles.sumRow}>
-                  <Text style={styles.sumLabel}>Tổng giá thay linh kiện</Text>
-                  <Text style={styles.sumVal}>{formatVnd(draftSummary.partsSaleTotal)}</Text>
-                </View>
-                <View style={styles.sumRow}>
-                  <Text style={styles.sumLabel}>Tiền công thợ</Text>
-                  <Text style={styles.sumVal}>{formatVnd(draftSummary.grand.laborFee)}</Text>
-                </View>
-                <View style={[styles.sumDivider, { backgroundColor: "#334155" }]} />
-                <View style={styles.sumRow}>
-                  <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "800" }}>TỔNG GIÁ TRỊ PHIẾU</Text>
-                  <Text style={{ color: "#FDBA74", fontSize: 17, fontWeight: "900", fontVariant: ["tabular-nums"] }}>
-                    {formatVnd(draftSummary.customerTotal)}
-                  </Text>
-                </View>
-                <View style={styles.sumRow}>
-                  <Text style={{ color: "#CBD5E1", fontSize: 12, fontWeight: "700" }}>LỜI DỰ KIẾN</Text>
-                  <Text
-                    style={{
-                      color: draftSummary.expectedProfit >= 0 ? "#4ADE80" : "#F87171",
-                      fontSize: 14,
-                      fontWeight: "800",
-                      fontVariant: ["tabular-nums"],
-                    }}
-                  >
-                    {formatVnd(draftSummary.expectedProfit)}
-                  </Text>
-                </View>
-              </View>
-
-              {/* KHỐI 4: THANH TOÁN (V12, 09/12 — luật 01/12: tab tự nhận khi mở
-                  form; chỉ là chỉ dấu, không tạo dòng tiền khi lưu) */}
-              <Text style={[styles.sectionLabel, { color: colors.muted }]}>4. THANH TOÁN</Text>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {(
-                  [
-                    ["unpaid", "Chưa thanh toán"],
-                    ["paid", "Thanh toán đủ"],
-                  ] as Array<["paid" | "unpaid", string]>
-                ).map(([k, lbl]) => (
-                  <Pressable
-                    key={k}
-                    onPress={() => setPayTab(k)}
-                    style={[
-                      styles.chip,
-                      {
-                        backgroundColor: payTab === k ? colors.foreground : colors.background,
-                        borderColor: payTab === k ? colors.foreground : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        color: payTab === k ? colors.background : colors.foreground,
-                        fontSize: 12,
-                        fontWeight: "700",
-                      }}
-                    >
-                      {lbl}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              {editingTicketId ? (
-                <Text style={{ color: colors.muted, fontSize: 12 }}>
-                  Đã thu: {formatVnd(payTabPrepay)}
-                  {payTab === "unpaid" && payTabPrepay > 0
-                    ? ` (đã trả trước ${formatVnd(payTabPrepay)})`
-                    : ""}
-                  {payTab === "unpaid"
-                    ? " · Còn thiếu sẽ thu lúc trả máy hoặc bằng nút Thu tiền."
-                    : ""}
-                </Text>
-              ) : null}
-
-              <View style={styles.modalActions}>
-                <Pressable onPress={() => setFormOpen(false)} style={[styles.mBtn, { borderColor: colors.border }]}>
-                  <Text style={{ color: colors.foreground, fontWeight: "600" }}>Hủy</Text>
-                </Pressable>
-                <Pressable
-                  disabled={syncing}
-                  onPress={handleSaveTicket}
-                  style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
-                >
-                  <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>
-                    {editingTicketId ? "Cập nhật phiếu" : "Lưu phiếu"}
-                  </Text>
-                </Pressable>
-                {!editingTicketId ? (
-                  <Pressable
-                    disabled={syncing}
-                    onPress={handleSaveAndAddAnother}
-                    style={[styles.mBtn, { backgroundColor: colors.success, borderColor: colors.success }]}
-                  >
-                    <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Lưu & + phiếu khác</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-                </>
               )}
             </View>
           </ScrollView>

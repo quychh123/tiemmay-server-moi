@@ -18,12 +18,20 @@ import {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repairsSrc = readFileSync(join(root, "app/(tabs)/repairs.tsx"), "utf8");
+const nativeFormSrc = readFileSync(join(root, "components/repairs-form-native.tsx"), "utf8");
+const webFormSrc = readFileSync(join(root, "components/repairs-form-web.tsx"), "utf8");
 const storeSrc = readFileSync(join(root, "server/tiemmay-store.ts"), "utf8");
 
 describe("V4 khoa tinh: nhan form + chan sale", () => {
   it("V4-0: nhan gia goc ngoai kho noi ro khong bat buoc", () => {
-    expect(repairsSrc).toContain("Giá gốc (nhập ngoài, không bắt buộc)");
-    expect(repairsSrc).toContain("Để trống = 0đ, lời tính theo giá thay");
+    // CẬP NHẬT 13/12 (ap-mau2-phieu-android-1312): nhãn này đã chuyển từ
+    // repairs.tsx sang component form (native mới + web 1028) khi tách
+    // form ra khỏi repairs.tsx — ý nghĩa test không đổi: nhãn phải có
+    // mặt trong giao diện form, ở cả 2 nền tảng.
+    expect(nativeFormSrc).toContain("Giá gốc (nhập ngoài, không bắt buộc)");
+    expect(nativeFormSrc).toContain("Để trống = 0đ, lời tính theo giá thay");
+    expect(webFormSrc).toContain("Giá gốc (nhập ngoài, không bắt buộc)");
+    expect(webFormSrc).toContain("Để trống = 0đ, lời tính theo giá thay");
   });
 
   it("V4-1: handleAddExternalPart chan khi thieu gia thay (sale 0)", () => {

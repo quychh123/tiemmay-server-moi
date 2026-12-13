@@ -30,18 +30,23 @@ describe("Áp mẫu 2 tối — cổng web (Windows) trong repairs.tsx", () => {
     expect(REPAIRS_SRC).toContain("1120");
   });
 
-  it("repairs.tsx: nhánh native còn nguyên (payTab + tab kho/ngoài kho)", () => {
-    // §4 native: toggle trạng thái thanh toán (chỉ dấu, không tạo tiền).
-    expect(REPAIRS_SRC).toContain("4. THANH TOÁN");
-    expect(REPAIRS_SRC).toContain("setPayTab");
-    expect(REPAIRS_SRC).toContain("payTab === k");
-    // Tab chọn nguồn linh kiện của native.
-    expect(REPAIRS_SRC).toContain("partSourceTab");
-    expect(REPAIRS_SRC).toContain("Linh kiện TRONG KHO");
-    expect(REPAIRS_SRC).toContain("Linh kiện NGOÀI KHO");
+  // CẬP NHẬT 13/12 (ap-mau2-phieu-android-1312): nhánh native đã thay bằng
+  // RepairsFormNative theo demo Android, BỎ toggle thanh toán theo lệnh
+  // anh (09:44 + 11:59 13/12) — khối assert cũ (payTab + partSourceTab)
+  // đã lỗi thời, sửa theo thay đổi đã chốt chứ không phải sửa test cho qua.
+  it("repairs.tsx: nhánh native mới (RepairsFormNative, không toggle thanh toán)", () => {
+    expect(REPAIRS_SRC).toContain("RepairsFormNative");
+    expect(REPAIRS_SRC).toContain('from "@/components/repairs-form-native"');
+    // Không còn toggle trạng thái thanh toán / tab kho-ngoài kho kiểu cũ.
+    expect(REPAIRS_SRC).not.toContain("4. THANH TOÁN");
+    expect(REPAIRS_SRC).not.toContain("setPayTab");
+    expect(REPAIRS_SRC).not.toContain("payTab === k");
+    expect(REPAIRS_SRC).not.toContain("partSourceTab");
     // Đường lưu native không đổi.
     expect(REPAIRS_SRC).toContain("handleSaveTicket");
     expect(REPAIRS_SRC).toContain("handleSaveAndAddAnother");
+    // Cổng web vẫn RepairsFormWeb.
+    expect(REPAIRS_SRC).toContain("RepairsFormWeb");
   });
 });
 
