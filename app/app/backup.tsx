@@ -4,7 +4,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -18,6 +17,7 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
+import { exportBackupNative } from "@/lib/backup-export";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { trpc } from "@/lib/trpc";
 import type { BackupReconciliationPreview } from "@/shared/backup-codec";
@@ -90,10 +90,11 @@ export default function BackupScreen() {
         triggerWebDownload(res.filename, res.content);
         notify("success", `Đã tải xuống tệp sao lưu ${res.filename}.`);
       } else {
-        await Share.share({
-          title: res.filename,
-          message: res.content,
-        });
+        // Android: ghi file thật + xác minh TRƯỚC khi share; ghi/xác minh/share
+        // lỗi thì throw (catch dưới toast lỗi tiếng Việt), không báo thành công.
+        // Share file thật bằng expo-sharing (RN Share Android chỉ gửi text,
+        // không share được file — xem lib/backup-export.ts).
+        await exportBackupNative({ filename: res.filename, content: res.content });
         notify("success", `Đã xuất tệp ${res.filename}.`);
       }
       setExportPass("");
