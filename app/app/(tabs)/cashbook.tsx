@@ -1,4 +1,3 @@
-import * as Clipboard from "expo-clipboard";
 import React, { useMemo, useState } from "react";
 import {
   Modal,
@@ -19,6 +18,7 @@ import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
+import { copyText } from "@/lib/clipboard";
 import { useShowCost } from "@/lib/counter-mode";
 import { useStore } from "@/lib/store-provider";
 import {
@@ -537,8 +537,13 @@ export default function CashbookScreen() {
               <Pressable
                 onPress={async () => {
                   if (!txDetail) return;
-                  await Clipboard.setStringAsync(txDetail.id);
-                  notify("success", "Đã sao chép mã dòng");
+                  const copied = await copyText(txDetail.id);
+                  notify(
+                    copied ? "success" : "info",
+                    copied
+                      ? "Đã sao chép mã dòng"
+                      : `Chưa chép tự động được trên bản này — mã dòng: ${txDetail.id}`,
+                  );
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >

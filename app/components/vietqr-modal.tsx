@@ -1,7 +1,7 @@
-import * as Clipboard from "expo-clipboard";
 import React from "react";
 import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
+import { copyText } from "@/lib/clipboard";
 import { useStore } from "@/lib/store-provider";
 import { buildVietQrImageUrl, formatVnd, vietQrCloseGuard, type StoreBankInfo } from "@/shared/money-engine";
 
@@ -127,8 +127,13 @@ export function VietQrModal({
             <Pressable
               onPress={async () => {
                 if (!bank?.account) return;
-                await Clipboard.setStringAsync(bank.account);
-                notify("success", "Đã sao chép số tài khoản");
+                const copied = await copyText(bank.account);
+                notify(
+                  copied ? "success" : "info",
+                  copied
+                    ? "Đã sao chép số tài khoản"
+                    : `Chưa chép tự động được trên bản này — STK: ${bank.account}`,
+                );
               }}
               style={[styles.copyBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
             >
@@ -136,8 +141,13 @@ export function VietQrModal({
             </Pressable>
             <Pressable
               onPress={async () => {
-                await Clipboard.setStringAsync(shownContent);
-                notify("success", "Đã sao chép nội dung chuyển khoản");
+                const copied = await copyText(shownContent);
+                notify(
+                  copied ? "success" : "info",
+                  copied
+                    ? "Đã sao chép nội dung chuyển khoản"
+                    : `Chưa chép tự động được trên bản này — nội dung: ${shownContent}`,
+                );
               }}
               style={[styles.copyBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
             >

@@ -1,4 +1,3 @@
-import * as Clipboard from "expo-clipboard";
 import React, { useMemo, useState } from "react";
 import {
   Modal,
@@ -21,6 +20,7 @@ import { VietQrModal } from "@/components/vietqr-modal";
 import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
+import { copyText } from "@/lib/clipboard";
 import { useShowCost } from "@/lib/counter-mode";
 import { useStore } from "@/lib/store-provider";
 import {
@@ -1644,8 +1644,13 @@ export default function OrdersScreen() {
               <Pressable
                 onPress={async () => {
                   if (!invoiceRow) return;
-                  await Clipboard.setStringAsync(invoiceRow.ref);
-                  notify("success", "Đã sao chép mã đơn");
+                  const copied = await copyText(invoiceRow.ref);
+                  notify(
+                    copied ? "success" : "info",
+                    copied
+                      ? "Đã sao chép mã đơn"
+                      : `Chưa chép tự động được trên bản này — mã đơn: ${invoiceRow.ref}`,
+                  );
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
