@@ -18,10 +18,12 @@ import { ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { RepairsFormNative, RepairsFormFooter } from "@/components/repairs-form-native";
 import { RepairsFormWeb } from "@/components/repairs-form-web";
+import { validateTicketDraft } from "@/components/repairs-form-summary";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
+import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { useStore, newIdemKey } from "@/lib/store-provider";
 import {
   buildTicketOrderLinks,
@@ -42,7 +44,6 @@ import {
   ticketPaymentBadge,
   todayYmd,
   toIntVnd,
-  validateIntakeDate,
   type CashEntry,
   type Order,
   type PaymentMethod,
@@ -272,6 +273,10 @@ export default function RepairsScreen() {
   // có state riêng — kể cả picker linh kiện kho/ngoài kho).
   const [formOpen, setFormOpen] = useState(false);
   const [editingTicketId, setEditingTicketId] = useState<string | null>(null);
+  // 13/12 fix lưu phiếu: lỗi validation hiện NGAY TRONG modal form (banner đỏ
+  // ở footer/§4) — vì ToastBanner nằm ở cây màn hình, bị Modal form che mất
+  // nên bấm Lưu khi dữ liệu sai trông như nút chết. null = không lỗi.
+  const [formError, setFormError] = useState<string | null>(null);
   const [color, setColor] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -407,6 +412,7 @@ export default function RepairsScreen() {
   }
 
   function resetForm() {
+    setFormError(null);
     setActiveMachineIdx(0);
     setEditingTicketId(null);
     setColor("");
@@ -421,6 +427,25 @@ export default function RepairsScreen() {
     resetForm();
     setFormOpen(true);
   }
+
+  // 13/12 fix lưu phiếu: đóng form thì xóa banner lỗi; sửa trường nào thì
+  // xóa lỗi cũ (lỗi đó đã lỗi thời, lần bấm Lưu sau sẽ kiểm lại).
+  const closeForm = () => {
+    setFormError(null);
+    setFormOpen(false);
+  };
+  const onEditCustomerName = (v: string) => {
+    setFormError(null);
+    setCustomerName(v);
+  };
+  const onEditCustomerPhone = (v: string) => {
+    setFormError(null);
+    setCustomerPhone(v);
+  };
+  const onEditMachine = (localKey: string, patch: Partial<DraftMachine>) => {
+    setFormError(null);
+    updateMachine(localKey, patch);
+  };
 
   function openEditModal(t: RepairTicket) {
     resetForm();
@@ -573,46 +598,28 @@ export default function RepairsScreen() {
     );
   }
 
-  async function handleSaveTicket() {
-    // 12/12 phiếu nhiều máy: lưu bắt nhập đủ tên khách + SĐT + model từng
-    // máy (báo câu tiếng Việt, không mã thô).
-    if (!customerName.trim()) {
-      notify("error", "Vui lòng nhập tên khách hàng.");
-      return;
-    }
-    if (!customerPhone.trim()) {
-      notify("error", "Vui lòng nhập số điện thoại khách hàng.");
-      return;
-    }
-    for (let i = 0; i < draftMachines.length; i++) {
-      if (!draftMachines[i].model.trim()) {
-        notify("error", `Máy số ${i + 1}: vui lòng nhập đời máy.`);
-        return;
-      }
+  async function handleSaveTicket(): Promise<boolean> {
+    // 12/12 phiếu nhiều máy: lưu bắt nhập đủ tên khách + model từng máy
+    // (báo câu tiếng Việt, không mã thô). 13/12: SĐT khách KHÔNG bắt buộc
+    // nữa; IMEI cũng không bắt buộc ở bất cứ đâu.
+    // Lỗi hiện NGAY TRONG modal form (formError, banner đỏ ở footer/§4) —
+    // notify/ToastBanner nằm ở cây màn hình, bị Modal form che nên bấm Lưu
+    // khi dữ liệu sai trông như nút chết.
+    const validationError = validateTicketDraft({ customerName, machines: draftMachines });
+    if (validationError) {
+      setFormError(validationError);
+      return false;
     }
 
     // Ngày tiếp nhận từng máy: để trống thì lấy hôm nay (như server mặc
-    // định); ngày tương lai / sai định dạng thì chặn ngay trên giao diện.
+    // định); ngày đã kiểm ở validateTicketDraft, ở đây chỉ chuẩn hóa.
     const machines: Array<Omit<TicketMachine, "id"> & { id?: string }> = [];
     for (let i = 0; i < draftMachines.length; i++) {
       const m = draftMachines[i];
       const intakeDateYmd = m.intakeDate.trim() || todayYmd();
-      const intakeDateError = validateIntakeDate(intakeDateYmd);
-      if (intakeDateError) {
-        notify("error", `Máy số ${i + 1}: ${intakeDateError}`);
-        return;
-      }
       // Ngày tiếp nhận trên phiếu (13/12, Android): trống thì lấy ngày
-      // tiếp nhận; sai định dạng / tương lai thì chặn như ngày tiếp nhận.
+      // tiếp nhận.
       const slipDateYmd = m.slipDate.trim() || intakeDateYmd;
-      if (!isYmd(slipDateYmd)) {
-        notify("error", `Máy số ${i + 1}: Ngày tiếp nhận trên phiếu không đúng định dạng YYYY-MM-DD.`);
-        return;
-      }
-      if (slipDateYmd > todayYmd()) {
-        notify("error", `Máy số ${i + 1}: Ngày tiếp nhận trên phiếu không được là ngày tương lai.`);
-        return;
-      }
       // Nếu người dùng đã gõ dở linh kiện ngoài kho nhưng quên bấm "+ Thêm",
       // tự gom vào máy đó.
       const finalParts: TicketPart[] = m.parts.map((p) => ({
@@ -647,32 +654,47 @@ export default function RepairsScreen() {
       });
     }
 
-    if (editingTicketId) {
-      await updateTicket({
-        ticketId: editingTicketId,
-        color: color.trim(),
-        customerName: customerName.trim(),
-        customerPhone: customerPhone.trim(),
-        note: note.trim(),
-        machines,
-      });
-    } else {
-      await createTicket({
-        color: color.trim(),
-        customerName: customerName.trim(),
-        customerPhone: customerPhone.trim(),
-        note: note.trim(),
-        machines,
-      });
+    try {
+      if (editingTicketId) {
+        await updateTicket({
+          ticketId: editingTicketId,
+          color: color.trim(),
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim(),
+          note: note.trim(),
+          machines,
+        });
+      } else {
+        await createTicket({
+          color: color.trim(),
+          customerName: customerName.trim(),
+          customerPhone: customerPhone.trim(),
+          note: note.trim(),
+          machines,
+        });
+      }
+    } catch (err) {
+      // Lỗi server (vd hết tồn kho) cũng hiện trong form; runAction đã
+      // notify (toast bị che sau modal) + rethrow nên mới tới được đây.
+      setFormError(toVietnameseErrorMessage(err, "Không lưu được phiếu."));
+      return false;
     }
+    setFormError(null);
     setFormOpen(false);
     resetForm();
+    return true;
   }
 
-  async function handleSaveAndAddAnother() {
-    await handleSaveTicket();
+  async function handleSaveAndAddAnother(): Promise<boolean> {
+    // 13/12 fix mất dữ liệu: trước đây reset + mở lại VÔ ĐIỀU KIỆN — lưu
+    // fail (vd thiếu SĐT lúc còn bắt) thì phiếu chưa tạo mà form vẫn xóa
+    // trắng, trông như đã lưu xong. Giờ chỉ reset/mở lại khi lưu THẬT SỰ
+    // thành công.
+    const ok = await handleSaveTicket();
+    if (!ok) return false;
     resetForm();
     setFormOpen(true);
+    return true;
   }
 
   return (
@@ -1080,7 +1102,7 @@ export default function RepairsScreen() {
       </ScrollView>
 
       {/* Modal Tiếp nhận mới / Sửa phiếu tiếp nhận */}
-      <Modal visible={formOpen} transparent animationType="fade" onRequestClose={() => setFormOpen(false)}>
+      <Modal visible={formOpen} transparent animationType="fade" onRequestClose={closeForm}>
         <View style={styles.modalBackdrop}>
           {/* 13/12 fix cuộn §6: nhánh native tách khỏi nhánh web để footer
               (RepairsFormFooter) nằm NGOÀI ScrollView, cố định đáy màn hình
@@ -1102,7 +1124,7 @@ export default function RepairsScreen() {
                   <Text style={[styles.modalTitle, { color: colors.foreground }]}>
                     {editingTicketId ? "Chỉnh sửa phiếu & linh kiện" : "+ Thêm phiếu tiếp nhận sửa chữa"}
                   </Text>
-                  <Pressable onPress={() => setFormOpen(false)} style={{ padding: 4 }}>
+                  <Pressable onPress={closeForm} style={{ padding: 4 }}>
                     <IconSymbol name="xmark" size={20} color={colors.muted} />
                   </Pressable>
                 </View>
@@ -1111,16 +1133,17 @@ export default function RepairsScreen() {
                   isWide={isWide}
                   syncing={syncing}
                   editingTicketId={editingTicketId}
+                  formError={formError}
                   customerName={customerName}
                   customerPhone={customerPhone}
-                  onCustomerName={setCustomerName}
-                  onCustomerPhone={setCustomerPhone}
+                  onCustomerName={onEditCustomerName}
+                  onCustomerPhone={onEditCustomerPhone}
                   draftMachines={draftMachines}
                   warrantyPresets={WARRANTY_PRESETS}
                   machineYRef={machineYRef}
                   warehousePartsFor={warehousePartsFor}
                   selectedWarehouseProductFor={selectedWarehouseProductFor}
-                  updateMachine={updateMachine}
+                  updateMachine={onEditMachine}
                   addMachine={addMachine}
                   removeMachine={removeMachine}
                   handleSelectWarehouseProduct={handleSelectWarehouseProduct}
@@ -1130,7 +1153,7 @@ export default function RepairsScreen() {
                   removeDraftPart={removeDraftPart}
                   handleSaveTicket={handleSaveTicket}
                   handleSaveAndAddAnother={handleSaveAndAddAnother}
-                  onClose={() => setFormOpen(false)}
+                  onClose={closeForm}
                 />
               </View>
             </ScrollView>
@@ -1151,7 +1174,7 @@ export default function RepairsScreen() {
                 <Text style={[styles.modalTitle, { color: colors.foreground }]}>
                   {editingTicketId ? "Chỉnh sửa phiếu & linh kiện" : "+ Thêm phiếu tiếp nhận sửa chữa"}
                 </Text>
-                <Pressable onPress={() => setFormOpen(false)} style={{ padding: 4 }}>
+                <Pressable onPress={closeForm} style={{ padding: 4 }}>
                   <IconSymbol name="xmark" size={20} color={colors.muted} />
                 </Pressable>
               </View>
@@ -1160,15 +1183,15 @@ export default function RepairsScreen() {
                   colors={colors}
                   customerName={customerName}
                   customerPhone={customerPhone}
-                  onCustomerName={setCustomerName}
-                  onCustomerPhone={setCustomerPhone}
+                  onCustomerName={onEditCustomerName}
+                  onCustomerPhone={onEditCustomerPhone}
                   draftMachines={draftMachines}
                   warrantyPresets={WARRANTY_PRESETS}
                   activeMachineIdx={activeMachineIdx}
                   onActiveMachineIdx={setActiveMachineIdx}
                   warehousePartsFor={warehousePartsFor}
                   selectedWarehouseProductFor={selectedWarehouseProductFor}
-                  updateMachine={updateMachine}
+                  updateMachine={onEditMachine}
                   addMachineTo={addMachineTo}
                   removeMachine={removeMachine}
                   handleSelectWarehouseProduct={handleSelectWarehouseProduct}
@@ -1182,10 +1205,11 @@ export default function RepairsScreen() {
                 colors={colors}
                 syncing={syncing}
                 editingTicketId={editingTicketId}
+                formError={formError}
                 draftMachines={draftMachines}
                 handleSaveTicket={handleSaveTicket}
                 handleSaveAndAddAnother={handleSaveAndAddAnother}
-                onClose={() => setFormOpen(false)}
+                onClose={closeForm}
               />
             </View>
           )}

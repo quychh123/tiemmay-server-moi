@@ -66,8 +66,11 @@ export interface RepairsFormWebProps {
   handleAddExternalPart: (machineKey: string) => void;
   updateDraftPartPrice: (machineKey: string, localKey: string, field: "cost" | "sale", val: number) => void;
   removeDraftPart: (machineKey: string, localKey: string) => void;
-  handleSaveTicket: () => void;
-  handleSaveAndAddAnother: () => void;
+  // 13/12 fix lưu phiếu: lỗi validation hiện NGAY TRONG §4 (kề nút Lưu) vì
+  // ToastBanner bị Modal form che.
+  formError: string | null;
+  handleSaveTicket: () => Promise<boolean>;
+  handleSaveAndAddAnother: () => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -77,6 +80,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
     isWide,
     syncing,
     editingTicketId,
+    formError,
     customerName,
     customerPhone,
     onCustomerName,
@@ -152,11 +156,11 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[webStyles.fieldLabel, { color: colors.foreground }]}>SĐT khách *</Text>
+            <Text style={[webStyles.fieldLabel, { color: colors.foreground }]}>SĐT khách</Text>
             <TextInput
               value={customerPhone}
               onChangeText={onCustomerPhone}
-              placeholder="SĐT khách *"
+              placeholder="SĐT khách"
               keyboardType="phone-pad"
               placeholderTextColor={colors.muted}
               style={[webStyles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: inputBg }]}
@@ -630,6 +634,14 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
           </View>
           <Text style={[webStyles.sectionTitle, { color: colors.foreground }]}>4. NÚT THAO TÁC</Text>
         </View>
+        {formError ? (
+          <View
+            testID="form-error-banner"
+            style={[webStyles.infoBox, { backgroundColor: colors.error + "14", borderColor: colors.error }]}
+          >
+            <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>{formError}</Text>
+          </View>
+        ) : null}
         <View style={webStyles.actionsRow}>
           <Pressable onPress={onClose} style={[webStyles.mBtn, { borderColor: colors.border }]}>
             <Text style={{ color: colors.foreground, fontWeight: "600" }}>Hủy</Text>

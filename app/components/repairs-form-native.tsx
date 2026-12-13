@@ -95,9 +95,12 @@ export interface RepairsFormFooterProps {
   colors: ThemeColorPalette;
   syncing: boolean;
   editingTicketId: string | null;
+  // 13/12 fix lưu phiếu: lỗi validation hiện NGAY TRONG footer (luôn thấy,
+  // kề nút Lưu) vì ToastBanner bị Modal form che.
+  formError: string | null;
   draftMachines: DraftMachine[];
-  handleSaveTicket: () => void;
-  handleSaveAndAddAnother: () => void;
+  handleSaveTicket: () => Promise<boolean>;
+  handleSaveAndAddAnother: () => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -270,7 +273,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>SĐT khách *</Text>
+            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>SĐT khách</Text>
             <TextInput
               value={customerPhone}
               onChangeText={onCustomerPhone}
@@ -833,13 +836,21 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
  * viền trên), chừa padding đáy cho thanh điều hướng hệ thống.
  */
 export function RepairsFormFooter(props: RepairsFormFooterProps) {
-  const { colors, syncing, editingTicketId, draftMachines, handleSaveTicket, handleSaveAndAddAnother, onClose } = props;
+  const { colors, syncing, editingTicketId, formError, draftMachines, handleSaveTicket, handleSaveAndAddAnother, onClose } = props;
   const [menuOpen, setMenuOpen] = useState(false);
   const grand = ticketMachinesGrandTotals(
     draftMachines.map((dm) => ({ ...dm, id: dm.id ?? dm.localKey, date: dm.intakeDate })),
   );
   return (
     <View style={[nativeStyles.footerBar, { backgroundColor: "#243033", borderTopColor: colors.border }]}>
+      {formError ? (
+        <View
+          testID="form-error-banner"
+          style={[nativeStyles.noteLine, { borderWidth: 1, borderColor: colors.error, backgroundColor: colors.error + "14" }]}
+        >
+          <Text style={{ color: colors.error, fontSize: 10.5, fontWeight: "700" }}>{formError}</Text>
+        </View>
+      ) : null}
       {menuOpen && !editingTicketId ? (
         <Pressable
           disabled={syncing}

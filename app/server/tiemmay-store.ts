@@ -2185,7 +2185,7 @@ export async function createRepairTicket(input: {
   warrantyTest7?: boolean;
   expectedReturnDate?: string | null;
   date?: string;
-  /** Đường phiếu nhiều máy (12/12): mảng máy thô; có machines thì bắt tên+SĐT + model từng máy, gộp trường tổng hợp từ mọi máy. */
+  /** Đường phiếu nhiều máy (12/12): mảng máy thô; có machines thì bắt tên + model từng máy, gộp trường tổng hợp từ mọi máy. 13/12: SĐT khách KHÔNG bắt buộc nữa. */
   machines?: unknown;
 }): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
   return withStoreLock(async () => {
@@ -2194,8 +2194,10 @@ export async function createRepairTicket(input: {
     // báo đúng số máy đó bằng tiếng Việt.
     const machines = normalizeMachinesInput(input.machines);
     if (machines) {
+      // 13/12: chỉ bắt tên khách hàng — SĐT khách KHÔNG bắt buộc nữa (anh
+      // chốt); SĐT trống lưu "" lên phiếu, nhóm khách fallback theo tên
+      // (customerKeyOf) nên không tạo bản ghi khách rỗng, không phá dedup.
       if (!String(input.customerName || "").trim()) throw new Error("Vui lòng nhập tên khách hàng.");
-      if (!String(input.customerPhone || "").trim()) throw new Error("Vui lòng nhập số điện thoại khách hàng.");
     }
     const model = machines ? machines[0].model : String(input.model || "").trim();
     if (!model) throw new Error("Vui lòng nhập đời máy.");

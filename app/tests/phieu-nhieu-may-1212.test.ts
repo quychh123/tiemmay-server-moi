@@ -228,7 +228,7 @@ describe("Phiếu tiếp nhận nhiều máy — server", () => {
     ).rejects.toThrow("Máy số 2");
   });
 
-  it("tạo phiếu đường machines thiếu tên khách / SĐT → lỗi tiếng Việt", async () => {
+  it("tạo phiếu đường machines thiếu tên khách → lỗi tiếng Việt; thiếu SĐT thì vẫn tạo được", async () => {
     await expect(
       createRepairTicket({
         customerName: "   ",
@@ -236,13 +236,18 @@ describe("Phiếu tiếp nhận nhiều máy — server", () => {
         machines: [{ model: "iPhone 13 Pro Max" }],
       }),
     ).rejects.toThrow("tên khách hàng");
-    await expect(
-      createRepairTicket({
-        customerName: "Nguyễn Văn An",
-        customerPhone: "",
-        machines: [{ model: "iPhone 13 Pro Max" }],
-      }),
-    ).rejects.toThrow("số điện thoại");
+    // 13/12: SĐT khách KHÔNG bắt buộc nữa — thiếu SĐT vẫn tạo được, lưu "".
+    const { ticket } = await createRepairTicket({
+      customerName: "Nguyễn Văn An",
+      customerPhone: "",
+      machines: [{ model: "iPhone 13 Pro Max" }],
+    });
+    try {
+      expect(ticket.customerPhone).toBe("");
+      expect(ticket.customerName).toBe("Nguyễn Văn An");
+    } finally {
+      await stripTestRecords({ ticketIds: [ticket.id] });
+    }
   });
 
   it("2 pin kho trên 2 máy khác nhau vẫn chặn 1 pin/phiếu", async () => {
