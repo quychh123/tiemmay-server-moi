@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addOrderPayment,
   addTicketPayment,
   cancelOrder,
   checkoutOrder,
@@ -380,46 +381,43 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     await deleteRepairTicket({ ticketId: created.ticket.id });
   });
 
-  it("CHK-7 (N-1): phieu co 2 don song, xoa don cu khong duoc null link cua don moi con song", async () => {
+  it("CHK-7 (N-1, 13/12): 1 phieu chi 1 don song — checkout lan 2 bi chan 409, link giu nguyen don duy nhat", async () => {
     const created = await createRepairTicket({ model: "TEST-CHK7", price: 1_000_000 });
-    // Don cu: tra 1 phan 400k -> partial, phieu link don cu.
-    const oldOrder = await checkoutOrder({
+    // Don duy nhat: tra 1 phan 400k -> partial, phieu link don nay.
+    const onlyOrder = await checkoutOrder({
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 400_000,
       dueDate: "2026-12-20",
+      idempotencyKey: "chk7-lk3-key-1",
     });
-    expect(oldOrder.order.status).toBe("partial");
-    expect(oldOrder.order.linkedTicketId).toBe(created.ticket.id);
-    // Don moi: tra not 600k con lai -> paid, phieu link don moi (ghi de).
-    const newOrder = await checkoutOrder({
-      items: [{ ticketId: created.ticket.id, qty: 1 }],
-      method: "tien_mat",
-      paidAmount: 600_000,
-    });
-    expect(newOrder.order.status).toBe("paid");
+    expect(onlyOrder.order.status).toBe("partial");
+    expect(onlyOrder.order.linkedTicketId).toBe(created.ticket.id);
+    // LUẬT MỚI 13/12 (N1): checkout lần 2 cho cùng phiếu bị chặn 409 —
+    // kịch bản "phiếu 2 đơn sống" cũ không còn tạo được nữa nên lỗi N-1
+    // (xóa đơn cũ null link đơn mới) không còn đường xảy ra.
+    await expect(
+      checkoutOrder({
+        items: [{ ticketId: created.ticket.id, qty: 1 }],
+        method: "tien_mat",
+        paidAmount: 600_000,
+        idempotencyKey: "chk7-lk3-key-2",
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
     const mid = await loadStoreState();
     const ticketMid = mid.tickets.find((t) => t.id === created.ticket.id)!;
-    expect(ticketMid.linkedOrderId).toBe(newOrder.order.id);
-    // Don cu van tro ve phieu qua linkedTicketId (nguyen nhan loi cu).
-    expect(oldOrder.order.linkedTicketId).toBe(created.ticket.id);
-
-    // LUẬT MỚI 10/12: đơn cũ đã thu tiền thì không xóa hẳn được (409, giữ
-    // link đơn mới + đơn cũ trong lịch sử); Hủy đơn cũ cũng giữ link đơn mới.
-    await expect(deleteOrder({ orderId: oldOrder.order.id })).rejects.toThrow("giao dịch tiền");
-    const blocked = await loadStoreState();
-    expect(blocked.orders.some((o) => o.id === oldOrder.order.id)).toBe(true);
-    expect(blocked.orders.some((o) => o.id === newOrder.order.id)).toBe(true);
-    expect(blocked.tickets.find((t) => t.id === created.ticket.id)?.linkedOrderId).toBe(newOrder.order.id);
-    await cancelOrder({ orderId: oldOrder.order.id, reason: "TEST-CHK-7 huy don cu" });
-    const cancelled = await loadStoreState();
-    expect(cancelled.tickets.find((t) => t.id === created.ticket.id)?.linkedOrderId).toBe(newOrder.order.id);
-    // Don moi van dai dien phieu trong Don hang (khong roi dong phieu trung).
-    const combined = combinedOrderKeys(cancelled.orders, cancelled.tickets, cancelled.cash);
-    expect(combined.orderIds.has(newOrder.order.id)).toBe(true);
+    expect(ticketMid.linkedOrderId).toBe(onlyOrder.order.id);
+    expect(mid.orders.filter((o) => o.linkedTicketId === created.ticket.id)).toHaveLength(1);
+    // Thu nốt 600k ở đơn link xong: đơn paid, phiếu hết nợ, link vẫn nguyên.
+    const paid = await addOrderPayment({ orderId: onlyOrder.order.id, amount: 600_000, method: "tien_mat" });
+    expect(paid.state.orders.find((o) => o.id === onlyOrder.order.id)?.status).toBe("paid");
+    expect(paid.state.tickets.find((t) => t.id === created.ticket.id)?.linkedOrderId).toBe(onlyOrder.order.id);
+    // Đơn đại diện phiếu trong Đơn hàng (không rơi dòng phiếu trùng).
+    const combined = combinedOrderKeys(paid.state.orders, paid.state.tickets, paid.state.cash);
+    expect(combined.orderIds.has(onlyOrder.order.id)).toBe(true);
     expect(combined.ticketRowIds.has(created.ticket.id)).toBe(false);
 
-    // Don sach (cụm đã có tiền nên không xóa hẳn được).
-    await stripTestRecords({ ticketIds: [created.ticket.id], orderIds: [oldOrder.order.id, newOrder.order.id] });
+    // Don sach.
+    await stripTestRecords({ ticketIds: [created.ticket.id], orderIds: [onlyOrder.order.id] });
   });
 });

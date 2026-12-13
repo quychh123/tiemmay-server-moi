@@ -257,10 +257,12 @@ export const appRouter = router({
           discountInput: z.number().optional(),
           paidAmount: z.number().optional(),
           dueDate: z.string().nullable().optional(),
+          // L1 (13/12, N1): khóa chống checkout trùng do client sinh mỗi lần bấm.
+          idempotencyKey: z.string().max(128).optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        const res = await checkoutOrder(input);
+        const res = await checkoutOrder({ ...input, operator: ctx.internalUser?.username });
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), order: stripCostsFromOrder(res.order, ctx.internalUser?.role) };
       }),
 
@@ -464,10 +466,12 @@ export const appRouter = router({
           warrantyMonths: z.number().int().optional(),
           warrantyTest7: z.boolean().optional(),
           returnDate: z.string().optional(),
+          // L1 (13/12, N2): khóa chống trả máy/thu trùng do client sinh mỗi lần mở modal.
+          idempotencyKey: z.string().max(128).optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        const res = await updateRepairTicketStatus(input);
+        const res = await updateRepairTicketStatus({ ...input, operator: ctx.internalUser?.username });
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
       }),
 
@@ -482,10 +486,12 @@ export const appRouter = router({
           method: paymentMethodEnum,
           date: z.string().optional(),
           note: z.string().optional(),
+          // L1 (13/12, N2): khóa chống thu trùng do client sinh mỗi lần mở modal.
+          idempotencyKey: z.string().max(128).optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        const res = await addTicketPayment(input, ctx.internalUser?.role);
+        const res = await addTicketPayment({ ...input, operator: ctx.internalUser?.username }, ctx.internalUser?.role);
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
       }),
 

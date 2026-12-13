@@ -142,14 +142,17 @@ describe("Ngày tiếp nhận trên phiếu (slipDate) — lưu theo từng máy
 });
 
 describe("Áp mẫu 2 tối — form native mới (components/repairs-form-native.tsx)", () => {
-  it("tồn tại và có đủ 4 mục theo demo", () => {
+  it("tồn tại và có đủ 3 mục + footer (13/12: §4 dời ra footer cố định đáy màn hình)", () => {
     expect(fs.existsSync(NATIVE_PATH)).toBe(true);
     expect(NATIVE_SRC).toContain("1. THÔNG TIN KHÁCH HÀNG");
     expect(NATIVE_SRC).toContain("THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN");
     expect(NATIVE_SRC).toContain("3. TỔNG HỢP TOÀN PHIẾU");
     expect(NATIVE_SRC).toContain("TỔNG GIÁ TRỊ PHIẾU");
     expect(NATIVE_SRC).toContain("LỜI DỰ KIẾN");
-    expect(NATIVE_SRC).toContain("4. NÚT THAO TÁC");
+    // §4 không còn nằm cuối form — nút Hủy/Lưu ở RepairsFormFooter (ngoài ScrollView).
+    expect(NATIVE_SRC).not.toContain("4. NÚT THAO TÁC");
+    expect(NATIVE_SRC).toContain("RepairsFormFooter");
+    expect(NATIVE_SRC).toContain("Lưu phiếu");
   });
 
   it("ô 'Ngày tiếp nhận trên phiếu' có mặt + pill 'Chi tiết công'", () => {
@@ -177,10 +180,10 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
     expect(NATIVE_SRC).not.toContain("STOCK_ITEMS");
   });
 
-  it("linh kiện kho + ngoài kho hiện cùng lúc, trừ tồn khi trả máy", () => {
+  it("linh kiện kho + ngoài kho hiện cùng lúc, trừ tồn khi trả máy (13/12: kho thành modal)", () => {
     expect(NATIVE_SRC).toContain("Linh kiện TRONG KHO");
     expect(NATIVE_SRC).toContain("Linh kiện NGOÀI KHO");
-    expect(NATIVE_SRC).toContain("Tự trừ tồn kho khi trả máy");
+    expect(NATIVE_SRC).toContain("Trừ tồn kho khi phiếu chuyển sang Đã trả máy");
     expect(NATIVE_SRC).toContain("warehousePartsFor");
     // 2 nút thêm máy như demo (không phải 1 nút như form web).
     expect(NATIVE_SRC).toContain("Thêm máy thứ 2");
@@ -202,7 +205,10 @@ describe("Áp mẫu 2 tối — cổng native trong repairs.tsx", () => {
     expect(REPAIRS_SRC).toContain('from "@/components/repairs-form-native"');
     expect(REPAIRS_SRC).toContain("RepairsFormWeb");
     expect(REPAIRS_SRC).toContain('Platform.OS === "web"');
-    expect(REPAIRS_SRC).toContain("isWeb ? 1120 : 620");
+    // 13/12 fix cuộn §6: nhánh native tách khỏi web để footer ngoài ScrollView.
+    expect(REPAIRS_SRC).toContain("maxWidth: 1120");
+    expect(REPAIRS_SRC).toContain("maxWidth: 620");
+    expect(REPAIRS_SRC).toContain("RepairsFormFooter");
   });
 
   it("repairs.tsx: đã xóa hẳn toggle thanh toán + code chết của form cũ", () => {

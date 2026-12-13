@@ -80,6 +80,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
+    // 13/12 chữ lệch (ảnh máy thật stamp 1253): TextInput Android không có
+    // textAlignVertical/paddingVertical thì chữ bị đẩy lên + cắt phần trên
+    // trong ô ngắn. Căn giữa dọc + bỏ padding dọc (giữ nguyên cao/cỡ chữ).
+    textAlignVertical: "center",
+    paddingVertical: 0,
   },
   inputCompact: {
     flex: 1,
@@ -87,6 +92,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
+    // 13/12 chữ lệch — như `input` (ô compact cao 29 dễ lộ nhất).
+    textAlignVertical: "center",
+    paddingVertical: 0,
   },
   suffix: { fontSize: 14, fontWeight: "700", marginLeft: 6 },
   suffixCompact: { fontSize: 11, fontWeight: "700", marginLeft: 4 },

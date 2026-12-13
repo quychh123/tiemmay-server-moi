@@ -27,6 +27,7 @@ vi.mock("expo-updates", () => updSpy);
 vi.mock("expo-application", () => ({ get nativeBuildVersion() { return buildVer.current; } }));
 
 import {
+  addOrderPayment,
   addTicketPayment,
   cancelOrder,
   checkoutOrder,
@@ -217,27 +218,31 @@ describe("checker CHK-E: OTA tu dong (khong duong cai APK)", () => {
   });
 });
 
-describe("checker CHK-7: phieu 2 don, xoa don cu khong mat link don moi", () => {
-  it("phieu 900k: don cu partial 300k, don moi paid 600k -> xoa don cu, link don moi con nguyen", async () => {
+describe("checker CHK-7: checkout trung phieu (N1, 13/12) — 1 phieu chi 1 don song", () => {
+  it("phieu 900k: checkout 300k (partial) roi checkout lai -> retry cung key tra don cu, key khac 409, chi 1 don song", async () => {
+    // LUẬT MỚI 13/12 (N1): phiếu đã có đơn sống thì checkout mới bị chặn
+    // 409 — kịch bản "phiếu 2 đơn" cũ (checkout 300k rồi checkout 600k)
+    // không còn tạo được đơn thứ 2 nữa; test cũ ghi nhận trạng thái BUG,
+    // không phải luật nghiệp vụ, nên viết lại theo luật mới.
     const t = await createRepairTicket({ model: "CHK-7", price: 900_000 });
-    const oldO = await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 300_000, dueDate: "2026-12-20" });
-    expect(oldO.order.status).toBe("partial");
-    const newO = await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 600_000 });
-    expect(newO.order.status).toBe("paid");
+    const first = await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 300_000, dueDate: "2026-12-20", idempotencyKey: "chk7-key-1" });
+    expect(first.order.status).toBe("partial");
+    expect(first.order.checkoutIdemKey).toBe("chk7-key-1");
+    // Retry cùng key (mất mạng bấm lại) → trả lại đơn cũ, không tạo đơn mới.
+    const replay = await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 300_000, idempotencyKey: "chk7-key-1" });
+    expect(replay.order.id).toBe(first.order.id);
+    // Key khác (lần checkout mới thật) → 409, vẫn chỉ 1 đơn sống, tiền không đổi.
+    await expect(checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 600_000, idempotencyKey: "chk7-key-2" })).rejects.toMatchObject({ code: "CONFLICT" });
     const mid = await loadStoreState();
-    expect(mid.tickets.find((x) => x.id === t.ticket.id)?.linkedOrderId).toBe(newO.order.id);
-    // LUẬT MỚI 10/12: đơn cũ đã thu tiền thì không xóa hẳn được (409, giữ
-    // link đơn mới); Hủy đơn cũ cũng giữ link đơn mới.
-    await expect(deleteOrder({ orderId: oldO.order.id })).rejects.toThrow("giao dịch tiền");
-    const blocked = await loadStoreState();
-    expect(blocked.orders.some((o) => o.id === oldO.order.id)).toBe(true);
-    expect(blocked.orders.some((o) => o.id === newO.order.id)).toBe(true);
-    expect(blocked.tickets.find((x) => x.id === t.ticket.id)?.linkedOrderId).toBe(newO.order.id);
-    expect(ticketRows(blocked.orders, blocked.tickets, blocked.cash).some((r) => r.ticketId === t.ticket.id)).toBe(false);
-    await cancelOrder({ orderId: oldO.order.id, reason: "TEST-CHK-7 huy don cu" });
-    const cancelled = await loadStoreState();
-    expect(cancelled.tickets.find((x) => x.id === t.ticket.id)?.linkedOrderId).toBe(newO.order.id);
-    await stripTestRecords({ ticketIds: [t.ticket.id], orderIds: [oldO.order.id, newO.order.id] });
+    expect(mid.orders.filter((o) => o.linkedTicketId === t.ticket.id && o.status !== "cancelled" && o.status !== "refunded")).toHaveLength(1);
+    expect(mid.tickets.find((x) => x.id === t.ticket.id)?.linkedOrderId).toBe(first.order.id);
+    expect(mid.cash.filter((c) => c.orderId === first.order.id && c.kind === "thu")).toHaveLength(1);
+    expect(summarizeTicketPayment(mid.tickets.find((x) => x.id === t.ticket.id)!, mid.orders, mid.cash).balanceDue).toBe(600_000);
+    // Thu nốt 600k ở đơn link xong: đơn paid, phiếu hết nợ.
+    const paid = await addOrderPayment({ orderId: first.order.id, amount: 600_000, method: "tien_mat" });
+    expect(paid.state.orders.find((o) => o.id === first.order.id)?.status).toBe("paid");
+    expect(summarizeTicketPayment(paid.state.tickets.find((x) => x.id === t.ticket.id)!, paid.state.orders, paid.state.cash).balanceDue).toBe(0);
+    await stripTestRecords({ ticketIds: [t.ticket.id], orderIds: [first.order.id] });
   });
 });
 

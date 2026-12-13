@@ -16,13 +16,13 @@ import { ConfirmModal } from "@/components/confirm-modal";
 import { MoneyInput } from "@/components/money-input";
 import { ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
-import { RepairsFormNative } from "@/components/repairs-form-native";
+import { RepairsFormNative, RepairsFormFooter } from "@/components/repairs-form-native";
 import { RepairsFormWeb } from "@/components/repairs-form-web";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
-import { useStore } from "@/lib/store-provider";
+import { useStore, newIdemKey } from "@/lib/store-provider";
 import {
   buildTicketOrderLinks,
   formatDisplayDate,
@@ -31,16 +31,20 @@ import {
   isYmd,
   matchesSearch,
   PRODUCT_KIND_LABELS,
+  splitTicketPaidBefore,
   summarizeTicketPayment,
   TICKET_STATUS_LABELS,
   TICKET_STATUS_LIST,
   ticketDisplayStatus,
   ticketMachines,
+  ticketMachineTotals,
   ticketPartsCost,
   ticketPaymentBadge,
   todayYmd,
   toIntVnd,
   validateIntakeDate,
+  type CashEntry,
+  type Order,
   type PaymentMethod,
   type Product,
   type RepairTicket,
@@ -99,7 +103,10 @@ function newDraftMachine(index: number): DraftMachine {
     slipDate: todayYmd(),
     parts: [],
     laborFee: 0,
-    warrantyMonths: 3,
+    // 13/12 fix cuộn (§3 prompt): BH mặc định "Không BH" — khớp luật đã chốt
+    // "không mặc định tháng nào, anh chốt từng khách từng món" (trước đây
+    // mặc định 3 tháng). Lúc SỬA phiếu vẫn load BH đã lưu, không đổi.
+    warrantyMonths: 0,
     warrantyTest7: false,
     warehouseSearch: "",
     selectedProdId: null,
@@ -137,6 +144,108 @@ function isPinInventoryProduct(product: Pick<Product, "kind" | "name" | "sku" | 
     .replace(/\s+/g, " ")
     .trim();
   return /(^|\s)pin\s+iphone(?:\s|$)/i.test(key);
+}
+
+// Số tiền modal Trả máy / Thu tiền phiếu (13/12, V1): tổng phiếu, đã thu
+// trước, đã thu các lần trước, số lần này, tổng đã thu, còn phải thu —
+// tính trực tiếp từ summarizeTicketPayment + splitTicketPaidBefore trên
+// dataset live (không cache, không đoán).
+function ticketPayPreview(
+  ticket: RepairTicket,
+  orders: readonly Order[],
+  cash: readonly CashEntry[],
+  linkMap: Map<string, string>,
+  paidNowRaw: number,
+): {
+  totalDue: number;
+  paidBefore: number;
+  prepay: number;
+  priorAfterReturn: number;
+  paidNow: number;
+  paidAfter: number;
+  remainingAfter: number;
+} {
+  const sum = summarizeTicketPayment(ticket, orders, cash, linkMap);
+  const split = splitTicketPaidBefore(ticket, orders, cash);
+  const paidNow = Math.max(0, toIntVnd(paidNowRaw));
+  const paidAfter = Math.min(sum.totalDue, sum.paidTotal + paidNow);
+  return {
+    totalDue: sum.totalDue,
+    paidBefore: sum.paidTotal,
+    prepay: split.prepay,
+    priorAfterReturn: split.priorAfterReturn,
+    paidNow,
+    paidAfter,
+    remainingAfter: Math.max(0, sum.totalDue - paidAfter),
+  };
+}
+
+// Nhãn nút xác nhận modal Trả máy (13/12, V2): hiện số tiền thực thu.
+function returnConfirmLabel(
+  intent: TicketPaymentIntent,
+  preview: { paidNow: number; remainingAfter: number },
+): string {
+  if (intent === "cong_no") return `Xác nhận ghi nợ ${formatVnd(preview.remainingAfter)} và trả máy`;
+  if (preview.paidNow > 0) return `Xác nhận nhận ${formatVnd(preview.paidNow)} và trả máy`;
+  return `Xác nhận trả máy · Còn nợ ${formatVnd(preview.remainingAfter)}`;
+}
+
+// Bảng tóm tắt tiền phiếu (13/12, V1+V7): 7 mục hiện đủ trong modal Trả máy
+// và modal Thu tiền phiếu + bảng tổng từng máy khi phiếu có > 1 máy.
+function TicketMoneySummary({
+  ticket,
+  orders,
+  cash,
+  linkMap,
+  paidNow,
+}: {
+  ticket: RepairTicket;
+  orders: readonly Order[];
+  cash: readonly CashEntry[];
+  linkMap: Map<string, string>;
+  paidNow: number;
+}) {
+  const colors = useColors();
+  const p = ticketPayPreview(ticket, orders, cash, linkMap, paidNow);
+  const statusText =
+    p.totalDue === 0 || p.remainingAfter === 0
+      ? "Đã thanh toán đủ"
+      : p.paidAfter > 0
+        ? "Đã thu một phần"
+        : "Chưa thanh toán";
+  const machines = ticketMachines(ticket);
+  const rows: Array<[string, string, boolean?]> = [
+    ["Tổng phiếu", formatVnd(p.totalDue)],
+    ["Đã thu trước", formatVnd(p.prepay)],
+    ["Đã thu trong các lần trước", formatVnd(p.priorAfterReturn)],
+    ["Số lần này", formatVnd(p.paidNow)],
+    ["Tổng đã thu", formatVnd(p.paidAfter)],
+    ["Còn phải thu", formatVnd(p.remainingAfter), true],
+    ["Trạng thái", statusText],
+  ];
+  return (
+    <View style={{ marginTop: 8, marginBottom: 4 }}>
+      {rows.map(([label, value, strong]) => (
+        <View key={label} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 }}>
+          <Text style={{ color: colors.muted, fontSize: 13 }}>{label}</Text>
+          <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: strong ? "800" : "700" }}>{value}</Text>
+        </View>
+      ))}
+      {machines.length > 1 ? (
+        <View style={{ marginTop: 8 }}>
+          <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700", marginBottom: 2 }}>Tổng từng máy</Text>
+          {machines.map((m) => (
+            <View key={m.id} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 }}>
+              <Text style={{ color: colors.foreground, fontSize: 13 }}>{m.model || "Máy"}</Text>
+              <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700" }}>
+                {formatVnd(ticketMachineTotals(m).total)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 export default function RepairsScreen() {
@@ -178,6 +287,9 @@ export default function RepairsScreen() {
   const [returnTarget, setReturnTarget] = useState<RepairTicket | null>(null);
   const [returnIntent, setReturnIntent] = useState<TicketPaymentIntent>("tien_mat");
   const [returnPaidNow, setReturnPaidNow] = useState(0);
+  // 13/12 (N2): key chống trả máy trùng — sinh lúc MỞ modal, giữ cho mọi
+  // lần bấm Xác nhận trong cùng modal; đóng modal (thành công) thì bỏ.
+  const [returnIdemKey, setReturnIdemKey] = useState("");
   // N5b (07/12): ngày hẹn trả phần còn lại — chỉ có nghĩa khi trả máy còn
   // thiếu (trả 1 phần / ghi công nợ); server chỉ giữ dueDate khi đơn liên
   // kết còn nợ, thu đủ thì tự null. Mẫu ô nhập theo giỏ bán hàng
@@ -188,6 +300,9 @@ export default function RepairsScreen() {
   const [payTarget, setPayTarget] = useState<RepairTicket | null>(null);
   const [payAmt, setPayAmt] = useState(0);
   const [payMethod, setPayMethod] = useState<PaymentMethod>("tien_mat");
+  // 13/12 (N2): key chống thu trùng — sinh lúc MỞ modal, giữ cho mọi lần
+  // bấm Xác nhận trong cùng modal; đóng modal (thành công) thì bỏ.
+  const [payIdemKey, setPayIdemKey] = useState("");
 
   // Modal hủy phiếu: chỉ ADMIN được mở; server vẫn kiểm tra quyền độc lập.
   const [cancelTarget, setCancelTarget] = useState<RepairTicket | null>(null);
@@ -883,7 +998,11 @@ export default function RepairsScreen() {
                       onPress={() => {
                         setReturnTarget(t);
                         setReturnIntent("tien_mat");
-                        setReturnPaidNow(sum.balanceDue);
+                        // 13/12 (V3, spec #7): ô thu để TRỐNG — nhân viên
+                        // nhập số tiền thật khách trả; không tự điền sẵn số
+                        // còn thiếu. Key chống trả trùng sinh lúc mở modal.
+                        setReturnPaidNow(0);
+                        setReturnIdemKey(newIdemKey());
                         setReturnDueDate("");
                       }}
                       style={[styles.actBtn, { backgroundColor: colors.primary }]}
@@ -913,7 +1032,10 @@ export default function RepairsScreen() {
                       <Pressable
                         onPress={() => {
                           setPayTarget(t);
-                          setPayAmt(sum.balanceDue);
+                          // 13/12 (V3, spec #7): ô thu để TRỐNG — nhân viên
+                          // nhập số tiền thật; không tự điền sẵn số còn thiếu.
+                          setPayAmt(0);
+                          setPayIdemKey(newIdemKey());
                           setPayMethod("tien_mat");
                         }}
                         style={[styles.actBtn, { backgroundColor: colors.success }]}
@@ -960,32 +1082,30 @@ export default function RepairsScreen() {
       {/* Modal Tiếp nhận mới / Sửa phiếu tiếp nhận */}
       <Modal visible={formOpen} transparent animationType="fade" onRequestClose={() => setFormOpen(false)}>
         <View style={styles.modalBackdrop}>
-          <ScrollView ref={formScrollRef} contentContainerStyle={styles.modalScroll} keyboardShouldPersistTaps="handled">
-            <View
-              style={[
-                styles.modalCardWide,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  // Web (Windows, mẫu 2): modal rộng như demo (max-w-6xl);
-                  // native giữ 620 của style.
-                  maxWidth: isWeb ? 1120 : 620,
-                },
-              ]}
-            >
-              <View style={styles.headerRow}>
-                <Text style={[styles.modalTitle, { color: colors.foreground }]}>
-                  {editingTicketId ? "Chỉnh sửa phiếu & linh kiện" : "+ Thêm phiếu tiếp nhận sửa chữa"}
-                </Text>
-                <Pressable onPress={() => setFormOpen(false)} style={{ padding: 4 }}>
-                  <IconSymbol name="xmark" size={20} color={colors.muted} />
-                </Pressable>
-              </View>
-
-              {/* Mẫu 2 tối — CHỈ WEB (Windows): form mới; native giữ nguyên
-                  toàn bộ JSX bên dưới (không thụt lề lại để diff chứng minh
-                  native byte-identical). */}
-              {isWeb ? (
+          {/* 13/12 fix cuộn §6: nhánh native tách khỏi nhánh web để footer
+              (RepairsFormFooter) nằm NGOÀI ScrollView, cố định đáy màn hình
+              form. Nhánh web giữ nguyên ScrollView + card cũ, không đụng. */}
+          {isWeb ? (
+            <ScrollView ref={formScrollRef} contentContainerStyle={styles.modalScroll} keyboardShouldPersistTaps="handled">
+              <View
+                style={[
+                  styles.modalCardWide,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    // Web (Windows, mẫu 2): modal rộng như demo (max-w-6xl).
+                    maxWidth: 1120,
+                  },
+                ]}
+              >
+                <View style={styles.headerRow}>
+                  <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                    {editingTicketId ? "Chỉnh sửa phiếu & linh kiện" : "+ Thêm phiếu tiếp nhận sửa chữa"}
+                  </Text>
+                  <Pressable onPress={() => setFormOpen(false)} style={{ padding: 4 }}>
+                    <IconSymbol name="xmark" size={20} color={colors.muted} />
+                  </Pressable>
+                </View>
                 <RepairsFormWeb
                   colors={colors}
                   isWide={isWide}
@@ -1012,11 +1132,32 @@ export default function RepairsScreen() {
                   handleSaveAndAddAnother={handleSaveAndAddAnother}
                   onClose={() => setFormOpen(false)}
                 />
-              ) : (
+              </View>
+            </ScrollView>
+          ) : (
+            <View
+              style={[
+                styles.modalCardWide,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  maxWidth: 620,
+                  flex: 1,
+                  alignSelf: "center",
+                },
+              ]}
+            >
+              <View style={styles.headerRow}>
+                <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                  {editingTicketId ? "Chỉnh sửa phiếu & linh kiện" : "+ Thêm phiếu tiếp nhận sửa chữa"}
+                </Text>
+                <Pressable onPress={() => setFormOpen(false)} style={{ padding: 4 }}>
+                  <IconSymbol name="xmark" size={20} color={colors.muted} />
+                </Pressable>
+              </View>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
                 <RepairsFormNative
                   colors={colors}
-                  syncing={syncing}
-                  editingTicketId={editingTicketId}
                   customerName={customerName}
                   customerPhone={customerPhone}
                   onCustomerName={setCustomerName}
@@ -1035,13 +1176,19 @@ export default function RepairsScreen() {
                   handleAddExternalPart={handleAddExternalPart}
                   updateDraftPartPrice={updateDraftPartPrice}
                   removeDraftPart={removeDraftPart}
-                  handleSaveTicket={handleSaveTicket}
-                  handleSaveAndAddAnother={handleSaveAndAddAnother}
-                  onClose={() => setFormOpen(false)}
                 />
-              )}
+              </ScrollView>
+              <RepairsFormFooter
+                colors={colors}
+                syncing={syncing}
+                editingTicketId={editingTicketId}
+                draftMachines={draftMachines}
+                handleSaveTicket={handleSaveTicket}
+                handleSaveAndAddAnother={handleSaveAndAddAnother}
+                onClose={() => setFormOpen(false)}
+              />
             </View>
-          </ScrollView>
+          )}
         </View>
       </Modal>
 
@@ -1053,6 +1200,15 @@ export default function RepairsScreen() {
             <Text style={{ color: colors.muted, fontSize: 13 }}>
               Chuyển sang Đã trả máy sẽ tự trừ tồn kho các linh kiện TRONG KHO gắn trong phiếu (không trừ linh kiện ngoài kho) và kích hoạt bảo hành.
             </Text>
+            {returnTarget ? (
+              <TicketMoneySummary
+                ticket={returnTarget}
+                orders={dataset?.orders ?? []}
+                cash={dataset?.cash ?? []}
+                linkMap={linkMap}
+                paidNow={returnIntent === "cong_no" ? 0 : returnPaidNow}
+              />
+            ) : null}
             <View style={styles.twoCol}>
               {(
                 [
@@ -1088,10 +1244,13 @@ export default function RepairsScreen() {
               <MoneyInput label="Số tiền khách trả lúc nhận máy" value={returnPaidNow} onChangeValue={setReturnPaidNow} />
             ) : null}
             {returnTarget &&
-            (returnIntent === "cong_no" ||
-              returnPaidNow <
-                summarizeTicketPayment(returnTarget, dataset?.orders ?? [], dataset?.cash ?? [], linkMap)
-                  .balanceDue) ? (
+            ticketPayPreview(
+              returnTarget,
+              dataset?.orders ?? [],
+              dataset?.cash ?? [],
+              linkMap,
+              returnIntent === "cong_no" ? 0 : returnPaidNow,
+            ).remainingAfter > 0 ? (
               <TextInput
                 value={returnDueDate}
                 onChangeText={setReturnDueDate}
@@ -1119,12 +1278,27 @@ export default function RepairsScreen() {
                     // N5b: ngày hẹn chỉ có nghĩa khi còn thiếu — server tự
                     // null khi thu đủ; gửi rỗng thì null (không hẹn).
                     dueDate: returnDueDate.trim() ? returnDueDate.trim() : null,
+                    // 13/12 (N2): key chống trả máy trùng sinh lúc mở modal.
+                    idempotencyKey: returnIdemKey,
                   });
                   setReturnTarget(null);
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
-                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Hoàn tất trả máy</Text>
+                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>
+                  {returnTarget
+                    ? returnConfirmLabel(
+                        returnIntent,
+                        ticketPayPreview(
+                          returnTarget,
+                          dataset?.orders ?? [],
+                          dataset?.cash ?? [],
+                          linkMap,
+                          returnIntent === "cong_no" ? 0 : returnPaidNow,
+                        ),
+                      )
+                    : "Hoàn tất trả máy"}
+                </Text>
               </Pressable>
             </View>
           </View>
@@ -1136,6 +1310,15 @@ export default function RepairsScreen() {
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Thu tiền phiếu · {payTarget?.model}</Text>
+            {payTarget ? (
+              <TicketMoneySummary
+                ticket={payTarget}
+                orders={dataset?.orders ?? []}
+                cash={dataset?.cash ?? []}
+                linkMap={linkMap}
+                paidNow={payAmt}
+              />
+            ) : null}
             <MoneyInput label="Số tiền thu" value={payAmt} onChangeValue={setPayAmt} />
             <View style={styles.twoCol}>
               {(["tien_mat", "chuyen_khoan"] as PaymentMethod[]).map((m) => (
@@ -1161,15 +1344,23 @@ export default function RepairsScreen() {
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
               </Pressable>
               <Pressable
-                disabled={syncing}
+                disabled={syncing || payAmt <= 0}
                 onPress={async () => {
                   if (!payTarget) return;
-                  await addTicketPayment({ ticketId: payTarget.id, amount: payAmt, method: payMethod });
+                  await addTicketPayment({
+                    ticketId: payTarget.id,
+                    amount: payAmt,
+                    method: payMethod,
+                    // 13/12 (N2): key chống thu trùng sinh lúc mở modal.
+                    idempotencyKey: payIdemKey,
+                  });
                   setPayTarget(null);
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.success, borderColor: colors.success }]}
               >
-                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Xác nhận thu</Text>
+                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>
+                  {payAmt > 0 ? `Xác nhận thu ${formatVnd(payAmt)}` : "Xác nhận thu"}
+                </Text>
               </Pressable>
             </View>
           </View>

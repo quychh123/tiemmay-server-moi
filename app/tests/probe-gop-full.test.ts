@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import {
+  addOrderPayment,
   addTicketPayment,
   cancelOrder,
   checkoutOrder,
@@ -261,32 +262,33 @@ describe("PROBE-E: OTA tu dong (performAutomaticUpdate)", () => {
   });
 });
 
-describe("PROBE-CHK7: phieu 2 don song, xoa don cu khong null link don moi", () => {
-  it("don cu partial 400k + don moi paid 600k -> deleteOrder(don cu) giu linkedOrderId = don moi", async () => {
+describe("PROBE-CHK7 (13/12, N1): 1 phieu chi 1 don song", () => {
+  it("don partial 400k roi checkout lai -> key khac 409, link giu don duy nhat; thu not o don link thi paid", async () => {
+    // LUẬT MỚI 13/12 (N1): kịch bản "phiếu 2 đơn sống" cũ không còn tạo
+    // được nữa — checkout lần 2 cho cùng phiếu bị chặn 409.
     const created = await createRepairTicket({ model: "TEST-PROBE-CHK7", price: 1_000_000 });
-    const oldOrder = await checkoutOrder({
+    const onlyOrder = await checkoutOrder({
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 400_000,
       dueDate: "2026-12-20",
+      idempotencyKey: "probe-chk7-key-1",
     });
-    const newOrder = await checkoutOrder({
-      items: [{ ticketId: created.ticket.id, qty: 1 }],
-      method: "tien_mat",
-      paidAmount: 600_000,
-    });
-    expect(newOrder.order.status).toBe("paid");
-    // LUẬT MỚI 10/12: đơn cũ đã thu tiền thì không xóa hẳn được (409, giữ
-    // link đơn mới); Hủy đơn cũ cũng giữ link đơn mới.
-    await expect(deleteOrder({ orderId: oldOrder.order.id })).rejects.toThrow("giao dịch tiền");
-    const blocked = await loadStoreState();
-    expect(blocked.orders.some((o) => o.id === oldOrder.order.id)).toBe(true);
-    expect(blocked.orders.some((o) => o.id === newOrder.order.id)).toBe(true);
-    expect(blocked.tickets.find((t) => t.id === created.ticket.id)?.linkedOrderId).toBe(newOrder.order.id);
-    await cancelOrder({ orderId: oldOrder.order.id, reason: "TEST-PROBE-CHK7 huy don cu" });
-    const cancelled = await loadStoreState();
-    expect(cancelled.tickets.find((t) => t.id === created.ticket.id)?.linkedOrderId).toBe(newOrder.order.id);
-    await stripTestRecords({ ticketIds: [created.ticket.id], orderIds: [oldOrder.order.id, newOrder.order.id] });
+    expect(onlyOrder.order.status).toBe("partial");
+    await expect(
+      checkoutOrder({
+        items: [{ ticketId: created.ticket.id, qty: 1 }],
+        method: "tien_mat",
+        paidAmount: 600_000,
+        idempotencyKey: "probe-chk7-key-2",
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    const mid = await loadStoreState();
+    expect(mid.orders.filter((o) => o.linkedTicketId === created.ticket.id)).toHaveLength(1);
+    expect(mid.tickets.find((t) => t.id === created.ticket.id)?.linkedOrderId).toBe(onlyOrder.order.id);
+    const paid = await addOrderPayment({ orderId: onlyOrder.order.id, amount: 600_000, method: "tien_mat" });
+    expect(paid.state.orders.find((o) => o.id === onlyOrder.order.id)?.status).toBe("paid");
+    await stripTestRecords({ ticketIds: [created.ticket.id], orderIds: [onlyOrder.order.id] });
   });
 });
 

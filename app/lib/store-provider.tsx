@@ -22,7 +22,9 @@ import {
 
 // L1 vòng 2 (10/12): sinh khóa chống trùng mới cho mỗi lần bấm/submit —
 // 1 key cho 1 lần bấm; retry cùng request dùng lại key đó (caller giữ key).
-const newIdemKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+// 13/12 (thanh toán phiếu): modal Trả máy / Thu tiền phiếu sinh key lúc mở
+// modal và giữ key đó cho mọi lần bấm Xác nhận trong cùng modal.
+export const newIdemKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 // Khóa cấu hình máy chủ cũ đã lưu trước đây (nếu có). Không còn code nào
 // đọc khóa này nữa — chỉ xóa cho sạch để nó không bao giờ kích hoạt lại.
@@ -68,6 +70,8 @@ interface StoreContextValue {
     discountInput?: number;
     paidAmount?: number;
     dueDate?: string | null;
+    /** L1 (13/12, N1): khóa chống checkout trùng — provider tự sinh mỗi lần bấm nếu không có. */
+    idempotencyKey?: string;
   }) => Promise<void>;
   addOrderPayment: (input: {
     orderId: string;
@@ -169,6 +173,8 @@ interface StoreContextValue {
     warrantyMonths?: number;
     warrantyTest7?: boolean;
     returnDate?: string;
+    /** L1 (13/12, N2): khóa chống trả máy/thu trùng — modal sinh lúc mở, giữ cho mọi lần bấm trong cùng modal. */
+    idempotencyKey?: string;
   }) => Promise<void>;
   addTicketPayment: (input: {
     ticketId: string;
@@ -176,6 +182,8 @@ interface StoreContextValue {
     method: PaymentMethod;
     date?: string;
     note?: string;
+    /** L1 (13/12, N2): khóa chống thu trùng — modal sinh lúc mở, giữ cho mọi lần bấm trong cùng modal. */
+    idempotencyKey?: string;
   }) => Promise<void>;
 
   upsertProduct: (input: {
@@ -299,7 +307,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const checkout: StoreContextValue["checkout"] = useCallback(
     (input) =>
       runAction(async () => {
-        const res = await checkoutMut.mutateAsync(input);
+        // L1 (13/12, N1): sinh key mới mỗi lần bấm để server chặn checkout
+        // trùng phiếu; modal giữ key khi retry.
+        const res = await checkoutMut.mutateAsync({
+          ...input,
+          idempotencyKey: input.idempotencyKey ?? newIdemKey(),
+        });
         utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã tạo đơn hàng thành công."),
     [checkoutMut, runAction, utils.tiemmay.getState],
@@ -405,6 +418,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // trừ kho linh kiện). Giữ nguyên đường updateTicketStatus khi:
         // phiếu ĐÃ có đơn sống, đã thu đủ trước đó, đổi trạng thái khác
         // da_tra, hoặc không có dataset local để kiểm tra link.
+        // 13/12 (N2): 1 lần bấm = 1 key duy nhất cho cả 2 nhánh — nhánh
+        // checkout (tạo đơn) và nhánh updateTicketStatus (trả máy trực
+        // tiếp) là 2 đường của cùng 1 thao tác, retry dùng lại key này.
+        const actionKey = input.idempotencyKey ?? newIdemKey();
         if (input.status === "da_tra") {
           const ds = stateQuery.data ?? null;
           const ticket = ds?.tickets.find((t) => t.id === input.ticketId) ?? null;
@@ -440,6 +457,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   method: intent === "chuyen_khoan" ? "chuyen_khoan" : "tien_mat",
                   paidAmount: payNow,
                   dueDate: input.dueDate ?? null,
+                  idempotencyKey: actionKey,
                   ...(orderDate ? { date: orderDate } : {}),
                 });
                 utils.tiemmay.getState.setData(undefined, res.state);
@@ -448,7 +466,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }
           }
         }
-        const res = await updateTicketStatusMut.mutateAsync(input);
+        const res = await updateTicketStatusMut.mutateAsync({ ...input, idempotencyKey: actionKey });
         utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã cập nhật trạng thái phiếu sửa."),
     [checkoutMut, runAction, stateQuery.data, updateTicketStatusMut, utils.tiemmay.getState],
@@ -457,7 +475,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addTicketPayment: StoreContextValue["addTicketPayment"] = useCallback(
     (input) =>
       runAction(async () => {
-        const res = await addTicketPayMut.mutateAsync(input);
+        // L1 (13/12, N2): sinh key mới mỗi lần bấm để server chặn thu trùng;
+        // modal giữ key khi retry.
+        const res = await addTicketPayMut.mutateAsync({
+          ...input,
+          idempotencyKey: input.idempotencyKey ?? newIdemKey(),
+        });
         utils.tiemmay.getState.setData(undefined, res.state);
       }, "Đã ghi nhận thu tiền phiếu sửa."),
     [addTicketPayMut, runAction, utils.tiemmay.getState],

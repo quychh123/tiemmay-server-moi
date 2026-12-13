@@ -245,6 +245,20 @@ export default function CashbookScreen() {
                           {formatDisplayDate(displayYmd)} ·{" "}
                           {entry.method === "chuyen_khoan" ? "Chuyển khoản" : "Tiền mặt"}
                           {entry.category ? ` · ${CASH_CATEGORY_LABELS[entry.category]}` : ""}
+                          {/* 13/12 (V6): nhãn Nguồn — dòng phiếu hiện "Phiếu sửa chữa",
+                              dòng đơn hiện "Đơn hàng", dòng tay hiện "Thủ công". */}
+                          {` · Nguồn: ${
+                            entry.sourceType.startsWith("ticket")
+                              ? "Phiếu sửa chữa"
+                              : entry.sourceType.startsWith("order")
+                                ? "Đơn hàng"
+                                : "Thủ công"
+                          }`}
+                          {/* Ngày gốc khi khác ngày hiển thị (vd dòng phiếu
+                              thu ở tháng khác tháng trả máy). */}
+                          {entry.originYmd && entry.originYmd !== displayYmd
+                            ? ` · Ngày gốc: ${formatDisplayDate(entry.originYmd)}`
+                            : ""}
                         </Text>
                       </View>
                       <View style={styles.numsCol}>

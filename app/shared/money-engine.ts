@@ -134,6 +134,10 @@ export interface OrderDiscount {
 export interface PaymentEvent {
   paymentId: string;
   orderId: string;
+  /** Nguồn giao dịch (13/12, thanh toán phiếu): "cart" = tiền bán hàng qua giỏ; "repair_ticket" = tiền phiếu sửa chữa. Event cũ không có trường này → suy ra "cart" (xem paymentEventSource). */
+  sourceType?: "cart" | "repair_ticket";
+  /** ID phiếu sửa chữa khi nguồn là "repair_ticket" (tiền phiếu có thể chưa có đơn riêng). */
+  ticketId?: string;
   amount: number;
   paymentMethod: PaymentMethod;
   note?: string;
@@ -143,6 +147,15 @@ export interface PaymentEvent {
   legacy?: boolean;
   /** Khóa chống thu trùng (L1, 09/12): client gửi else key nội dung auto. */
   idemKey?: string;
+}
+
+/**
+ * Nguồn giao dịch của 1 PaymentEvent (13/12, thanh toán phiếu): event mới
+ * ghi tường minh `sourceType`; event cũ (trước 13/12) không có trường này thì
+ * suy ra "repair_ticket" khi có `ticketId`, còn lại là "cart".
+ */
+export function paymentEventSource(e: Pick<PaymentEvent, "sourceType" | "ticketId">): "cart" | "repair_ticket" {
+  return e.sourceType ?? (e.ticketId ? "repair_ticket" : "cart");
 }
 
 /**
@@ -182,6 +195,12 @@ export interface Order {
   touchWarranty: boolean;
   cashId?: string | null;
   linkedTicketId?: string | null;
+  /**
+   * Khóa chống checkout trùng (13/12, N1): key của lần checkout tạo đơn
+   * này — retry cùng key trong 10 phút (so `createdAt`) trả lại đơn cũ
+   * thay vì tạo đơn trùng cho cùng phiếu.
+   */
+  checkoutIdemKey?: string;
   status: OrderStatus;
   statusBeforeCancel?: "paid" | "partial";
   dueDate?: string | null;
@@ -281,6 +300,19 @@ export interface RepairTicket {
   paymentMethod?: TicketPaymentIntent;
   paymentModel?: "debt" | null;
   linkedOrderId?: string | null;
+  /**
+   * PaymentEvent của phiếu (13/12, thanh toán phiếu): tiền phiếu ghi event
+   * nguồn "repair_ticket" thay vì dòng cash thô — 1 event = đúng 1 dòng cash
+   * (idemKey `pe:<paymentId>`), theo đúng mẫu v6 của đơn.
+   */
+  paymentEvents?: PaymentEvent[];
+  /**
+   * Khóa chống trả máy trùng (13/12): key của lần trả máy gần nhất + thời
+   * điểm — retry cùng key trong 10 phút trả nguyên trạng, không ghi thêm
+   * tiền/kho (phủ cả trường hợp `cong_no` 0đ không sinh event).
+   */
+  returnIdemKey?: string;
+  returnIdemAt?: number;
   payOrderId?: string | null;
   cashId?: string | null;
   pinUsedIds?: string[] | null;
@@ -1216,6 +1248,45 @@ export function summarizeTicketPayment(
     balanceDue === 0 ? "paid" : paidTotal > 0 ? "partial" : "unpaid";
 
   return { totalDue: total, paidTotal, balanceDue, paymentStatus };
+}
+
+/**
+ * Tách tiền đã thu của phiếu trước lần trả máy này (13/12, thanh toán phiếu):
+ * - `prepay`: tiền trả trước khi phiếu chưa từng trả máy (trước lần `da_tra`
+ *   đầu tiên trong `history`; nếu chưa từng trả thì toàn bộ tiền đã thu trực tiếp).
+ * - `priorAfterReturn`: tiền thu sau khi phiếu đã trả máy (thu nợ các lần
+ *   trước, kể cả phần qua đơn link tạo lúc trả máy).
+ * Tổng 2 số = `summarizeTicketPayment(...).paidTotal`.
+ */
+export function splitTicketPaidBefore(
+  ticket: RepairTicket,
+  orders: readonly Order[],
+  cash: readonly CashEntry[],
+): { prepay: number; priorAfterReturn: number } {
+  const paidTotal = summarizeTicketPayment(ticket, orders, cash).paidTotal;
+  const directRows = cash.filter(
+    (c) => c.ticketId === ticket.id && c.kind === "thu" && Boolean(c.ticketPaymentId),
+  );
+  // Phân loại 1 dòng thu trực tiếp của phiếu: "trả trước" = thu khi phiếu
+  // chưa từng trả máy. Dấu hiệu chính là ghi chú mặc định của app
+  // ("Trả trước phiếu" khi thu trước lúc trả; "Thu nợ phiếu" / "Trả máy sửa"
+  // khi thu lúc/sau khi trả); `history` (nếu có lần `da_tra` đầu tiên) là
+  // đối chứng thứ 2 theo thời gian. Tổng 2 số luôn = paidTotal nên dù 1
+  // dòng cũ ghi chú khác lạ thì tổng vẫn đúng, chỉ lệch phần tách.
+  const firstReturnAt = (ticket.history ?? [])
+    .filter((h) => h.status === "da_tra" && typeof h.at === "number")
+    .reduce((m, h) => Math.min(m, h.at), Number.POSITIVE_INFINITY);
+  const hasReturnedBefore = Number.isFinite(firstReturnAt);
+  const isPrepayRow = (c: CashEntry): boolean => {
+    const note = c.note || "";
+    if (note.startsWith("Trả trước phiếu")) return true;
+    if (note.startsWith("Thu nợ phiếu") || note.startsWith("Trả máy sửa")) return false;
+    if (hasReturnedBefore) return (c.createdAt ?? 0) < firstReturnAt;
+    return true;
+  };
+  const prepayDirect = directRows.filter(isPrepayRow).reduce((s, c) => s + toIntVnd(c.amount), 0);
+  const prepay = Math.min(paidTotal, prepayDirect);
+  return { prepay, priorAfterReturn: Math.max(0, paidTotal - prepay) };
 }
 
 // ============================================================================

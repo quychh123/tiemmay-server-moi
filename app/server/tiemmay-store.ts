@@ -13,6 +13,7 @@ import {
   ensureOrderPaymentEventsForDataset,
   generateShortSku,
   hasOrderMoneyTransaction,
+  hasRecentIdemKeyEvent,
   hasTicketMoneyTransaction,
   isPhoneKind,
   isProductSellable,
@@ -852,7 +853,7 @@ export async function restoreFromSnapshotId(
 function recordOrderPayment(
   state: StoreDataset,
   order: Order,
-  input: { amount: number; method: PaymentMethod; ymd: string; note: string; operator?: string; idempotencyKey?: string },
+  input: { amount: number; method: PaymentMethod; ymd: string; note: string; operator?: string; idempotencyKey?: string; sourceType?: "cart" | "repair_ticket"; ticketId?: string },
 ): { event: PaymentEvent; cashId: string; deduped: boolean } {
   // L1 vòng 2 (10/12, sửa B1): chống trùng CHỈ dựa trên key tường minh của
   // client (cửa sổ 10 phút — retry cùng request). Không có key thì sinh key
@@ -875,6 +876,11 @@ function recordOrderPayment(
   const event: PaymentEvent = {
     paymentId: makeId("pe"),
     orderId: order.id,
+    // 13/12 (thanh toán phiếu): tiền phiếu qua đơn link mang nguồn riêng
+    // "repair_ticket" + ticketId để đối chiếu; đơn thuần giỏ là "cart".
+    // Event cũ không có sourceType → suy ra "cart" (paymentEventSource).
+    sourceType: input.sourceType ?? "cart",
+    ticketId: input.ticketId,
     amount: toIntVnd(input.amount),
     paymentMethod: input.method,
     note: input.note,
@@ -896,6 +902,75 @@ function recordOrderPayment(
       date: input.ymd,
       orderId: order.id,
       orderPaymentId: event.paymentId,
+      idemKey,
+      createdAt: event.timestamp,
+    });
+  }
+  return { event, cashId, deduped: false };
+}
+
+// ===========================================================================
+// recordTicketPayment (13/12, thanh toán phiếu) — 1 IMPLEMENTATION duy nhất
+// cho tiền phiếu KHÔNG qua đơn: trả trước / phần vượt nợ của đơn link.
+// Theo đúng mẫu recordOrderPayment: 1 PaymentEvent nguồn "repair_ticket" +
+// đúng 1 dòng cash nối bằng idemKey `pe:<paymentId>`; gọi 2 lần cùng key
+// tường minh (10 phút) không nhân đôi event/dòng cash.
+// Event lưu trên phiếu (ticket.paymentEvents), KHÔNG lưu trên đơn — dòng
+// cash phiếu KHÔNG mang orderId/orderPaymentId để `summarizeTicketPayment`
+// (đường 1: dòng có ticketPaymentId; đường 2: phần chia từ đơn sống) và
+// journal không đếm trùng. orderId trên event chỉ để đối chiếu.
+// ===========================================================================
+function recordTicketPayment(
+  state: StoreDataset,
+  ticket: RepairTicket,
+  input: {
+    amount: number;
+    method: PaymentMethod;
+    ymd: string;
+    note: string;
+    operator?: string;
+    idempotencyKey?: string;
+    linkedOrderId?: string | null;
+  },
+): { event: PaymentEvent; cashId: string; deduped: boolean } {
+  const now = Date.now();
+  const explicitKey = input.idempotencyKey?.trim() || "";
+  const key = explicitKey || makeId("idem");
+  if (explicitKey && hasRecentIdemKeyEvent(ticket.paymentEvents ?? [], key, now)) {
+    const dup = (ticket.paymentEvents ?? [])
+      .filter((e) => e.idemKey === key && now - (e.timestamp ?? 0) < 10 * 60 * 1000 && now - (e.timestamp ?? 0) >= 0)
+      .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))[0];
+    const cashId = state.cash.find((c) => c.ticketPaymentId === dup.paymentId)?.id ?? "";
+    return { event: dup, cashId, deduped: true };
+  }
+  const amt = toIntVnd(input.amount);
+  if (amt <= 0) throw new Error("Số tiền thu phải lớn hơn 0.");
+  const event: PaymentEvent = {
+    paymentId: makeId("pe"),
+    orderId: input.linkedOrderId ?? "",
+    sourceType: "repair_ticket",
+    ticketId: ticket.id,
+    amount: amt,
+    paymentMethod: input.method,
+    note: input.note,
+    timestamp: now,
+    operator: input.operator,
+    idemKey: key,
+  };
+  ticket.paymentEvents = [...(ticket.paymentEvents ?? []), event];
+  const idemKey = `pe:${event.paymentId}`;
+  let cashId = state.cash.find((c) => c.idemKey === idemKey)?.id ?? "";
+  if (!cashId) {
+    cashId = makeId("cash_tp");
+    state.cash.push({
+      id: cashId,
+      kind: "thu",
+      amount: event.amount,
+      method: input.method,
+      note: input.note,
+      date: input.ymd,
+      ticketId: ticket.id,
+      ticketPaymentId: event.paymentId,
       idemKey,
       createdAt: event.timestamp,
     });
@@ -983,12 +1058,18 @@ export async function checkoutOrder(input: {
   discountInput?: number;
   paidAmount?: number;
   dueDate?: string | null;
+  /** L1 (13/12, N1): khóa chống checkout trùng — retry cùng key trong 10 phút trả lại đơn cũ. */
+  idempotencyKey?: string;
+  /** Người thao tác (router lấy từ tài khoản đăng nhập, không nhận từ client). */
+  operator?: string;
 }): Promise<{ state: StoreDataset; order: Order }> {
   return withStoreLock(async () => {
   const state = structuredClone(await loadStoreState());
   if (!input.items.length) throw new Error("Giỏ hàng đang trống.");
 
   const ymd = isYmd(input.date) ? input.date : todayYmd();
+  // L1 (13/12, N1): key chống checkout trùng — xem nhánh ticket + đơn mới.
+  const checkoutKey = input.idempotencyKey?.trim() || "";
   const orderItems: OrderItem[] = [];
   let phoneSubtotal = 0;
   let otherSubtotal = 0;
@@ -1036,6 +1117,31 @@ export async function checkoutOrder(input: {
       }
       const tSum = summarizeTicketPayment(ticket, state.orders, state.cash);
       if (tSum.balanceDue <= 0) throw new Error("Phiếu sửa này đã thanh toán đủ.");
+      // N1 (13/12): phiếu đã có đơn SỐNG thì không tạo đơn mới — đơn trùng
+      // làm lệch tổng phiếu + tổng nợ (test CHK-7 đã ghi nhận "phiếu 2 đơn").
+      // Ngoại lệ duy nhất: retry cùng idempotencyKey trong 10 phút → trả
+      // lại đơn cũ (kiểm TRƯỚC guard 409 vì retry hợp lệ cũng thấy đơn sống).
+      // Chỉ áp cho checkout 1 phiếu (đường trả máy); giỏ nhiều phiếu vẫn 409.
+      if (checkoutKey && input.items.length === 1) {
+        const replay = state.orders.find(
+          (o) =>
+            o.linkedTicketId === ticket.id &&
+            o.checkoutIdemKey === checkoutKey &&
+            o.status !== "cancelled" &&
+            o.status !== "refunded" &&
+            Date.now() - (o.createdAt ?? 0) < 10 * 60 * 1000 &&
+            Date.now() - (o.createdAt ?? 0) >= 0,
+        );
+        if (replay) return { state, order: replay };
+      }
+      const liveOrderId = buildTicketOrderLinks(state.orders, state.tickets).get(ticket.id);
+      if (liveOrderId) {
+        const liveOrder = state.orders.find((o) => o.id === liveOrderId);
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `Phiếu này đã có đơn ${liveOrder?.ref ?? liveOrderId} đang mở, không tạo đơn mới. Hãy tải lại dữ liệu rồi thử lại.`,
+        });
+      }
       const linePrice = tSum.balanceDue;
       // Nếu phiếu đã có trả trước, chỉ phân bổ phần vốn còn lại vào đơn để không đếm trùng giá vốn
       const fullPartsCost = ticketPartsCost(ticket.parts);
@@ -1102,9 +1208,19 @@ export async function checkoutOrder(input: {
       : undefined;
   const total = Math.max(0, phoneSubtotal + otherSubtotal - (discount?.amount ?? 0));
 
-  // Tiền khách trả lần này (clamp 0..total, mặc định trả đủ).
-  const paidNow =
-    input.paidAmount === undefined ? total : Math.max(0, Math.min(total, toIntVnd(input.paidAmount)));
+  // Tiền khách trả lần này (mặc định trả đủ). 13/12 (V4): số tường minh
+  // ngoài [0, total] thì LỖI rõ thay vì kẹp lặng — gọi API trực tiếp với số
+  // vượt không được ghi ít hơn số gửi mà không báo. Giỏ bán hàng không ảnh
+  // hưởng: cart luôn gửi paidAmount ≤ total (effectivePaid đã kẹp ở client).
+  if (input.paidAmount !== undefined) {
+    const rawPaid = toIntVnd(input.paidAmount);
+    if (rawPaid < 0 || rawPaid > total) {
+      throw new Error(
+        `Số tiền thu ${rawPaid.toLocaleString("vi-VN")}đ không hợp lệ (tổng đơn ${total.toLocaleString("vi-VN")}đ).`,
+      );
+    }
+  }
+  const paidNow = input.paidAmount === undefined ? total : Math.max(0, toIntVnd(input.paidAmount));
 
   // Giỏ chỉ phụ kiện/dịch vụ (không máy, không dòng phiếu sửa): bắt buộc
   // thanh toán đủ sau giảm giá, không ghi công nợ — chặn cả đường gọi API
@@ -1158,6 +1274,7 @@ export async function checkoutOrder(input: {
     touchWarranty: false,
     cashId,
     linkedTicketId: firstTicketItem?.ticketId ?? null,
+    checkoutIdemKey: checkoutKey || undefined,
     status: isPartial ? "partial" : "paid",
     dueDate: isPartial && isYmd(input.dueDate) ? input.dueDate : null,
     rev: 1,
@@ -1170,6 +1287,11 @@ export async function checkoutOrder(input: {
       method: input.method,
       ymd,
       note: `${isPartial ? "Thu 1 phần" : "Bán hàng"} · ${ref}${input.customerName ? ` · ${input.customerName}` : ""}`,
+      operator: input.operator,
+      idempotencyKey: checkoutKey || undefined,
+      // 13/12: đơn có dòng phiếu thì event tiền mang nguồn repair_ticket.
+      sourceType: firstTicketItem ? "repair_ticket" : "cart",
+      ticketId: firstTicketItem?.ticketId ?? undefined,
     });
     order.cashId = rec.cashId;
   }
@@ -1189,6 +1311,13 @@ export async function checkoutOrder(input: {
     t.linkedOrderId = orderId;
     t.status = "da_tra";
     t.returnDate = t.returnDate || ymd;
+    // 13/12 (N1/N2): checkout cũng là 1 lần trả máy — ghi key lên phiếu để
+    // updateTicketStatus retry cùng key nhận ra (phủ cả checkout 0đ không
+    // sinh event). Key trên đơn (checkoutIdemKey) + event đã có sẵn.
+    if (checkoutKey) {
+      t.returnIdemKey = checkoutKey;
+      t.returnIdemAt = Date.now();
+    }
     // N5b — đường trả máy qua checkout phải ghi phiếu như đường
     // updateTicketStatus (server/tiemmay-store.ts): kích hoạt BH theo
     // warrantyMonths/test7 của phiếu, ghi phương thức + mô hình trả, và
@@ -2478,6 +2607,10 @@ export async function updateRepairTicketStatus(input: {
   warrantyMonths?: number;
   warrantyTest7?: boolean;
   returnDate?: string;
+  /** L1 (13/12, N2): khóa chống trả máy/thu trùng — retry cùng key trong 10 phút trả nguyên trạng. */
+  idempotencyKey?: string;
+  /** Người thao tác (router lấy từ tài khoản đăng nhập, không nhận từ client). */
+  operator?: string;
 }): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
   return withStoreLock(async () => {
   const state = structuredClone(await loadStoreState());
@@ -2490,6 +2623,26 @@ export async function updateRepairTicketStatus(input: {
   const prevStatus = ticket.status;
   const nextStatus = input.status;
   const ymd = isYmd(input.returnDate) ? input.returnDate : todayYmd();
+
+  // L1 (13/12, N2): retry cùng key trong 10 phút → trả nguyên trạng, không
+  // ghi thêm tiền/kho. Phủ 3 nơi key có thể nằm: event phiếu, event đơn
+  // sống link, và key lần trả máy gần nhất (trường hợp `cong_no` 0đ không
+  // sinh event). Kiểm TRƯỚC mọi chặn (kẹp tiền/kho) để retry không bị lỗi oan.
+  if (nextStatus === "da_tra" && input.idempotencyKey?.trim()) {
+    const key = input.idempotencyKey.trim();
+    const now = Date.now();
+    const linkMap0 = buildTicketOrderLinks(state.orders, state.tickets);
+    const linkedId0 = linkMap0.get(ticket.id);
+    const linked0 = linkedId0 ? state.orders.find((o) => o.id === linkedId0) : undefined;
+    const keyOnTicket = hasRecentIdemKeyEvent(ticket.paymentEvents ?? [], key, now);
+    const keyOnOrder = linked0 ? hasRecentIdemKeyEvent(linked0.paymentEvents ?? [], key, now) : false;
+    const keyOnReturn =
+      ticket.returnIdemKey === key &&
+      typeof ticket.returnIdemAt === "number" &&
+      now - ticket.returnIdemAt < 10 * 60 * 1000 &&
+      now - ticket.returnIdemAt >= 0;
+    if (keyOnTicket || keyOnOrder || keyOnReturn) return { state, ticket };
+  }
 
   if (prevStatus === "da_tra" && nextStatus !== "da_tra") {
     const collected = summarizeTicketPayment(ticket, state.orders, state.cash).paidTotal;
@@ -2551,8 +2704,17 @@ export async function updateRepairTicketStatus(input: {
       ticket.paymentModel = "debt";
       ticket.dueDate = isYmd(input.dueDate) ? input.dueDate : null;
     } else if (remaining > 0) {
-      const payNow =
-        input.paidAmount === undefined ? remaining : Math.max(0, Math.min(remaining, toIntVnd(input.paidAmount)));
+      // 13/12 (V4): số tường minh ngoài [0, remaining] thì LỖI rõ thay vì
+      // kẹp lặng (client wrapper đã chặn trước; server chặn đường gọi trực tiếp).
+      if (input.paidAmount !== undefined) {
+        const rawPaid = toIntVnd(input.paidAmount);
+        if (rawPaid < 0 || rawPaid > remaining) {
+          throw new Error(
+            `Số tiền thu ${rawPaid.toLocaleString("vi-VN")}đ vượt số còn thiếu của phiếu (${remaining.toLocaleString("vi-VN")}đ).`,
+          );
+        }
+      }
+      const payNow = input.paidAmount === undefined ? remaining : Math.max(0, toIntVnd(input.paidAmount));
       ticket.method = intent;
       if (payNow < remaining) {
         ticket.paymentModel = "debt";
@@ -2580,6 +2742,10 @@ export async function updateRepairTicketStatus(input: {
               method: intent,
               ymd,
               note: `Trả máy sửa · ${ticket.model}${ticket.customerName ? ` · ${ticket.customerName}` : ""}`,
+              operator: input.operator,
+              idempotencyKey: input.idempotencyKey,
+              sourceType: "repair_ticket",
+              ticketId: ticket.id,
             });
             const afterOrder = computeOrderPaymentState(linkedOrder, state.cash);
             linkedOrder.status = afterOrder.debtAmount === 0 ? "paid" : "partial";
@@ -2589,21 +2755,26 @@ export async function updateRepairTicketStatus(input: {
           }
         }
         if (ticketOnlyAmount > 0) {
-          const cashId = makeId("cash_t");
-          state.cash.push({
-            id: cashId,
-            kind: "thu",
+          // 13/12: phần phiếu-only ghi event nguồn repair_ticket (1 event =
+          // 1 dòng cash), không còn dòng cash thô.
+          const rec = recordTicketPayment(state, ticket, {
             amount: ticketOnlyAmount,
             method: intent,
+            ymd,
             note: `Trả máy sửa · ${ticket.model}${ticket.customerName ? ` · ${ticket.customerName}` : ""}`,
-            date: ymd,
-            ticketId: ticket.id,
-            ticketPaymentId: makeId("tp"),
-            createdAt: Date.now(),
+            operator: input.operator,
+            idempotencyKey: input.idempotencyKey,
+            linkedOrderId: linkedOrder?.id ?? null,
           });
-          ticket.cashId = ticket.cashId || cashId;
+          ticket.cashId = ticket.cashId || rec.cashId;
         }
       }
+    }
+    // 13/12: ghi key lần trả máy (phủ cả `cong_no` 0đ không sinh event) để
+    // retry cùng key trả nguyên trạng.
+    if (input.idempotencyKey?.trim()) {
+      ticket.returnIdemKey = input.idempotencyKey.trim();
+      ticket.returnIdemAt = Date.now();
     }
   } else if (prevStatus === "da_tra" && nextStatus !== "da_tra") {
     // Hoàn tác trạng thái từ Đã trả về trạng thái trước → cộng lại kho linh kiện đã trừ
@@ -2635,6 +2806,10 @@ export async function addTicketPayment(
     method: PaymentMethod;
     date?: string;
     note?: string;
+    /** L1 (13/12, N2): khóa chống thu trùng — retry cùng key trong 10 phút trả nguyên trạng. */
+    idempotencyKey?: string;
+    /** Người thao tác (router lấy từ tài khoản đăng nhập, không nhận từ client). */
+    operator?: string;
   },
   // Thu nợ 3 màn (08/12): SALES được thu nợ phiếu ĐÃ TRẢ MÁY, không được
   // nhận trả trước phiếu chưa trả (giữ ADMIN). Router truyền role từ token;
@@ -2650,6 +2825,14 @@ export async function addTicketPayment(
   }
   if (actorRole && actorRole !== "ADMIN" && ticket.status !== "da_tra") {
     throw new TRPCError({ code: "FORBIDDEN", message: "Chỉ ADMIN được nhận trả trước; nhân viên chỉ thu nợ phiếu đã trả máy." });
+  }
+
+  // 13/12 (N2): retry cùng key trong 10 phút → trả nguyên trạng. Kiểm
+  // TRƯỚC chặn thu vượt: sau lần thu đầu, dư nợ đã giảm nên retry thu đủ
+  // lần đầu sẽ bị chặn oan nếu kiểm sau.
+  const explicitKey = input.idempotencyKey?.trim() || "";
+  if (explicitKey && hasRecentIdemKeyEvent(ticket.paymentEvents ?? [], explicitKey)) {
+    return { state, ticket };
   }
 
   const linkMap = buildTicketOrderLinks(state.orders, state.tickets);
@@ -2670,18 +2853,18 @@ export async function addTicketPayment(
   }
 
   const ymd = isYmd(input.date) ? input.date : todayYmd();
-  state.cash.push({
-    id: makeId("cash_tp"),
-    kind: "thu",
+  // 13/12: thu phiếu ghi event nguồn repair_ticket (1 event = 1 dòng cash),
+  // không còn dòng cash thô.
+  recordTicketPayment(state, ticket, {
     amount: amt,
     method: input.method,
+    ymd,
     note:
       input.note?.trim() ||
       `${ticket.status === "da_tra" ? "Thu nợ phiếu" : "Trả trước phiếu"} · ${ticket.model}`,
-    date: ymd,
-    ticketId: ticket.id,
-    ticketPaymentId: makeId("tp"),
-    createdAt: Date.now(),
+    operator: input.operator,
+    idempotencyKey: explicitKey || undefined,
+    linkedOrderId: linkedOrderId ?? null,
   });
 
   if (sum.balanceDue - amt === 0) {

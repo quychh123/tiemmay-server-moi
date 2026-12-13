@@ -210,11 +210,11 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
               {/* 3 ô model / IMEI / mật khẩu — 3 cột khi rộng, xếp dọc khi hẹp. */}
               <View style={isWide ? webStyles.row3 : webStyles.col}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[webStyles.fieldLabel, { color: colors.foreground }]}>Đời máy (VD: iPhone 13 Pro Max)</Text>
+                  <Text style={[webStyles.fieldLabel, { color: colors.foreground }]}>Đời máy</Text>
                   <TextInput
                     value={m.model}
                     onChangeText={(v) => updateMachine(m.localKey, { model: v })}
-                    placeholder="Đời máy (VD: iPhone 13 Pro Max) *"
+                    placeholder="Đời máy *"
                     placeholderTextColor={colors.muted}
                     style={[webStyles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: inputBg }]}
                   />
