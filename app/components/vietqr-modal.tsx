@@ -93,7 +93,7 @@ export function VietQrModal({
                 <Text
                   style={[
                     styles.checkMsg,
-                    { color: checkPaid ? "#16A34A" : colors.muted },
+                    { color: checkPaid ? colors.success : colors.muted },
                   ]}
                 >
                   {checkMessage}
@@ -107,7 +107,7 @@ export function VietQrModal({
             </Pressable>
           ) : null}
           {vietQrCloseGuard(checkPaid).showPaidWarning ? (
-            <Text style={[styles.paidWarning, { color: "#DC2626" }]}>
+            <Text style={[styles.paidWarning, { color: colors.error }]}>
               Đã nhận tiền — bấm Thanh toán để ghi sổ, đừng đóng khi chưa ghi sổ.
             </Text>
           ) : null}

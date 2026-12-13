@@ -938,12 +938,12 @@ export default function RepairsScreen() {
                                     style={[
                                       styles.srcPill,
                                       {
-                                        backgroundColor: kho ? colors.primary + "1A" : "#6366F11F",
-                                        borderColor: kho ? colors.primary : "#6366F1",
+                                        backgroundColor: kho ? colors.primary + "1A" : colors.success + "1A",
+                                        borderColor: kho ? colors.primary : colors.success,
                                       },
                                     ]}
                                   >
-                                    <Text style={{ color: kho ? colors.primary : "#6366F1", fontSize: 10, fontWeight: "800" }}>
+                                    <Text style={{ color: kho ? colors.primary : colors.success, fontSize: 10, fontWeight: "800" }}>
                                       {kho ? "TRONG KHO" : "NGOÀI KHO"}
                                     </Text>
                                   </View>
@@ -1499,7 +1499,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   addTicketBannerTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
-  addTicketBannerSub: { color: "#FFE4D6", fontSize: 11, marginTop: 2 },
+  addTicketBannerSub: { color: "#FFFFFF", fontSize: 11, marginTop: 2 },
   searchBox: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, height: 42, gap: 8 },
   searchInput: { flex: 1, fontSize: 14 },
   chipRow: { gap: 6, paddingVertical: 2 },
@@ -1540,7 +1540,7 @@ const styles = StyleSheet.create({
   draftPartItem: { borderWidth: 1, borderRadius: 10, padding: 10, gap: 8 },
   summaryBox: { borderRadius: 12, padding: 12, gap: 5 },
   sumRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  sumLabel: { color: "#CBD5E1", fontSize: 12 },
+  sumLabel: { color: "#64748B", fontSize: 12 },
   sumVal: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
   sumDivider: { height: 1, marginVertical: 4 },
   twoCol: { flexDirection: "row", gap: 8 },

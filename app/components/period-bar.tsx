@@ -6,16 +6,14 @@ import { availableFilterYears } from "@/shared/money-engine";
 
 // activeColor: màu nút đang chọn — mặc định tông app (chip năm dùng
 // colors.foreground, chip tháng dùng colors.primary); Dashboard Android
-// mẫu 2 truyền #b18be8 để khớp tông demo (chữ trắng trên nền tím).
+// truyền colors.primary để khớp tông demo (chữ trắng trên nền coban).
 // inactiveBg/inactiveText/inactiveBorder: màu chip KHÔNG chọn — mặc định
-// tông app (colors.surface/foreground/border). Dashboard Android mẫu 2
-// truyền màu mẫu (nền #192225, chữ #9aa9a5, viền #334144): nền/viền
-// trùng mặc định vì theme app nay là tông tối mẫu 2; chỉ chữ khác
-// (mẫu dùng mờ #9aa9a5, mặc định dùng foreground #eff5f2).
+// tông app (colors.surface/foreground/border). Dashboard Android truyền
+// màu theo token theme (nền surface, chữ muted, viền border).
 // (Trước đợt đồng đều tông 12/12: theme theo máy nên máy ở theme sáng
 // chip mặc định sẽ trắng chói trên nền tối của Dashboard — bắt được ở
-// probe Chrome headless 12/12; nay theme đã là mẫu 2 nên không còn
-// trường hợp đó.)
+// probe Chrome headless 12/12; nay theme đã là 1 tông duy nhất nên
+// không còn trường hợp đó.)
 export function PeriodBar({
   activeColor,
   inactiveBg,

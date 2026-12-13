@@ -89,10 +89,10 @@ describe("Áp mẫu 2 tối — form web (components/repairs-form-web.tsx)", () 
     expect(WEB_SRC).toContain("Lưu & + phiếu khác");
   });
 
-  it("tông tím app, KHÔNG dùng indigo demo #6366F1", () => {
+  it("tông coban app, KHÔNG dùng indigo demo #6366F1", () => {
     expect(WEB_SRC).not.toContain("#6366F1");
     expect(WEB_SRC).not.toContain("#6366f1");
-    // Nhấn chính dùng colors.primary (tím #b18be8 của app).
+    // Nhấn chính dùng colors.primary (coban #1D4ED8 của app).
     expect(WEB_SRC).toContain("colors.primary");
   });
 

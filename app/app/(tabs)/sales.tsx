@@ -19,6 +19,7 @@ import { VietQrModal } from "@/components/vietqr-modal";
 import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
+import { SchemeColors } from "@/constants/theme";
 import { useStore } from "@/lib/store-provider";
 import {
   amountFromPercent,
@@ -416,13 +417,13 @@ export default function SalesScreen() {
           style={[
             styles.svcToggleBtn,
             {
-              backgroundColor: serviceOpen ? "#6366F1" : "#6366F118",
-              borderColor: "#6366F1",
+              backgroundColor: serviceOpen ? colors.primary : colors.primarySoft,
+              borderColor: colors.primary,
             },
           ]}
         >
-          <IconSymbol name={serviceOpen ? "xmark" : "plus"} size={13} color={serviceOpen ? "#FFFFFF" : "#6366F1"} />
-          <Text style={{ color: serviceOpen ? "#FFFFFF" : "#6366F1", fontSize: 12, fontWeight: "800" }}>
+          <IconSymbol name={serviceOpen ? "xmark" : "plus"} size={13} color={serviceOpen ? "#FFFFFF" : colors.primary} />
+          <Text style={{ color: serviceOpen ? "#FFFFFF" : colors.primary, fontSize: 12, fontWeight: "800" }}>
             Dịch vụ nhanh
           </Text>
         </Pressable>
@@ -430,7 +431,7 @@ export default function SalesScreen() {
 
       {/* Khối thêm nhanh Dịch vụ (Giá gốc + Giá bán) */}
       {serviceOpen ? (
-        <View style={[styles.serviceBox, { backgroundColor: colors.background, borderColor: "#6366F1" }]}>
+        <View style={[styles.serviceBox, { backgroundColor: colors.background, borderColor: colors.primary }]}>
           <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "800" }}>
             Thêm Dịch vụ / Món ngoài kho vào giỏ
           </Text>
@@ -470,7 +471,7 @@ export default function SalesScreen() {
             ) : (
               <Text style={{ color: colors.muted, fontSize: 12 }}>Giá bán khách là giá tính cho khách.</Text>
             )}
-            <Pressable onPress={addQuickServiceToCart} style={[styles.smallBtn, { backgroundColor: "#6366F1" }]}>
+            <Pressable onPress={addQuickServiceToCart} style={[styles.smallBtn, { backgroundColor: colors.primary }]}>
               <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>+ Thêm vào giỏ</Text>
             </Pressable>
           </View>
@@ -580,7 +581,7 @@ export default function SalesScreen() {
                       <Text style={styles.addTagText}>+ Thêm</Text>
                     </View>
                   ) : (
-                    <View style={[styles.addTag, { backgroundColor: colors.warning ?? "#D97706" }]}>
+                    <View style={[styles.addTag, { backgroundColor: colors.warning }]}>
                       <Text style={styles.addTagText}>Sửa giá</Text>
                     </View>
                   )}
@@ -623,8 +624,8 @@ export default function SalesScreen() {
                   <View style={{ flex: 1 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                       {!line.product ? (
-                        <View style={[styles.svcBadge, { backgroundColor: "#6366F120", borderColor: "#6366F1" }]}>
-                          <Text style={{ color: "#6366F1", fontSize: 9, fontWeight: "800" }}>DỊCH VỤ</Text>
+                        <View style={[styles.svcBadge, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}>
+                          <Text style={{ color: colors.primary, fontSize: 9, fontWeight: "800" }}>DỊCH VỤ</Text>
                         </View>
                       ) : null}
                       <Text style={[styles.prodName, { color: colors.foreground, flex: 1 }]} numberOfLines={1}>
@@ -872,36 +873,36 @@ export default function SalesScreen() {
             </View>
           ) : null}
 
-          <View style={[styles.summaryBox, { backgroundColor: "#1C2026" }]}>
+          <View style={[styles.summaryBox, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}>
             <View style={styles.rowBetween}>
-              <Text style={{ color: "#9CA3AF", fontSize: 12 }}>Tạm tính</Text>
-              <Text style={{ color: "#D1D5DB", fontWeight: "700", fontSize: 13 }}>{formatVnd(cartSubtotal)}</Text>
+              <Text style={{ color: colors.muted, fontSize: 12 }}>Tạm tính</Text>
+              <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>{formatVnd(cartSubtotal)}</Text>
             </View>
             {discount ? (
               <View style={styles.rowBetween}>
-                <Text style={{ color: "#9CA3AF", fontSize: 12 }}>Giảm giá</Text>
-                <Text style={{ color: "#FBBF24", fontWeight: "700", fontSize: 13 }}>−{formatVnd(discount.amount)}</Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>Giảm giá</Text>
+                <Text style={{ color: colors.warning, fontWeight: "700", fontSize: 13 }}>−{formatVnd(discount.amount)}</Text>
               </View>
             ) : null}
             <View style={styles.rowBetween}>
-              <Text style={{ color: "#D1D5DB", fontSize: 13, fontWeight: "600" }}>Tổng phải thu</Text>
+              <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "600" }}>Tổng phải thu</Text>
               <Text style={styles.summaryTotal}>{formatVnd(grandTotal)}</Text>
             </View>
             <View style={styles.rowBetween}>
-              <Text style={{ color: "#9CA3AF", fontSize: 12 }}>Đã thu lần này</Text>
-              <Text style={{ color: "#4ADE80", fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+              <Text style={{ color: colors.muted, fontSize: 12 }}>Đã thu lần này</Text>
+              <Text style={{ color: colors.success, fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
                 {formatVnd(effectivePaid)}
               </Text>
             </View>
             {!isAccessoryOnly ? (
               <View style={styles.rowBetween}>
-                <Text style={{ color: "#9CA3AF", fontSize: 12 }}>Còn phải thu</Text>
-                <Text style={{ color: "#FBBF24", fontWeight: "700", fontSize: 13 }}>{formatVnd(remainingDebt)}</Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>Còn phải thu</Text>
+                <Text style={{ color: colors.warning, fontWeight: "700", fontSize: 13 }}>{formatVnd(remainingDebt)}</Text>
               </View>
             ) : null}
             {isAdmin ? (
               <View style={styles.rowBetween}>
-                <Text style={{ color: "#9CA3AF", fontSize: 11 }}>
+                <Text style={{ color: colors.muted, fontSize: 11 }}>
                   Vốn {formatVnd(totalCost)} · Lời dự kiến {formatVnd(grandTotal - totalCost)}
                 </Text>
               </View>
@@ -1193,7 +1194,10 @@ const styles = StyleSheet.create({
   methodBtn: { flex: 1, height: 42, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   toggleRow: { borderWidth: 1, borderRadius: 10, padding: 11 },
   summaryBox: { borderRadius: 12, padding: 14, gap: 6 },
-  summaryTotal: { color: "#FFFFFF", fontSize: 20, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  // N1 (checker NO-GO pha 1): summaryTotal trắng trên thẻ trắng tàng hình —
+  // summaryBox đã sang surface trắng, số tổng phải dùng token primary (số chính,
+  // nổi bật như số hero dashboard) thay vì trắng thời nền tối.
+  summaryTotal: { color: SchemeColors.light.primary, fontSize: 20, fontWeight: "800", fontVariant: ["tabular-nums"] },
   qrBtn: {
     flexDirection: "row",
     alignItems: "center",

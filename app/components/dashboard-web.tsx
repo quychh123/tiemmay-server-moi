@@ -39,28 +39,41 @@ import {
   type DashboardSummary,
 } from "@/shared/money-engine";
 
-// Bảng màu mẫu Finance 5.0 (cố định cho bản web, không dùng theme app).
+// Bảng màu mẫu Finance 5.0 cho bản web — lấy Y NGUYÊN từ token theme
+// (SchemeColors.light, tông Sáng Coban anh chốt 13/12) để không lệch
+// với theme app. Trước đây PAL hardcode tông tối. Map:
+//   bg→background, side/card→surface, lead→primarySoft, line→border,
+//   txt→foreground, muted→muted, lime→primary (số chính + cột chart),
+//   cyan→info, orange→warning, yellow→success (KPI "Giá trị bán dự kiến"),
+//   red→error, navText/navGroup→muted, chipBg/tagBg→surface2,
+//   chipText/tagText→muted, selBg→primarySoft, stepLine→border.
+import { SchemeColors } from "@/constants/theme";
+
+const _PL = SchemeColors.light;
 const PAL = {
-  bg: "#0b1015",
-  side: "#10171e",
-  card: "#151f28",
-  lead: "#1c2a2b",
-  line: "#263540",
-  txt: "#eaf1f5",
-  muted: "#8ea0ac",
-  lime: "#b6ed65",
-  cyan: "#6dd5df",
-  orange: "#f3a65c",
-  yellow: "#f3c86b",
-  red: "#e64d37",
-  navText: "#a9bac4",
-  navGroup: "#657985",
-  chipBg: "#111a21",
-  chipText: "#aebec7",
-  selBg: "#26342f",
-  tagBg: "#25333c",
-  tagText: "#a6b7c0",
-  stepLine: "#3b4c53",
+  bg: _PL.background,
+  side: _PL.surface,
+  card: _PL.surface,
+  lead: _PL.primarySoft,
+  line: _PL.border,
+  txt: _PL.foreground,
+  muted: _PL.muted,
+  lime: _PL.primary,
+  cyan: _PL.info,
+  orange: _PL.warning,
+  yellow: _PL.success,
+  red: _PL.error,
+  navText: _PL.muted,
+  navGroup: _PL.muted,
+  chipBg: _PL.surface2,
+  chipText: _PL.muted,
+  selBg: _PL.primarySoft,
+  tagBg: _PL.surface2,
+  tagText: _PL.muted,
+  stepLine: _PL.border,
+  // Cột tháng khác mờ đi (xám muted); vòng trang trí lead dùng nền nhạt coban.
+  dimBar: _PL.muted,
+  deco: _PL.primarySoft,
 };
 
 export interface DashboardWebProps {
@@ -488,10 +501,9 @@ export function DashboardWeb({ dash, yearChart, reconciled, lowStockCount, refun
                 <Text style={styles.muted}>Biểu đồ tổng quan theo kỳ</Text>
                 <View style={styles.bars}>
                   {yearChart.map((bar, idx) => {
-                    // Tháng đang chọn tô sáng (cột lime + nhãn lime đậm); các
-                    // tháng khác mờ đi (xanh đậm #557c43 — đầu tối của gradient
-                    // mẫu). Khi chọn "Cả năm": không tháng nào được chọn, cả
-                    // 12 cột đều lime như mẫu.
+                    // Tháng đang chọn tô sáng (cột primary + nhãn primary đậm);
+                    // các tháng khác mờ đi (xám muted). Khi chọn "Cả năm":
+                    // không tháng nào được chọn, cả 12 cột đều primary như mẫu.
                     const isSelectedMonth = period.month !== "all" && bar.label === `T${period.month}`;
                     const dimmed = period.month !== "all" && !isSelectedMonth;
                     const ratio = bar.revenue / maxChart;
@@ -499,7 +511,7 @@ export function DashboardWeb({ dash, yearChart, reconciled, lowStockCount, refun
                     return (
                       <View key={`${bar.label}-${idx}`} style={styles.barCol}>
                         <View
-                          style={[styles.bar, { height: h, backgroundColor: dimmed ? "#557c43" : PAL.lime }]}
+                          style={[styles.bar, { height: h, backgroundColor: dimmed ? PAL.dimBar : PAL.lime }]}
                         />
                         <Text
                           style={[styles.barLabel, isSelectedMonth && { color: PAL.lime, fontWeight: "800" }]}
@@ -593,25 +605,25 @@ const styles = StyleSheet.create({
   h1: { color: PAL.txt, fontSize: 27, letterSpacing: -0.8, fontWeight: "800", marginVertical: 6 },
   desc: { color: PAL.muted, fontSize: 12 },
   topRight: { flexDirection: "row", gap: 9, alignItems: "center" },
-  rolePill: { borderWidth: 1, borderColor: "#425b42", backgroundColor: PAL.selBg, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9 },
+  rolePill: { borderWidth: 1, borderColor: PAL.line, backgroundColor: PAL.selBg, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9 },
   rolePillText: { color: PAL.lime, fontSize: 11, fontWeight: "700" },
   filters: { flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 2, marginBottom: 18, paddingRight: 8 },
   filterChip: { borderWidth: 1, borderColor: PAL.line, backgroundColor: PAL.chipBg, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9 },
   filterChipActive: { backgroundColor: PAL.lime, borderColor: PAL.lime },
   filterText: { color: PAL.chipText, fontSize: 11, fontWeight: "600" },
-  filterTextDark: { color: "#18220e", fontWeight: "800" },
+  filterTextDark: { color: "#FFFFFF", fontWeight: "800" },
   centerBox: { paddingVertical: 60, alignItems: "center", gap: 10 },
   loadingText: { color: PAL.muted, fontSize: 14 },
   hero: { flexDirection: "row", gap: 14 },
   heroNarrow: { flexDirection: "column" },
   card: { backgroundColor: PAL.card, borderWidth: 1, borderColor: PAL.line, borderRadius: 15, padding: 19 },
   leadCard: { flex: 1.7, backgroundColor: PAL.lead, overflow: "hidden", position: "relative" },
-  leadDeco1: { position: "absolute", width: 230, height: 230, borderWidth: 1, borderColor: "#a9d56c22", borderRadius: 115, right: -80, top: -100 },
-  leadDeco2: { position: "absolute", width: 286, height: 286, borderWidth: 1, borderColor: "#a9d56c09", borderRadius: 143, right: -108, top: -128 },
+  leadDeco1: { position: "absolute", width: 230, height: 230, borderWidth: 1, borderColor: PAL.deco, borderRadius: 115, right: -80, top: -100 },
+  leadDeco2: { position: "absolute", width: 286, height: 286, borderWidth: 1, borderColor: PAL.line, borderRadius: 143, right: -108, top: -128 },
   balanceCard: { flex: 1, justifyContent: "space-between", gap: 10 },
-  label: { color: "#9eafb8", fontSize: 10, letterSpacing: 1, fontWeight: "800", textTransform: "uppercase" },
+  label: { color: PAL.muted, fontSize: 10, letterSpacing: 1, fontWeight: "800", textTransform: "uppercase" },
   big: { fontSize: 36, fontWeight: "800", letterSpacing: -1.5, marginVertical: 13 },
-  balanceBig: { fontSize: 29, color: "#f4f7f8" },
+  balanceBig: { fontSize: 29, color: PAL.txt },
   balanceMicro: { gap: 2 },
   micro: { color: PAL.muted, fontSize: 11, lineHeight: 16 },
   muted: { color: PAL.muted, fontSize: 11 },

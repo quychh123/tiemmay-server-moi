@@ -1,15 +1,16 @@
 /**
  * android-dashboard-mau2-1212.test.ts — Dashboard Android (native) theo mẫu 2
  * Retail Flow anh chốt 12/12 (HQ-Apple-Android-5.0-Mau-2-Retail-Flow.html).
+ * Tông màu: 13/12 anh chốt đổi toàn bộ app sang Sáng Coban — palette
+ * Dashboard lấy y nguyên từ token theme (SchemeColors.light), không
+ * hardcode mã màu tối mẫu 2 nữa.
  *
  * Phạm vi: source-level (như dashboard-win-1212.test.ts — repo không có
  * @testing-library/react-native). Hành vi render + số thật được kiểm bằng
  * probe Chrome trên dist mới (xem BAO-CAO-BUILDER-ANDROID-DASHBOARD.md).
  *
- * Đối chứng âm: các assert về DashboardAndroid + tông mẫu FAIL trên
- * index.tsx cũ (layout Android inline cũ, không có DashboardAndroid, không
- * có #b18be8/#81d4bd); các assert "không còn layout cũ" FAIL nếu layout cũ
- * còn sót trong index.tsx.
+ * Đối chứng âm: các assert về DashboardAndroid + tông Sáng Coban FAIL
+ * trên code cũ (palette hardcode tối mẫu 2, không có SchemeColors.light).
  */
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
@@ -31,8 +32,10 @@ const MOCK_NUMBERS = [
   "11.110.000",
 ];
 
-// Tông mẫu 2 (DÙNG Y NGUYÊN, anh chốt "kể cả tông màu app demo").
-const SAMPLE_HEX = [
+// Tông Sáng Coban (anh chốt 13/12): palette Dashboard lấy y nguyên từ
+// token theme (SchemeColors.light) — không hardcode mã màu ở file này nữa.
+// Mã tối mẫu 2 cũ tuyệt đối không được quay lại.
+const DARK_HEX_FORBIDDEN = [
   "#101517",
   "#192225",
   "#243033",
@@ -43,6 +46,25 @@ const SAMPLE_HEX = [
   "#81d4bd",
   "#e9c16e",
   "#456b5e",
+  "#253c38",
+  "#1a2828",
+  "#1f2f2b",
+];
+
+// Palette cục bộ C phải trỏ đúng token theme.
+const PALETTE_MAPPING = [
+  "bg: P.background",
+  "panel: P.surface",
+  "panel2: P.surface2",
+  "line: P.border",
+  "text: P.foreground",
+  "muted: P.muted",
+  "accent: P.primary",
+  "accent2: P.info",
+  "good: P.success",
+  "warn: P.warning",
+  "heroBg: P.primarySoft",
+  "heroBorder: P.border",
 ];
 
 describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
@@ -139,20 +161,21 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
     expect(ANDROID_SRC).not.toContain("BottomNav");
   });
 
-  it("tông màu mẫu 2 dùng y nguyên, không đổi sang tông cam app", () => {
-    for (const hex of SAMPLE_HEX) {
-      expect(ANDROID_SRC).toContain(hex);
+  it("tông màu Sáng Coban lấy từ token theme, không hardcode màu tối mẫu 2", () => {
+    expect(ANDROID_SRC).toContain('import { SchemeColors } from "@/constants/theme"');
+    expect(ANDROID_SRC).toContain("const P = SchemeColors.light;");
+    for (const entry of PALETTE_MAPPING) {
+      expect(ANDROID_SRC).toContain(entry);
     }
-    // Gradient hero mẫu #253c38→#1a2828 ghi trong comment (không có
-    // expo-linear-gradient nên dùng màu đặc giữa 2 đầu).
-    expect(ANDROID_SRC).toContain("#253c38");
-    expect(ANDROID_SRC).toContain("#1a2828");
+    for (const hex of DARK_HEX_FORBIDDEN) {
+      expect(ANDROID_SRC).not.toContain(hex);
+    }
     expect(ANDROID_SRC).not.toContain("expo-linear-gradient");
     expect(ANDROID_SRC).not.toContain("LinearGradient");
     // Không dùng tông cam hiện tại của app cho bề mặt chính.
     expect(ANDROID_SRC).not.toContain("#EA580C");
-    // Lọc dùng lại PeriodBar với màu nút đang chọn tím mẫu + màu chip
-    // không chọn theo mẫu (không phụ thuộc theme sáng/tối của máy).
+    // Lọc dùng lại PeriodBar với màu nút đang chọn theo token + màu chip
+    // không chọn theo token (không phụ thuộc theme sáng/tối của máy).
     expect(ANDROID_SRC).toContain("activeColor={C.accent}");
     expect(ANDROID_SRC).toContain("inactiveBg={C.panel}");
     expect(ANDROID_SRC).toContain("inactiveText={C.muted}");

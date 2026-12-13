@@ -17,6 +17,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
+import { SchemeColors } from "@/constants/theme";
 import { useStore } from "@/lib/store-provider";
 import {
   formatVnd,
@@ -197,14 +198,14 @@ export default function InventoryScreen() {
           </Pressable>
         </View>
 
-        <View style={[styles.summaryBar, { backgroundColor: "#1C2026" }]}>
+        <View style={[styles.summaryBar, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}>
           <View style={{ flex: 1 }}>
             <Text style={styles.sumLbl}>VỐN TỒN KHO</Text>
             <Text style={styles.sumVal}>{formatVnd(totals.stockCost)}</Text>
           </View>
           <View style={{ flex: 1, alignItems: "flex-end" }}>
             <Text style={styles.sumLbl}>GIÁ BÁN DỰ KIẾN</Text>
-            <Text style={[styles.sumVal, { color: "#FB923C" }]}>{formatVnd(totals.stockRetail)}</Text>
+            <Text style={[styles.sumVal, { color: colors.warning }]}>{formatVnd(totals.stockRetail)}</Text>
           </View>
         </View>
 
@@ -454,8 +455,8 @@ const styles = StyleSheet.create({
   primaryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10 },
   primaryBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   summaryBar: { flexDirection: "row", borderRadius: 14, padding: 15 },
-  sumLbl: { color: "#9CA3AF", fontSize: 10, fontWeight: "700" },
-  sumVal: { color: "#FFFFFF", fontSize: 18, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
+  sumLbl: { color: SchemeColors.light.muted, fontSize: 10, fontWeight: "700" },
+  sumVal: { color: SchemeColors.light.foreground, fontSize: 18, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
   searchBox: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, height: 42, gap: 8 },
   searchInput: { flex: 1, fontSize: 14 },
   chipRow: { gap: 6, paddingVertical: 2 },

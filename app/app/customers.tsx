@@ -13,6 +13,7 @@ import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
+import { SchemeColors } from "@/constants/theme";
 import { useStore } from "@/lib/store-provider";
 import {
   computeDebtSummary,
@@ -62,14 +63,14 @@ export default function CustomersScreen() {
           <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Khách hàng & Công nợ</Text>
         </View>
 
-        <View style={[styles.heroBox, { backgroundColor: "#1C2026" }]}>
+        <View style={[styles.heroBox, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}>
           <View style={{ flex: 1 }}>
             <Text style={styles.heroLbl}>TỔNG KHÁCH HÀNG</Text>
             <Text style={styles.heroVal}>{allCustomers.length} khách</Text>
           </View>
           <View style={{ flex: 1, alignItems: "flex-end" }}>
             <Text style={styles.heroLbl}>TỔNG CÔNG NỢ ({debtCheck.match ? "KHỚP SỔ QUỸ" : "LỆCH"})</Text>
-            <Text style={[styles.heroVal, { color: debtCheck.customerDebt > 0 ? "#FBBF24" : "#34D399" }]}>
+            <Text style={[styles.heroVal, { color: debtCheck.customerDebt > 0 ? colors.warning : colors.success }]}>
               {formatVnd(debtCheck.customerDebt)}
             </Text>
           </View>
@@ -158,8 +159,8 @@ const styles = StyleSheet.create({
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 21, fontWeight: "800" },
   heroBox: { flexDirection: "row", borderRadius: 14, padding: 16 },
-  heroLbl: { color: "#9CA3AF", fontSize: 10, fontWeight: "700" },
-  heroVal: { color: "#FFFFFF", fontSize: 19, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
+  heroLbl: { color: SchemeColors.light.muted, fontSize: 10, fontWeight: "700" },
+  heroVal: { color: SchemeColors.light.foreground, fontSize: 19, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
   filterRow: { flexDirection: "row", gap: 8 },
   searchBox: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, height: 42, gap: 8 },
   searchInput: { flex: 1, fontSize: 14 },

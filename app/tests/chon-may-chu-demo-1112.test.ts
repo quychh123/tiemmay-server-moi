@@ -17,7 +17,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // expo-linking / expo-constants thật kéo expo-modules-core (cần __DEV__
 // toàn cục, không có trong vitest node) nên mock tối thiểu 2 package này.
 vi.mock("react-native", () => ({
-  Platform: { OS: "android" },
+  Platform: { OS: "android", select: (spec: Record<string, unknown>) => spec.android ?? spec.default },
   ActivityIndicator: () => null,
   AppState: { addEventListener: () => ({ remove: () => {} }) },
   Pressable: () => null,

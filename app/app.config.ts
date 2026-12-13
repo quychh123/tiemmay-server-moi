@@ -79,7 +79,10 @@ const config: ExpoConfig = {
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
-  userInterfaceStyle: "automatic",
+  // Tông Sáng Coban (anh chốt 13/12): ép giao diện hệ thống sáng để
+  // status bar / navigation bar hệ thống khớp tông sáng toàn app.
+  // Trước đây "automatic" theo máy; splash + adaptive icon cũng sáng.
+  userInterfaceStyle: "light",
   ios: {
     supportsTablet: true,
     bundleIdentifier: env.iosBundleId,
@@ -89,7 +92,7 @@ const config: ExpoConfig = {
   },
   android: {
     adaptiveIcon: {
-      backgroundColor: "#1C2026",
+      backgroundColor: "#F1F5F9",
       foregroundImage: "./assets/images/android-icon-foreground.png",
       backgroundImage: "./assets/images/android-icon-background.png",
       monochromeImage: "./assets/images/android-icon-monochrome.png",
@@ -139,9 +142,12 @@ const config: ExpoConfig = {
         image: "./assets/images/splash-icon.png",
         imageWidth: 200,
         resizeMode: "contain",
-        backgroundColor: "#101517",
+        // Tông Sáng Coban: nền splash sáng (ảnh splash-icon.png nền trong
+        // suốt nên màu nền này hiện ra). Cả 2 variant đều sáng vì app ép
+        // 1 theme sáng duy nhất. Trước đây tối mẫu 2.
+        backgroundColor: "#F1F5F9",
         dark: {
-          backgroundColor: "#101517",
+          backgroundColor: "#F1F5F9",
         },
       },
     ],

@@ -2,12 +2,19 @@ export const themeColors: {
   primary: { light: string; dark: string };
   background: { light: string; dark: string };
   surface: { light: string; dark: string };
+  surface2: { light: string; dark: string };
   foreground: { light: string; dark: string };
   muted: { light: string; dark: string };
   border: { light: string; dark: string };
   success: { light: string; dark: string };
   warning: { light: string; dark: string };
   error: { light: string; dark: string };
+  info: { light: string; dark: string };
+  primarySoft: { light: string; dark: string };
+  successSoft: { light: string; dark: string };
+  errorSoft: { light: string; dark: string };
+  warningSoft: { light: string; dark: string };
+  infoSoft: { light: string; dark: string };
 };
 
 declare const themeConfig: {

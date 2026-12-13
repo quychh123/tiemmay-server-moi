@@ -10,10 +10,10 @@
  * thêm máy) · §3 tổng hợp toàn phiếu · nút Hủy/Lưu ở footer cố định đáy
  * màn hình (`RepairsFormFooter`, render ngoài ScrollView ở repairs.tsx).
  *
- * Đổi sang tối mẫu 2 (anh chốt 11:58 13/12): dùng `colors.*` đã forced
- * dark trong theme.config — tím #b18be8 thay xanh/indigo demo, teal
+ * Đổi sang sáng Coban (anh chốt 13/12): dùng `colors.*` đã forced
+ * light trong theme.config — coban #1D4ED8 thay xanh/indigo demo,
  * `colors.success` cho accent ngoài kho (khớp form web live), hộp tổng
- * #243033.
+ * nền sáng.
  *
  * Khác demo (đã chốt, xem PLAN.md):
  * - KHÔNG có nút trạng thái thanh toán lúc tạo phiếu — form chỉ đưa giá;
@@ -249,7 +249,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
 
   const inputBg = colors.background;
   const cardBg = colors.surface;
-  const summaryBg = "#243033";
+  const summaryBg = colors.background;
 
   return (
     <View style={{ gap: 5 }}>
@@ -567,7 +567,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                   onPress={() => handleAddExternalPart(m.localKey)}
                   style={[nativeStyles.smallAddBtn, { backgroundColor: colors.success }]}
                 >
-                  <Text style={{ color: "#101517", fontSize: 10.5, fontWeight: "700" }}>+ Thêm ngoài kho</Text>
+                  <Text style={{ color: "#FFFFFF", fontSize: 10.5, fontWeight: "700" }}>+ Thêm ngoài kho</Text>
                 </Pressable>
               </View>
               <Pressable onPress={() => setExtOpen(false)} style={{ paddingVertical: 2 }}>
@@ -832,8 +832,8 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
 
 /**
  * Footer cố định đáy màn hình form (13/12 fix cuộn §6). Render NGOÀI
- * ScrollView ở repairs.tsx (nhánh native). Tông tối mẫu 2 (nền #243033 +
- * viền trên), chừa padding đáy cho thanh điều hướng hệ thống.
+ * ScrollView ở repairs.tsx (nhánh native). Tông sáng Coban (nền surface
+ * trắng + viền trên), chừa padding đáy cho thanh điều hướng hệ thống.
  */
 export function RepairsFormFooter(props: RepairsFormFooterProps) {
   const { colors, syncing, editingTicketId, formError, draftMachines, handleSaveTicket, handleSaveAndAddAnother, onClose } = props;
@@ -842,7 +842,7 @@ export function RepairsFormFooter(props: RepairsFormFooterProps) {
     draftMachines.map((dm) => ({ ...dm, id: dm.id ?? dm.localKey, date: dm.intakeDate })),
   );
   return (
-    <View style={[nativeStyles.footerBar, { backgroundColor: "#243033", borderTopColor: colors.border }]}>
+    <View style={[nativeStyles.footerBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
       {formError ? (
         <View
           testID="form-error-banner"
@@ -860,7 +860,7 @@ export function RepairsFormFooter(props: RepairsFormFooterProps) {
           }}
           style={[nativeStyles.footerSaveNext, { backgroundColor: colors.success }]}
         >
-          <Text style={{ color: "#101517", fontSize: 11, fontWeight: "700", textAlign: "center" }}>Lưu & + phiếu khác</Text>
+          <Text style={{ color: "#FFFFFF", fontSize: 11, fontWeight: "700", textAlign: "center" }}>Lưu & + phiếu khác</Text>
         </Pressable>
       ) : null}
       <View style={nativeStyles.footerRow}>

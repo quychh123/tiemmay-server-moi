@@ -160,9 +160,27 @@ describe("Dashboard Windows (web) — Finance 5.0", () => {
     expect(WEB_SRC).toContain("ToastBanner");
     expect(WEB_SRC).toContain("setPeriod");
     expect(WEB_SRC).toContain("availableFilterYears");
-    // Bảng màu mẫu cố định cho bản web.
-    for (const hex of ["#0b1015", "#151f28", "#b6ed65", "#6dd5df", "#f3a65c"]) {
-      expect(WEB_SRC).toContain(hex);
+    // Bảng màu bản web lấy y nguyên từ token theme (Sáng Coban).
+    expect(WEB_SRC).toContain('import { SchemeColors } from "@/constants/theme"');
+    expect(WEB_SRC).toContain("const _PL = SchemeColors.light;");
+    for (const entry of [
+      "bg: _PL.background",
+      "side: _PL.surface",
+      "card: _PL.surface",
+      "lead: _PL.primarySoft",
+      "line: _PL.border",
+      "txt: _PL.foreground",
+      "muted: _PL.muted",
+      "lime: _PL.primary",
+      "cyan: _PL.info",
+      "orange: _PL.warning",
+      "yellow: _PL.success",
+      "red: _PL.error",
+    ]) {
+      expect(WEB_SRC).toContain(entry);
+    }
+    for (const hex of ["#0b1015", "#151f28", "#b6ed65", "#6dd5df", "#f3a65c", "#f3c86b", "#e64d37"]) {
+      expect(WEB_SRC).not.toContain(hex);
     }
   });
 });

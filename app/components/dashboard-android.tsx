@@ -27,25 +27,31 @@ import {
 // Dashboard Android theo mẫu 2 Retail Flow
 // (HQ-Apple-Android-5.0-Mau-2-Retail-Flow.html, anh chốt 12/12:
 // "Áp vào hết, kể cả tông màu app demo").
-// Tông màu DÙNG Y NGUYÊN theo mẫu, không đổi sang tông cam hiện tại.
 // Chỉ đổi giao diện + nối dữ liệu thật; không đổi công thức tiền, logic
 // store, quyền, route. Dashboard Windows (web, VC42 Finance 5.0) giữ
 // nguyên — component này chỉ render ở nhánh native (Platform.OS !== "web").
+//
+// Tông màu (13/12, Sáng Coban): palette cục bộ C lấy Y NGUYÊN từ token
+// theme (SchemeColors.light) để 2 nguồn không lệch nhau — không hardcode
+// mã màu ở đây nữa. Trước đây C hardcode tông tối mẫu 2.
+import { SchemeColors } from "@/constants/theme";
+
+const P = SchemeColors.light;
 const C = {
-  bg: "#101517",
-  panel: "#192225",
-  panel2: "#243033",
-  line: "#334144",
-  text: "#eff5f2",
-  muted: "#9aa9a5",
-  accent: "#b18be8",
-  accent2: "#81d4bd",
-  good: "#81d4bd",
-  warn: "#e9c16e",
-  // Gradient hero mẫu #253c38→#1a2828: thư viện gradient chưa cài nên
-  // dùng màu đặc nằm giữa 2 đầu.
-  heroBg: "#1f2f2b",
-  heroBorder: "#456b5e",
+  bg: P.background,
+  panel: P.surface,
+  panel2: P.surface2,
+  line: P.border,
+  text: P.foreground,
+  muted: P.muted,
+  accent: P.primary,
+  accent2: P.info,
+  good: P.success,
+  warn: P.warning,
+  // Hero: thẻ nhấn bằng nền nhạt coban + viền thường (không dùng màu
+  // gradient tối như bản tối nữa).
+  heroBg: P.primarySoft,
+  heroBorder: P.border,
 };
 
 function greetingForHour(hour: number): string {
@@ -154,9 +160,9 @@ export function DashboardAndroid({
           </Pressable>
         </View>
 
-        {/* Lọc dùng lại PeriodBar; màu chip lấy y nguyên theo mẫu
-            (active tím #b18be8, không active nền #192225/chữ #9aa9a5/
-            viền #334144) để không phụ thuộc theme sáng/tối của máy. */}
+        {/* Lọc dùng lại PeriodBar; màu chip lấy theo token theme
+            (active primary, không active surface/muted/border) để không
+            phụ thuộc theme sáng/tối của máy. */}
         <PeriodBar
           activeColor={C.accent}
           inactiveBg={C.panel}

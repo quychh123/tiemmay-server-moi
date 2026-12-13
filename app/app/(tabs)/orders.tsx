@@ -1143,13 +1143,24 @@ export default function OrdersScreen() {
                           style={[
                             styles.actBtn,
                             {
-                              backgroundColor: unrefundCheck?.ok ? "#1E293B" : colors.border,
-                              opacity: unrefundCheck?.ok ? 1 : 0.7,
+                              // V1 (checker NO-GO pha 1): khi tắt, nền border nay là
+                              // #E2E8F0 rất nhạt nên chữ/icon trắng tàng hình. Khi
+                              // tắt dùng chữ + icon colors.muted (tương phản ~3.9:1
+                              // trên nền border) và BỎ opacity 0.7 — opacity làm
+                              // mờ cả chữ lẫn nền, kéo tương phản xuống ~2.2:1.
+                              // Nền nhạt + chữ muted đã đủ nhận ra là nút tắt.
+                              backgroundColor: unrefundCheck?.ok ? colors.primary : colors.border,
                             },
                           ]}
                         >
-                          <IconSymbol name="arrow.counterclockwise" size={15} color="#FFFFFF" />
-                          <Text style={styles.actBtnTextWhite}>Khôi phục đơn đã hoàn tiền</Text>
+                          <IconSymbol
+                            name="arrow.counterclockwise"
+                            size={15}
+                            color={unrefundCheck?.ok ? "#FFFFFF" : colors.muted}
+                          />
+                          <Text style={[styles.actBtnTextWhite, !unrefundCheck?.ok && { color: colors.muted }]}>
+                            Khôi phục đơn đã hoàn tiền
+                          </Text>
                         </Pressable>
                         {unrefundCheck && !unrefundCheck.ok ? (
                           <Text style={{ color: colors.warning, fontSize: 11 }}>{unrefundCheck.message}</Text>
@@ -1293,7 +1304,7 @@ export default function OrdersScreen() {
               </Pressable>
             ) : null}
             {bankQr.createError ? (
-              <Text style={{ color: "#DC2626", fontSize: 12 }}>{bankQr.createError}</Text>
+              <Text style={{ color: colors.error, fontSize: 12 }}>{bankQr.createError}</Text>
             ) : null}
             <View style={styles.modalActions}>
               <Pressable

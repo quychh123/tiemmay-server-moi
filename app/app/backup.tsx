@@ -16,6 +16,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
+import { SchemeColors } from "@/constants/theme";
 import { useStore } from "@/lib/store-provider";
 import { exportBackupNative } from "@/lib/backup-export";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
@@ -203,7 +204,7 @@ export default function BackupScreen() {
         </View>
 
         {/* Tóm tắt dữ liệu đang có */}
-        <View style={[styles.heroCard, { backgroundColor: "#1C2026" }]}>
+        <View style={[styles.heroCard, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}>
           <Text style={styles.heroTitle}>DỮ LIỆU HIỆN TẠI TRONG ỨNG DỤNG</Text>
           <View style={styles.countRow}>
             <View style={styles.countItem}>
@@ -581,11 +582,11 @@ const styles = StyleSheet.create({
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 21, fontWeight: "800" },
   heroCard: { borderRadius: 14, padding: 16, gap: 10 },
-  heroTitle: { color: "#9CA3AF", fontSize: 11, fontWeight: "700", letterSpacing: 0.7 },
+  heroTitle: { color: SchemeColors.light.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.7 },
   countRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   countItem: { flex: 1, alignItems: "center" },
-  countVal: { color: "#FFFFFF", fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  countLbl: { color: "#D1D5DB", fontSize: 11, marginTop: 2 },
+  countVal: { color: SchemeColors.light.foreground, fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  countLbl: { color: SchemeColors.light.muted, fontSize: 11, marginTop: 2 },
   panel: { borderWidth: 1, borderRadius: 14, padding: 15, gap: 12 },
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   sectionTitle: { fontSize: 15, fontWeight: "800", flex: 1 },

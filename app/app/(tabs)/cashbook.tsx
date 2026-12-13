@@ -16,6 +16,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
+import { SchemeColors } from "@/constants/theme";
 import { useStore } from "@/lib/store-provider";
 import {
   CASH_CATEGORY_LABELS,
@@ -174,7 +175,7 @@ export default function CashbookScreen() {
         {summary ? (
           <>
             {/* Bảng tổng hợp 6 chỉ số khớp 100% */}
-            <View style={[styles.heroPanel, { backgroundColor: "#1C2026", borderColor: "#2E3540" }]}>
+            <View style={[styles.heroPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <View style={styles.heroRow}>
                 <View style={styles.heroCell}>
                   <Text style={styles.heroLbl}>ĐẦU KỲ</Text>
@@ -182,11 +183,11 @@ export default function CashbookScreen() {
                 </View>
                 <View style={styles.heroCell}>
                   <Text style={styles.heroLbl}>TỔNG THU</Text>
-                  <Text style={[styles.heroVal, { color: "#34D399" }]}>+{formatVnd(summary.thu)}</Text>
+                  <Text style={[styles.heroVal, { color: colors.success }]}>+{formatVnd(summary.thu)}</Text>
                 </View>
                 <View style={styles.heroCell}>
                   <Text style={styles.heroLbl}>CHI TIỀN / CK</Text>
-                  <Text style={[styles.heroVal, { color: "#F87171" }]}>−{formatVnd(summary.chiCash)}</Text>
+                  <Text style={[styles.heroVal, { color: colors.error }]}>−{formatVnd(summary.chiCash)}</Text>
                 </View>
               </View>
 
@@ -195,7 +196,7 @@ export default function CashbookScreen() {
               <View style={styles.heroRow}>
                 <View style={styles.heroCell}>
                   <Text style={styles.heroLbl}>CUỐI KỲ (THỰC KÉT)</Text>
-                  <Text style={[styles.heroVal, { color: "#FFFFFF" }]}>{formatVnd(summary.endBalance)}</Text>
+                  <Text style={[styles.heroVal, { color: colors.foreground }]}>{formatVnd(summary.endBalance)}</Text>
                 </View>
                 <View style={styles.heroCell}>
                   <Text style={styles.heroLbl}>VỐN HÀNG BÁN</Text>
@@ -203,7 +204,7 @@ export default function CashbookScreen() {
                 </View>
                 <View style={styles.heroCell}>
                   <Text style={styles.heroLbl}>LỜI RÒNG</Text>
-                  <Text style={[styles.heroVal, { color: summary.profitNet >= 0 ? "#34D399" : "#F87171" }]}>
+                  <Text style={[styles.heroVal, { color: summary.profitNet >= 0 ? colors.success : colors.error }]}>
                     {formatVnd(summary.profitNet)}
                   </Text>
                 </View>
@@ -419,10 +420,10 @@ const styles = StyleSheet.create({
   heroPanel: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 12 },
   heroRow: { flexDirection: "row", gap: 10 },
   heroCell: { flex: 1 },
-  heroLbl: { color: "#9CA3AF", fontSize: 10, fontWeight: "700", letterSpacing: 0.6 },
-  heroVal: { color: "#F3F4F6", fontSize: 15, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
-  divider: { height: 1, backgroundColor: "#2E3540" },
-  formulaNote: { color: "#D1D5DB", fontSize: 11, lineHeight: 16 },
+  heroLbl: { color: SchemeColors.light.muted, fontSize: 10, fontWeight: "700", letterSpacing: 0.6 },
+  heroVal: { color: SchemeColors.light.foreground, fontSize: 15, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
+  divider: { height: 1, backgroundColor: SchemeColors.light.border },
+  formulaNote: { color: SchemeColors.light.muted, fontSize: 11, lineHeight: 16 },
   panel: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 },
   sectionTitle: { fontSize: 15, fontWeight: "700" },
   entryRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 10 },

@@ -1,5 +1,5 @@
 /**
- * repairs-form-web.tsx — Form phiếu tiếp nhận theo mẫu 2 tối (anh chốt
+ * repairs-form-web.tsx — Form phiếu tiếp nhận theo mẫu 2 (anh chốt
  * 13/12), CHỈ DÙNG TRÊN WEB (Windows). Android native giữ form cũ trong
  * repairs.tsx, không đụng.
  *
@@ -8,7 +8,7 @@
  * §3 tổng hợp toàn phiếu · §4 chỉ nút thao tác.
  *
  * Khác demo (đã chốt, xem PLAN.md):
- * - Tông tím app (colors.primary), không dùng indigo của demo.
+ * - Tông coban app (colors.primary), không dùng indigo của demo.
  * - Linh kiện kho: "Tự trừ tồn kho khi TRẢ MÁY" (luật live; chữ demo
  *   "khi tạo máy" là sai). Giữ luồng live 2 bước (chọn → sửa giá → thêm).
  * - KHÔNG có nút trạng thái thanh toán lúc tạo phiếu — form chỉ đưa giá;
@@ -282,7 +282,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                     <View style={[webStyles.partPanelHead, { backgroundColor: colors.primary }]}>
                       <View>
                         <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>Linh kiện TRONG KHO</Text>
-                        <Text style={{ color: "#FFE4D6", fontSize: 11 }}>Tự trừ tồn kho khi trả máy</Text>
+                        <Text style={{ color: "#FFFFFF", fontSize: 11 }}>Tự trừ tồn kho khi trả máy</Text>
                       </View>
                     </View>
                     <TextInput
@@ -323,7 +323,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                                   + Chọn
                                 </Text>
                               </View>
-                              <Text style={{ color: active ? "#FFE4D6" : colors.muted, fontSize: 11 }}>
+                              <Text style={{ color: active ? "#FFFFFF" : colors.muted, fontSize: 11 }}>
                                 Tồn {prod.qty}
                                 {` · Gốc ${formatVnd(prod.cost)}`}
                                 {` · Bán ${formatVnd(prod.price)}`}
@@ -365,8 +365,8 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                   <View style={[webStyles.partPanel, { backgroundColor: cardBg, borderColor: colors.success + "66" }]}>
                     <View style={[webStyles.partPanelHead, { backgroundColor: colors.success }]}>
                       <View>
-                        <Text style={{ color: "#101517", fontSize: 12, fontWeight: "800" }}>Linh kiện NGOÀI KHO</Text>
-                        <Text style={{ color: "#101517", fontSize: 11 }}>Mua ngoài - Không trừ tồn kho</Text>
+                        <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>Linh kiện NGOÀI KHO</Text>
+                        <Text style={{ color: "#FFFFFF", fontSize: 11 }}>Mua ngoài - Không trừ tồn kho</Text>
                       </View>
                     </View>
                     <TextInput
@@ -397,7 +397,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                         onPress={() => handleAddExternalPart(m.localKey)}
                         style={[webStyles.smallAddBtn, { backgroundColor: colors.success }]}
                       >
-                        <Text style={{ color: "#101517", fontSize: 12, fontWeight: "700" }}>+ Thêm ngoài kho</Text>
+                        <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>+ Thêm ngoài kho</Text>
                       </Pressable>
                     </View>
                   </View>
@@ -659,7 +659,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
               onPress={handleSaveAndAddAnother}
               style={[webStyles.mBtn, { backgroundColor: colors.success, borderColor: colors.success }]}
             >
-              <Text style={{ color: "#101517", fontWeight: "700" }}>Lưu & + phiếu khác</Text>
+              <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Lưu & + phiếu khác</Text>
             </Pressable>
           ) : null}
         </View>

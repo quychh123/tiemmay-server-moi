@@ -25,6 +25,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({
   ActivityIndicator: () => null,
   AppState: { addEventListener: () => ({ remove: () => {} }) },
+  Platform: { OS: "android", select: (spec: Record<string, unknown>) => spec.android ?? spec.default },
   Pressable: () => null,
   ScrollView: () => null,
   Text: () => null,

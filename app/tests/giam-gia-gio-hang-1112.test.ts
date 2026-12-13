@@ -42,6 +42,10 @@ import { stripTestRecords } from "./strip-test-records";
 vi.mock("expo-router", () => ({ useRouter: () => ({}) }));
 vi.mock("react-native", () => ({
   Modal: () => null,
+  // N1-fix (pha 1): sales.tsx import @/constants/theme → lib/_core/theme.ts
+  // gọi Platform.select ở top-level; mock phải có Platform đúng API thật
+  // (chọn theo OS, fallback default) — như 3 test pha 1 đã bổ sung.
+  Platform: { OS: "android", select: (spec: Record<string, unknown>) => spec.android ?? spec.default },
   Pressable: () => null,
   ScrollView: () => null,
   StyleSheet: { create: (s: unknown) => s },

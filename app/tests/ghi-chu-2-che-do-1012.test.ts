@@ -37,6 +37,7 @@ import {
 // money-engine thật (helper thuần cần kiểm nằm cùng file màn).
 vi.mock("react-native", () => ({
   Modal: () => null,
+  Platform: { OS: "web", select: (spec: Record<string, unknown>) => spec.web ?? spec.default },
   Pressable: () => null,
   ScrollView: () => null,
   StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1 },

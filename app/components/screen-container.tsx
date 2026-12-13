@@ -53,7 +53,7 @@ export function ScreenContainer({
     <View
       // Nền lấy thẳng từ bảng màu inline (colors.background) thay vì class
       // Tailwind bg-background: class đó đọc var(--color-background) mà
-      // wrapper của ThemeProvider đang giữ giá trị LIGHT (#F6F5F2) dù app
+      // wrapper của ThemeProvider đang giữ giá trị LIGHT (#F1F5F9) dù app
       // đang ở dark — nên nền trang sáng chói trong khi thẻ nội dung tối
       // (VC10.1). Inline thì luôn khớp tông với mọi màu inline khác.
       style={{ backgroundColor: colors.background }}

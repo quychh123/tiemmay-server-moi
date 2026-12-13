@@ -1,5 +1,6 @@
 import React, { type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { SchemeColors } from "@/constants/theme";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -65,7 +66,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 const styles = StyleSheet.create({
   box: {
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: SchemeColors.light.border,
     borderRadius: 12,
     padding: 12,
     gap: 8,
