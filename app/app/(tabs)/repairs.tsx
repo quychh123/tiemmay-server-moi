@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import React, { useMemo, useRef, useState } from "react";
 import {
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +16,7 @@ import { ConfirmModal } from "@/components/confirm-modal";
 import { MoneyInput } from "@/components/money-input";
 import { ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
+import { RepairsFormWeb } from "@/components/repairs-form-web";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
@@ -50,7 +52,7 @@ import {
   type TicketStatus,
 } from "@/shared/money-engine";
 
-interface DraftPart {
+export interface DraftPart {
   localKey: string;
   id?: string;
   src: "kho" | "ngoai";
@@ -65,7 +67,7 @@ interface DraftPart {
 // máy độc lập. Mỗi máy có model/IMEI/mật khẩu/tình trạng/ngày nhận, linh
 // kiện, tiền công, bảo hành và tổng tiền riêng — kể cả state picker kho/
 // ngoài kho (mỗi máy tự chọn linh kiện riêng).
-interface DraftMachine {
+export interface DraftMachine {
   localKey: string;
   id?: string; // id máy trên server (khi sửa phiếu đã có machines)
   model: string;
@@ -114,7 +116,7 @@ function newDraftMachine(index: number): DraftMachine {
 // Cường lực là hàng/dịch vụ bán nhanh, không phải linh kiện gắn vào phiếu sửa.
 // Chỉ pin và linh kiện mới xuất hiện ở tab Trong kho (08/12, việc 3).
 const WAREHOUSE_PART_KINDS = new Set(["pin", "linh_kien"]);
-const WARRANTY_PRESETS = [
+export const WARRANTY_PRESETS = [
   { label: "Không BH", months: 0, test7: false },
   { label: "Test 7 ngày", months: 0, test7: true },
   { label: "1 tháng", months: 1, test7: false },
@@ -144,6 +146,9 @@ export default function RepairsScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  // Mẫu 2 tối — CHỈ WEB (Windows): form mới ở RepairsFormWeb; native giữ
+  // nguyên form cũ bên dưới (cổng theo Platform.OS, mẫu index.tsx:41).
+  const isWeb = Platform.OS === "web";
   const { dataset, syncing, notify, refreshState, createTicket, updateTicket, updateTicketStatus, addTicketPayment, cancelTicket, deleteTicket } = useStore();
   // SALES xem phiếu nhưng KHÔNG thấy giá gốc/lời và không tạo/sửa/trả máy/
   // nhận trả trước (các mutation đó server chỉ cho ADMIN). Thu nợ phiếu đã
@@ -959,7 +964,18 @@ export default function RepairsScreen() {
       <Modal visible={formOpen} transparent animationType="fade" onRequestClose={() => setFormOpen(false)}>
         <View style={styles.modalBackdrop}>
           <ScrollView ref={formScrollRef} contentContainerStyle={styles.modalScroll} keyboardShouldPersistTaps="handled">
-            <View style={[styles.modalCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View
+              style={[
+                styles.modalCardWide,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  // Web (Windows, mẫu 2): modal rộng như demo (max-w-6xl);
+                  // native giữ 620 của style.
+                  maxWidth: isWeb ? 1120 : 620,
+                },
+              ]}
+            >
               <View style={styles.headerRow}>
                 <Text style={[styles.modalTitle, { color: colors.foreground }]}>
                   {editingTicketId ? "Chỉnh sửa phiếu & linh kiện" : "+ Thêm phiếu tiếp nhận sửa chữa"}
@@ -968,6 +984,39 @@ export default function RepairsScreen() {
                   <IconSymbol name="xmark" size={20} color={colors.muted} />
                 </Pressable>
               </View>
+
+              {/* Mẫu 2 tối — CHỈ WEB (Windows): form mới; native giữ nguyên
+                  toàn bộ JSX bên dưới (không thụt lề lại để diff chứng minh
+                  native byte-identical). */}
+              {isWeb ? (
+                <RepairsFormWeb
+                  colors={colors}
+                  isWide={isWide}
+                  syncing={syncing}
+                  editingTicketId={editingTicketId}
+                  customerName={customerName}
+                  customerPhone={customerPhone}
+                  onCustomerName={setCustomerName}
+                  onCustomerPhone={setCustomerPhone}
+                  draftMachines={draftMachines}
+                  warrantyPresets={WARRANTY_PRESETS}
+                  machineYRef={machineYRef}
+                  warehousePartsFor={warehousePartsFor}
+                  selectedWarehouseProductFor={selectedWarehouseProductFor}
+                  updateMachine={updateMachine}
+                  addMachine={addMachine}
+                  removeMachine={removeMachine}
+                  handleSelectWarehouseProduct={handleSelectWarehouseProduct}
+                  handleAddWarehousePart={handleAddWarehousePart}
+                  handleAddExternalPart={handleAddExternalPart}
+                  updateDraftPartPrice={updateDraftPartPrice}
+                  removeDraftPart={removeDraftPart}
+                  handleSaveTicket={handleSaveTicket}
+                  handleSaveAndAddAnother={handleSaveAndAddAnother}
+                  onClose={() => setFormOpen(false)}
+                />
+              ) : (
+                <>
 
               {/* §01 THÔNG TIN KHÁCH HÀNG — 12/12 phiếu nhiều máy: tên + SĐT
                   nhập 1 lần, không lặp lại trong từng máy (theo demo). */}
@@ -1498,6 +1547,8 @@ export default function RepairsScreen() {
                   </Pressable>
                 ) : null}
               </View>
+                </>
+              )}
             </View>
           </ScrollView>
         </View>
