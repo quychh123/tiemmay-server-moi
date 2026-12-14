@@ -144,29 +144,11 @@ describe("Đồng đều tông Sáng Coban — 1 theme duy nhất", () => {
     expect(AUTH_GATE_SRC).not.toContain("rgba(233,193,110,0.12)");
   });
 
-  it("palette Dashboard Android khớp đúng token theme (không lệch nhau)", () => {
-    // Dashboard lấy hằng C cục bộ từ SchemeColors.light; các giá trị
-    // phải trỏ đúng token theme để 2 nguồn không lệch nhau.
-    const pairs: Array<[string, string]> = [
-      ['bg: P.background', "background"],
-      ['panel: P.surface', "surface"],
-      ['panel2: P.surface2', "surface2"],
-      ['text: P.foreground', "foreground"],
-      ['muted: P.muted', "muted"],
-      ['line: P.border', "border"],
-      ['accent: P.primary', "primary"],
-      ['accent2: P.info', "info"],
-      ['good: P.success', "success"],
-      ['warn: P.warning', "warning"],
-      ['heroBg: P.primarySoft', "primarySoft"],
-      ['heroBorder: P.border', "border"],
-    ];
-    for (const [dashEntry] of pairs) {
-      expect(ANDROID_SRC).toContain(dashEntry);
-    }
-    expect(ANDROID_SRC).toContain('import { SchemeColors } from "@/constants/theme"');
-    expect(ANDROID_SRC).toContain("const P = SchemeColors.light;");
-    // Không còn mã màu tối mẫu 2 trong file.
+  it("palette Dashboard Android là Liquid Glass Demo 8 (anh chốt 22:21 14/12, thay Sáng Coban riêng màn này)", () => {
+    expect(ANDROID_SRC).toContain('bg: "#2F3742"');
+    expect(ANDROID_SRC).toContain('accent: "#FACC15"');
+    expect(ANDROID_SRC).toContain("liquid-chart");
+    expect(ANDROID_SRC).not.toContain("SchemeColors.light");
     for (const hex of ["#101517", "#192225", "#243033", "#334144", "#b18be8", "#81d4bd", "#e9c16e", "#9aa9a5", "#eff5f2"]) {
       expect(ANDROID_SRC).not.toContain(hex);
     }
@@ -206,8 +188,9 @@ describe("Đồng đều tông Sáng Coban — 1 theme duy nhất", () => {
   });
 
   it("tab bar theo theme (nền surface sáng, tab chọn coban, tab thường mờ)", () => {
-    expect(TAB_LAYOUT_SRC).toContain("tabBarActiveTintColor: colors.primary");
-    expect(TAB_LAYOUT_SRC).toContain("tabBarInactiveTintColor: colors.muted");
+    // Tab thường theo theme; riêng route Tổng quan Liquid Glass tint vàng.
+    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquidDashboard ? "#FACC15" : colors.primary');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquidDashboard ? "rgba(255,255,255,0.72)" : colors.muted');
     expect(TAB_LAYOUT_SRC).toContain("backgroundColor: colors.surface");
     expect(TAB_LAYOUT_SRC).toContain("borderTopColor: colors.border");
   });

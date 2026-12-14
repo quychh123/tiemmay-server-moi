@@ -48,6 +48,8 @@ export default function DashboardScreen() {
         cashbook={cashbookCheck}
         totals={flow?.totals ?? null}
         lowStockItems={lowStockList}
+        waitingTicketCount={(dataset?.tickets ?? []).filter((t) => t.status === "sua_xong").length}
+        totalTicketCount={(dataset?.tickets ?? []).filter((t) => t.status !== "cancelled").length}
         storeName={dataset?.storeName || "Tiệm Máy"}
         loading={loading}
         syncing={syncing}

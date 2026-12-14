@@ -87,9 +87,11 @@ describe("dọn sót cũ Android 14/12", () => {
       "app/(tabs)/orders.tsx",
       "app/(tabs)/cashbook.tsx",
       "app/(tabs)/inventory.tsx",
-      "components/dashboard-android.tsx",
     ]) {
       expect(read(f)).toContain('<ScreenContainer edges={["left", "right"]}>');
     }
+    // Dashboard Liquid Glass: root View nền tối, header khung đã ăn
+    // safe-area top nên không bọc ScreenContainer nữa (tránh đôi khoảng).
+    expect(read("components/dashboard-android.tsx")).toContain("styles.root");
   });
 });

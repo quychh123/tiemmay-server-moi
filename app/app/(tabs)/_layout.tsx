@@ -6,7 +6,8 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { WindowsShell, type WindowsShellActive } from "@/components/windows-main-tabs";
-import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
+import { AndroidHeader, AndroidPeriodBar, isDashboardRoute } from "@/components/android-shell";
+import { useIsPhoneFrame } from "@/components/phone-frame";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -55,22 +56,48 @@ export default function TabLayout() {
             : "dashboard";
   const hideAdminTab = roleLoaded && !isAdmin;
   const windowsAdmin = Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin;
-  const tabBarStyle = windowsAdmin ? { ...baseTabBarStyle, display: "none" as const } : baseTabBarStyle;
+  const isPhone = useIsPhoneFrame();
+  // Liquid Glass (Demo 8): nav pill nổi lens vàng CHỈ route Tổng quan
+  // điện thoại; tab khác/Windows giữ nguyên áo cũ.
+  const liquidDashboard = isPhone && !windowsAdmin && isDashboardRoute(pathname);
+  const tabBarStyle = windowsAdmin
+    ? { ...baseTabBarStyle, display: "none" as const }
+    : liquidDashboard
+      ? {
+          position: "absolute" as const,
+          left: 12,
+          right: 12,
+          bottom: 10,
+          paddingTop: 6,
+          paddingBottom: 6,
+          height: 68,
+          borderRadius: 999,
+          backgroundColor: "rgba(47,55,66,0.92)",
+          borderTopWidth: 1,
+          borderWidth: 1,
+          borderColor: "rgba(255,255,255,0.34)",
+          shadowColor: "#000000",
+          shadowOffset: { width: 0, height: 14 },
+          shadowOpacity: 0.34,
+          shadowRadius: 24,
+          elevation: 12,
+        }
+      : baseTabBarStyle;
 
   return (
       <WindowsShell active={shellActive} showPeriod={!pathname.includes("sales")}>
-      <View style={{ flex: 1, minHeight: 0 }}>
+      <View style={{ flex: 1, minHeight: 0, backgroundColor: liquidDashboard ? "#2F3742" : undefined }}>
       <AndroidHeader />
       {/* Bán nhanh/POS không dùng kỳ dữ liệu: ẩn thẻ kỳ ở màn hẹp để catalog
           có thêm chiều cao như demo; state kỳ vẫn giữ trong store cho các màn khác. */}
       {pathname.includes("sales") ? null : <AndroidPeriodBar />}
       <Tabs
         screenOptions={{
-        tabBarActiveTintColor: colors.primary,
+        tabBarActiveTintColor: liquidDashboard ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
-        tabBarActiveBackgroundColor: colors.selectedBg,
-        tabBarItemStyle: { borderRadius: 12, marginHorizontal: 2 },
-        tabBarInactiveTintColor: colors.muted,
+        tabBarActiveBackgroundColor: liquidDashboard ? "rgba(250,204,21,0.18)" : colors.selectedBg,
+        tabBarItemStyle: { borderRadius: liquidDashboard ? 999 : 12, marginHorizontal: liquidDashboard ? 0 : 2 },
+        tabBarInactiveTintColor: liquidDashboard ? "rgba(255,255,255,0.72)" : colors.muted,
         headerShown: false,
         // lazy: false — nạp sẵn cả 5 tab ngay khi vào app. Mặc định lazy
         // (chỉ mount tab khi bấm lần đầu) khiến lần bấm đầu phải tải chunk
@@ -81,7 +108,7 @@ export default function TabLayout() {
         lazy: false,
         tabBarButton: HapticTab,
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: liquidDashboard ? 9.5 : 11,
           fontWeight: "700",
           marginTop: 2,
         },

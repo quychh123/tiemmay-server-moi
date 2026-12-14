@@ -110,11 +110,11 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
     expect(ANDROID_SRC).toContain("Giá vốn");
     expect(ANDROID_SRC).toContain("Lãi ròng");
     // Trong hero: Số dư quỹ thực tế / Công nợ chưa thu.
-    expect(ANDROID_SRC).toContain("SỐ DƯ QUỸ THỰC TẾ");
+    expect(ANDROID_SRC).toContain("SỐ DƯ QUỸ");
     expect(ANDROID_SRC).toContain("CÔNG NỢ CHƯA THU");
     expect(ANDROID_SRC).toContain("Toàn thời gian");
     // 6 lối tắt demo.
-    expect(ANDROID_SRC).toContain("Tất cả phân khu Android");
+    expect(ANDROID_SRC).toContain("Đi nhanh"); // Liquid Glass Demo 8 (anh chốt 22:21 14/12) thay nhãn cũ
     for (const label of ["Kho hàng", "Khách nợ", "Bán nhanh", "Sửa chữa", "Sổ quỹ", "Sao lưu & TK"]) {
       expect(ANDROID_SRC).toContain(label);
     }

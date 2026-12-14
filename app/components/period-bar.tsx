@@ -42,11 +42,14 @@ export function WeekModeRow({
   inactiveBg,
   inactiveText,
   inactiveBorder,
+  variant,
 }: {
   activeColor?: string;
   inactiveBg?: string;
   inactiveText?: string;
   inactiveBorder?: string;
+  /** "liquid": áo Liquid Glass Dashboard Android (segmented vàng, kính trong). */
+  variant?: "liquid";
 }) {
   const colors = useColors();
   const { period, setPeriod } = useStore();
@@ -54,10 +57,13 @@ export function WeekModeRow({
   const monthIsAll = period.month === "all";
   const weeks = period.month === "all" ? [] : weeksOfMonth(period.year, period.month);
   // Đợt 3 tab Windows 14/12: chọn = xanh nhạt #EFF6FF, chữ #1D4ED8 (activeColor giữ tương thích, không còn nền đặc/gần đen).
-  const activeBg = colors.selectedBg;
-  const inactiveBgColor = inactiveBg ?? colors.surface;
-  const inactiveTextColor = inactiveText ?? colors.foreground;
-  const inactiveBorderColor = inactiveBorder ?? colors.border;
+  const liquid = variant === "liquid";
+  const activeBg = liquid ? "#FACC15" : colors.selectedBg;
+  const activeText = liquid ? "#1C1917" : colors.primary;
+  const activeBorder = liquid ? "rgba(250,204,21,0.65)" : colors.selectedBorder;
+  const inactiveBgColor = liquid ? "rgba(255,255,255,0.10)" : (inactiveBg ?? colors.surface);
+  const inactiveTextColor = liquid ? "#FFFFFF" : (inactiveText ?? colors.foreground);
+  const inactiveBorderColor = liquid ? "rgba(255,255,255,0.30)" : (inactiveBorder ?? colors.border);
 
   const toWeek = () => {
     if (period.month === "all") return;
@@ -75,11 +81,11 @@ export function WeekModeRow({
             styles.modeChip,
             {
               backgroundColor: !isWeek ? activeBg : inactiveBgColor,
-              borderColor: !isWeek ? colors.selectedBorder : inactiveBorderColor,
+              borderColor: !isWeek ? activeBorder : inactiveBorderColor,
             },
           ]}
         >
-          <Text style={[styles.modeChipText, { color: !isWeek ? colors.primary : inactiveTextColor }]}>Tháng</Text>
+          <Text style={[styles.modeChipText, { color: !isWeek ? activeText : inactiveTextColor }]}>Tháng</Text>
         </Pressable>
         <Pressable
           onPress={toWeek}
@@ -88,15 +94,15 @@ export function WeekModeRow({
             styles.modeChip,
             {
               backgroundColor: isWeek ? activeBg : inactiveBgColor,
-              borderColor: isWeek ? colors.selectedBorder : inactiveBorderColor,
+              borderColor: isWeek ? activeBorder : inactiveBorderColor,
               opacity: monthIsAll ? 0.45 : 1,
             },
           ]}
         >
-          <Text style={[styles.modeChipText, { color: isWeek ? colors.primary : inactiveTextColor }]}>Tuần</Text>
+          <Text style={[styles.modeChipText, { color: isWeek ? activeText : inactiveTextColor }]}>Tuần</Text>
         </Pressable>
         {isWeek && !monthIsAll ? (
-          <Text style={[styles.modeHint, { color: colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
+          <Text style={[styles.modeHint, { color: liquid ? "rgba(255,255,255,0.72)" : colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
         ) : null}
       </View>
       {isWeek && !monthIsAll ? (
@@ -119,11 +125,11 @@ export function WeekModeRow({
                   styles.chip,
                   {
                     backgroundColor: active ? activeBg : inactiveBgColor,
-                    borderColor: active ? colors.selectedBorder : inactiveBorderColor,
+                    borderColor: active ? activeBorder : inactiveBorderColor,
                   },
                 ]}
               >
-                <Text style={[styles.chipText, { color: active ? colors.primary : inactiveTextColor }]}>
+                <Text style={[styles.chipText, { color: active ? activeText : inactiveTextColor }]}>
                   {w.label}
                 </Text>
               </Pressable>
@@ -150,20 +156,27 @@ export function PeriodBar({
   inactiveBg,
   inactiveText,
   inactiveBorder,
+  variant,
 }: {
   activeColor?: string;
   inactiveBg?: string;
   inactiveText?: string;
   inactiveBorder?: string;
+  /** "liquid": áo Liquid Glass Dashboard Android, chỉ route Tổng quan. */
+  variant?: "liquid";
 }) {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const { isAdmin, roleLoaded } = useIsAdmin();
   const { dataset, period, setPeriod } = useStore();
   const years = availableFilterYears(dataset?.orders ?? [], dataset?.cash ?? []);
-  const inactiveBgColor = inactiveBg ?? colors.surface;
-  const inactiveTextColor = inactiveText ?? colors.foreground;
-  const inactiveBorderColor = inactiveBorder ?? colors.border;
+  const liquid = variant === "liquid";
+  const activeBg = liquid ? "#FACC15" : colors.selectedBg;
+  const activeText = liquid ? "#1C1917" : colors.primary;
+  const activeBorder = liquid ? "rgba(250,204,21,0.65)" : colors.selectedBorder;
+  const inactiveBgColor = liquid ? "rgba(255,255,255,0.10)" : (inactiveBg ?? colors.surface);
+  const inactiveTextColor = liquid ? "#FFFFFF" : (inactiveText ?? colors.foreground);
+  const inactiveBorderColor = liquid ? "rgba(255,255,255,0.30)" : (inactiveBorder ?? colors.border);
 
   // Đợt v2.0 (lọc Tháng/Tuần): đang ở mode tuần mà đổi năm/tháng thì tính
   // lại tuần mặc định của (năm, tháng) mới; "Cả năm" thì bỏ mode tuần.
@@ -183,14 +196,21 @@ export function PeriodBar({
   return (
     <View
       testID="period-bar"
-      style={[styles.wrap, { backgroundColor: colors.surface, borderColor: colors.border }]}
+      style={[
+        styles.wrap,
+        liquid
+          ? { backgroundColor: "rgba(255,255,255,0.13)", borderColor: "rgba(255,255,255,0.34)", borderRadius: 22 }
+          : { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
     >
       <View style={styles.periodHead}>
-        <Text style={[styles.periodEyebrow, { color: colors.muted }]}>Kỳ dữ liệu</Text>
+        <Text style={[styles.periodEyebrow, { color: liquid ? "rgba(255,255,255,0.72)" : colors.muted }]}>Kỳ dữ liệu</Text>
         <Text
           style={[
             styles.periodBadge,
-            { color: colors.primary, backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder },
+            liquid
+              ? { color: "#FACC15", backgroundColor: "rgba(250,204,21,0.16)", borderColor: "rgba(250,204,21,0.42)" }
+              : { color: colors.primary, backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder },
           ]}
         >
           {periodBadge}
@@ -206,12 +226,12 @@ export function PeriodBar({
               style={[
                 styles.chip,
                 {
-                  backgroundColor: active ? colors.selectedBg : inactiveBgColor,
-                  borderColor: active ? colors.selectedBorder : inactiveBorderColor,
+                  backgroundColor: active ? activeBg : inactiveBgColor,
+                  borderColor: active ? activeBorder : inactiveBorderColor,
                 },
               ]}
             >
-              <Text style={[styles.chipText, { color: active ? colors.primary : inactiveTextColor }]}>
+              <Text style={[styles.chipText, { color: active ? activeText : inactiveTextColor }]}>
                 Năm {y}
               </Text>
             </Pressable>
@@ -225,15 +245,15 @@ export function PeriodBar({
           style={[
             styles.chip,
             {
-              backgroundColor: period.month === "all" ? colors.selectedBg : inactiveBgColor,
-              borderColor: period.month === "all" ? colors.selectedBorder : inactiveBorderColor,
+              backgroundColor: period.month === "all" ? activeBg : inactiveBgColor,
+              borderColor: period.month === "all" ? activeBorder : inactiveBorderColor,
             },
           ]}
         >
           <Text
             style={[
               styles.chipText,
-              { color: period.month === "all" ? colors.primary : inactiveTextColor },
+              { color: period.month === "all" ? activeText : inactiveTextColor },
             ]}
           >
             Cả năm
@@ -249,12 +269,12 @@ export function PeriodBar({
               style={[
                 styles.chip,
                 {
-                  backgroundColor: active ? colors.selectedBg : inactiveBgColor,
-                  borderColor: active ? colors.selectedBorder : inactiveBorderColor,
+                  backgroundColor: active ? activeBg : inactiveBgColor,
+                  borderColor: active ? activeBorder : inactiveBorderColor,
                 },
               ]}
             >
-              <Text style={[styles.chipText, { color: active ? colors.primary : inactiveTextColor }]}>
+              <Text style={[styles.chipText, { color: active ? activeText : inactiveTextColor }]}>
                 Thg {m}
               </Text>
             </Pressable>
@@ -262,6 +282,7 @@ export function PeriodBar({
         })}
       </ScrollView>
       <WeekModeRow
+        variant={variant}
         activeColor={activeColor}
         inactiveBg={inactiveBg}
         inactiveText={inactiveText}

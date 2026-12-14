@@ -27,7 +27,7 @@ describe("khung Android demo 14/12", () => {
     expect(layout).toContain('name="inventory"');
     expect(layout).toContain('title: "Kho hàng"');
     expect(layout).toContain("hideAdminTab");
-    expect(layout).toContain("tabBarActiveBackgroundColor: colors.selectedBg");
+    expect(layout).toContain('tabBarActiveBackgroundColor: liquidDashboard ? "rgba(250,204,21,0.18)" : colors.selectedBg'); // Liquid Glass chỉ route Tổng quan
     // Kho là tab thật, không còn route stack trùng.
     expect(existsSync(new URL("../app/(tabs)/inventory.tsx", import.meta.url))).toBe(true);
     expect(existsSync(new URL("../app/inventory.tsx", import.meta.url))).toBe(false);
@@ -41,9 +41,9 @@ describe("khung Android demo 14/12", () => {
     for (const label of ["Kho hàng", "Khách nợ", "Bán nhanh", "Sửa chữa", "Sổ quỹ", "Sao lưu & TK"]) {
       expect(dash).toContain(`label: "${label}"`);
     }
-    expect(dash).toContain("Tất cả phân khu Android");
+    expect(dash).toContain("Đi nhanh"); // Liquid Glass Demo 8 (anh chốt 22:21 14/12) thay nhãn cũ
     expect(dash).toContain("Món sắp hết hàng (Tồn ≤");
-    expect(dash).toContain("SỐ DƯ QUỸ THỰC TẾ");
+    expect(dash).toContain("SỐ DƯ QUỸ");
     expect(dash).toContain("CÔNG NỢ CHƯA THU");
     const index = read("app/(tabs)/index.tsx");
     expect(index).toContain('Platform.OS === "web" && width >= 700');

@@ -56,7 +56,10 @@ const INDEX_BLOCK = indexOptionsBlock(TAB_LAYOUT_SRC);
 describe("Fix tab bar trắng trên Android thật sau 1937", () => {
   it("baseTabBarStyle định nghĩa 1 lần dùng chung, đủ nền/border/height", () => {
     expect(TAB_LAYOUT_SRC).toContain("const baseTabBarStyle = {");
-    expect(TAB_LAYOUT_SRC).toContain("const tabBarStyle = windowsAdmin ? { ...baseTabBarStyle, display: \"none\" as const } : baseTabBarStyle;");
+    // Liquid Glass 14/12: tabBarStyle 3 nhánh — Windows ẩn, Tổng quan
+    // pill nổi, còn lại nguyên baseTabBarStyle (không rơi nền trắng).
+    expect(TAB_LAYOUT_SRC).toContain("const tabBarStyle = windowsAdmin");
+    expect(TAB_LAYOUT_SRC).toContain(": baseTabBarStyle;");
     expect(TAB_LAYOUT_SRC).toContain("backgroundColor: colors.surface");
     expect(TAB_LAYOUT_SRC).toContain("borderTopColor: colors.border");
     expect(TAB_LAYOUT_SRC).toContain("borderTopWidth: 1");
@@ -91,7 +94,7 @@ describe("Fix tab bar trắng trên Android thật sau 1937", () => {
   it("màu tint tab vẫn theo theme (tab chọn tím, tab thường mờ)", () => {
     // Không đổi: tint là option riêng, không nằm trong tabBarStyle nên
     // đã áp đúng từ 1937 (ảnh anh gửi: icon tím trên nền trắng).
-    expect(TAB_LAYOUT_SRC).toContain("tabBarActiveTintColor: colors.primary");
-    expect(TAB_LAYOUT_SRC).toContain("tabBarInactiveTintColor: colors.muted");
+    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquidDashboard ? "#FACC15" : colors.primary');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquidDashboard ? "rgba(255,255,255,0.72)" : colors.muted');
   });
 });
