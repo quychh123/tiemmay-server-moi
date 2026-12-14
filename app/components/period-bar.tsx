@@ -1,6 +1,7 @@
 import React from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
 import {
   availableFilterYears,
@@ -156,6 +157,8 @@ export function PeriodBar({
   inactiveBorder?: string;
 }) {
   const colors = useColors();
+  const { width } = useWindowDimensions();
+  const { isAdmin, roleLoaded } = useIsAdmin();
   const { dataset, period, setPeriod } = useStore();
   const years = availableFilterYears(dataset?.orders ?? [], dataset?.cash ?? []);
   const inactiveBgColor = inactiveBg ?? colors.surface;
@@ -165,6 +168,10 @@ export function PeriodBar({
   // Đợt v2.0 (lọc Tháng/Tuần): đang ở mode tuần mà đổi năm/tháng thì tính
   // lại tuần mặc định của (năm, tháng) mới; "Cả năm" thì bỏ mode tuần.
   const changePeriod = (next: PeriodFilter) => setPeriod(changePeriodKeepingWeek(period, next));
+
+  // Windows ADMIN màn rộng đã có thẻ lọc kỳ trong WindowsShell theo demo
+  // mới; PeriodBar này chỉ còn cho Android/SALES/màn hẹp, tránh 2 bộ lọc.
+  if (Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin) return null;
 
   return (
     <View style={styles.wrap}>

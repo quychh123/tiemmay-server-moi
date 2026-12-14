@@ -73,12 +73,13 @@ describe("Màn Giao dịch — thân màn không phụ thuộc store", () => {
     expect(TRANSACTIONS_SRC.slice(start, end)).toContain("useStore()");
   });
 
-  it("4 phần phụ thuộc store đều bọc trong ErrorBoundary fallback null", () => {
+  it("5 phần phụ thuộc store đều bọc trong ErrorBoundary fallback null", () => {
     const wrapped = TRANSACTIONS_SRC.match(/<ErrorBoundary fallback=\{null\}>/g) ?? [];
-    expect(wrapped.length).toBe(4);
+    expect(wrapped.length).toBe(5);
     expect(TRANSACTIONS_SRC).toMatch(/<ErrorBoundary fallback=\{null\}>\s*<ToastBanner \/>/);
     expect(TRANSACTIONS_SRC).toMatch(/<ErrorBoundary fallback=\{null\}>\s*<TransactionsRefreshButton \/>/);
     expect(TRANSACTIONS_SRC).toMatch(/<ErrorBoundary fallback=\{null\}>\s*<PeriodBar \/>/);
+    expect(TRANSACTIONS_SRC).toMatch(/<ErrorBoundary fallback=\{null\}>\s*<TransactionsHubSummary/);
   });
 
   it("tiêu đề + nút điều hướng nằm ngoài boundary, không phụ thuộc store", () => {
@@ -93,8 +94,8 @@ describe("Màn Giao dịch — thân màn không phụ thuộc store", () => {
     expect(TRANSACTIONS_SRC).toContain("roleLoaded && isAdmin");
   });
 
-  it("không đổi logic tiền/quyền/route", () => {
-    expect(TRANSACTIONS_SRC).not.toContain("money-engine");
+  it("số hub từ lõi chung, không đổi quyền/route", () => {
+    expect(TRANSACTIONS_SRC).toContain("summarizeTransactionsHub");
     // Không dùng AdminOnlyGate trong màn này (chỉ nhắc trong comment rằng
     // cashbook.tsx vẫn tự chặn SALES) — quyền màn này vẫn qua useIsAdmin.
     expect(TRANSACTIONS_SRC).not.toContain("<AdminOnlyGate");

@@ -54,8 +54,9 @@ function indexOptionsBlock(src: string): string {
 const INDEX_BLOCK = indexOptionsBlock(TAB_LAYOUT_SRC);
 
 describe("Fix tab bar trắng trên Android thật sau 1937", () => {
-  it("tabBarStyle định nghĩa 1 lần dùng chung, đủ nền/border/height", () => {
-    expect(TAB_LAYOUT_SRC).toContain("const tabBarStyle = {");
+  it("baseTabBarStyle định nghĩa 1 lần dùng chung, đủ nền/border/height", () => {
+    expect(TAB_LAYOUT_SRC).toContain("const baseTabBarStyle = {");
+    expect(TAB_LAYOUT_SRC).toContain("const tabBarStyle = windowsAdmin ? { ...baseTabBarStyle, display: \"none\" as const } : baseTabBarStyle;");
     expect(TAB_LAYOUT_SRC).toContain("backgroundColor: colors.surface");
     expect(TAB_LAYOUT_SRC).toContain("borderTopColor: colors.border");
     expect(TAB_LAYOUT_SRC).toContain("borderTopWidth: 1");
@@ -71,25 +72,20 @@ describe("Fix tab bar trắng trên Android thật sau 1937", () => {
     expect(TAB_LAYOUT_SRC).toContain("tabBarStyle,");
   });
 
-  it("màn index spread tabBarStyle chung (không đặt { display } riêng)", () => {
-    // Màn index PHẢI spread style chung — nếu chỉ đặt { display: ... }
-    // riêng thì Object.assign nông sẽ thay hẳn style navigator, mất nền.
-    expect(INDEX_BLOCK).toContain("...tabBarStyle");
+  it("màn index dùng tabBarStyle chung, Windows ADMIN ẩn tab bar, Android giữ nền", () => {
+    // Demo Windows mới 14/12: sidebar thay tab bar chỉ khi web màn rộng
+    // + ADMIN. Style ẩn vẫn spread baseTabBarStyle nên không mất nền/
+    // border/height; Android/SALES dùng nguyên baseTabBarStyle.
+    expect(INDEX_BLOCK).toContain("tabBarStyle,");
     expect(INDEX_BLOCK).not.toContain("tabBarStyle: { display:");
-    // Web vẫn ẩn tab bar ở màn index (sidebar riêng), native giữ nguyên.
-    expect(INDEX_BLOCK).toContain('display: "none"');
-    expect(INDEX_BLOCK).toContain('Platform.OS === "web"');
+    expect(TAB_LAYOUT_SRC).toContain('const windowsAdmin = Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin;');
+    expect(TAB_LAYOUT_SRC).toContain("{ ...baseTabBarStyle, display: \"none\" as const }");
   });
 
-  it("không màn nào khác đặt tabBarStyle riêng (chỉ index được phép, và đã spread)", () => {
-    // Đếm số lần `tabBarStyle:` xuất hiện trong file: chỉ 2 chỗ — khai
-    // báo const dùng chung không tính (đó là `const tabBarStyle =`),
-    // còn lại là screenOptions (shorthand `tabBarStyle,` — không có dấu
-    // hai chấm) và màn index (1 lần). Màn sales/repairs/transactions/
-    // orders/cashbook không được đặt tabBarStyle riêng.
+  it("không màn nào đặt tabBarStyle riêng", () => {
     const occurrences = TAB_LAYOUT_SRC.match(/tabBarStyle:/g) ?? [];
-    expect(occurrences).toHaveLength(1);
-    expect(INDEX_BLOCK).toContain("tabBarStyle:");
+    expect(occurrences).toHaveLength(0);
+    expect(INDEX_BLOCK).toContain("tabBarStyle,");
   });
 
   it("màu tint tab vẫn theo theme (tab chọn tím, tab thường mờ)", () => {

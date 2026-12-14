@@ -68,14 +68,13 @@ const PALETTE_MAPPING = [
 ];
 
 describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
-  it("index.tsx: nhánh web (VC42) giữ nguyên, nhánh native render DashboardAndroid", () => {
-    // Nhánh web byte-identical (gate + DashboardWeb + yearChart 12 cột).
+  it("index.tsx: nhánh web demo mới, nhánh native render DashboardAndroid", () => {
+    // Nhánh web theo demo tổng hợp mới 14/12 (DashboardWeb 2+3 KPI).
     expect(INDEX_SRC).toContain('Platform.OS === "web"');
     expect(INDEX_SRC).toContain("DashboardWeb");
     expect(INDEX_SRC).toContain('from "@/components/dashboard-web"');
-    expect(INDEX_SRC).toContain("yearChart={yearChart}");
-    expect(INDEX_SRC).toContain('month: "all"');
-    expect(INDEX_SRC).toContain("reconciled={cashbookCheck?.reconciled");
+    expect(INDEX_SRC).toContain("<DashboardWeb dash={dash} loading={loading} />");
+    expect(INDEX_SRC).not.toContain("yearChart");
     // Nhánh native: component riêng, nhận đúng dữ liệu đã tính.
     expect(INDEX_SRC).toContain("DashboardAndroid");
     expect(INDEX_SRC).toContain('from "@/components/dashboard-android"');

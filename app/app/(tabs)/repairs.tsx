@@ -1493,7 +1493,7 @@ export default function RepairsScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 16, paddingBottom: 32, gap: 12 },
-  containerWide: { maxWidth: 1120, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
+  containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   refreshStrip: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, padding: 9 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 },
   pageTitle: { fontSize: 22, fontWeight: "800" },

@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -49,6 +50,7 @@ export default function CustomersScreen() {
   const params = useLocalSearchParams<{ action?: string }>();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  const isWindows = Platform.OS === "web" && width >= 700;
   const { dataset, addOrderPayment, addTicketPayment, notify, syncing } = useStore();
 
   const [query, setQuery] = useState("");
@@ -220,16 +222,18 @@ export default function CustomersScreen() {
   const collectItems = collectCustomer ? (debtItemsByCustomer.get(collectCustomer.key) ?? []) : [];
 
   return (
-    <WindowsShell active="khach" onAction={() => { setAddError(""); setAddOpen(true); }}>
+    <WindowsShell active="khach">
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
         <View style={styles.headerRow}>
-          <Pressable onPress={() => router.back()} style={[styles.backBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-            <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
-          </Pressable>
+          {!isWindows ? (
+            <Pressable onPress={() => router.back()} style={[styles.backBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+              <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
+            </Pressable>
+          ) : null}
           <View style={{ flex: 1 }}>
-            <Text style={[styles.pageTitle, { color: colors.foreground }]}>Khách hàng &amp; Công nợ</Text>
+            <Text style={[isWindows ? styles.pageTitleWindows : styles.pageTitle, { color: colors.foreground }]}>Khách hàng &amp; Công nợ</Text>
             <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>
               Ưu tiên khách đang nợ lên đầu để theo dõi và thu công nợ nhanh
             </Text>
@@ -243,6 +247,8 @@ export default function CustomersScreen() {
           </Pressable>
         </View>
 
+        {!isWindows ? (
+          <>
         <View style={styles.kpiRow}>
           <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={styles.heroLbl}>TỔNG KHÁCH HÀNG</Text>
@@ -300,6 +306,64 @@ export default function CustomersScreen() {
           })}
         </View>
 
+          </>
+        ) : null}
+
+        {isWide ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: "100%" }} contentContainerStyle={{ flexGrow: 1 }}>
+            <View style={[styles.tableCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={[styles.tableHead, { backgroundColor: colors.surface2 }]}>
+                <Text style={[styles.th, styles.colCustomer, { color: colors.muted }]}>KHÁCH HÀNG</Text>
+                <Text style={[styles.th, styles.colTx, { color: colors.muted }]}>GIAO DỊCH</Text>
+                <Text style={[styles.th, styles.colMoney, { color: colors.muted }]}>TỔNG CHI</Text>
+                <Text style={[styles.th, styles.colMoney, { color: colors.muted }]}>CÒN NỢ</Text>
+                <Text style={[styles.th, styles.colAction, { color: colors.muted }]}>THAO TÁC</Text>
+              </View>
+              {filtered.length === 0 ? (
+                <Text style={[styles.empty, { color: colors.muted }]}>Không tìm thấy khách hàng.</Text>
+              ) : (
+                filtered.map((c) => {
+                  const open = expandedKey === c.key;
+                  return (
+                    <View key={c.key}>
+                      <Pressable onPress={() => setExpandedKey(open ? null : c.key)} style={[styles.tableRow, { borderTopColor: colors.border }]}>
+                        <View style={styles.colCustomer}>
+                          <Text style={[styles.cellStrong, { color: colors.foreground }]}>{c.name}</Text>
+                          <Text style={[styles.cellSub, { color: colors.muted }]}>{c.phone || "Không có SĐT"}</Text>
+                        </View>
+                        <View style={styles.colTx}>
+                          <Text style={[styles.cell, { color: colors.foreground }]}>{c.purchaseCount} giao dịch</Text>
+                          <Text style={[styles.cellSub, { color: colors.muted }]}>Gần nhất {formatDisplayDate(c.lastDate)}</Text>
+                        </View>
+                        <Text style={[styles.cellMoney, styles.colMoney, { color: colors.success }]}>{formatVnd(c.totalPaid)}</Text>
+                        <Text style={[styles.cellMoney, styles.colMoney, { color: c.debt > 0 ? colors.error : colors.muted }]}>{formatVnd(c.debt)}</Text>
+                        <View style={styles.colAction}>
+                          {c.debt > 0 ? (
+                            <Pressable testID={`collect-debt-${c.key}`} onPress={() => openCollect(c)} style={[styles.collectBtn, { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder }]}>
+                              <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "800" }}>Thu nợ</Text>
+                            </Pressable>
+                          ) : (
+                            <Text style={[styles.cellSub, { color: colors.muted }]}>Không nợ</Text>
+                          )}
+                        </View>
+                      </Pressable>
+                      {open && c.lines.length > 0 ? (
+                        <View style={[styles.historyBox, { backgroundColor: colors.background, borderColor: colors.border, marginHorizontal: 14, marginBottom: 10 }]}>
+                          {c.lines.map((line) => (
+                            <View key={line.id} style={styles.historyRow}>
+                              <Text style={[styles.historyText, { color: colors.foreground }]}>{formatDisplayDate(line.date)} · {line.label}</Text>
+                              <Text style={[styles.historyAmt, { color: colors.foreground }]}>{formatVnd(line.amount)}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })
+              )}
+            </View>
+          </ScrollView>
+        ) : (
         <View style={styles.list}>
           {filtered.map((c) => {
             const open = expandedKey === c.key;
@@ -363,6 +427,7 @@ export default function CustomersScreen() {
             </Text>
           ) : null}
         </View>
+        )}
       </ScrollView>
 
       {/* Modal thu nợ tại màn Khách */}
@@ -495,7 +560,7 @@ export default function CustomersScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 16, paddingBottom: 32, gap: 12 },
-  containerWide: { maxWidth: 1120, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
+  containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 21, fontWeight: "800" },
@@ -510,6 +575,20 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 14 },
   filterChip: { paddingHorizontal: 12, height: 42, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   list: { gap: 10 },
+  pageTitleWindows: { fontSize: 17, fontWeight: "800" },
+  tableCard: { flex: 1, minWidth: 860, borderWidth: 1, borderRadius: 16, overflow: "hidden" },
+  tableHead: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10 },
+  tableRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1 },
+  th: { fontSize: 10.5, fontWeight: "800", textTransform: "uppercase" },
+  cell: { fontSize: 13 },
+  cellStrong: { fontSize: 13, fontWeight: "700" },
+  cellSub: { fontSize: 11, marginTop: 2 },
+  cellMoney: { fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  empty: { fontSize: 13, padding: 16 },
+  colCustomer: { flex: 1, minWidth: 220 },
+  colTx: { width: 170 },
+  colMoney: { width: 140 },
+  colAction: { width: 110, alignItems: "flex-start" },
   card: { borderWidth: 1, borderRadius: 12, padding: 13, gap: 10 },
   cardTop: { flexDirection: "row", justifyContent: "space-between", gap: 10 },
   name: { fontSize: 15, fontWeight: "700" },

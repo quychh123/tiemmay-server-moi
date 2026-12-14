@@ -1,5 +1,5 @@
 import { Tabs, usePathname } from "expo-router";
-import { Platform, View } from "react-native";
+import { Platform, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol } from "@/components/ui/icon-symbol";
@@ -11,6 +11,7 @@ import { WindowsShell, type WindowsShellActive } from "@/components/windows-main
 export default function TabLayout() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const bottomPadding = Platform.OS === "web" ? 10 : Math.max(insets.bottom, 8);
   const tabBarHeight = 60 + bottomPadding;
   // tabBarStyle DÙNG CHUNG cho navigator + màn index: React Navigation
@@ -24,7 +25,7 @@ export default function TabLayout() {
   // tabBarStyle) nhưng nền trắng. Web không lộ vì tab bar màn index bị
   // display:none nên probe chỉ đo được các màn khác (nơi screenOptions
   // còn nguyên) — probe web 29/29 PASS mà máy thật vẫn trắng.
-  const tabBarStyle = {
+  const baseTabBarStyle = {
     paddingTop: 8,
     paddingBottom: bottomPadding,
     height: tabBarHeight,
@@ -39,21 +40,24 @@ export default function TabLayout() {
   // Chưa đọc xong role thì hiện đủ tab để ADMIN không bị lóe mất tab.
   const { isAdmin, roleLoaded } = useIsAdmin();
   const pathname = usePathname();
-  // Đợt 3 tab Windows 14/12: Giao dịch gồm cả Đơn hàng/Sổ quỹ; các tab
-  // Tổng quan/Bán nhanh/Sửa chữa giữ nguyên, header chỉ thêm đường vào thẳng.
-  const shellActive: WindowsShellActive = pathname.includes("orders")
-    ? "donhang"
-    : pathname.includes("transactions") || pathname.includes("cashbook")
+  // Windows demo mới 14/12: sidebar 7 mục thay điều hướng cũ. Đơn hàng/
+  // Sổ quỹ thuộc mục Giao dịch; Sửa chữa dẫn vào phiếu thật; Bán nhanh giữ
+  // nguyên nội dung POS, chỉ còn sidebar để quay lại các màn Windows.
+  const shellActive: WindowsShellActive =
+    pathname.includes("transactions") || pathname.includes("orders") || pathname.includes("cashbook")
       ? "giaodich"
-      : pathname.includes("sales") || pathname.includes("repairs")
-        ? null
-        : "dashboard";
-  const showShellSidebar = shellActive !== null;
+      : pathname.includes("repairs")
+        ? "suachua"
+        : pathname.includes("sales")
+          ? null
+          : "dashboard";
   const hideAdminTab = roleLoaded && !isAdmin;
+  const windowsAdmin = Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin;
+  const tabBarStyle = windowsAdmin ? { ...baseTabBarStyle, display: "none" as const } : baseTabBarStyle;
 
   return (
     <CounterModeProvider>
-      <WindowsShell active={shellActive} showSidebar={showShellSidebar}>
+      <WindowsShell active={shellActive} showPeriod={!pathname.includes("sales")}>
       <Tabs
         screenOptions={{
         tabBarActiveTintColor: colors.primary,
@@ -81,14 +85,7 @@ export default function TabLayout() {
           href: hideAdminTab ? null : undefined,
           title: "Tổng quan",
           tabBarIcon: ({ color }) => <IconSymbol size={23} name="house.fill" color={color} />,
-          // Web (Windows, Finance 5.0): Dashboard đã có sidebar riêng nên
-          // ẩn thanh tab dưới ở màn này để khỏi trùng điều hướng. Chỉ ẩn ở
-          // màn index (sidebar chỉ có ở Dashboard); các màn khác trên web
-          // vẫn dùng tab bar để điều hướng. Android giữ tab như cũ.
-          // PHẢI spread tabBarStyle chung (xem chú thích ở trên): đặt
-          // { display: ... } riêng sẽ thay hẳn style navigator, mất nền.
-          tabBarStyle:
-            Platform.OS === "web" ? { ...tabBarStyle, display: "none" } : tabBarStyle,
+          tabBarStyle,
         }}
       />
       <Tabs.Screen

@@ -40,19 +40,20 @@ import {
 export const MODES_EQUAL_NOTE =
   "Tháng này 2 chế độ giống nhau vì chưa có khoản thu lệch tháng.";
 
-/** So 6 số trên thẻ tóm tắt (không so debtTotal: nợ toàn thời gian, không phụ thuộc kỳ). */
+/** So 7 số trên thẻ tóm tắt (không so debtTotal: nợ toàn thời gian, không phụ thuộc kỳ). */
 export function cashbookModeSummariesEqual(a: CashbookSummary, b: CashbookSummary): boolean {
   return (
     a.openingBalance === b.openingBalance &&
     a.thu === b.thu &&
     a.chiCash === b.chiCash &&
+    a.chiTienLe === b.chiTienLe &&
     a.endBalance === b.endBalance &&
     a.vonBan === b.vonBan &&
     a.profitNet === b.profitNet
   );
 }
 
-/** Cổng hiện ghi chú: kỳ 1 tháng cụ thể + 2 mode giống hệt 6 số. */
+/** Cổng hiện ghi chú: kỳ 1 tháng cụ thể + 2 mode giống hệt 7 số. */
 export function shouldShowModesEqualNote(
   period: PeriodFilter,
   a: CashbookSummary,
@@ -138,7 +139,7 @@ export default function CashbookScreen() {
       ).length
     : 0;
 
-  // Summary của mode còn lại — chỉ để so 6 số với mode đang bật, không đổi
+  // Summary của mode còn lại — chỉ để so 7 số với mode đang bật, không đổi
   // summary hiển thị (vẫn chọn theo cashbookMode).
   const otherModeSummary = useMemo(() => {
     if (!dataset) return null;
@@ -288,6 +289,12 @@ export default function CashbookScreen() {
                 <View style={styles.heroCell}>
                   <Text style={styles.heroLbl}>THU CHUYỂN KHOẢN</Text>
                   <Text style={[styles.heroVal, { color: colors.success }]}>+{formatVnd(summary.thuTransfer)}</Text>
+                </View>
+                <View style={styles.heroCell}>
+                  <Text style={styles.heroLbl}>CHI TIỀN LẺ</Text>
+                  <Text testID="cashbook-chi-tien-le" style={[styles.heroVal, { color: colors.error }]}>
+                    {summary.chiTienLe > 0 ? `−${formatVnd(summary.chiTienLe)}` : formatVnd(0)}
+                  </Text>
                 </View>
               </View>
 
@@ -624,7 +631,7 @@ export default function CashbookScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 16, paddingBottom: 32, gap: 12 },
-  containerWide: { maxWidth: 1120, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
+  containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   pageTitle: { fontSize: 22, fontWeight: "800" },
   primaryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10 },

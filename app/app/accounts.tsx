@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -59,6 +60,7 @@ export default function AccountsScreen() {
   const utils = trpc.useUtils();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  const isWindows = Platform.OS === "web" && width >= 700;
 
   const [me, setMe] = useState<Auth.InternalUser | null>(null);
   useEffect(() => {
@@ -187,13 +189,15 @@ export default function AccountsScreen() {
       <ScreenContainer>
         <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
           <View style={styles.headerRow}>
-            <Pressable
-              onPress={() => router.back()}
-              style={[styles.backBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
-            >
-              <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
-            </Pressable>
-            <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Tài khoản & Phân quyền</Text>
+            {!isWindows ? (
+              <Pressable
+                onPress={() => router.back()}
+                style={[styles.backBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
+              >
+                <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
+              </Pressable>
+            ) : null}
+            <Text style={[isWindows ? styles.pageTitleWindows : styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Tài khoản & Phân quyền</Text>
           </View>
           <Text style={{ color: colors.muted, fontSize: 13 }}>
             Quản lý tài khoản đăng nhập và vai trò ADMIN / SALES
@@ -435,11 +439,12 @@ export default function AccountsScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 16, paddingBottom: 32, gap: 14 },
-  containerWide: { maxWidth: 960, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
+  containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 21, fontWeight: "800" },
-  panel: { borderWidth: 1, borderRadius: 14, padding: 15, gap: 12 },
+  pageTitleWindows: { fontSize: 17, fontWeight: "800" },
+  panel: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, gap: 12 },
   sectionTitle: { fontSize: 15, fontWeight: "800" },
   textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },
   twoCol: { flexDirection: "row", gap: 8 },

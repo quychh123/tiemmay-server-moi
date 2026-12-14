@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -42,6 +43,7 @@ export default function InventoryScreen() {
   const params = useLocalSearchParams<{ action?: string }>();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  const isWindows = Platform.OS === "web" && width >= 700;
   const { dataset, syncing, upsertProduct, deleteProduct, notify } = useStore();
 
   const [query, setQuery] = useState("");
@@ -272,35 +274,57 @@ export default function InventoryScreen() {
   // Kho chứa giá vốn/lời dự kiến từng món nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
   return (
     <AdminOnlyGate>
-    <WindowsShell active="kho" onAction={openNew}>
+    <WindowsShell active="kho">
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
         <View style={styles.headerRow}>
-          <Pressable onPress={() => router.back()} style={[styles.backBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-            <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
-          </Pressable>
-          <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Kho hàng</Text>
+          {!isWindows ? (
+            <Pressable onPress={() => router.back()} style={[styles.backBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+              <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
+            </Pressable>
+          ) : null}
+          <View style={{ flex: 1 }}>
+            <Text style={[isWindows ? styles.pageTitleWindows : styles.pageTitle, { color: colors.foreground }]}>Kho hàng</Text>
+            {isWindows ? <Text style={[styles.pageSub, { color: colors.muted }]}>Quản lý tồn kho, SKU tự điền và nhập hàng</Text> : null}
+          </View>
           <Pressable onPress={openNew} style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
             <IconSymbol name="plus" size={16} color="#FFFFFF" />
             <Text style={styles.primaryBtnText}>+ Nhập hàng (Tự điền SKU)</Text>
           </Pressable>
         </View>
 
-        <View style={[styles.summaryBar, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.sumLbl}>VỐN TỒN KHO</Text>
-            <Text style={styles.sumVal}>{formatVnd(totals.stockCost)}</Text>
+        {isWindows ? (
+          <View style={styles.kpiRow}>
+            <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={[styles.kpiLabel, { color: colors.muted }]}>Tổng vốn tồn kho</Text>
+              <Text testID="inventory-stock-cost" style={[styles.kpiVal, { color: colors.foreground }]}>{formatVnd(totals.stockCost)}</Text>
+            </View>
+            <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={[styles.kpiLabel, { color: colors.muted }]}>Giá trị bán dự kiến</Text>
+              <Text testID="inventory-stock-retail" style={[styles.kpiVal, { color: colors.primary }]}>{formatVnd(totals.stockRetail)}</Text>
+            </View>
+            <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Text style={[styles.kpiLabel, { color: colors.muted }]}>Mặt hàng hiển thị</Text>
+              <Text testID="inventory-visible-count" style={[styles.kpiVal, { color: colors.foreground }]}>{products.length}</Text>
+            </View>
           </View>
-          <View style={{ flex: 1, alignItems: "center" }}>
-            <Text style={styles.sumLbl}>LỢI NHUẬN DỰ KIẾN</Text>
-            <Text style={[styles.sumVal, { color: colors.success }]}>+{formatVnd(Math.max(0, totals.stockRetail - totals.stockCost))}</Text>
+        ) : (
+          <View style={[styles.summaryBar, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.sumLbl}>VỐN TỒN KHO</Text>
+              <Text style={styles.sumVal}>{formatVnd(totals.stockCost)}</Text>
+            </View>
+            <View style={{ flex: 1, alignItems: "center" }}>
+              <Text style={styles.sumLbl}>LỢI NHUẬN DỰ KIẾN</Text>
+              <Text style={[styles.sumVal, { color: colors.success }]}>+{formatVnd(Math.max(0, totals.stockRetail - totals.stockCost))}</Text>
+            </View>
+            <View style={{ flex: 1, alignItems: "flex-end" }}>
+              <Text style={styles.sumLbl}>MẶT HÀNG ĐANG HIỂN THỊ</Text>
+              <Text style={[styles.sumVal, { color: colors.primary }]}>{products.length}</Text>
+            </View>
           </View>
-          <View style={{ flex: 1, alignItems: "flex-end" }}>
-            <Text style={styles.sumLbl}>MẶT HÀNG ĐANG HIỂN THỊ</Text>
-            <Text style={[styles.sumVal, { color: colors.primary }]}>{products.length}</Text>
-          </View>
-        </View>
+        )}
 
         <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <IconSymbol name="magnifyingglass" size={18} color={colors.muted} />
@@ -350,6 +374,49 @@ export default function InventoryScreen() {
           })}
         </ScrollView>
 
+        {isWide ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: "100%" }} contentContainerStyle={{ flexGrow: 1 }}>
+            <View style={[styles.tableCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={[styles.tableHead, { backgroundColor: colors.surface2 }]}>
+                <Text style={[styles.th, styles.colProduct, { color: colors.muted }]}>SẢN PHẨM / MÃ</Text>
+                <Text style={[styles.th, styles.colKind, { color: colors.muted }]}>DANH MỤC</Text>
+                <Text style={[styles.th, styles.colMoney, { color: colors.muted }]}>GIÁ GỐC</Text>
+                <Text style={[styles.th, styles.colMoney, { color: colors.muted }]}>GIÁ BÁN</Text>
+                <Text style={[styles.th, styles.colMoney, { color: colors.muted }]}>LÃI DỰ KIẾN</Text>
+                <Text style={[styles.th, styles.colStock, { color: colors.muted }]}>TỒN KHO</Text>
+                <Text style={[styles.th, styles.colAction, { color: colors.muted }]}>THAO TÁC</Text>
+              </View>
+              {products.length === 0 ? (
+                <Text style={[styles.empty, { color: colors.muted }]}>Không có mặt hàng nào khớp tìm kiếm / danh mục.</Text>
+              ) : (
+                products.map((p) => {
+                  const uCost = productUnitCost(p);
+                  const margin = p.price - uCost;
+                  return (
+                    <Pressable key={p.id} onPress={() => openEdit(p)} style={[styles.tableRow, { borderTopColor: colors.border }]}>
+                      <View style={styles.colProduct}>
+                        <Text style={[styles.cellStrong, { color: colors.foreground }]}>{p.name}</Text>
+                        <Text numberOfLines={2} style={[styles.cellSub, { color: colors.muted }]}>{p.sku}{p.model ? ` · ${p.model}` : ""}{p.imei ? ` · IMEI ${p.imei}` : ""}</Text>
+                      </View>
+                      <Text style={[styles.cell, styles.colKind, { color: colors.foreground }]}>{PRODUCT_KIND_LABELS[p.kind]}</Text>
+                      <Text style={[styles.cellMoney, styles.colMoney, { color: colors.foreground }]}>{formatVnd(uCost)}</Text>
+                      <Text style={[styles.cellMoney, styles.colMoney, { color: colors.primary }]}>{formatVnd(p.price)}</Text>
+                      <Text style={[styles.cellMoney, styles.colMoney, { color: margin >= 0 ? colors.success : colors.error }]}>{formatVnd(margin)}</Text>
+                      <Text style={[styles.cellMoney, styles.colStock, { color: p.status === "da_ban" ? colors.muted : p.qty > 0 ? colors.success : colors.error }]}>
+                        {p.status === "da_ban" ? "Đã bán" : p.qty}
+                      </Text>
+                      <View style={styles.colAction}>
+                        <Pressable testID={`restock-${p.id}`} onPress={() => openRestock(p)} style={[styles.restockBtn, { borderColor: colors.selectedBorder, backgroundColor: colors.selectedBg }]}>
+                          <Text style={{ color: colors.primary, fontSize: 11, fontWeight: "700" }}>+ Nhập thêm</Text>
+                        </Pressable>
+                      </View>
+                    </Pressable>
+                  );
+                })
+              )}
+            </View>
+          </ScrollView>
+        ) : (
         <View style={styles.list}>
           {products.map((p) => {
             const uCost = productUnitCost(p);
@@ -418,6 +485,7 @@ export default function InventoryScreen() {
             );
           })}
         </View>
+        )}
       </ScrollView>
 
       <Modal visible={editorOpen} transparent animationType="fade" onRequestClose={() => setEditorOpen(false)}>
@@ -606,7 +674,7 @@ export default function InventoryScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 16, paddingBottom: 32, gap: 12 },
-  containerWide: { maxWidth: 1120, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
+  containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 21, fontWeight: "800" },
@@ -621,6 +689,26 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   chipText: { fontSize: 12, fontWeight: "600" },
   list: { gap: 10 },
+  pageTitleWindows: { fontSize: 17, fontWeight: "800" },
+  pageSub: { fontSize: 12, marginTop: 2 },
+  kpiRow: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  kpiCard: { flex: 1, minWidth: 200, borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15 },
+  kpiLabel: { fontSize: 12, fontWeight: "600" },
+  kpiVal: { fontSize: 16, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
+  tableCard: { flex: 1, minWidth: 900, borderWidth: 1, borderRadius: 16, overflow: "hidden" },
+  tableHead: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10 },
+  tableRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1 },
+  th: { fontSize: 10.5, fontWeight: "800", textTransform: "uppercase" },
+  cell: { fontSize: 13 },
+  cellStrong: { fontSize: 13, fontWeight: "700" },
+  cellSub: { fontSize: 11, marginTop: 2 },
+  cellMoney: { fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  empty: { fontSize: 13, padding: 16 },
+  colProduct: { flex: 1, minWidth: 230, paddingRight: 12 },
+  colKind: { width: 120 },
+  colMoney: { width: 115 },
+  colStock: { width: 80 },
+  colAction: { width: 110, alignItems: "flex-start" },
   card: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 12, padding: 13, gap: 10 },
   prodName: { fontSize: 14, fontWeight: "700" },
   prodMeta: { fontSize: 12 },

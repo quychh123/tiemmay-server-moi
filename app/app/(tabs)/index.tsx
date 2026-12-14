@@ -26,39 +26,11 @@ export default function DashboardScreen() {
     [dataset],
   );
 
-  // Chart Dashboard web (Finance 5.0, mẫu HTML 12/12): LUÔN 12 cột tháng
-  // của năm đang chọn — dùng đúng nguồn số tháng của kỳ "Cả năm" (cùng hàm
-  // computeOperatingFlowSummary, period month "all"), không dùng cột ngày
-  // khi chọn tháng cụ thể. Chỉ Dashboard web dùng (prop yearChart); nhánh
-  // native không đụng (không đọc yearChart).
-  const yearFlow = useMemo(() => {
-    if (!dataset) return null;
-    return computeOperatingFlowSummary(dataset.products, dataset.orders, dataset.tickets, dataset.cash, {
-      ...period,
-      month: "all",
-    });
-  }, [dataset, period]);
-  const yearChart = yearFlow?.dashboard?.chart ?? [];
-
-  // Web (Windows, Finance 5.0 — mẫu anh gửi 12/12): Dashboard mới có
-  // sidebar + hero + KPI + flow + chart + activity, số thật từ store.
-  // Đặt SAU mọi hook/memo để không đổi thứ tự hook; Android đi tiếp
-  // layout cũ bên dưới, không đụng.
+  // Web Windows áp nguyên demo tổng hợp mới 14/12; Android giữ DashboardAndroid.
   if (Platform.OS === "web") {
     return (
       <AdminOnlyGate>
-        <DashboardWeb
-          dash={dash}
-          yearChart={yearChart}
-          reconciled={cashbookCheck?.reconciled ?? false}
-          lowStockCount={flow?.totals.lowStockCount ?? 0}
-          lowStockItems={lowStockList}
-          refundedTotal={flow?.totals.refundedTotal ?? 0}
-          storeName={dataset?.storeName || "Tiệm Máy"}
-          loading={loading}
-          syncing={syncing}
-          refreshState={refreshState}
-        />
+        <DashboardWeb dash={dash} loading={loading} />
       </AdminOnlyGate>
     );
   }

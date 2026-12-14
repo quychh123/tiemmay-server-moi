@@ -3274,6 +3274,9 @@ export interface CashbookSummary {
   thuTransfer: number;
   /** Tổng chi tiền mặt/CK trong kỳ = Σ(entries.chi) */
   chiCash: number;
+  /** Chi tiền lẻ = tổng chi ghi tay (sourceType manual) trong kỳ, theo
+   * đúng chế độ tháng đang chọn; không gồm hoàn tiền/chi đơn/phiếu. */
+  chiTienLe: number;
   /** Tổng vốn hàng đã bán / sửa trong kỳ */
   vonBan: number;
   /** Tổng Gốc & Chi phí = chiCash + vonBan === Σ(entries.cost ?? 0) */
@@ -3319,6 +3322,7 @@ export function computeCashbookSummary(
   const thuCash = entries.filter((e) => e.method === "tien_mat").reduce((s, e) => s + e.thu, 0);
   const thuTransfer = entries.filter((e) => e.method === "chuyen_khoan").reduce((s, e) => s + e.thu, 0);
   const chiCash = entries.reduce((s, e) => s + e.chi, 0);
+  const chiTienLe = entries.reduce((s, e) => s + (e.sourceType === "manual" ? e.chi : 0), 0);
   const vonBan = entries.reduce((s, e) => s + (e.profit !== null && e.cost !== null ? e.cost : 0), 0);
   const tongGocVaChi = entries.reduce((s, e) => s + (e.cost ?? 0), 0);
   const profitGross = entries.reduce((s, e) => s + (e.profit ?? 0), 0);
@@ -3328,9 +3332,8 @@ export function computeCashbookSummary(
   const debtTotal = computeDebtSummary(orders, tickets, cash, period).totalDebt;
 
   // Kiểm chứng toán học tuyệt đối
-  const manualChi = entries.reduce((s, e) => s + (e.sourceType === "manual" ? e.chi : 0), 0);
   const reconciled =
-    tongGocVaChi === manualChi + vonBan &&
+    tongGocVaChi === chiTienLe + vonBan &&
     endBalance === openingBalance + thu - chiCash &&
     profitNet === profitGross - expenses;
 
@@ -3342,6 +3345,7 @@ export function computeCashbookSummary(
     thuCash,
     thuTransfer,
     chiCash,
+    chiTienLe,
     vonBan,
     tongGocVaChi,
     profitGross,
@@ -3351,6 +3355,83 @@ export function computeCashbookSummary(
     allTimeBalance,
     debtTotal,
     reconciled,
+  };
+}
+
+export interface TransactionsHubOrderRow {
+  key: string;
+  ref: string;
+  customerName: string;
+  customerPhone: string;
+  content: string;
+  originYmd: string;
+  total: number;
+  paid: number;
+  debt: number;
+  status: OrderStatus;
+}
+
+export interface TransactionsHubSummary {
+  orderCount: number;
+  cashCount: number;
+  total: number;
+  paid: number;
+  debt: number;
+  rows: TransactionsHubOrderRow[];
+}
+
+/**
+ * Số hub Giao dịch Windows: cùng tập dòng + cùng trường tiền màn Đơn hàng
+ * (đơn thật adjustedTotal/cardPaidAmount/debtAmount + dòng phiếu không đơn),
+ * lọc theo ngày gốc trong kỳ, bỏ hủy/hoàn đủ như chip "Tất cả" của Đơn hàng.
+ * Đếm Sổ quỹ lấy entries của computeCashbookSummary theo chế độ tháng chọn.
+ */
+export function summarizeTransactionsHub(
+  orders: readonly Order[],
+  tickets: readonly RepairTicket[],
+  cash: readonly CashEntry[],
+  period: PeriodFilter,
+  cashbookMode: CashbookMonthMode = "collect",
+): TransactionsHubSummary {
+  const rows: TransactionsHubOrderRow[] = [
+    ...orders.map((o) => {
+      const st = computeOrderPaymentState(o, cash);
+      return {
+        key: `order:${o.id}`,
+        ref: o.ref,
+        customerName: o.customerName,
+        customerPhone: o.customerPhone,
+        content: o.items.map((it) => it.name).join(", "),
+        originYmd: orderOriginYmd(o),
+        total: st.adjustedTotal,
+        paid: st.cardPaidAmount,
+        debt: st.debtAmount,
+        status: orderDisplayStatus(o, cash),
+      };
+    }),
+    ...buildTicketOnlyOrderRows(orders, tickets, cash).map((r) => ({
+      key: `ticket:${r.ticketId}`,
+      ref: r.ref,
+      customerName: r.customerName,
+      customerPhone: r.customerPhone,
+      content: r.itemName,
+      originYmd: r.originYmd,
+      total: r.total,
+      paid: r.paidTotal,
+      debt: r.balanceDue,
+      status: r.status,
+    })),
+  ]
+    .filter((r) => inPeriodYmd(r.originYmd, period))
+    .filter((r) => r.status !== "cancelled" && r.status !== "refunded")
+    .sort((a, b) => b.originYmd.localeCompare(a.originYmd) || b.key.localeCompare(a.key));
+  return {
+    orderCount: rows.length,
+    cashCount: computeCashbookSummary(orders, tickets, cash, period, cashbookMode).entries.length,
+    total: rows.reduce((s, r) => s + r.total, 0),
+    paid: rows.reduce((s, r) => s + r.paid, 0),
+    debt: rows.reduce((s, r) => s + r.debt, 0),
+    rows,
   };
 }
 

@@ -70,24 +70,13 @@ describe("tab Giao dịch (điều hướng)", () => {
     // Tổng quan vẫn chỉ ADMIN (ẩn với SALES khi đã đọc xong role).
     expect(LAYOUT_SRC).toContain("href: hideAdminTab ? null : undefined");
     expect(LAYOUT_SRC).toContain("useIsAdmin");
-    // Tab bar vẫn hiện trên web ở mọi màn TRỪ Dashboard (Finance 5.0,
-    // 12/12: Dashboard web đã có sidebar riêng nên ẩn tab dưới ở màn index
-    // để khỏi trùng điều hướng; các màn khác trên web vẫn dùng tab bar).
-    // display:none CHỈ được ở đúng 3 chỗ: tabBarItemStyle của 2 tab ẩn
-    // (orders + cashbook, xẹp slot trống, probe 12/12: 23/23 PASS — 2 lần
-    // `display: "none"`) và tabBarStyle của màn index (web thêm
-    // display:none vào style chung — 1 lần `display: "none"` nữa).
-    // (SỬA 12/12, fix-tabbar-trang-1212: màn index trước đây đặt
-    // `tabBarStyle: { display: ... }` RIÊNG — React Navigation gộp
-    // options bằng Object.assign nông nên nó THAY HẲN style navigator,
-    // mất backgroundColor, tab bar trắng trên Android thật sau 1937.
-    // Nay màn index spread tabBarStyle dùng chung + display:none trên
-    // web; chỗ index PHẢI gắn với Platform.OS === "web".)
+    // Windows ADMIN màn rộng dùng sidebar demo mới nên tab bar dưới ẩn;
+    // SALES/Android/màn hẹp giữ tab bar. display:none gồm 2 tab ẩn
+    // orders/cashbook + tabBarStyle Windows ADMIN.
     const indexBlock = LAYOUT_SRC.slice(LAYOUT_SRC.indexOf('name="index"'), LAYOUT_SRC.indexOf('name="sales"'));
-    expect(indexBlock).toContain("...tabBarStyle");
-    expect(indexBlock).toContain('display: "none"');
-    expect(indexBlock).toContain('Platform.OS === "web"');
-    expect(indexBlock).not.toContain("tabBarStyle: { display:");
+    expect(indexBlock).toContain("tabBarStyle,");
+    expect(LAYOUT_SRC).toContain('const windowsAdmin = Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin;');
+    expect(LAYOUT_SRC).toContain('display: "none" as const');
     expect(LAYOUT_SRC.match(/display:\s*"none"/g)?.length ?? 0).toBe(3);
   });
 });
@@ -103,26 +92,27 @@ describe("màn transactions (luật an toàn PROMPT)", () => {
     expect(TRANSACTIONS_SRC).not.toContain("CashbookScreen");
   });
 
-  it("dùng lại đúng component sẵn có, không công thức tiền", () => {
+  it("dùng lại component sẵn có + số hub từ lõi money-engine chung", () => {
     expect(TRANSACTIONS_SRC).toContain("PeriodBar");
     expect(TRANSACTIONS_SRC).toContain("ToastBanner");
     expect(TRANSACTIONS_SRC).toContain("RefreshLatestButton");
     expect(TRANSACTIONS_SRC).toContain("ScreenContainer");
     expect(TRANSACTIONS_SRC).toContain("onNativeRefresh={refreshState}");
-    // Không import gì từ money-engine: không sao chép công thức tiền.
-    expect(TRANSACTIONS_SRC).not.toContain("money-engine");
-    expect(TRANSACTIONS_SRC).not.toContain("computeCashbookSummary");
+    // Demo mới 14/12 có KPI hub: số phải từ helper lõi chung, không
+    // sao chép công thức tiền vào màn.
+    expect(TRANSACTIONS_SRC).toContain("summarizeTransactionsHub");
+    expect(TRANSACTIONS_SRC).toContain("computeCashbookSummary");
     expect(TRANSACTIONS_SRC).not.toContain("summarizeOrderPayment");
-    expect(TRANSACTIONS_SRC).not.toContain("formatVnd");
+    expect(TRANSACTIONS_SRC).toContain("formatVnd");
   });
 
-  it("KHÔNG làm 4 số tổng + panel gộp của mockup", () => {
-    expect(TRANSACTIONS_SRC).not.toContain("Tổng giá trị đơn");
-    expect(TRANSACTIONS_SRC).not.toContain("Đã thu thực tế");
-    expect(TRANSACTIONS_SRC).not.toContain("Còn phải thu");
-    expect(TRANSACTIONS_SRC).not.toContain("Số dư sổ quỹ");
-    expect(TRANSACTIONS_SRC).not.toContain("Đơn hàng gần đây");
-    expect(TRANSACTIONS_SRC).not.toContain("Sổ quỹ gần đây");
+  it("hub Windows demo mới: 2 thẻ số đếm + KPI đơn/Sổ quỹ + bảng đơn", () => {
+    for (const label of ["Mở Đơn hàng", "Đang mở", "Mở Sổ quỹ", "Tổng giá trị đơn", "Đã thu", "Còn nợ", "Chi tiền lẻ", "ĐƠN HÀNG", "THAO TÁC"]) {
+      expect(TRANSACTIONS_SRC).toContain(label);
+    }
+    expect(TRANSACTIONS_SRC).toContain('testID="transactions-order-count"');
+    expect(TRANSACTIONS_SRC).toContain('testID="transactions-cash-count"');
+    expect(TRANSACTIONS_SRC).toContain('"transactions-chi-tien-le"');
   });
 
   it("quyền qua useIsAdmin, Sổ quỹ chỉ hiện khi roleLoaded && isAdmin", () => {

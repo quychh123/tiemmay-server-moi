@@ -30,6 +30,7 @@ export default function BackupScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  const isWindows = Platform.OS === "web" && width >= 700;
   const { dataset, notify, refreshState } = useStore();
   // Quyền xem khối ADMIN-only (xuất/khôi phục/snapshot) — cùng mẫu
   // {isAdmin ? ... : null} như sales/orders/repairs. Xem trước thì mở
@@ -191,14 +192,16 @@ export default function BackupScreen() {
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
         <View style={styles.headerRow}>
-          <Pressable
-            onPress={() => router.back()}
-            style={[styles.backBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
-          >
-            <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
-          </Pressable>
+          {!isWindows ? (
+            <Pressable
+              onPress={() => router.back()}
+              style={[styles.backBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
+            >
+              <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
+            </Pressable>
+          ) : null}
           <View style={{ flex: 1 }}>
-            <Text style={[styles.pageTitle, { color: colors.foreground }]}>Sao lưu & Khôi phục</Text>
+            <Text style={[isWindows ? styles.pageTitleWindows : styles.pageTitle, { color: colors.foreground }]}>Sao lưu & Khôi phục</Text>
             <Text style={{ color: colors.muted, fontSize: 12 }}>
               Tương thích 100% chuẩn HQ-ENC v1 (PBKDF2-SHA256 + AES-256-GCM) · Chế độ Gộp KHÔNG đè dữ liệu
             </Text>
@@ -580,17 +583,18 @@ export default function BackupScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 16, paddingBottom: 36, gap: 14 },
-  containerWide: { maxWidth: 1080, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
+  containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 21, fontWeight: "800" },
-  heroCard: { borderRadius: 14, padding: 16, gap: 10 },
+  pageTitleWindows: { fontSize: 17, fontWeight: "800" },
+  heroCard: { borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, gap: 10 },
   heroTitle: { color: SchemeColors.light.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.7 },
   countRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   countItem: { flex: 1, alignItems: "center" },
   countVal: { color: SchemeColors.light.foreground, fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
   countLbl: { color: SchemeColors.light.muted, fontSize: 11, marginTop: 2 },
-  panel: { borderWidth: 1, borderRadius: 14, padding: 15, gap: 12 },
+  panel: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, gap: 12 },
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   sectionTitle: { fontSize: 15, fontWeight: "800", flex: 1 },
   filePickerRow: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
