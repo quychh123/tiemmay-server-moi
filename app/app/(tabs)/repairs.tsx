@@ -720,9 +720,13 @@ export default function RepairsScreen() {
   }
 
   return (
-    <ScreenContainer>
+    <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
+        {/* Dọn sót cũ Android 14/12: thẻ Phiên bản/Cập nhật + Nhân viên
+            quầy gom vào Hệ thống; điện thoại theo demo (thẻ Phiếu sửa
+            chữa đầu màn). Windows giữ thẻ cũ. */}
+        {!isPhone ? (
         <View style={[styles.refreshStrip, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "800" }}>Phiên bản ứng dụng</Text>
@@ -736,6 +740,7 @@ export default function RepairsScreen() {
             onNativeRefresh={refreshState}
           />
         </View>
+        ) : null}
         <View
           style={[
             styles.headerRow,
@@ -759,7 +764,7 @@ export default function RepairsScreen() {
           </View>
           {/* Quyền cũ POST /api/tickets (server.js:3358): nhân viên được
               tạo phiếu — nút Thêm phiếu hiện cho cả SALES lẫn ADMIN. */}
-          <CounterModeToggle />
+          {!isPhone ? <CounterModeToggle /> : null}
           <Pressable onPress={openCreateModal} style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
             <IconSymbol name="plus" size={16} color="#FFFFFF" />
             <Text style={styles.primaryBtnText}>{isPhone ? "+ Thêm phiếu" : "Thêm phiếu"}</Text>
@@ -788,7 +793,7 @@ export default function RepairsScreen() {
         ) : null}
 
         {/* Đợt v2.0 (lọc Tháng/Tuần): phiếu lọc theo kỳ (ngày tiếp nhận). */}
-        <PeriodBar />
+        {!isPhone ? <PeriodBar /> : null}
 
         <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <IconSymbol name="magnifyingglass" size={18} color={colors.muted} />

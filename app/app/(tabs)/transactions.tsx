@@ -345,14 +345,20 @@ export default function TransactionsScreen() {
   const isWindows = Platform.OS === "web" && width >= 700;
 
   return (
-    <ScreenContainer>
+    <ScreenContainer edges={["left", "right"]}>
       <ErrorBoundary fallback={null}>
         <ToastBanner />
       </ErrorBoundary>
       <ScrollView contentContainerStyle={[styles.container, isWindows && styles.containerWindows]}>
+        {/* Dọn sót cũ Android 14/12: điện thoại theo demo Giao dịch
+            (segment Đơn/Sổ ngay đầu màn) — bỏ tiêu đề cũ + nút Cập
+            nhật/+ Tạo đơn/+ Thu Chi rải ở đây (+ Tạo đơn = tab Bán
+            nhanh, thu/chi = nút trong Sổ quỹ, Cập nhật ở Hệ thống).
+            Windows giữ hàng cũ. */}
+        {isWindows ? (
         <View style={styles.headerRow}>
-          <View style={{ flex: 1, minWidth: isWindows ? 0 : 170 }}>
-            <Text style={[isWindows ? styles.titleWindows : styles.title, { color: colors.foreground }]}>Giao dịch</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.titleWindows, { color: colors.foreground }]}>Giao dịch</Text>
             <Text style={[styles.subtitle, { color: colors.muted }]}>Đơn hàng và dòng tiền trong cùng một khu vực</Text>
           </View>
           <ErrorBoundary fallback={null}>
@@ -367,10 +373,13 @@ export default function TransactionsScreen() {
             </ErrorBoundary>
           ) : null}
         </View>
+        ) : null}
 
-        <ErrorBoundary fallback={null}>
-          <PeriodBar />
-        </ErrorBoundary>
+        {isWindows ? (
+          <ErrorBoundary fallback={null}>
+            <PeriodBar />
+          </ErrorBoundary>
+        ) : null}
 
         <ErrorBoundary fallback={null}>
           <TransactionsHubSummary showCashbook={showCashbook} phone={!isWindows} />

@@ -1158,7 +1158,7 @@ export default function SalesScreen() {
   );
 
   return (
-    <ScreenContainer>
+    <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
       <ScrollView
         contentContainerStyle={[
@@ -1167,6 +1167,11 @@ export default function SalesScreen() {
           !isWide && cartQtyCount > 0 && { paddingBottom: 100 },
         ]}
       >
+        {/* Dọn sót cũ Android 14/12: điện thoại theo demo POS (segment
+            1. Chọn hàng / 2. Giỏ ngay đầu màn) — bỏ tiêu đề cũ + nút
+            Cập nhật/Sao lưu/Nhân viên quầy rải ở đây, đã gom vào Hệ
+            thống. Windows màn rộng giữ hàng cũ. */}
+        {isWide ? (
         <View style={styles.rowBetween}>
           <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Bán hàng nhanh</Text>
           <RefreshLatestButton
@@ -1199,6 +1204,7 @@ export default function SalesScreen() {
           </Pressable>
           <CounterModeToggle />
         </View>
+        ) : null}
 
         {/* Thanh chuyển 2 bước gọn gàng trên màn hình dọc Android */}
         {!isWide ? (

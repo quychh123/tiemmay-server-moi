@@ -1,22 +1,33 @@
 import { useRouter } from "expo-router";
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { AdminOnlyGate } from "@/components/admin-only-gate";
-import { AndroidHeader } from "@/components/android-shell";
+import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
+import { CounterModeToggle } from "@/components/counter-mode-toggle";
+import { useAuthSession } from "@/components/internal-auth-gate";
 import { ToastBanner } from "@/components/period-bar";
+import { RefreshLatestButton } from "@/components/refresh-latest-button";
+import { useIsAdmin } from "@/hooks/use-is-admin";
+import { APP_CODE_VERSION } from "@/lib/app-updates";
+import { useStore } from "@/lib/store-provider";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { WindowsShell } from "@/components/windows-main-tabs";
 import { useColors } from "@/hooks/use-colors";
 
 /**
- * Hệ thống (demo Android 14/12): hub dẫn vào Sao lưu mã hóa / Tài khoản
- * & STK / Đối chiếu số liệu thật. Demo chỉ có snapshot giả + JSON trần +
- * tài khoản tĩnh — không chép, giữ nguyên từng màn và quyền ADMIN.
+ * Hệ thống (demo Android 14/12 + dọn sót cũ): hub dẫn vào Sao lưu mã hóa
+ * / Tài khoản & STK / Đối chiếu số liệu thật (ADMIN), đồng thời là nơi
+ * DUY NHẤT trên điện thoại chứa Đổi tài khoản / Đăng xuất / Cập nhật
+ * phiên bản / Nhân viên quầy — các nút này trước rải ở thanh trên cùng
+ * và từng màn, chồng áo demo. SALES vào được phần phiên + cập nhật +
+ * sao lưu của mình, không thấy mục ADMIN.
  */
 export default function SystemScreen() {
   const colors = useColors();
   const router = useRouter();
+  const { isAdmin, roleLoaded } = useIsAdmin();
+  const session = useAuthSession();
+  const { syncing, refreshState } = useStore();
 
   const items: Array<{
     key: string;
@@ -48,11 +59,13 @@ export default function SystemScreen() {
     },
   ];
 
+  const visibleItems = items.filter((item) => isAdmin || item.key === "saoluu");
+
   return (
-    <AdminOnlyGate>
       <WindowsShell active={null} showPeriod={false}>
         <AndroidHeader />
-        <ScreenContainer>
+        <AndroidPeriodBar />
+        <ScreenContainer edges={["left", "right"]}>
           <ToastBanner />
           <ScrollView contentContainerStyle={styles.container}>
             <View style={styles.headerRow}>
@@ -70,7 +83,58 @@ export default function SystemScreen() {
               </View>
             </View>
 
-            {items.map((item) => (
+            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: "column", alignItems: "stretch" }]}>
+              <Text style={[styles.cardTitle, { color: colors.foreground }]}>
+                {session.user ? `${session.user.displayName} · ${session.user.role}` : "Tài khoản"}
+              </Text>
+              <Text style={[styles.cardSub, { color: colors.muted }]}>
+                {session.user ? session.user.username : ""}
+              </Text>
+              <View style={styles.sessionRow}>
+                <Pressable
+                  testID="system-switch-account"
+                  onPress={session.switchAccount}
+                  style={[styles.sessionBtn, { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder }]}
+                >
+                  <Text style={[styles.sessionBtnText, { color: colors.primary }]}>Đổi tài khoản</Text>
+                </Pressable>
+                <Pressable
+                  testID="system-logout"
+                  onPress={session.logout}
+                  style={[styles.sessionBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                >
+                  <Text style={[styles.sessionBtnText, { color: colors.error }]}>Đăng xuất</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: "column", alignItems: "stretch" }]}>
+              <View style={{ minWidth: 0 }}>
+                <Text style={[styles.cardTitle, { color: colors.foreground }]}>Phiên bản ứng dụng</Text>
+                <Text style={[styles.cardSub, { color: colors.muted }]}>
+                  Bản đang chạy {APP_CODE_VERSION} · Nhận bản mới nhất từ máy chủ
+                </Text>
+              </View>
+              <RefreshLatestButton
+                color={colors.primary}
+                borderColor={colors.primary}
+                backgroundColor={colors.selectedBg}
+                syncing={syncing}
+                onNativeRefresh={refreshState}
+              />
+            </View>
+
+            {roleLoaded && isAdmin ? (
+              <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[styles.cardTitle, { color: colors.foreground }]}>Chế độ quầy</Text>
+                  <Text style={[styles.cardSub, { color: colors.muted }]}>Ẩn vốn/lãi khi nhân viên xem máy</Text>
+                </View>
+                <CounterModeToggle />
+              </View>
+            ) : null}
+
+            {visibleItems.map((item) => (
               <Pressable
                 key={item.key}
                 testID={`system-${item.key}`}
@@ -93,7 +157,6 @@ export default function SystemScreen() {
           </ScrollView>
         </ScreenContainer>
       </WindowsShell>
-    </AdminOnlyGate>
   );
 }
 
@@ -114,4 +177,7 @@ const styles = StyleSheet.create({
   iconBox: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   cardTitle: { fontSize: 14, fontWeight: "800" },
   cardSub: { fontSize: 11.5, marginTop: 2 },
+  sessionRow: { flexDirection: "row", gap: 8, marginTop: 10 },
+  sessionBtn: { flex: 1, borderWidth: 1, borderRadius: 10, paddingVertical: 9, alignItems: "center" },
+  sessionBtnText: { fontSize: 12.5, fontWeight: "800" },
 });

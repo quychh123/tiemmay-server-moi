@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { trpc } from "@/lib/trpc";
 import { getServerEntries, useServerSelect, type ServerId } from "@/lib/server-select";
@@ -55,6 +55,23 @@ const Field = (p: any) => <TextInput {...p} placeholderTextColor={LOGIN_MUTED} s
 //   trong, KHÔNG nạp dữ liệu; token vẫn giữ nên mở khóa xong không cần
 //   nhập lại username/mật khẩu. Sai PIN 5 lần -> khóa 30 giây (y app cũ).
 export type AuthGateMode = "login" | "setup" | "migrate";
+
+// Dọn sót cũ Android 14/12: thanh tài khoản trên cùng bỏ khỏi màn điện
+// thoại (chồng header demo) — Đổi tài khoản/Đăng xuất chuyển vào pane
+// Hệ thống qua context này. Windows màn rộng giữ thanh cũ như trước.
+export type AuthSessionActions = {
+  user: { displayName: string; username: string; role: string } | null;
+  switchAccount: () => void;
+  logout: () => void;
+};
+const AuthSessionContext = createContext<AuthSessionActions>({
+  user: null,
+  switchAccount: () => {},
+  logout: () => {},
+});
+export function useAuthSession(): AuthSessionActions {
+  return useContext(AuthSessionContext);
+}
 export type AuthSetupStatus = { configured: boolean; unavailable: boolean };
 
 // 11/12 (tao-tk-demo-1112): quyết định mode từ setupStatus — CẢ 2 CHIỀU.
@@ -136,6 +153,8 @@ export function resolveServerSwitch(
 export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { width: winWidth } = useWindowDimensions();
+  const isWideWeb = Platform.OS === "web" && winWidth >= 700;
   const { refreshState } = useStore();
   // Chọn máy chủ (ticket 03): lựa chọn + setter từ layout (context).
   // Đặt ở đây — trước mọi return sớm — vì là hook.
@@ -375,7 +394,23 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   // thanh trạng thái Android (edge-to-edge) làm nút "Đăng xuất" góc phải
   // bị cắt mép trên (VC13/VC14); tên dài thì co lại (flexShrink + 1 dòng),
   // nút Đăng xuất không bao giờ bị co/cắt (flexShrink 0).
-  if (user && !locked && view === "app" && !pinTarget) return <View style={{ flex: 1 }}><View style={{ minHeight: 34, paddingTop: insets.top, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}><Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12, flexShrink: 1 }}>{user.displayName} · {user.role}</Text><Pressable style={{ flexShrink: 0 }} onPress={() => { setPinTarget(null); setPinDigits(""); setPinError(""); setView("switcher"); }}><Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Đổi tài khoản</Text></Pressable><Pressable style={{ flexShrink: 0 }} onPress={() => void logoutCurrent()}><Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Đăng xuất</Text></Pressable></View><View key={user.id} style={{ flex: 1 }}>{children}</View></View>;
+  if (user && !locked && view === "app" && !pinTarget) {
+    const session: AuthSessionActions = {
+      user: { displayName: user.displayName, username: user.username, role: user.role },
+      switchAccount: () => { setPinTarget(null); setPinDigits(""); setPinError(""); setView("switcher"); },
+      logout: () => void logoutCurrent(),
+    };
+    return (
+      <AuthSessionContext.Provider value={session}>
+        <View style={{ flex: 1 }}>
+          {isWideWeb ? (
+            <View style={{ minHeight: 34, paddingTop: insets.top, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}><Text numberOfLines={1} style={{ color: colors.muted, fontSize: 12, flexShrink: 1 }}>{user.displayName} · {user.role}</Text><Pressable style={{ flexShrink: 0 }} onPress={session.switchAccount}><Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Đổi tài khoản</Text></Pressable><Pressable style={{ flexShrink: 0 }} onPress={session.logout}><Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Đăng xuất</Text></Pressable></View>
+          ) : null}
+          <View key={user.id} style={{ flex: 1 }}>{children}</View>
+        </View>
+      </AuthSessionContext.Provider>
+    );
+  }
 
   // Màn đổi tài khoản: liệt kê tài khoản đã đăng nhập trên máy này.
   // (!pinTarget: đã chọn tài khoản thì xuống màn PIN bên dưới.)

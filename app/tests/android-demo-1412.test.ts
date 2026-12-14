@@ -11,14 +11,15 @@ import { describe, expect, it } from "vitest";
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 describe("khung Android demo 14/12", () => {
-  it("header TM + chip Khách nợ/Hệ thống, chỉ điện thoại + ADMIN", () => {
+  it("header TM + chip Khách nợ/Hệ thống, điện thoại (dọn sót cũ: SALES có chip Hệ thống)", () => {
     const shell = read("components/android-shell.tsx");
     expect(shell).toContain("android-header");
     expect(shell).toContain("Khách nợ");
     expect(shell).toContain("Hệ thống");
     expect(shell).toContain('router.push("/customers")');
     expect(shell).toContain('router.push("/system")');
-    expect(shell).toContain("!isPhone || !roleLoaded || !isAdmin");
+    expect(shell).toContain("if (!isPhone || !roleLoaded) return null;");
+    expect(shell).toContain("{isAdmin ? (");
   });
 
   it("bottom nav 5 tab ADMIN thêm Kho hàng, SALES ẩn Kho + Tổng quan", () => {
@@ -74,9 +75,9 @@ describe("khung Android demo 14/12", () => {
     expect(cust).toContain('"+ Khách"');
   });
 
-  it("Hệ thống hub dẫn vào sao lưu/tài khoản/đối chiếu thật, ADMIN-only", () => {
+  it("Hệ thống hub dẫn vào sao lưu/tài khoản/đối chiếu thật (dọn sót cũ: SALES vào phần phiên)", () => {
     const sys = read("app/system.tsx");
-    expect(sys).toContain("AdminOnlyGate");
+    expect(sys).toContain("visibleItems");
     expect(sys).toContain('route: "/backup"');
     expect(sys).toContain('route: "/accounts"');
     expect(sys).toContain('route: "/settings"');
@@ -99,10 +100,10 @@ describe("phiếu tiếp nhận demo Android 14/12", () => {
     expect(form).toContain("2. MÁY TIẾP NHẬN");
     expect(form).toContain("+ Thêm máy khác");
     expect(form).toContain("Máy #${activeIdx + 1}");
-    expect(form).toContain("Linh kiện trong kho (Máy #");
+    expect(form).toContain("Linh kiện trong kho");
     expect(form).toContain("Trừ tồn kho khi phiếu chuyển sang Đã trả máy; lúc tiếp nhận chưa trừ tồn.");
     expect(form).toContain("+ LK kho");
-    expect(form).toContain("Linh kiện ngoài kho (Máy #");
+    expect(form).toContain("Linh kiện ngoài kho");
     expect(form).toContain("+ LK ngoài");
     expect(form).toContain('label="Giá vốn"');
     expect(form).toContain('label="Giá tính"');

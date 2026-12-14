@@ -5,9 +5,8 @@ import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
-import { CounterModeProvider } from "@/lib/counter-mode";
 import { WindowsShell, type WindowsShellActive } from "@/components/windows-main-tabs";
-import { AndroidHeader } from "@/components/android-shell";
+import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -59,10 +58,10 @@ export default function TabLayout() {
   const tabBarStyle = windowsAdmin ? { ...baseTabBarStyle, display: "none" as const } : baseTabBarStyle;
 
   return (
-    <CounterModeProvider>
       <WindowsShell active={shellActive} showPeriod={!pathname.includes("sales")}>
       <View style={{ flex: 1, minHeight: 0 }}>
       <AndroidHeader />
+      <AndroidPeriodBar />
       <Tabs
         screenOptions={{
         tabBarActiveTintColor: colors.primary,
@@ -166,6 +165,5 @@ export default function TabLayout() {
     </Tabs>
       </View>
       </WindowsShell>
-    </CounterModeProvider>
   );
 }

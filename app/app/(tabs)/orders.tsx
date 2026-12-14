@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { useIsPhoneFrame } from "@/components/phone-frame";
 import { ConfirmModal } from "@/components/confirm-modal";
 import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
@@ -236,6 +237,7 @@ export default function OrdersScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  const isPhone = useIsPhoneFrame();
   const { dataset, period, syncing, notify, refreshState, addOrderPayment, addTicketPayment, cancelOrder, deleteOrder, refundOrder, returnOrderItems, unrefundOrder } = useStore();
   const { isAdmin } = useIsAdmin();
   // Đợt v2.0 (chế độ quầy): dòng "Lãi lần thu này · Lãi lũy kế" gate bằng showCost.
@@ -650,23 +652,28 @@ export default function OrdersScreen() {
   }
 
   return (
-    <ScreenContainer>
+    <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
-        <View style={styles.headerRow}>
-          <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Đơn hàng</Text>
-          <CounterModeToggle />
-          <RefreshLatestButton
-            color={colors.foreground}
-            borderColor={colors.border}
-            backgroundColor={colors.surface}
-            syncing={syncing}
-            onNativeRefresh={refreshState}
-          />
-        </View>
-
-        {/* Đợt v2.0 (lọc Tháng/Tuần): đơn lọc theo kỳ (ngày đơn). */}
-        <PeriodBar />
+        {/* Dọn sót cũ Android 14/12: điện thoại Đơn hàng là pane trong
+            Giao dịch demo — bỏ tiêu đề cũ + Nhân viên quầy + Cập nhật
+            (gom vào Hệ thống), thẻ kỳ dùng thẻ chung. Windows giữ cũ. */}
+        {!isPhone ? (
+          <>
+            <View style={styles.headerRow}>
+              <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Đơn hàng</Text>
+              <CounterModeToggle />
+              <RefreshLatestButton
+                color={colors.foreground}
+                borderColor={colors.border}
+                backgroundColor={colors.surface}
+                syncing={syncing}
+                onNativeRefresh={refreshState}
+              />
+            </View>
+            <PeriodBar />
+          </>
+        ) : null}
 
         <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <IconSymbol name="magnifyingglass" size={18} color={colors.muted} />

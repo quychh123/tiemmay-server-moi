@@ -58,7 +58,7 @@ export default function SettingsScreen() {
           >
             <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
           </Pressable>
-          <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>
+          <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1, fontSize: isWide ? 21 : 15 }]}>
             Đối chiếu số liệu
           </Text>
         </View>

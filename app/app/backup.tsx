@@ -586,7 +586,7 @@ const styles = StyleSheet.create({
   containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  pageTitle: { fontSize: 21, fontWeight: "800" },
+  pageTitle: { fontSize: 15, fontWeight: "800" },
   pageTitleWindows: { fontSize: 17, fontWeight: "800" },
   heroCard: { borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, gap: 10 },
   heroTitle: { color: SchemeColors.light.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.7 },

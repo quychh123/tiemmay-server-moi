@@ -146,9 +146,9 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
     expect(fs.existsSync(NATIVE_PATH)).toBe(true);
     expect(NATIVE_SRC).toContain("1. KHÁCH HÀNG");
     expect(NATIVE_SRC).toContain("THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN");
-    expect(NATIVE_SRC).toContain("TỔNG DỰ KIẾN TOÀN PHIẾU");
+    expect(NATIVE_SRC).toContain("Tổng dự kiến ("); // dọn sót cũ 14/12: mục 3 gọn như demo
     expect(NATIVE_SRC).toContain("Tổng dự kiến:");
-    expect(NATIVE_SRC).toContain("LỜI DỰ KIẾN");
+    expect(NATIVE_SRC).toContain("Lời dự kiến:"); // dọn sót cũ 14/12
     // §4 không còn nằm cuối form — nút Hủy/Lưu ở RepairsFormFooter (ngoài ScrollView).
     expect(NATIVE_SRC).not.toContain("4. NÚT THAO TÁC");
     expect(NATIVE_SRC).toContain("RepairsFormFooter");
@@ -156,7 +156,7 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
   });
 
   it("ô 'Ngày tiếp nhận trên phiếu' có mặt + pill 'Chi tiết công'", () => {
-    expect(NATIVE_SRC).toContain("Ngày tiếp nhận trên phiếu");
+    expect(NATIVE_SRC).toContain("Ngày trên phiếu"); // dọn sót cũ 14/12: nhãn rút gọn
     expect(NATIVE_SRC).toContain("slipDate");
     expect(NATIVE_SRC).toContain("TIỀN CÔNG & BẢO HÀNH");
     expect(NATIVE_SRC).toContain("Xóa");
@@ -181,8 +181,8 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
   });
 
   it("linh kiện kho + ngoài kho hiện cùng lúc, trừ tồn khi trả máy (13/12: kho thành modal)", () => {
-    expect(NATIVE_SRC).toContain("Linh kiện trong kho (Máy #");
-    expect(NATIVE_SRC).toContain("Linh kiện ngoài kho (Máy #");
+    expect(NATIVE_SRC).toContain("Linh kiện trong kho"); // dọn sót cũ 14/12: bỏ trùng Máy #n
+    expect(NATIVE_SRC).toContain("Linh kiện ngoài kho");
     expect(NATIVE_SRC).toContain("Trừ tồn kho khi phiếu chuyển sang Đã trả máy");
     expect(NATIVE_SRC).toContain("warehousePartsFor");
     // 2 nút thêm máy như demo (không phải 1 nút như form web).

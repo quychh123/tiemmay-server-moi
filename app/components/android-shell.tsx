@@ -1,30 +1,31 @@
 import { useRouter } from "expo-router";
 import React from "react";
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
+import { PeriodBar } from "@/components/period-bar";
+import { useIsPhoneFrame } from "@/components/phone-frame";
+export { useIsPhoneFrame } from "@/components/phone-frame";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /**
  * Khung Android áp nguyên demo tổng hợp 14/12 (file
  * TongHopAppDemoChoAndroid-phieu-linh-kien-trong-ngo): header logo TM +
  * tên tiệm thật + trạng thái đồng bộ thật + chip Khách nợ / Hệ thống.
- * Chỉ điện thoại (native hoặc web màn hẹp < 700) + ADMIN; SALES không
- * hiện chip (không lộ khu nợ/hệ thống), Windows màn rộng giữ sidebar.
+ * Chỉ điện thoại (native hoặc web màn hẹp < 700). SALES hiện header +
+ * chip Hệ thống (nơi chứa Đổi tài khoản/Đăng xuất/Cập nhật sau dọn sót
+ * cũ 14/12), không chip Khách nợ; Windows màn rộng giữ sidebar.
  */
-export function useIsPhoneFrame(): boolean {
-  const { width } = useWindowDimensions();
-  return Platform.OS !== "web" || width < 700;
-}
-
 export function AndroidHeader() {
   const colors = useColors();
   const router = useRouter();
   const isPhone = useIsPhoneFrame();
   const { isAdmin, roleLoaded } = useIsAdmin();
   const { dataset, syncing, error } = useStore();
+  const insets = useSafeAreaInsets();
 
-  if (!isPhone || !roleLoaded || !isAdmin) return null;
+  if (!isPhone || !roleLoaded) return null;
 
   const meta = syncing
     ? "Đang đồng bộ máy chủ..."
@@ -37,7 +38,7 @@ export function AndroidHeader() {
   return (
     <View
       testID="android-header"
-      style={[styles.topbar, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}
+      style={[styles.topbar, { backgroundColor: colors.surface, borderBottomColor: colors.border, paddingTop: 8 + insets.top }]}
     >
       <View style={styles.brand}>
         <View style={[styles.logo, { backgroundColor: colors.primary }]}>
@@ -56,6 +57,7 @@ export function AndroidHeader() {
         </View>
       </View>
       <View style={styles.chips}>
+        {isAdmin ? (
         <Pressable
           testID="android-chip-khach-no"
           onPress={() => router.push("/customers")}
@@ -66,6 +68,7 @@ export function AndroidHeader() {
         >
           <Text style={[styles.chipText, { color: colors.primary }]}>Khách nợ</Text>
         </Pressable>
+        ) : null}
         <Pressable
           testID="android-chip-he-thong"
           onPress={() => router.push("/system")}
@@ -77,6 +80,21 @@ export function AndroidHeader() {
           <Text style={[styles.chipText, { color: colors.primary }]}>Hệ thống</Text>
         </Pressable>
       </View>
+    </View>
+  );
+}
+
+/**
+ * Thẻ Kỳ dữ liệu CHUNG của demo Android: nằm dưới header, trên mọi tab
+ * (demo đặt ngoài các pane). Dọn sót cũ 14/12: bỏ thẻ lặp từng màn
+ * (Tổng quan/Sửa chữa/Giao dịch/Đơn hàng/Sổ quỹ), lọc kỳ vẫn toàn cục.
+ */
+export function AndroidPeriodBar() {
+  const isPhone = useIsPhoneFrame();
+  if (!isPhone) return null;
+  return (
+    <View style={styles.periodWrap}>
+      <PeriodBar />
     </View>
   );
 }
@@ -109,4 +127,5 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", alignItems: "center", gap: 6 },
   chip: { borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
   chipText: { fontSize: 11, fontWeight: "700" },
+  periodWrap: { paddingHorizontal: 14, paddingTop: 11 },
 });

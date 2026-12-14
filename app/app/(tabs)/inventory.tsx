@@ -272,7 +272,7 @@ export default function InventoryScreen() {
   // Kho chứa giá vốn/lời dự kiến từng món nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
   return (
     <AdminOnlyGate>
-    <ScreenContainer>
+    <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
         <View style={styles.headerRow}>

@@ -3,7 +3,7 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 
 // Chế độ quầy (đợt v2.0, Q1/H1): nút chỉ ADMIN thấy, chỉ để GIẤU vốn/lãi
 // trên giao diện — KHÔNG đổi role, KHÔNG đổi dữ liệu, KHÔNG gọi server.
-// State hiển thị cục bộ, sống trong CounterModeProvider bọc <Tabs> nên
+// State hiển thị cục bộ, sống trong CounterModeProvider ở gốc (app/_layout) nên
 // 1 lần bấm áp cho toàn app. SALES không bao giờ thấy nút (toggle trả null)
 // và cũng không bao giờ thấy vốn/lãi (showCost đã false sẵn vì isAdmin false).
 const CounterModeContext = createContext<{

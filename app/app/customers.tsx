@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
 import { MoneyInput } from "@/components/money-input";
 import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
@@ -223,7 +224,9 @@ export default function CustomersScreen() {
 
   return (
     <WindowsShell active="khach">
-    <ScreenContainer>
+    <AndroidHeader />
+    <AndroidPeriodBar />
+    <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
         <View style={styles.headerRow}>
@@ -563,7 +566,7 @@ const styles = StyleSheet.create({
   containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  pageTitle: { fontSize: 21, fontWeight: "800" },
+  pageTitle: { fontSize: 15, fontWeight: "800" },
   primaryBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
   primaryBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
   kpiRow: { flexDirection: "row", gap: 12, flexWrap: "wrap" },

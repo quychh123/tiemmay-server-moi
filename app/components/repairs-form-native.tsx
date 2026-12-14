@@ -48,15 +48,13 @@ import { MoneyInput } from "@/components/money-input";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import type { ThemeColorPalette } from "@/constants/theme";
 import {
-  formatDisplayDate,
   formatVnd,
-  isYmd,
   ticketMachineTotals,
   ticketMachinesGrandTotals,
   type Product,
 } from "@/shared/money-engine";
 import type { DraftMachine, DraftPart } from "@/app/(tabs)/repairs";
-import { grandSummaryDetailRows, machineSummaryDetailRows } from "./repairs-form-summary";
+import { machineSummaryDetailRows } from "./repairs-form-summary";
 
 export interface WarrantyPreset {
   label: string;
@@ -241,11 +239,6 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
     total: mSummary.total,
   });
   const mAllZero = mSummary.total === 0 && mDetailRows.length === 0;
-  const grandDetailRows = grandSummaryDetailRows({
-    partsCost: summary.costTotal,
-    partsSale: summary.partsSaleTotal,
-    laborFee: summary.grand.laborFee,
-  });
 
   const inputBg = colors.background;
   const cardBg = colors.surface;
@@ -285,49 +278,14 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
             />
           </View>
         </View>
-        <View style={[nativeStyles.noteLine, { backgroundColor: inputBg }]}>
-          <Text style={{ color: colors.muted, fontSize: 10.5 }}>
-            Mã phiếu tự sinh khi lưu - Tên và số điện thoại khách chỉ lưu một lần, không lặp lại trong bảng máy.
-          </Text>
-        </View>
       </View>
 
       {/* §2 THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN */}
       <View style={nativeStyles.sectionHead}>
         <Text style={[nativeStyles.sectionTitle, { color: colors.primary }]}>
           2. MÁY TIẾP NHẬN</Text>
-        <Pressable
-          onPress={() => addMachineTo(draftMachines.length + 1)}
-          style={[nativeStyles.btnAddDev, { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder, paddingHorizontal: 10 }]}
-        >
-          <Text style={{ color: colors.primary, fontSize: 10.5, fontWeight: "700" }}>+ Thêm máy khác</Text>
-        </Pressable>
       </View>
 
-      {/* Thanh chuyển nhanh máy (theo demo). */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
-        {draftMachines.map((dm, di) => {
-          const active = di === activeIdx;
-          const code = `Máy #${di + 1}`;
-          return (
-            <Pressable
-              key={dm.localKey}
-              onPress={() => onActiveMachineIdx(di)}
-              style={[
-                nativeStyles.devTab,
-                {
-                  backgroundColor: active ? colors.selectedBg + "26" : inputBg,
-                  borderColor: active ? colors.selectedBorder : colors.border,
-                },
-              ]}
-            >
-              <Text style={{ color: active ? colors.primary : colors.muted, fontSize: 10.5, fontWeight: "700" }}>
-                {dm.model.trim() ? `${code} — ${dm.model.trim()}` : code}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
 
       {/* 13/12 fix cuộn §4: máy KHÔNG thao tác thu gọn thành 1 dòng tóm tắt
           (bấm để mở lại; chuyển máy tự thu gọn máy cũ). Dữ liệu vẫn nằm
@@ -372,7 +330,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       <View style={[nativeStyles.machineCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
         <View style={nativeStyles.row2}>
           <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>{`Dòng máy (Máy #${activeIdx + 1})`}</Text>
+            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>Dòng máy</Text>
             <TextInput
               value={m.model}
               onChangeText={(v) => updateMachine(m.localKey, { model: v })}
@@ -426,28 +384,21 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>Ngày tiếp nhận trên phiếu</Text>
+            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>Ngày trên phiếu</Text>
             <TextInput
               value={m.slipDate}
               onChangeText={(v) => updateMachine(m.localKey, { slipDate: v })}
-              placeholder="Ngày tiếp nhận trên phiếu (YYYY-MM-DD)"
+              placeholder="Ngày trên phiếu (YYYY-MM-DD)"
               placeholderTextColor={colors.muted}
               style={[nativeStyles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: inputBg }]}
             />
           </View>
         </View>
-        {isYmd(m.slipDate.trim()) ? (
-          <View style={[nativeStyles.noteLine, { backgroundColor: inputBg }]}>
-            <Text style={{ color: colors.muted, fontSize: 10.5 }}>
-              Ngày tiếp nhận trên phiếu: {formatDisplayDate(m.slipDate.trim())} - Chọn được ngày đi qua để ghi bù
-            </Text>
-          </View>
-        ) : null}
 
         {/* LINH KIỆN THAY THẾ — 2 panel hiện cùng lúc (theo demo, bỏ tab kho/ngoài kho của form cũ). */}
         <View style={[nativeStyles.subBox, { backgroundColor: inputBg, borderColor: colors.border }]}>
           <View style={nativeStyles.subBoxHead}>
-            <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>{`Linh kiện trong kho (Máy #${activeIdx + 1})`}</Text>
+            <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>Linh kiện trong kho</Text>
           </View>
           {/* 13/12 fix cuộn §1: không xổ toàn bộ danh sách kho trong form chính —
               chỉ ô tìm + nút mở modal (danh sách nằm trong modal, có cuộn riêng). */}
@@ -536,7 +487,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
             (chỉ tiêu đề + nút mở); đã thêm thì hiện dòng compact có nút xóa. */}
         <View style={[nativeStyles.subBox, { backgroundColor: inputBg, borderColor: colors.border }]}>
           <View style={nativeStyles.subBoxHead}>
-            <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>{`Linh kiện ngoài kho (Máy #${activeIdx + 1})`}</Text>
+            <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>Linh kiện ngoài kho</Text>
             <View style={[nativeStyles.tagPill, { backgroundColor: colors.warning + "26" }]}>
               <Text style={{ color: colors.warning, fontSize: 10, fontWeight: "700" }}>Mua ngoài - Không trừ tồn kho</Text>
             </View>
@@ -694,63 +645,29 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
         </Pressable>
       </View>
 
-      {/* §3 TỔNG HỢP TOÀN PHIẾU */}
+      {/* §3 TỔNG DỰ KIẾN — gọn như demo: một thẻ đáy, chi tiết từng máy
+          đã có ở thẻ máy; footer cố định hiện Tổng + Lưu phiếu. */}
       <View style={[nativeStyles.sectionCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
-        <View style={nativeStyles.sectionHead}>
-          <View style={[nativeStyles.numBadge, { backgroundColor: colors.primary }]}>
-            <Text style={nativeStyles.numBadgeText}>3</Text>
-          </View>
-          <Text style={[nativeStyles.sectionTitle, { color: colors.foreground }]}>TỔNG DỰ KIẾN TOÀN PHIẾU</Text>
-        </View>
-        <View style={{ gap: 4 }}>
-          {draftMachines.map((dm, di) => {
-            const t = summary.perMachine.find((p) => p.localKey === dm.localKey) ?? { total: 0 };
-            // 13/12 fix cuộn §5: ẩn dòng máy = 0đ.
-            if (t.total === 0) return null;
-            return (
-              <View key={dm.localKey} style={nativeStyles.totalLine}>
-                <Text style={{ color: colors.foreground, fontSize: 10.5 }}>
-                  Máy {di + 1}
-                  {dm.model.trim() ? ` - ${dm.model.trim()}` : ""}
-                </Text>
-                <Text style={{ color: colors.foreground, fontSize: 10.5, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
-                  {formatVnd(t.total)}
-                </Text>
-              </View>
-            );
-          })}
-          <Text style={{ color: colors.primary, fontSize: 10.5, fontWeight: "700" }}>
-            {`Số máy: ${summary.grand.machineCount}${
-              summary.khoCostTotal !== 0 ? ` · Trong kho: ${formatVnd(summary.khoCostTotal)}` : ""
-            }${summary.ngoaiCostTotal !== 0 ? ` · Ngoài kho: ${formatVnd(summary.ngoaiCostTotal)}` : ""}`}
+        <View style={nativeStyles.totalGrand}>
+          <Text style={{ color: colors.foreground, fontSize: 12.5, fontWeight: "800" }}>
+            {`Tổng dự kiến (${summary.grand.machineCount} máy):`}
           </Text>
-          {grandDetailRows.map((r) => (
-            <View key={r.key} style={nativeStyles.totalLine}>
-              <Text style={{ color: colors.muted, fontSize: 10.5 }}>{r.label}</Text>
-              <Text style={{ color: colors.foreground, fontSize: 10.5, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
-                {formatVnd(r.value)}
-              </Text>
-            </View>
-          ))}
-          <View style={[nativeStyles.totalGrand, { borderTopColor: colors.border }]}>
-            <Text style={{ color: colors.foreground, fontSize: 12.5, fontWeight: "800" }}>Tổng dự kiến:</Text>
-            <Text style={{ color: colors.primary, fontSize: 12.5, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
-              {formatVnd(summary.customerTotal)}
-            </Text>
-          </View>
-          <View style={nativeStyles.totalLine}>
-            <Text style={{ color: colors.foreground, fontSize: 10.5, fontWeight: "700" }}>LỜI DỰ KIẾN:</Text>
-            <Text
-              style={{
-                color: summary.expectedProfit >= 0 ? colors.success : colors.error,
-                fontSize: 10.5,
-                fontWeight: "800",
-                fontVariant: ["tabular-nums"],
-              }}
-            >
-              {formatVnd(summary.expectedProfit)}
-            </Text>
-          </View>
+          <Text style={{ color: colors.primary, fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+            {formatVnd(summary.customerTotal)}
+          </Text>
+        </View>
+        <View style={nativeStyles.totalLine}>
+          <Text style={{ color: colors.muted, fontSize: 10.5, fontWeight: "700" }}>Lời dự kiến:</Text>
+          <Text
+            style={{
+              color: summary.expectedProfit >= 0 ? colors.success : colors.error,
+              fontSize: 10.5,
+              fontWeight: "800",
+              fontVariant: ["tabular-nums"],
+            }}
+          >
+            {formatVnd(summary.expectedProfit)}
+          </Text>
         </View>
       </View>
 
@@ -916,7 +833,6 @@ const nativeStyles = StyleSheet.create({
   noteLine: { borderRadius: 7, paddingHorizontal: 7, paddingVertical: 4 },
   row2: { flexDirection: "row", gap: 6 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 },
-  devTab: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1, flexShrink: 0 },
   metaBar: {
     flexDirection: "row",
     alignItems: "center",

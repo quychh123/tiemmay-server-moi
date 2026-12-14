@@ -9,8 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { PeriodBar, ToastBanner } from "@/components/period-bar";
-import { CounterModeToggle } from "@/components/counter-mode-toggle";
+import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useShowCost } from "@/lib/counter-mode";
@@ -102,22 +101,14 @@ export function DashboardAndroid({
   ];
 
   return (
-    <ScreenContainer>
+    <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
       <ScrollView
         style={{ backgroundColor: C.bg }}
         contentContainerStyle={styles.container}
         refreshControl={<RefreshControl refreshing={syncing} onRefresh={refreshState} tintColor={C.accent2} />}
       >
-        {/* Lọc dùng lại PeriodBar; màu chip lấy theo token theme
-            (active primary, không active surface/muted/border) để không
-            phụ thuộc theme sáng/tối của máy. */}
-        <PeriodBar
-          activeColor={C.accent}
-          inactiveBg={C.panel}
-          inactiveText={C.muted}
-          inactiveBorder={C.line}
-        />
+        {/* Thẻ Kỳ dữ liệu chung ở khung Android (dọn sót cũ 14/12). */}
 
         {!ready ? (
           <View style={styles.centerBox}>
@@ -137,7 +128,6 @@ export function DashboardAndroid({
                   <Text style={styles.heroBadge}>
                     {dash.orderCount} đơn · {dash.repairCount} phiếu
                   </Text>
-                  <CounterModeToggle />
                 </View>
               </View>
               <Text style={styles.heroValue}>{formatVnd(dash.realizedRevenue)}</Text>

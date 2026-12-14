@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { useIsPhoneFrame } from "@/components/phone-frame";
 import { ConfirmModal } from "@/components/confirm-modal";
 import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
@@ -66,6 +67,7 @@ export default function CashbookScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  const isPhone = useIsPhoneFrame();
   const {
     dataset,
     period,
@@ -176,12 +178,18 @@ export default function CashbookScreen() {
   // Sổ quỹ chứa vốn/lời/số dư nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
   return (
     <AdminOnlyGate>
-    <ScreenContainer>
+    <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
         <View style={styles.headerRow}>
-          <Text style={[styles.pageTitle, { color: colors.foreground }]}>Sổ quỹ</Text>
-          <CounterModeToggle />
+          {!isPhone ? (
+            <>
+              <Text style={[styles.pageTitle, { color: colors.foreground }]}>Sổ quỹ</Text>
+              <CounterModeToggle />
+            </>
+          ) : (
+            <Text style={{ color: colors.foreground, fontSize: 13.5, fontWeight: "800", flex: 1 }}>Sổ quỹ thu / chi</Text>
+          )}
           <Pressable
             onPress={() => { setCashDate(todayYmd()); setAddError(""); setAddOpen(true); }}
             style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
@@ -191,7 +199,7 @@ export default function CashbookScreen() {
           </Pressable>
         </View>
 
-        <PeriodBar />
+        {!isPhone ? <PeriodBar /> : null}
 
         {/* Chuyển đổi 2 chế độ tháng: Tháng thu thật vs Tháng đơn gốc */}
         <View style={[styles.modeBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>

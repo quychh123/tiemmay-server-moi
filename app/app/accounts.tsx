@@ -442,7 +442,7 @@ const styles = StyleSheet.create({
   containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  pageTitle: { fontSize: 21, fontWeight: "800" },
+  pageTitle: { fontSize: 15, fontWeight: "800" },
   pageTitleWindows: { fontSize: 17, fontWeight: "800" },
   panel: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, gap: 12 },
   sectionTitle: { fontSize: 15, fontWeight: "800" },
