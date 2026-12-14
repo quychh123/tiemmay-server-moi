@@ -89,10 +89,10 @@ describe("Liquid Glass — áo Demo 8 scope Dashboard, không rò", () => {
       expect(DASH).toContain(r);
     }
   });
-  it("header/kỳ/nav chỉ Liquid khi route Dashboard điện thoại, Windows không đổi", () => {
+  it("header/kỳ/nav Liquid toàn app điện thoại (23:05 14/12), Windows không đổi", () => {
     expect(SHELL).toContain("isDashboardRoute");
     expect(PERIOD).toContain('variant === "liquid"');
-    expect(LAYOUT).toContain("isDashboardRoute");
+    expect(LAYOUT).toContain("const liquid = isPhone && !windowsAdmin");
     expect(LAYOUT).toContain("windowsAdmin");
   });
   it("index truyền phiếu chờ trả thật (sua_xong) + mẫu số chưa hủy", () => {

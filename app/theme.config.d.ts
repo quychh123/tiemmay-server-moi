@@ -3,6 +3,7 @@ export const themeColors: {
   background: { light: string; dark: string };
   surface: { light: string; dark: string };
   surface2: { light: string; dark: string };
+  modalSurface: { light: string; dark: string };
   foreground: { light: string; dark: string };
   muted: { light: string; dark: string };
   border: { light: string; dark: string };

@@ -249,37 +249,37 @@ export default function CashbookScreen() {
             <View style={[styles.heroPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <View style={styles.heroRow}>
                 <View style={styles.heroCell}>
-                  <Text style={styles.heroLbl}>ĐẦU KỲ</Text>
-                  <Text style={styles.heroVal}>{formatVnd(summary.openingBalance)}</Text>
+                  <Text style={[styles.heroLbl, { color: colors.muted }]}>ĐẦU KỲ</Text>
+                  <Text style={[styles.heroVal, { color: colors.foreground }]}>{formatVnd(summary.openingBalance)}</Text>
                 </View>
                 <View style={styles.heroCell}>
-                  <Text style={styles.heroLbl}>TỔNG THU</Text>
+                  <Text style={[styles.heroLbl, { color: colors.muted }]}>TỔNG THU</Text>
                   <Text style={[styles.heroVal, { color: colors.success }]}>+{formatVnd(summary.thu)}</Text>
                 </View>
                 <View style={styles.heroCell}>
-                  <Text style={styles.heroLbl}>CHI TIỀN / CK</Text>
+                  <Text style={[styles.heroLbl, { color: colors.muted }]}>CHI TIỀN / CK</Text>
                   <Text style={[styles.heroVal, { color: colors.error }]}>
                     {summary.chiCash > 0 ? `−${formatVnd(summary.chiCash)}` : formatVnd(0)}
                   </Text>
                 </View>
               </View>
 
-              <View style={styles.divider} />
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
               <View style={styles.heroRow}>
                 <View style={styles.heroCell}>
-                  <Text style={styles.heroLbl}>CUỐI KỲ (THỰC KÉT)</Text>
+                  <Text style={[styles.heroLbl, { color: colors.muted }]}>CUỐI KỲ (THỰC KÉT)</Text>
                   <Text style={[styles.heroVal, { color: colors.foreground }]}>{formatVnd(summary.endBalance)}</Text>
                 </View>
                 {showCost ? (
                   <View style={styles.heroCell}>
-                    <Text style={styles.heroLbl}>VỐN HÀNG BÁN</Text>
-                    <Text style={styles.heroVal}>{formatVnd(summary.vonBan)}</Text>
+                    <Text style={[styles.heroLbl, { color: colors.muted }]}>VỐN HÀNG BÁN</Text>
+                    <Text style={[styles.heroVal, { color: colors.foreground }]}>{formatVnd(summary.vonBan)}</Text>
                   </View>
                 ) : null}
                 {showCost ? (
                   <View style={styles.heroCell}>
-                    <Text style={styles.heroLbl}>LỜI RÒNG</Text>
+                    <Text style={[styles.heroLbl, { color: colors.muted }]}>LỜI RÒNG</Text>
                     <Text style={[styles.heroVal, { color: summary.profitNet >= 0 ? colors.success : colors.error }]}>
                       {formatVnd(summary.profitNet)}
                     </Text>
@@ -287,26 +287,26 @@ export default function CashbookScreen() {
                 ) : null}
               </View>
 
-              <View style={styles.divider} />
+              <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
               <View style={styles.heroRow}>
                 <View style={styles.heroCell}>
-                  <Text style={styles.heroLbl}>THU TIỀN MẶT</Text>
+                  <Text style={[styles.heroLbl, { color: colors.muted }]}>THU TIỀN MẶT</Text>
                   <Text style={[styles.heroVal, { color: colors.success }]}>+{formatVnd(summary.thuCash)}</Text>
                 </View>
                 <View style={styles.heroCell}>
-                  <Text style={styles.heroLbl}>THU CHUYỂN KHOẢN</Text>
+                  <Text style={[styles.heroLbl, { color: colors.muted }]}>THU CHUYỂN KHOẢN</Text>
                   <Text style={[styles.heroVal, { color: colors.success }]}>+{formatVnd(summary.thuTransfer)}</Text>
                 </View>
                 <View style={styles.heroCell}>
-                  <Text style={styles.heroLbl}>CHI TIỀN LẺ</Text>
+                  <Text style={[styles.heroLbl, { color: colors.muted }]}>CHI TIỀN LẺ</Text>
                   <Text testID="cashbook-chi-tien-le" style={[styles.heroVal, { color: colors.error }]}>
                     {summary.chiTienLe > 0 ? `−${formatVnd(summary.chiTienLe)}` : formatVnd(0)}
                   </Text>
                 </View>
               </View>
 
-              <Text style={styles.formulaNote}>
+              <Text style={[styles.formulaNote, { color: colors.muted }]}>
                 {/* F2 (đợt doi-chieu 09/12): nhãn cũ "Nợ kỳ này" là SAI CHỮ —
                     debtTotal là TỔNG NỢ TOÀN THỜI GIAN (luật V7 07/12: nợ hiện
                     đủ mọi tháng, computeDebtSummary không lọc theo kỳ) nên
@@ -431,7 +431,7 @@ export default function CashbookScreen() {
       {/* Modal Ghi thu/chi tay */}
       <Modal visible={addOpen} transparent animationType="fade" onRequestClose={() => setAddOpen(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Ghi phiếu thu / chi thủ công</Text>
             <View style={styles.twoCol}>
               {(["chi", "thu"] as const).map((k) => (
@@ -562,7 +562,7 @@ export default function CashbookScreen() {
       {/* Modal Chi tiết giao dịch (đợt v2.0, Giai đoạn 4): bấm 1 dòng sổ quỹ để xem + chép mã dòng. */}
       <Modal visible={txDetail !== null} transparent animationType="fade" onRequestClose={() => setTxDetail(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Chi tiết giao dịch</Text>
             {txDetail ? (
               <>
@@ -638,7 +638,7 @@ export default function CashbookScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 32, gap: 12 },
+  container: { padding: 12, paddingBottom: 128, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   pageTitle: { fontSize: 22, fontWeight: "800" },
@@ -650,10 +650,10 @@ const styles = StyleSheet.create({
   heroPanel: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 12 },
   heroRow: { flexDirection: "row", gap: 10 },
   heroCell: { flex: 1 },
-  heroLbl: { color: SchemeColors.light.muted, fontSize: 10, fontWeight: "700", letterSpacing: 0.6 },
-  heroVal: { color: SchemeColors.light.foreground, fontSize: 15, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
-  divider: { height: 1, backgroundColor: SchemeColors.light.border },
-  formulaNote: { color: SchemeColors.light.muted, fontSize: 11, lineHeight: 16 },
+  heroLbl: { fontSize: 10, fontWeight: "700", letterSpacing: 0.6 },
+  heroVal: { fontSize: 15, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
+  divider: { height: 1 },
+  formulaNote: { fontSize: 11, lineHeight: 16 },
   panel: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 },
   sectionTitle: { fontSize: 15, fontWeight: "700" },
   entryRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 10 },

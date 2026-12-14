@@ -1,9 +1,15 @@
+import { useEffect, useState } from "react";
+import { useWindowDimensions } from "react-native";
+
 /**
- * Web: luôn "light" — app chỉ có 1 theme duy nhất (Sáng Coban).
- * Trước đây hook này đọc scheme hệ thống của trình duyệt nên các màn
- * dùng useColors() trên web sáng theo máy (trong khi ThemeProvider trên
- * native đã ép dark). Không cần hydration: giá trị là hằng số.
+ * Web: màn hẹp < 700 = Liquid Glass toàn app (scheme dark, anh ra lệnh
+ * 23:05 14/12/2026); Windows màn rộng giữ Sáng Coban (light).
+ * Hydration (checker V2): render đầu xác định "light" khớp HTML tĩnh
+ * (server width=0), sau mount mới theo width thật -> hết React #418.
  */
 export function useColorScheme() {
-  return "light" as const;
+  const { width } = useWindowDimensions();
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => { setHydrated(true); }, []);
+  return hydrated && width < 700 ? "dark" : "light";
 }

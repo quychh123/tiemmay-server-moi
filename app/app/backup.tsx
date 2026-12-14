@@ -210,23 +210,23 @@ export default function BackupScreen() {
 
         {/* Tóm tắt dữ liệu đang có */}
         <View style={[styles.heroCard, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}>
-          <Text style={styles.heroTitle}>DỮ LIỆU HIỆN TẠI TRONG ỨNG DỤNG</Text>
+          <Text style={[styles.heroTitle, { color: colors.muted }]}>DỮ LIỆU HIỆN TẠI TRONG ỨNG DỤNG</Text>
           <View style={styles.countRow}>
             <View style={styles.countItem}>
-              <Text style={styles.countVal}>{dataset?.products.length ?? 0}</Text>
-              <Text style={styles.countLbl}>Kho hàng</Text>
+              <Text style={[styles.countVal, { color: colors.foreground }]}>{dataset?.products.length ?? 0}</Text>
+              <Text style={[styles.countLbl, { color: colors.muted }]}>Kho hàng</Text>
             </View>
             <View style={styles.countItem}>
-              <Text style={styles.countVal}>{dataset?.orders.length ?? 0}</Text>
-              <Text style={styles.countLbl}>Đơn hàng</Text>
+              <Text style={[styles.countVal, { color: colors.foreground }]}>{dataset?.orders.length ?? 0}</Text>
+              <Text style={[styles.countLbl, { color: colors.muted }]}>Đơn hàng</Text>
             </View>
             <View style={styles.countItem}>
-              <Text style={styles.countVal}>{dataset?.cash.length ?? 0}</Text>
-              <Text style={styles.countLbl}>Sổ quỹ</Text>
+              <Text style={[styles.countVal, { color: colors.foreground }]}>{dataset?.cash.length ?? 0}</Text>
+              <Text style={[styles.countLbl, { color: colors.muted }]}>Sổ quỹ</Text>
             </View>
             <View style={styles.countItem}>
-              <Text style={styles.countVal}>{dataset ? groupCustomers(dataset.orders, dataset.tickets, dataset.cash).length : 0}</Text>
-              <Text style={styles.countLbl}>Khách hàng</Text>
+              <Text style={[styles.countVal, { color: colors.foreground }]}>{dataset ? groupCustomers(dataset.orders, dataset.tickets, dataset.cash).length : 0}</Text>
+              <Text style={[styles.countLbl, { color: colors.muted }]}>Khách hàng</Text>
             </View>
           </View>
         </View>
@@ -582,18 +582,18 @@ export default function BackupScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 36, gap: 14 },
+  container: { padding: 12, paddingBottom: 44, gap: 11 },
   containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 15, fontWeight: "800" },
   pageTitleWindows: { fontSize: 17, fontWeight: "800" },
   heroCard: { borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, gap: 10 },
-  heroTitle: { color: SchemeColors.light.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.7 },
+  heroTitle: { fontSize: 11, fontWeight: "700", letterSpacing: 0.7 },
   countRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   countItem: { flex: 1, alignItems: "center" },
-  countVal: { color: SchemeColors.light.foreground, fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  countLbl: { color: SchemeColors.light.muted, fontSize: 11, marginTop: 2 },
+  countVal: { fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  countLbl: { fontSize: 11, marginTop: 2 },
   panel: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, gap: 12 },
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   sectionTitle: { fontSize: 15, fontWeight: "800", flex: 1 },

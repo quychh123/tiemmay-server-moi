@@ -27,7 +27,7 @@ describe("khung Android demo 14/12", () => {
     expect(layout).toContain('name="inventory"');
     expect(layout).toContain('title: "Kho hàng"');
     expect(layout).toContain("hideAdminTab");
-    expect(layout).toContain('tabBarActiveBackgroundColor: liquidDashboard ? "rgba(250,204,21,0.18)" : colors.selectedBg'); // Liquid Glass chỉ route Tổng quan
+    expect(layout).toContain('tabBarActiveBackgroundColor: liquid ? "rgba(250,204,21,0.18)" : colors.selectedBg'); // Liquid Glass toàn app Android 23:05 14/12
     // Kho là tab thật, không còn route stack trùng.
     expect(existsSync(new URL("../app/(tabs)/inventory.tsx", import.meta.url))).toBe(true);
     expect(existsSync(new URL("../app/inventory.tsx", import.meta.url))).toBe(false);

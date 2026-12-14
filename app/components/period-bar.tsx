@@ -43,13 +43,16 @@ export function WeekModeRow({
   inactiveText,
   inactiveBorder,
   variant,
+  compact,
 }: {
   activeColor?: string;
   inactiveBg?: string;
   inactiveText?: string;
   inactiveBorder?: string;
-  /** "liquid": áo Liquid Glass Dashboard Android (segmented vàng, kính trong). */
+  /** "liquid": áo Liquid Glass toàn app Android (segmented vàng, kính trong). */
   variant?: "liquid";
+  /** Gọn trong hàng đầu thẻ kỳ (2 hàng chính), tuần hiện hàng chip dưới. */
+  compact?: boolean;
 }) {
   const colors = useColors();
   const { period, setPeriod } = useStore();
@@ -73,7 +76,7 @@ export function WeekModeRow({
   const toMonth = () => setPeriod({ year: period.year, month: period.month });
 
   return (
-    <View style={styles.modeWrap}>
+    <View style={[styles.modeWrap, compact && styles.modeWrapCompact]}>
       <View style={styles.modeRow}>
         <Pressable
           onPress={toMonth}
@@ -101,7 +104,7 @@ export function WeekModeRow({
         >
           <Text style={[styles.modeChipText, { color: isWeek ? activeText : inactiveTextColor }]}>Tuần</Text>
         </Pressable>
-        {isWeek && !monthIsAll ? (
+        {isWeek && !monthIsAll && !compact ? (
           <Text style={[styles.modeHint, { color: liquid ? "rgba(255,255,255,0.72)" : colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
         ) : null}
       </View>
@@ -199,11 +202,11 @@ export function PeriodBar({
       style={[
         styles.wrap,
         liquid
-          ? { backgroundColor: "rgba(255,255,255,0.13)", borderColor: "rgba(255,255,255,0.34)", borderRadius: 22 }
+          ? { backgroundColor: "rgba(255,255,255,0.13)", borderColor: "rgba(255,255,255,0.34)", borderRadius: 18 }
           : { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
-      <View style={styles.periodHead}>
+      <View style={[styles.periodHead, liquid && styles.liquidHeadRow]}>
         <Text style={[styles.periodEyebrow, { color: liquid ? "rgba(255,255,255,0.72)" : colors.muted }]}>Kỳ dữ liệu</Text>
         <Text
           style={[
@@ -215,6 +218,7 @@ export function PeriodBar({
         >
           {periodBadge}
         </Text>
+        {liquid ? <WeekModeRow variant="liquid" compact /> : null}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {years.map((y) => {
@@ -281,13 +285,15 @@ export function PeriodBar({
           );
         })}
       </ScrollView>
-      <WeekModeRow
-        variant={variant}
-        activeColor={activeColor}
-        inactiveBg={inactiveBg}
-        inactiveText={inactiveText}
-        inactiveBorder={inactiveBorder}
-      />
+      {liquid ? null : (
+        <WeekModeRow
+          variant={variant}
+          activeColor={activeColor}
+          inactiveBg={inactiveBg}
+          inactiveText={inactiveText}
+          inactiveBorder={inactiveBorder}
+        />
+      )}
     </View>
   );
 }
@@ -315,29 +321,31 @@ const styles = StyleSheet.create({
   // Khong margin doc: container cua cac man da co gap rieng (Dashboard 14,
   // So quy 12); margin 6 lam khoang cach quanh chip thanh 20/18, lech voi
   // cac hang khac trong cung man.
-  wrap: { marginVertical: 0, borderWidth: 1, borderRadius: 18, paddingHorizontal: 13, paddingVertical: 10 },
-  periodHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 7 },
-  periodEyebrow: { fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.4 },
-  periodBadge: { fontSize: 11, fontWeight: "800", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1, overflow: "hidden" },
+  wrap: { marginVertical: 0, borderWidth: 1, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 7 },
+  periodHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 5 },
+  liquidHeadRow: { marginBottom: 4 },
+  modeWrapCompact: { marginTop: 0, gap: 0 },
+  periodEyebrow: { fontSize: 10, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.4 },
+  periodBadge: { fontSize: 10.5, fontWeight: "800", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2 },
   chip: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
   },
-  chipText: { fontSize: 12, fontWeight: "600" },
+  chipText: { fontSize: 11, fontWeight: "600" },
   sep: { width: 1, height: 18, marginHorizontal: 4 },
   // Hàng toggle Tháng/Tuần (đợt v2.0).
-  modeWrap: { marginTop: 8, gap: 6 },
+  modeWrap: { marginTop: 6, gap: 5 },
   modeRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   modeChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
   },
-  modeChipText: { fontSize: 12, fontWeight: "700" },
+  modeChipText: { fontSize: 11, fontWeight: "700" },
   modeHint: { fontSize: 11, marginLeft: 2 },
   toast: {
     // Đợt 3 tab Windows 14/12: toast NỔI trên nội dung (không nằm đầu trang

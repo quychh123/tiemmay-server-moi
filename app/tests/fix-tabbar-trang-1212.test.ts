@@ -94,7 +94,7 @@ describe("Fix tab bar trắng trên Android thật sau 1937", () => {
   it("màu tint tab vẫn theo theme (tab chọn tím, tab thường mờ)", () => {
     // Không đổi: tint là option riêng, không nằm trong tabBarStyle nên
     // đã áp đúng từ 1937 (ảnh anh gửi: icon tím trên nền trắng).
-    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquidDashboard ? "#FACC15" : colors.primary');
-    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquidDashboard ? "rgba(255,255,255,0.72)" : colors.muted');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? "#FACC15" : colors.primary');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? "rgba(255,255,255,0.72)" : colors.muted');
   });
 });

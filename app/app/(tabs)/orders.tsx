@@ -1245,7 +1245,7 @@ export default function OrdersScreen() {
         }}
       >
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>
               Thu thêm cho {payOrder ? `đơn ${payOrder.ref}` : payTicketRow?.ref}
             </Text>
@@ -1378,7 +1378,7 @@ export default function OrdersScreen() {
       {/* Modal Hủy đơn */}
       <Modal visible={Boolean(cancelTarget)} transparent animationType="fade" onRequestClose={() => setCancelTarget(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>
               Hủy đơn {cancelTarget?.ref}
             </Text>
@@ -1415,7 +1415,7 @@ export default function OrdersScreen() {
       {/* Modal Hoàn tiền */}
       <Modal visible={Boolean(refundTarget)} transparent animationType="fade" onRequestClose={() => setRefundTarget(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>
               Hoàn tiền đơn {refundTarget?.ref}
             </Text>
@@ -1467,7 +1467,7 @@ export default function OrdersScreen() {
       {/* Modal Trả hàng 1 phần (v6, ADMIN, chỉ đơn sống) */}
       <Modal visible={Boolean(returnTarget)} transparent animationType="fade" onRequestClose={() => setReturnTarget(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>
               Trả hàng đơn {returnTarget?.ref}
             </Text>
@@ -1606,7 +1606,7 @@ export default function OrdersScreen() {
       {/* Modal Hóa đơn chỉ-đọc (đợt v2.0, demo): mã đầy đủ + chép mã đơn. */}
       <Modal visible={invoiceRow !== null} transparent animationType="fade" onRequestClose={() => setInvoiceRow(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Hóa đơn</Text>
             {invoiceRow ? (
               <>
@@ -1694,7 +1694,7 @@ export default function OrdersScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 32, gap: 12 },
+  container: { padding: 12, paddingBottom: 128, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10, minWidth: 0 },
   pageTitle: { fontSize: 22, fontWeight: "800" },

@@ -254,15 +254,15 @@ export default function CustomersScreen() {
           <>
         <View style={styles.kpiRow}>
           <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={styles.heroLbl}>TỔNG KHÁCH HÀNG</Text>
-            <Text style={styles.heroVal}>{allCustomers.length} khách</Text>
+            <Text style={[styles.heroLbl, { color: colors.muted }]}>TỔNG KHÁCH HÀNG</Text>
+            <Text style={[styles.heroVal, { color: colors.foreground }]}>{allCustomers.length} khách</Text>
           </View>
           <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={styles.heroLbl}>KHÁCH ĐANG NỢ</Text>
+            <Text style={[styles.heroLbl, { color: colors.muted }]}>KHÁCH ĐANG NỢ</Text>
             <Text style={[styles.heroVal, { color: colors.error }]}>{debtCustomerCount}</Text>
           </View>
           <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={styles.heroLbl}>TỔNG CÔNG NỢ ({debtCheck.match ? "KHỚP SỔ QUỸ" : "LỆCH"})</Text>
+            <Text style={[styles.heroLbl, { color: colors.muted }]}>TỔNG CÔNG NỢ ({debtCheck.match ? "KHỚP SỔ QUỸ" : "LỆCH"})</Text>
             <Text style={[styles.heroVal, { color: debtCheck.customerDebt > 0 ? colors.error : colors.success }]}>
               {formatVnd(debtCheck.customerDebt)}
             </Text>
@@ -436,7 +436,7 @@ export default function CustomersScreen() {
       {/* Modal thu nợ tại màn Khách */}
       <Modal visible={collectCustomer !== null} transparent animationType="fade" onRequestClose={() => setCollectCustomer(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>
               Thu nợ — {collectCustomer?.name}
             </Text>
@@ -507,7 +507,7 @@ export default function CustomersScreen() {
       {/* Modal thêm khách: điền sẵn vào Bán nhanh, khách sinh từ đơn thật */}
       <Modal visible={addOpen} transparent animationType="fade" onRequestClose={() => setAddOpen(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Thêm khách hàng</Text>
             <Text style={{ color: colors.muted, fontSize: 12 }}>
               Khách được lưu khi tạo đơn thật ở Bán nhanh — tên/SĐT sẽ điền sẵn vào giỏ.
@@ -562,7 +562,7 @@ export default function CustomersScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 32, gap: 12 },
+  container: { padding: 12, paddingBottom: 128, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
@@ -571,8 +571,8 @@ const styles = StyleSheet.create({
   primaryBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
   kpiRow: { flexDirection: "row", gap: 12, flexWrap: "wrap" },
   kpiCard: { flex: 1, minWidth: 100, borderRadius: 14, borderWidth: 1, padding: 12 },
-  heroLbl: { color: SchemeColors.light.muted, fontSize: 10, fontWeight: "700" },
-  heroVal: { color: SchemeColors.light.foreground, fontSize: 19, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
+  heroLbl: { fontSize: 10, fontWeight: "700" },
+  heroVal: { fontSize: 19, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
   filterRow: { flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" },
   searchBox: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, height: 42, gap: 8, minWidth: 220 },
   searchInput: { flex: 1, fontSize: 14 },

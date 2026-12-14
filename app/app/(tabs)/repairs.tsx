@@ -1160,7 +1160,7 @@ export default function RepairsScreen() {
                 style={[
                   styles.modalCardWide,
                   {
-                    backgroundColor: colors.surface,
+                    backgroundColor: colors.modalSurface,
                     borderColor: colors.border,
                     // Web (Windows, mẫu 2): modal rộng như demo (max-w-6xl).
                     maxWidth: 1120,
@@ -1209,7 +1209,7 @@ export default function RepairsScreen() {
               style={[
                 styles.modalCardWide,
                 {
-                  backgroundColor: colors.surface,
+                  backgroundColor: colors.modalSurface,
                   borderColor: colors.border,
                   maxWidth: 620,
                   flex: 1,
@@ -1266,7 +1266,7 @@ export default function RepairsScreen() {
       {/* Modal Trả máy */}
       <Modal visible={Boolean(returnTarget)} transparent animationType="fade" onRequestClose={() => setReturnTarget(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Trả máy · {returnTarget?.model}</Text>
             <Text style={{ color: colors.muted, fontSize: 13 }}>
               Chuyển sang Đã trả máy sẽ tự trừ tồn kho các linh kiện TRONG KHO gắn trong phiếu (không trừ linh kiện ngoài kho) và kích hoạt bảo hành.
@@ -1379,7 +1379,7 @@ export default function RepairsScreen() {
       {/* Modal Thu nợ / Trả trước phiếu */}
       <Modal visible={Boolean(payTarget)} transparent animationType="fade" onRequestClose={() => setPayTarget(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Thu tiền phiếu · {payTarget?.model}</Text>
             {payTarget ? (
               <TicketMoneySummary
@@ -1441,7 +1441,7 @@ export default function RepairsScreen() {
       {/* Modal Hủy phiếu: phiếu còn đơn sống sẽ bị server chặn để tránh hoàn trùng. */}
       <Modal visible={Boolean(cancelTarget)} transparent animationType="fade" onRequestClose={() => setCancelTarget(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Hủy phiếu · {cancelTarget?.model}</Text>
             <Text style={{ color: colors.muted, fontSize: 13 }}>
               Nếu phiếu còn gắn đơn sống, hãy hủy đơn trước. Tiền đã thu được giữ nguyên dòng thu; số không hoàn là tiền tiệm giữ, không phải công nợ.
@@ -1528,7 +1528,7 @@ export default function RepairsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 32, gap: 12 },
+  container: { padding: 12, paddingBottom: 128, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   refreshStrip: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, padding: 9 },
   headerRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 },
@@ -1587,7 +1587,7 @@ const styles = StyleSheet.create({
   draftPartItem: { borderWidth: 1, borderRadius: 10, padding: 10, gap: 8 },
   summaryBox: { borderRadius: 12, padding: 12, gap: 5 },
   sumRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  sumLabel: { color: "#64748B", fontSize: 12 },
+  sumLabel: { color: "rgba(255,255,255,0.72)", fontSize: 12 },
   sumVal: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
   sumDivider: { height: 1, marginVertical: 4 },
   twoCol: { flexDirection: "row", gap: 8 },

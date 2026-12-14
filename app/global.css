@@ -24,3 +24,25 @@ select:-webkit-autofill, textarea:-webkit-autofill {
   box-shadow: 0 0 0 1000px #ffffff inset !important;
   transition: background-color 9999s ease-in-out 0s;
 }
+
+/* Liquid Glass toàn app Android/màn hẹp (23:05 14/12): input kính tối,
+   chỉ khi data-theme=dark; Windows rộng light giữ input sáng ở trên. */
+html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
+  background-color: rgba(255,255,255,0.09) !important;
+  color: #ffffff !important;
+  caret-color: #facc15;
+  color-scheme: dark;
+}
+html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: rgba(255,255,255,0.55) !important; }
+html[data-theme="dark"] input:focus, html[data-theme="dark"] select:focus, html[data-theme="dark"] textarea:focus {
+  background-color: rgba(255,255,255,0.13) !important;
+  color: #ffffff !important;
+  border-color: rgba(250,204,21,0.65) !important;
+  box-shadow: 0 0 0 3px rgba(250,204,21,0.16);
+}
+html[data-theme="dark"] input:-webkit-autofill, html[data-theme="dark"] input:-webkit-autofill:hover, html[data-theme="dark"] input:-webkit-autofill:focus,
+html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textarea:-webkit-autofill {
+  -webkit-text-fill-color: #ffffff !important;
+  -webkit-box-shadow: 0 0 0 1000px #3a434f inset !important;
+  box-shadow: 0 0 0 1000px #3a434f inset !important;
+}

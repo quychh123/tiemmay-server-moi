@@ -22,6 +22,7 @@ const cobalt = {
   background: "#F1F5F9",
   surface: "#FFFFFF",
   surface2: "#F8FAFC",
+  modalSurface: "#FFFFFF",
   foreground: "#0F172A",
   muted: "#64748B",
   border: "#E2E8F0",
@@ -39,25 +40,53 @@ const cobalt = {
   infoSoft: "rgba(3, 105, 161, 0.11)",
 };
 
+// Liquid Glass toàn app Android/màn hẹp (anh ra lệnh 23:05 14/12/2026:
+// "Trong suốt toàn app mà"): scheme dark = kính trong trên nền tối mờ
+// slate/xám/nâu của ThemeProvider; background trong suốt để đốm/vòng
+// mờ hiện xuyên thẻ. Windows màn rộng giữ Sáng Coban (light).
+const liquid = {
+  primary: "#3B82F6",
+  background: "transparent",
+  surface: "rgba(255,255,255,0.13)",
+  surface2: "rgba(255,255,255,0.09)",
+  // Modal/sheet/form: kính gần đặc để chữ nền không xuyên qua (checker V1 14/12).
+  modalSurface: "rgba(47,55,66,0.96)",
+  foreground: "#FFFFFF",
+  muted: "rgba(255,255,255,0.72)",
+  border: "rgba(255,255,255,0.30)",
+  success: "#4ADE80",
+  warning: "#FACC15",
+  error: "#FDA4AF",
+  info: "#93C5FD",
+  primarySoft: "rgba(59,130,246,0.22)",
+  selectedBg: "rgba(250,204,21,0.20)",
+  selectedBorder: "rgba(250,204,21,0.55)",
+  successSoft: "rgba(74,222,128,0.18)",
+  errorSoft: "rgba(253,164,175,0.18)",
+  warningSoft: "rgba(250,204,21,0.18)",
+  infoSoft: "rgba(147,197,253,0.18)",
+};
+
 const themeColors = {
-  primary: { light: cobalt.primary, dark: cobalt.primary },
-  background: { light: cobalt.background, dark: cobalt.background },
-  surface: { light: cobalt.surface, dark: cobalt.surface },
-  surface2: { light: cobalt.surface2, dark: cobalt.surface2 },
-  foreground: { light: cobalt.foreground, dark: cobalt.foreground },
-  muted: { light: cobalt.muted, dark: cobalt.muted },
-  border: { light: cobalt.border, dark: cobalt.border },
-  success: { light: cobalt.success, dark: cobalt.success },
-  warning: { light: cobalt.warning, dark: cobalt.warning },
-  error: { light: cobalt.error, dark: cobalt.error },
-  info: { light: cobalt.info, dark: cobalt.info },
-  primarySoft: { light: cobalt.primarySoft, dark: cobalt.primarySoft },
-  selectedBg: { light: cobalt.selectedBg, dark: cobalt.selectedBg },
-  selectedBorder: { light: cobalt.selectedBorder, dark: cobalt.selectedBorder },
-  successSoft: { light: cobalt.successSoft, dark: cobalt.successSoft },
-  errorSoft: { light: cobalt.errorSoft, dark: cobalt.errorSoft },
-  warningSoft: { light: cobalt.warningSoft, dark: cobalt.warningSoft },
-  infoSoft: { light: cobalt.infoSoft, dark: cobalt.infoSoft },
+  primary: { light: cobalt.primary, dark: liquid.primary },
+  background: { light: cobalt.background, dark: liquid.background },
+  surface: { light: cobalt.surface, dark: liquid.surface },
+  surface2: { light: cobalt.surface2, dark: liquid.surface2 },
+  modalSurface: { light: cobalt.modalSurface, dark: liquid.modalSurface },
+  foreground: { light: cobalt.foreground, dark: liquid.foreground },
+  muted: { light: cobalt.muted, dark: liquid.muted },
+  border: { light: cobalt.border, dark: liquid.border },
+  success: { light: cobalt.success, dark: liquid.success },
+  warning: { light: cobalt.warning, dark: liquid.warning },
+  error: { light: cobalt.error, dark: liquid.error },
+  info: { light: cobalt.info, dark: liquid.info },
+  primarySoft: { light: cobalt.primarySoft, dark: liquid.primarySoft },
+  selectedBg: { light: cobalt.selectedBg, dark: liquid.selectedBg },
+  selectedBorder: { light: cobalt.selectedBorder, dark: liquid.selectedBorder },
+  successSoft: { light: cobalt.successSoft, dark: liquid.successSoft },
+  errorSoft: { light: cobalt.errorSoft, dark: liquid.errorSoft },
+  warningSoft: { light: cobalt.warningSoft, dark: liquid.warningSoft },
+  infoSoft: { light: cobalt.infoSoft, dark: liquid.infoSoft },
 };
 
 module.exports = { themeColors };

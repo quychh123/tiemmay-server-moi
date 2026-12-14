@@ -1,11 +1,11 @@
 import "@/global.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
-import { Platform, ActivityIndicator, View } from "react-native";
+import { Platform, ActivityIndicator, useWindowDimensions, View } from "react-native";
 import "@/lib/_core/nativewind-pressable";
 import { ThemeProvider } from "@/lib/theme-provider";
 import {
@@ -37,6 +37,17 @@ export const unstable_settings = {
 };
 
 export default function RootLayout() {
+  const { width: winWidth } = useWindowDimensions();
+  // Liquid Glass toàn app Android/màn hẹp: theme điều hướng trong suốt
+  // để backdrop tối mờ hiện xuyên scene (mặc định rgb(242,242,242) che
+  // kính thành thẻ trắng — soi mắt probe 14/12). Windows rộng Coban.
+  // Hydration web (checker V2): render đầu xác định, sau mount mới theo width.
+  const [hydrated, setHydrated] = useState(Platform.OS !== "web");
+  useEffect(() => { setHydrated(true); }, []);
+  const liquidNav = Platform.OS !== "web" || (hydrated && winWidth < 700);
+  const navTheme = liquidNav
+    ? { ...DarkTheme, colors: { ...DarkTheme.colors, background: "#2F3742", card: "rgba(47,55,66,0.92)", text: "#FFFFFF", border: "rgba(255,255,255,0.30)", primary: "#FACC15" } }
+    : DefaultTheme;
   const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
   const initialFrame = initialWindowMetrics?.frame ?? DEFAULT_WEB_FRAME;
 
@@ -145,7 +156,8 @@ export default function RootLayout() {
           <StoreProvider>
             <CounterModeProvider>
             <InternalAuthGate key={selectedServer}>
-              <Stack screenOptions={{ headerShown: false }}>
+              <NavigationThemeProvider value={navTheme}>
+              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: liquidNav ? "#2F3742" : "transparent" } }}>
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="system" />
               <Stack.Screen name="customers" />
@@ -154,6 +166,7 @@ export default function RootLayout() {
               <Stack.Screen name="accounts" />
               <Stack.Screen name="oauth/callback" />
               </Stack>
+              </NavigationThemeProvider>
             </InternalAuthGate>
             </CounterModeProvider>
             <StatusBar style="auto" />

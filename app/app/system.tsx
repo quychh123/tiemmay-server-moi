@@ -161,7 +161,7 @@ export default function SystemScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 14, paddingBottom: 32, gap: 11, maxWidth: 560, width: "100%", alignSelf: "center" },
+  container: { padding: 12, paddingBottom: 40, gap: 10, maxWidth: 560, width: "100%", alignSelf: "center" },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 17, fontWeight: "800" },

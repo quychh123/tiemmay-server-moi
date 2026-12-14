@@ -83,14 +83,14 @@ const OLD_THEME_HEX = [
   "#F4F4F5",
 ];
 
-describe("Đồng đều tông Sáng Coban — 1 theme duy nhất", () => {
-  it("theme.config.js: light và dark đều là palette Sáng Coban", () => {
+describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban Windows rộng (23:05 14/12)", () => {
+  it("theme.config.js: light Sáng Coban, dark Liquid Glass", () => {
     for (const [name, hex] of [...COBALT_TOKENS, ...COBALT_SOFT]) {
       // Giá trị coban nằm trong object cobalt.
       expect(THEME_CONFIG_SRC).toContain(`${name}: "${hex}"`);
       // Cả 2 scheme đều trỏ cùng 1 giá trị coban.
       expect(THEME_CONFIG_SRC).toContain(
-        `{ light: cobalt.${name}, dark: cobalt.${name} }`,
+        `{ light: cobalt.${name}, dark: liquid.${name} }`,
       );
     }
     // Không còn màu cũ nào trong file theme.
@@ -100,9 +100,8 @@ describe("Đồng đều tông Sáng Coban — 1 theme duy nhất", () => {
     expect(THEME_CONFIG_SRC).toContain("module.exports = { themeColors }");
   });
 
-  it("ThemeProvider luôn ép scheme light, không theo hệ thống", () => {
-    expect(THEME_PROVIDER_SRC).toContain('useState<ColorScheme>("light")');
-    expect(THEME_PROVIDER_SRC).not.toContain('useState<ColorScheme>("dark")');
+  it("ThemeProvider chọn Liquid cho điện thoại/màn hẹp, Coban màn rộng", () => {
+    expect(THEME_PROVIDER_SRC).toContain('Platform.OS !== "web" || width < 700');
     expect(THEME_PROVIDER_SRC).not.toContain("useSystemColorScheme");
     expect(THEME_PROVIDER_SRC).not.toContain("systemScheme");
     // Vẫn giữ setColorScheme cho theme-lab (dev); applyScheme vẫn set
@@ -112,29 +111,23 @@ describe("Đồng đều tông Sáng Coban — 1 theme duy nhất", () => {
     expect(THEME_PROVIDER_SRC).toContain('root.dataset.theme = scheme');
   });
 
-  it("hook web luôn trả light (không đọc scheme hệ thống nữa)", () => {
-    expect(COLOR_SCHEME_WEB_SRC).toContain('return "light"');
-    expect(COLOR_SCHEME_WEB_SRC).not.toContain('return "dark"');
+  it("hook web: hẹp dark Liquid, rộng light Coban", () => {
+    expect(COLOR_SCHEME_WEB_SRC).toContain("width < 700");
+    expect(COLOR_SCHEME_WEB_SRC).toContain('"dark"');
     expect(COLOR_SCHEME_WEB_SRC).not.toContain("useRNColorScheme");
     expect(COLOR_SCHEME_WEB_SRC).not.toContain("useSystemColorScheme");
     expect(COLOR_SCHEME_WEB_SRC).not.toContain("hasHydrated");
   });
 
-  it("màn đăng nhập/PIN/đổi tài khoản sáng theo Sáng Coban", () => {
+  it("màn đăng nhập/PIN/đổi tài khoản theo theme động Liquid/Coban", () => {
     // Hằng LOGIN_* lấy từ token theme (SchemeColors.light), không hardcode
     // mã màu tối nữa.
-    expect(AUTH_GATE_SRC).toContain('import { SchemeColors } from "@/constants/theme"');
-    expect(AUTH_GATE_SRC).toContain("const _L = SchemeColors.light;");
-    expect(AUTH_GATE_SRC).toContain("const LOGIN_BG = _L.background;");
-    expect(AUTH_GATE_SRC).toContain("const LOGIN_TEXT = _L.foreground;");
-    expect(AUTH_GATE_SRC).toContain("const LOGIN_MUTED = _L.muted;");
-    expect(AUTH_GATE_SRC).toContain("const LOGIN_SURFACE = _L.surface;");
-    expect(AUTH_GATE_SRC).toContain("const LOGIN_INPUT = _L.surface;");
-    expect(AUTH_GATE_SRC).toContain("const LOGIN_BORDER = _L.border;");
     // Không còn mã màu tối mẫu 2 trong file.
     for (const hex of ["#101517", "#192225", "#243033", "#334144", "#b18be8", "#81d4bd", "#e9c16e", "#9aa9a5", "#eff5f2"]) {
       expect(AUTH_GATE_SRC).not.toContain(hex);
     }
+    expect(AUTH_GATE_SRC).toContain("colors.background");
+    expect(AUTH_GATE_SRC).toContain("colors.surface");
     // Banner cảnh báo dùng tông cảnh báo sáng (nền mờ + chữ warning),
     // thẻ máy chủ đang chọn dùng nền xanh nhạt selectedBg (demo 14/12), thông báo dùng success.
     expect(AUTH_GATE_SRC).toContain("colors.warningSoft");
@@ -161,8 +154,8 @@ describe("Đồng đều tông Sáng Coban — 1 theme duy nhất", () => {
     // Bán nhanh màn hẹp theo demo 6.67" 14/12 dùng thẻ trắng/nền
     // #F1F5F9/thanh giỏ #0F172A có chủ đích; các màn còn lại giữ theme.
     const sales = read("app/(tabs)/sales.tsx");
-    expect(sales).toContain('backgroundColor: "#F1F5F9"');
-    expect(sales).toContain('backgroundColor: "#0F172A"');
+    expect(sales).toContain('backgroundColor: "rgba(255,255,255,0.13)"');
+    expect(sales).toContain('backgroundColor: "rgba(30,38,48,0.92)"');
     expect(sales).not.toContain('backgroundColor: "#1C2026"');
     expect(sales).not.toContain('backgroundColor: "#101517"');
     for (const rel of [
@@ -189,8 +182,8 @@ describe("Đồng đều tông Sáng Coban — 1 theme duy nhất", () => {
 
   it("tab bar theo theme (nền surface sáng, tab chọn coban, tab thường mờ)", () => {
     // Tab thường theo theme; riêng route Tổng quan Liquid Glass tint vàng.
-    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquidDashboard ? "#FACC15" : colors.primary');
-    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquidDashboard ? "rgba(255,255,255,0.72)" : colors.muted');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? "#FACC15" : colors.primary');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? "rgba(255,255,255,0.72)" : colors.muted');
     expect(TAB_LAYOUT_SRC).toContain("backgroundColor: colors.surface");
     expect(TAB_LAYOUT_SRC).toContain("borderTopColor: colors.border");
   });

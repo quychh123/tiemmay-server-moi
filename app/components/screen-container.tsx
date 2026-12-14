@@ -1,5 +1,5 @@
 import { View, type ViewProps } from "react-native";
-import { SafeAreaView, type Edge } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/use-colors";
 import { cn } from "@/lib/utils";
@@ -72,4 +72,9 @@ export function ScreenContainer({
       </SafeAreaView>
     </View>
   );
+}
+
+/** Inset đáy thật (thanh hệ thống) cho thanh giỏ/nav nổi màn hẹp. */
+export function useBottomInset(): number {
+  return useSafeAreaInsets().bottom;
 }

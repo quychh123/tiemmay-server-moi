@@ -676,7 +676,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           list dài). Chọn xong đóng modal → card "Đã chọn kho" + dòng compact. */}
       <Modal visible={khoModalOpen} transparent animationType="slide" onRequestClose={() => setKhoModalOpen(false)}>
         <View style={nativeStyles.sheetBackdrop}>
-          <View style={[nativeStyles.sheet, { backgroundColor: cardBg, borderColor: colors.border }]}>
+          <View style={[nativeStyles.sheet, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <View style={nativeStyles.sheetHead}>
               <Text style={{ color: colors.foreground, fontSize: 12.5, fontWeight: "800" }}>Chọn linh kiện trong kho</Text>
               <Pressable onPress={() => setKhoModalOpen(false)} style={{ padding: 4 }}>
@@ -754,7 +754,7 @@ export function RepairsFormFooter(props: RepairsFormFooterProps) {
     draftMachines.map((dm) => ({ ...dm, id: dm.id ?? dm.localKey, date: dm.intakeDate })),
   );
   return (
-    <View style={[nativeStyles.footerBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+    <View style={[nativeStyles.footerBar, { backgroundColor: colors.modalSurface, borderTopColor: colors.border }]}>
       {formError ? (
         <View
           testID="form-error-banner"

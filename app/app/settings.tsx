@@ -117,7 +117,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 32, gap: 14 },
+  container: { padding: 12, paddingBottom: 40, gap: 11 },
   containerWide: { maxWidth: 960, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },

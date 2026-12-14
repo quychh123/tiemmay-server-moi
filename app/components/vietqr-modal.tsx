@@ -78,7 +78,7 @@ export function VietQrModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View style={[styles.card, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
           <Text style={[styles.title, { color: colors.foreground }]}>Mã VietQR chuyển khoản</Text>
           <Text style={[styles.amount, { color: colors.primary }]}>{formatVnd(amount)}</Text>
           {shownQr ? (

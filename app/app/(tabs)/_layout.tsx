@@ -6,7 +6,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { WindowsShell, type WindowsShellActive } from "@/components/windows-main-tabs";
-import { AndroidHeader, AndroidPeriodBar, isDashboardRoute } from "@/components/android-shell";
+import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 
 export default function TabLayout() {
@@ -57,20 +57,20 @@ export default function TabLayout() {
   const hideAdminTab = roleLoaded && !isAdmin;
   const windowsAdmin = Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin;
   const isPhone = useIsPhoneFrame();
-  // Liquid Glass (Demo 8): nav pill nổi lens vàng CHỈ route Tổng quan
-  // điện thoại; tab khác/Windows giữ nguyên áo cũ.
-  const liquidDashboard = isPhone && !windowsAdmin && isDashboardRoute(pathname);
+  // Liquid Glass toàn app Android (anh ra lệnh 23:05 14/12): nav pill
+  // nổi lens vàng MỌI tab điện thoại; Windows rộng giữ sidebar Coban.
+  const liquid = isPhone && !windowsAdmin;
   const tabBarStyle = windowsAdmin
     ? { ...baseTabBarStyle, display: "none" as const }
-    : liquidDashboard
+    : liquid
       ? {
           position: "absolute" as const,
           left: 12,
           right: 12,
-          bottom: 10,
-          paddingTop: 6,
-          paddingBottom: 6,
-          height: 68,
+          bottom: insets.bottom + 8,
+          paddingTop: 5,
+          paddingBottom: 5,
+          height: 60,
           borderRadius: 999,
           backgroundColor: "rgba(47,55,66,0.92)",
           borderTopWidth: 1,
@@ -86,18 +86,18 @@ export default function TabLayout() {
 
   return (
       <WindowsShell active={shellActive} showPeriod={!pathname.includes("sales")}>
-      <View style={{ flex: 1, minHeight: 0, backgroundColor: liquidDashboard ? "#2F3742" : undefined }}>
+      <View style={{ flex: 1, minHeight: 0, backgroundColor: liquid ? "transparent" : undefined }}>
       <AndroidHeader />
       {/* Bán nhanh/POS không dùng kỳ dữ liệu: ẩn thẻ kỳ ở màn hẹp để catalog
           có thêm chiều cao như demo; state kỳ vẫn giữ trong store cho các màn khác. */}
       {pathname.includes("sales") ? null : <AndroidPeriodBar />}
       <Tabs
         screenOptions={{
-        tabBarActiveTintColor: liquidDashboard ? "#FACC15" : colors.primary,
+        tabBarActiveTintColor: liquid ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
-        tabBarActiveBackgroundColor: liquidDashboard ? "rgba(250,204,21,0.18)" : colors.selectedBg,
-        tabBarItemStyle: { borderRadius: liquidDashboard ? 999 : 12, marginHorizontal: liquidDashboard ? 0 : 2 },
-        tabBarInactiveTintColor: liquidDashboard ? "rgba(255,255,255,0.72)" : colors.muted,
+        tabBarActiveBackgroundColor: liquid ? "rgba(250,204,21,0.18)" : colors.selectedBg,
+        tabBarItemStyle: { borderRadius: liquid ? 999 : 12, marginHorizontal: liquid ? 0 : 2 },
+        tabBarInactiveTintColor: liquid ? "rgba(255,255,255,0.72)" : colors.muted,
         headerShown: false,
         // lazy: false — nạp sẵn cả 5 tab ngay khi vào app. Mặc định lazy
         // (chỉ mount tab khi bấm lần đầu) khiến lần bấm đầu phải tải chunk
@@ -108,7 +108,7 @@ export default function TabLayout() {
         lazy: false,
         tabBarButton: HapticTab,
         tabBarLabelStyle: {
-          fontSize: liquidDashboard ? 9.5 : 11,
+          fontSize: liquid ? 9.5 : 11,
           fontWeight: "700",
           marginTop: 2,
         },
@@ -120,7 +120,7 @@ export default function TabLayout() {
         options={{
           href: hideAdminTab ? null : undefined,
           title: "Tổng quan",
-          tabBarIcon: ({ color }) => <IconSymbol size={23} name="house.fill" color={color} />,
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="house.fill" color={color} />,
           tabBarStyle,
         }}
       />
@@ -128,21 +128,21 @@ export default function TabLayout() {
         name="sales"
         options={{
           title: "Bán nhanh",
-          tabBarIcon: ({ color }) => <IconSymbol size={23} name="cart.fill" color={color} />,
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="cart.fill" color={color} />,
         }}
       />
       <Tabs.Screen
         name="repairs"
         options={{
           title: "Sửa chữa",
-          tabBarIcon: ({ color }) => <IconSymbol size={23} name="wrench.and.screwdriver.fill" color={color} />,
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="wrench.and.screwdriver.fill" color={color} />,
         }}
       />
       <Tabs.Screen
         name="transactions"
         options={{
           title: "Giao dịch",
-          tabBarIcon: ({ color }) => <IconSymbol size={23} name="doc.text.fill" color={color} />,
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="doc.text.fill" color={color} />,
         }}
       />
       <Tabs.Screen
@@ -155,7 +155,7 @@ export default function TabLayout() {
             ? { tabBarButton: () => null, tabBarItemStyle: { display: "none" as const } }
             : {}),
           title: "Kho hàng",
-          tabBarIcon: ({ color }) => <IconSymbol size={23} name="shippingbox.fill" color={color} />,
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="shippingbox.fill" color={color} />,
         }}
       />
       <Tabs.Screen
@@ -176,7 +176,7 @@ export default function TabLayout() {
           tabBarButton: () => null,
           tabBarItemStyle: { display: "none" },
           title: "Đơn hàng",
-          tabBarIcon: ({ color }) => <IconSymbol size={23} name="doc.text.fill" color={color} />,
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="doc.text.fill" color={color} />,
         }}
       />
       <Tabs.Screen
@@ -188,7 +188,7 @@ export default function TabLayout() {
           tabBarButton: () => null,
           tabBarItemStyle: { display: "none" },
           title: "Sổ quỹ",
-          tabBarIcon: ({ color }) => <IconSymbol size={23} name="banknote.fill" color={color} />,
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="banknote.fill" color={color} />,
         }}
       />
     </Tabs>

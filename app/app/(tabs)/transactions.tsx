@@ -390,7 +390,7 @@ export default function TransactionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 14, gap: 11 },
+  container: { padding: 12, paddingBottom: 128, gap: 10 },
   containerWindows: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48, gap: 12 },
   headerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 },
   title: { fontSize: 17, fontWeight: "900" },

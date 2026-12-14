@@ -306,15 +306,15 @@ export default function InventoryScreen() {
         ) : (
           <View style={[styles.summaryBar, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.sumLbl}>VỐN TỒN KHO</Text>
-              <Text style={styles.sumVal}>{formatVnd(totals.stockCost)}</Text>
+              <Text style={[styles.sumLbl, { color: colors.muted }]}>VỐN TỒN KHO</Text>
+              <Text style={[styles.sumVal, { color: colors.foreground }]}>{formatVnd(totals.stockCost)}</Text>
             </View>
             <View style={{ flex: 1, alignItems: "center" }}>
-              <Text style={styles.sumLbl}>LỢI NHUẬN DỰ KIẾN</Text>
+              <Text style={[styles.sumLbl, { color: colors.muted }]}>LỢI NHUẬN DỰ KIẾN</Text>
               <Text style={[styles.sumVal, { color: colors.success }]}>+{formatVnd(Math.max(0, totals.stockRetail - totals.stockCost))}</Text>
             </View>
             <View style={{ flex: 1, alignItems: "flex-end" }}>
-              <Text style={styles.sumLbl}>MẶT HÀNG HIỂN THỊ</Text>
+              <Text style={[styles.sumLbl, { color: colors.muted }]}>MẶT HÀNG HIỂN THỊ</Text>
               <Text style={[styles.sumVal, { color: colors.primary }]}>{products.length}</Text>
             </View>
           </View>
@@ -485,7 +485,7 @@ export default function InventoryScreen() {
       <Modal visible={editorOpen} transparent animationType="fade" onRequestClose={() => setEditorOpen(false)}>
         <View style={styles.modalBackdrop}>
           <ScrollView contentContainerStyle={styles.modalScroll}>
-            <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
               <Text style={[styles.modalTitle, { color: colors.foreground }]}>
                 {editorMode === "restock"
                   ? `Nhập hàng — ${name}`
@@ -666,7 +666,7 @@ export default function InventoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 32, gap: 12 },
+  container: { padding: 12, paddingBottom: 128, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
@@ -674,8 +674,8 @@ const styles = StyleSheet.create({
   primaryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10 },
   primaryBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   summaryBar: { flexDirection: "row", borderRadius: 14, padding: 15 },
-  sumLbl: { color: SchemeColors.light.muted, fontSize: 8.5, fontWeight: "700" },
-  sumVal: { color: SchemeColors.light.foreground, fontSize: 13.5, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
+  sumLbl: { fontSize: 8.5, fontWeight: "700" },
+  sumVal: { fontSize: 13.5, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
   searchBox: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, height: 42, gap: 8 },
   searchInput: { flex: 1, fontSize: 14 },
   chipRow: { gap: 6, paddingVertical: 2 },

@@ -254,7 +254,7 @@ describe("Fix cuộn — sticky footer (§6)", () => {
     expect(NATIVE_SRC).toContain("Lưu phiếu");
     expect(NATIVE_SRC).toContain("Lưu & + phiếu khác");
     expect(NATIVE_SRC).toContain("···");
-    expect(NATIVE_SRC).toContain("backgroundColor: colors.surface");
+    expect(NATIVE_SRC).toContain("backgroundColor: colors.modalSurface"); // footer form kính gần đặc (checker V1 14/12)
   });
 
   it("repairs.tsx: footer render NGOÀI ScrollView (sau </ScrollView> cuối trong modal form)", () => {
