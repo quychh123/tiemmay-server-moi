@@ -52,7 +52,8 @@ export function WeekModeRow({
   const isWeek = period.mode === "week";
   const monthIsAll = period.month === "all";
   const weeks = period.month === "all" ? [] : weeksOfMonth(period.year, period.month);
-  const activeBg = activeColor ?? colors.primary;
+  // Đợt 3 tab Windows 14/12: chọn = xanh nhạt #EFF6FF, chữ #1D4ED8 (activeColor giữ tương thích, không còn nền đặc/gần đen).
+  const activeBg = colors.selectedBg;
   const inactiveBgColor = inactiveBg ?? colors.surface;
   const inactiveTextColor = inactiveText ?? colors.foreground;
   const inactiveBorderColor = inactiveBorder ?? colors.border;
@@ -73,11 +74,11 @@ export function WeekModeRow({
             styles.modeChip,
             {
               backgroundColor: !isWeek ? activeBg : inactiveBgColor,
-              borderColor: !isWeek ? activeBg : inactiveBorderColor,
+              borderColor: !isWeek ? colors.selectedBorder : inactiveBorderColor,
             },
           ]}
         >
-          <Text style={[styles.modeChipText, { color: !isWeek ? "#FFFFFF" : inactiveTextColor }]}>Tháng</Text>
+          <Text style={[styles.modeChipText, { color: !isWeek ? colors.primary : inactiveTextColor }]}>Tháng</Text>
         </Pressable>
         <Pressable
           onPress={toWeek}
@@ -86,12 +87,12 @@ export function WeekModeRow({
             styles.modeChip,
             {
               backgroundColor: isWeek ? activeBg : inactiveBgColor,
-              borderColor: isWeek ? activeBg : inactiveBorderColor,
+              borderColor: isWeek ? colors.selectedBorder : inactiveBorderColor,
               opacity: monthIsAll ? 0.45 : 1,
             },
           ]}
         >
-          <Text style={[styles.modeChipText, { color: isWeek ? "#FFFFFF" : inactiveTextColor }]}>Tuần</Text>
+          <Text style={[styles.modeChipText, { color: isWeek ? colors.primary : inactiveTextColor }]}>Tuần</Text>
         </Pressable>
         {isWeek && !monthIsAll ? (
           <Text style={[styles.modeHint, { color: colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
@@ -117,11 +118,11 @@ export function WeekModeRow({
                   styles.chip,
                   {
                     backgroundColor: active ? activeBg : inactiveBgColor,
-                    borderColor: active ? activeBg : inactiveBorderColor,
+                    borderColor: active ? colors.selectedBorder : inactiveBorderColor,
                   },
                 ]}
               >
-                <Text style={[styles.chipText, { color: active ? "#FFFFFF" : inactiveTextColor }]}>
+                <Text style={[styles.chipText, { color: active ? colors.primary : inactiveTextColor }]}>
                   {w.label}
                 </Text>
               </Pressable>
@@ -177,12 +178,12 @@ export function PeriodBar({
               style={[
                 styles.chip,
                 {
-                  backgroundColor: active ? (activeColor ?? colors.foreground) : inactiveBgColor,
-                  borderColor: active ? (activeColor ?? colors.foreground) : inactiveBorderColor,
+                  backgroundColor: active ? colors.selectedBg : inactiveBgColor,
+                  borderColor: active ? colors.selectedBorder : inactiveBorderColor,
                 },
               ]}
             >
-              <Text style={[styles.chipText, { color: active ? (activeColor ? "#FFFFFF" : colors.background) : inactiveTextColor }]}>
+              <Text style={[styles.chipText, { color: active ? colors.primary : inactiveTextColor }]}>
                 Năm {y}
               </Text>
             </Pressable>
@@ -196,15 +197,15 @@ export function PeriodBar({
           style={[
             styles.chip,
             {
-              backgroundColor: period.month === "all" ? (activeColor ?? colors.primary) : inactiveBgColor,
-              borderColor: period.month === "all" ? (activeColor ?? colors.primary) : inactiveBorderColor,
+              backgroundColor: period.month === "all" ? colors.selectedBg : inactiveBgColor,
+              borderColor: period.month === "all" ? colors.selectedBorder : inactiveBorderColor,
             },
           ]}
         >
           <Text
             style={[
               styles.chipText,
-              { color: period.month === "all" ? "#FFFFFF" : inactiveTextColor },
+              { color: period.month === "all" ? colors.primary : inactiveTextColor },
             ]}
           >
             Cả năm
@@ -220,12 +221,12 @@ export function PeriodBar({
               style={[
                 styles.chip,
                 {
-                  backgroundColor: active ? (activeColor ?? colors.primary) : inactiveBgColor,
-                  borderColor: active ? (activeColor ?? colors.primary) : inactiveBorderColor,
+                  backgroundColor: active ? colors.selectedBg : inactiveBgColor,
+                  borderColor: active ? colors.selectedBorder : inactiveBorderColor,
                 },
               ]}
             >
-              <Text style={[styles.chipText, { color: active ? "#FFFFFF" : inactiveTextColor }]}>
+              <Text style={[styles.chipText, { color: active ? colors.primary : inactiveTextColor }]}>
                 Thg {m}
               </Text>
             </Pressable>
@@ -252,7 +253,7 @@ export function ToastBanner() {
       ? colors.success
       : toast.type === "error"
         ? colors.error
-        : colors.foreground;
+         : colors.primary;
 
   return (
     <Pressable onPress={clearToast} style={[styles.toast, { backgroundColor: bg }]}>
@@ -287,8 +288,14 @@ const styles = StyleSheet.create({
   modeChipText: { fontSize: 12, fontWeight: "700" },
   modeHint: { fontSize: 11, marginLeft: 2 },
   toast: {
-    marginHorizontal: 16,
-    marginTop: 8,
+    // Đợt 3 tab Windows 14/12: toast NỔI trên nội dung (không nằm đầu trang
+    // ngoài tầm nhìn khi đang cuộn ở giỏ/modal như trước).
+    position: "absolute",
+    top: 8,
+    left: 16,
+    right: 16,
+    zIndex: 9999,
+    elevation: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 10,

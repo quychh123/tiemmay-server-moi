@@ -32,6 +32,7 @@ import {
   updateOrderRefundDate,
   updateRepairTicket,
   updateRepairTicketStatus,
+  updateStoreBank,
   upsertProduct,
 } from "./tiemmay-store";
 import { decodeOrDecryptHqBackupNode, encryptHqBackupNode } from "./backup-crypto-node";
@@ -591,6 +592,21 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         const next = await deleteManualCashEntry(input.cashId);
         return filterStateForRole(next, ctx.internalUser?.role);
+      }),
+
+    // STK nhận chuyển khoản (14/12): chỉ ADMIN sửa dataset.bank; SALES
+    // gọi thẳng API bị FORBIDDEN. Validate + lỗi tiếng Việt ở store.
+    updateBank: internalAdminProcedure
+      .input(
+        z.object({
+          bin: z.string().min(1).max(16),
+          account: z.string().min(1).max(32),
+          name: z.string().min(1).max(120),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const res = await updateStoreBank(input);
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role) };
       }),
 
     // =========================================================================

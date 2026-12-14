@@ -12,14 +12,37 @@ import {
 import { ConfirmModal } from "@/components/confirm-modal";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { ScreenContainer } from "@/components/screen-container";
+import { WindowsShell } from "@/components/windows-main-tabs";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import * as Auth from "@/lib/_core/auth";
+import { useStore } from "@/lib/store-provider";
 import { trpc } from "@/lib/trpc";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
+import { isConfiguredStoreBank } from "@/shared/money-engine";
 
 type Role = "ADMIN" | "SALES";
 type AccountRow = { id: number; username: string; displayName: string; role: Role };
+
+/** Ngân hàng thường gặp + mã BIN VietQR (chip chọn nhanh; ô BIN sửa tay
+ * được cho ngân hàng khác). */
+const BANK_CHOICES: Array<{ label: string; bin: string }> = [
+  { label: "Vietcombank", bin: "970436" },
+  { label: "MB Bank", bin: "970422" },
+  { label: "Techcombank", bin: "970407" },
+  { label: "BIDV", bin: "970418" },
+  { label: "VietinBank", bin: "970415" },
+  { label: "Agribank", bin: "970405" },
+  { label: "ACB", bin: "970416" },
+  { label: "VPBank", bin: "970432" },
+  { label: "TPBank", bin: "970423" },
+  { label: "Sacombank", bin: "970403" },
+];
+
+function maskAccount(account: string): string {
+  const s = String(account || "").replace(/\s+/g, "");
+  return s.length <= 4 ? "****" : `****${s.slice(-4)}`;
+}
 
 // Quản lý tài khoản trong app (08/12, đợt tạo tài khoản + đổi vai trò) —
 // tương đương màn Tài khoản app cũ (AccountPage). Vào từ Tổng quan ->
@@ -46,6 +69,54 @@ export default function AccountsScreen() {
   const createUser = trpc.auth.createUser.useMutation();
   const changeRole = trpc.auth.changeRole.useMutation();
   const deleteUser = trpc.auth.deleteUser.useMutation();
+
+  // STK nhận chuyển khoản (14/12): chỉ ADMIN (màn này đã AdminOnlyGate,
+  // server updateBank cũng ADMIN-only). Hiện số đã che; form nhập đủ số
+  // mới khi sửa, không hiện số đầy đủ sẵn trong ô.
+  const { dataset, refreshState, notify } = useStore();
+  const updateBank = trpc.tiemmay.updateBank.useMutation();
+  const bank = dataset?.bank;
+  const bankConfigured = isConfiguredStoreBank(bank);
+  const [bankForm, setBankForm] = useState({ bin: "", account: "", name: "" });
+  const [bankError, setBankError] = useState("");
+  const [bankNotice, setBankNotice] = useState("");
+  useEffect(() => {
+    if (bankConfigured && bank) {
+      setBankForm((x) => ({ bin: x.bin || bank.bin, account: x.account, name: x.name || bank.name }));
+    }
+    // Chỉ điền sẵn BIN/tên 1 lần khi dữ liệu về; STK luôn để trống.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bankConfigured]);
+
+  const submitBank = async () => {
+    setBankError("");
+    setBankNotice("");
+    const bin = bankForm.bin.trim();
+    const account = bankForm.account.replace(/\s+/g, "");
+    const name = bankForm.name.trim();
+    if (!/^\d{6}$/.test(bin)) {
+      setBankError("Mã ngân hàng (BIN) phải gồm đúng 6 chữ số — chọn ngân hàng ở trên hoặc nhập BIN.");
+      return;
+    }
+    if (!/^\d{6,20}$/.test(account)) {
+      setBankError("Số tài khoản chỉ gồm chữ số, dài từ 6 đến 20 số.");
+      return;
+    }
+    if (!name) {
+      setBankError("Tên chủ tài khoản không được để trống.");
+      return;
+    }
+    try {
+      const res = await updateBank.mutateAsync({ bin, account, name });
+      setBankForm({ bin: res.bank.bin, account: "", name: res.bank.name });
+      const msg = `Đã lưu STK ${maskAccount(res.bank.account)} — mã VietQR và nút Chép STK dùng số này.`;
+      setBankNotice(msg);
+      notify("success", msg);
+      await refreshState();
+    } catch (e) {
+      setBankError(toVietnameseErrorMessage(e, "Không thể lưu STK"));
+    }
+  };
 
   const [form, setForm] = useState({ username: "", displayName: "", password: "", pin: "" });
   const [role, setRole] = useState<Role>("SALES");
@@ -112,6 +183,7 @@ export default function AccountsScreen() {
 
   return (
     <AdminOnlyGate>
+      <WindowsShell active="taikhoan">
       <ScreenContainer>
         <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
           <View style={styles.headerRow}>
@@ -121,11 +193,83 @@ export default function AccountsScreen() {
             >
               <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
             </Pressable>
-            <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Tài khoản</Text>
+            <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Tài khoản & Phân quyền</Text>
           </View>
           <Text style={{ color: colors.muted, fontSize: 13 }}>
-            Tạo tài khoản mới, đổi vai trò và xóa tài khoản ngay trong app — như app cũ.
+            Quản lý tài khoản đăng nhập và vai trò ADMIN / SALES
           </Text>
+
+          {/* STK nhận chuyển khoản (VietQR) — 14/12 */}
+          <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>STK nhận chuyển khoản (VietQR)</Text>
+            {bankConfigured && bank ? (
+              <Text testID="bank-current" style={{ color: colors.muted, fontSize: 13 }}>
+                Đang dùng: <Text style={{ color: colors.foreground, fontWeight: "800" }}>{maskAccount(bank.account)}</Text>
+                {" · "}{bank.name}{" · BIN "}{bank.bin}
+              </Text>
+            ) : (
+              <Text testID="bank-not-configured" style={{ color: colors.error, fontSize: 13, fontWeight: "700" }}>
+                Chưa cài STK thật — mã VietQR và nút Chép STK đang bị chặn để khách không chuyển nhầm số mẫu. Nhập STK thật của cửa hàng ở dưới.
+              </Text>
+            )}
+            <View style={styles.roleRow}>
+              {BANK_CHOICES.map((b) => (
+                <Pressable
+                  key={b.bin}
+                  onPress={() => setBankForm((x) => ({ ...x, bin: b.bin }))}
+                  style={[
+                    styles.roleChip,
+                    {
+                      borderColor: bankForm.bin === b.bin ? colors.selectedBorder : colors.border,
+                      backgroundColor: bankForm.bin === b.bin ? colors.selectedBg : colors.background,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: bankForm.bin === b.bin ? colors.primary : colors.foreground, fontSize: 13, fontWeight: "700" }}>
+                    {b.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={styles.twoCol}>
+              <TextInput
+                value={bankForm.bin}
+                onChangeText={(v) => setBankForm((x) => ({ ...x, bin: v.replace(/[^\d]/g, "") }))}
+                placeholder="Mã BIN (6 số)"
+                placeholderTextColor={colors.muted}
+                keyboardType="number-pad"
+                maxLength={6}
+                style={[inputStyle, { flex: 1, minWidth: 0 }]}
+              />
+              <TextInput
+                value={bankForm.account}
+                onChangeText={(v) => setBankForm((x) => ({ ...x, account: v }))}
+                placeholder={bankConfigured && bank ? `STK mới (đang dùng ${maskAccount(bank.account)})` : "Số tài khoản"}
+                placeholderTextColor={colors.muted}
+                keyboardType="number-pad"
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={[inputStyle, { flex: 2, minWidth: 0 }]}
+              />
+            </View>
+            <TextInput
+              value={bankForm.name}
+              onChangeText={(v) => setBankForm((x) => ({ ...x, name: v }))}
+              placeholder="Tên chủ tài khoản (vd: NGUYEN VAN A)"
+              placeholderTextColor={colors.muted}
+              autoCapitalize="characters"
+              style={inputStyle}
+            />
+            {bankError ? <Text testID="bank-form-error" style={{ color: colors.error, fontSize: 13 }}>{bankError}</Text> : null}
+            {bankNotice ? <Text testID="bank-form-notice" style={{ color: colors.success, fontSize: 13 }}>{bankNotice}</Text> : null}
+            <Pressable
+              disabled={updateBank.isPending}
+              onPress={submitBank}
+              style={[styles.primaryBtn, { backgroundColor: colors.primary, opacity: updateBank.isPending ? 0.65 : 1 }]}
+            >
+              <Text style={styles.primaryBtnText}>{updateBank.isPending ? "Đang lưu..." : "Lưu STK"}</Text>
+            </Pressable>
+          </View>
 
           {/* Form tạo tài khoản mới */}
           <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -180,12 +324,12 @@ export default function AccountsScreen() {
                   style={[
                     styles.roleChip,
                     {
-                      borderColor: role === r ? colors.primary : colors.border,
-                      backgroundColor: role === r ? colors.primary : colors.background,
+                      borderColor: role === r ? colors.selectedBorder : colors.border,
+                      backgroundColor: role === r ? colors.selectedBg : colors.background,
                     },
                   ]}
                 >
-                  <Text style={{ color: role === r ? "#FFFFFF" : colors.foreground, fontSize: 13, fontWeight: "700" }}>
+                  <Text style={{ color: role === r ? colors.primary : colors.foreground, fontSize: 13, fontWeight: "700" }}>
                     {r === "ADMIN" ? "ADMIN — Quản lý" : "SALES — Bán hàng"}
                   </Text>
                 </Pressable>
@@ -284,6 +428,7 @@ export default function AccountsScreen() {
           onCancel={() => setConfirmDelete(null)}
         />
       </ScreenContainer>
+      </WindowsShell>
     </AdminOnlyGate>
   );
 }

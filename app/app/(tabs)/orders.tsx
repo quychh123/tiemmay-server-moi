@@ -565,12 +565,12 @@ export default function OrdersScreen() {
               style={[
                 styles.sumPill,
                 {
-                  backgroundColor: p.active ? colors.primary : colors.background,
-                  borderColor: p.active ? colors.primary : colors.border,
+                  backgroundColor: p.active ? colors.selectedBg : colors.background,
+                  borderColor: p.active ? colors.selectedBorder : colors.border,
                 },
               ]}
             >
-              <Text style={[styles.sumPillText, { color: p.active ? "#FFFFFF" : colors.foreground }]}>
+              <Text style={[styles.sumPillText, { color: p.active ? colors.primary : colors.foreground }]}>
                 {p.label}
               </Text>
             </Pressable>
@@ -690,12 +690,12 @@ export default function OrdersScreen() {
                 style={[
                   styles.chip,
                   {
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.selectedBg : colors.surface,
+                    borderColor: active ? colors.selectedBorder : colors.border,
                   },
                 ]}
               >
-                <Text style={[styles.chipText, { color: active ? "#FFFFFF" : colors.foreground }]}>
+                <Text style={[styles.chipText, { color: active ? colors.primary : colors.foreground }]}>
                   {c.label}
                 </Text>
               </Pressable>
@@ -714,12 +714,12 @@ export default function OrdersScreen() {
                 style={[
                   styles.chip,
                   {
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.selectedBg : colors.surface,
+                    borderColor: active ? colors.selectedBorder : colors.border,
                   },
                 ]}
               >
-                <Text style={[styles.chipText, { color: active ? "#FFFFFF" : colors.foreground }]}>
+                <Text style={[styles.chipText, { color: active ? colors.primary : colors.foreground }]}>
                   {c.label}
                 </Text>
               </Pressable>
@@ -758,12 +758,12 @@ export default function OrdersScreen() {
                 style={[
                   styles.groupTabBtn,
                   {
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.selectedBg : colors.surface,
+                    borderColor: active ? colors.selectedBorder : colors.border,
                   },
                 ]}
               >
-                <Text style={[styles.groupTabText, { color: active ? "#FFFFFF" : colors.foreground }]}>
+                <Text style={[styles.groupTabText, { color: active ? colors.primary : colors.foreground }]}>
                   {g === 1 ? `Phụ kiện & dịch vụ (${n})` : `Điện thoại & phiếu (${n})`}
                 </Text>
               </Pressable>
@@ -1288,12 +1288,12 @@ export default function OrdersScreen() {
                   style={[
                     styles.methodBtn,
                     {
-                      backgroundColor: payMethod === m ? colors.foreground : colors.background,
-                      borderColor: payMethod === m ? colors.foreground : colors.border,
+                      backgroundColor: payMethod === m ? colors.selectedBg : colors.background,
+                      borderColor: payMethod === m ? colors.selectedBorder : colors.border,
                     },
                   ]}
                 >
-                  <Text style={{ color: payMethod === m ? colors.background : colors.foreground, fontWeight: "700" }}>
+                  <Text style={{ color: payMethod === m ? colors.primary : colors.foreground, fontWeight: "700" }}>
                     {m === "tien_mat" ? "Tiền mặt" : "Chuyển khoản"}
                   </Text>
                 </Pressable>
@@ -1426,12 +1426,12 @@ export default function OrdersScreen() {
                   style={[
                     styles.methodBtn,
                     {
-                      backgroundColor: refundMethod === m ? colors.foreground : colors.background,
-                      borderColor: refundMethod === m ? colors.foreground : colors.border,
+                      backgroundColor: refundMethod === m ? colors.selectedBg : colors.background,
+                      borderColor: refundMethod === m ? colors.selectedBorder : colors.border,
                     },
                   ]}
                 >
-                  <Text style={{ color: refundMethod === m ? colors.background : colors.foreground, fontWeight: "700" }}>
+                  <Text style={{ color: refundMethod === m ? colors.primary : colors.foreground, fontWeight: "700" }}>
                     {m === "tien_mat" ? "Tiền mặt" : "Chuyển khoản"}
                   </Text>
                 </Pressable>

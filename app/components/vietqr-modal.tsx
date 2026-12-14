@@ -1,9 +1,16 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import { copyText } from "@/lib/clipboard";
 import { useStore } from "@/lib/store-provider";
-import { buildVietQrImageUrl, formatVnd, vietQrCloseGuard, type StoreBankInfo } from "@/shared/money-engine";
+import {
+  buildVietQrImageUrl,
+  formatVnd,
+  isConfiguredStoreBank,
+  vietQrCloseGuard,
+  type StoreBankInfo,
+} from "@/shared/money-engine";
 
 interface VietQrModalProps {
   visible: boolean;
@@ -51,8 +58,19 @@ export function VietQrModal({
   onConfirmReceived,
 }: VietQrModalProps) {
   const colors = useColors();
+  const { isAdmin } = useIsAdmin();
   const { notify } = useStore();
+  // Phản hồi chép hiện NGAY trong modal (toast ngoài màn bị modal che).
+  const [copyFeedback, setCopyFeedback] = useState("");
+  useEffect(() => {
+    if (visible) setCopyFeedback("");
+  }, [visible]);
   const qrUrl = buildVietQrImageUrl(bank, amount, content);
+  // Chặn QR số mẫu (14/12): bank seed/chưa cấu hình thật thì không hiện
+  // QR tĩnh, Chủ TK/Số TK hay nút Chép STK — chỉ nhắc cài STK (ADMIN);
+  // SALES không thấy dòng nhắc. QR động Bank Open API (boa*) là tài khoản
+  // đã liên kết riêng trên server, không phụ thuộc dataset.bank.
+  const bankConfigured = isConfiguredStoreBank(bank);
   // QR động Bank Open API ưu tiên; không có thì QR tĩnh sẵn có (img.vietqr.io).
   const shownQr = boaQrImageDataUrl ?? qrUrl;
   const shownContent = boaCode ?? content;
@@ -68,17 +86,27 @@ export function VietQrModal({
               <Image source={{ uri: shownQr }} style={styles.qrImg} resizeMode="contain" />
             </View>
           ) : (
-            <Text style={[styles.empty, { color: colors.muted }]}>
-              Chưa cấu hình tài khoản ngân hàng hoặc số tiền bằng 0đ.
+            <Text testID="vietqr-not-configured" style={[styles.empty, { color: colors.muted }]}>
+              {!bankConfigured && isAdmin
+                ? "Chưa cài STK — vào Tài khoản để nhập STK thật của cửa hàng."
+                : "Chưa cấu hình tài khoản ngân hàng hoặc số tiền bằng 0đ."}
             </Text>
           )}
           <View style={[styles.infoBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
-            <Text style={[styles.infoLine, { color: colors.muted }]}>
-              Chủ TK: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{bank?.name || "—"}</Text>
-            </Text>
-            <Text style={[styles.infoLine, { color: colors.muted }]}>
-              Số TK: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{bank?.account || "—"}</Text>
-            </Text>
+            {bankConfigured ? (
+              <>
+                <Text style={[styles.infoLine, { color: colors.muted }]}>
+                  Chủ TK: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{bank.name}</Text>
+                </Text>
+                <Text style={[styles.infoLine, { color: colors.muted }]}>
+                  Số TK: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{bank.account}</Text>
+                </Text>
+              </>
+            ) : isAdmin && !boaQrImageDataUrl ? (
+              <Text style={[styles.infoLine, { color: colors.error, fontWeight: "700" }]}>
+                Chưa cài STK — vào Tài khoản để nhập.
+              </Text>
+            ) : null}
             <Text style={[styles.infoLine, { color: colors.muted }]}>
               Nội dung: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{shownContent}</Text>
             </Text>
@@ -124,36 +152,40 @@ export function VietQrModal({
           {/* Đợt v2.0 (Bán nhanh): chép STK + chép nội dung + nút hoàn tất
               gọi đúng handleCheckout của màn hình (không tự checkout). */}
           <View style={styles.copyRow}>
-            <Pressable
-              onPress={async () => {
-                if (!bank?.account) return;
-                const copied = await copyText(bank.account);
-                notify(
-                  copied ? "success" : "info",
-                  copied
+            {bankConfigured ? (
+              <Pressable
+                onPress={async () => {
+                  const copied = await copyText(bank.account);
+                  const msg = copied
                     ? "Đã sao chép số tài khoản"
-                    : `Chưa chép tự động được trên bản này — STK: ${bank.account}`,
-                );
-              }}
-              style={[styles.copyBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
-            >
-              <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>Chép STK</Text>
-            </Pressable>
+                    : `Chưa chép tự động được trên bản này — STK: ${bank.account}`;
+                  setCopyFeedback(msg);
+                  notify(copied ? "success" : "info", msg);
+                }}
+                style={[styles.copyBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
+              >
+                <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>Chép STK</Text>
+              </Pressable>
+            ) : null}
             <Pressable
               onPress={async () => {
                 const copied = await copyText(shownContent);
-                notify(
-                  copied ? "success" : "info",
-                  copied
-                    ? "Đã sao chép nội dung chuyển khoản"
-                    : `Chưa chép tự động được trên bản này — nội dung: ${shownContent}`,
-                );
+                const msg = copied
+                  ? "Đã sao chép nội dung chuyển khoản"
+                  : `Chưa chép tự động được trên bản này — nội dung: ${shownContent}`;
+                setCopyFeedback(msg);
+                notify(copied ? "success" : "info", msg);
               }}
               style={[styles.copyBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
             >
               <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>Chép nội dung</Text>
             </Pressable>
           </View>
+          {copyFeedback ? (
+            <Text testID="vietqr-copy-feedback" style={[styles.copyFeedback, { color: colors.success }]}>
+              {copyFeedback}
+            </Text>
+          ) : null}
           {onConfirmReceived ? (
             <Pressable
               onPress={onConfirmReceived}
@@ -234,6 +266,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   checkMsg: { fontSize: 13, textAlign: "center" },
+  copyFeedback: { fontSize: 13, fontWeight: "700", textAlign: "center" },
   paidWarning: { fontSize: 13, fontWeight: "700", textAlign: "center" },
   hostedLink: { fontSize: 13, fontWeight: "600" },
   closeBtnText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },

@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -21,14 +22,17 @@ import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
 import { useShowCost } from "@/lib/counter-mode";
-import { useStore } from "@/lib/store-provider";
+import { newIdemKey, useStore } from "@/lib/store-provider";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import {
   amountFromPercent,
   buildTransferContent,
   calcCartDiscount,
   formatVnd,
+  isConfiguredStoreBank,
   isPhoneKind,
   isProductSellable,
+  isYmd,
   isWarrantyEligible,
   cuongLucTypeLabel,
   matchesSearch,
@@ -103,6 +107,24 @@ export default function SalesScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 900;
   const { dataset, checkout, upsertProduct, syncing, notify, refreshState } = useStore();
+  const { isAdmin, roleLoaded } = useIsAdmin();
+  const params = useLocalSearchParams<{ customerName?: string; customerPhone?: string }>();
+  // Đợt 3 tab Windows 14/12: "+ Thêm khách" ở màn Khách dẫn tới đây kèm
+  // tên/SĐT điền sẵn (khách được tạo qua đơn thật, không bịa dữ liệu khách).
+  const customerParamRef = useRef("");
+  useEffect(() => {
+    const sig = `${params.customerName ?? ""}|${params.customerPhone ?? ""}`;
+    if (sig !== "|" && sig !== customerParamRef.current) {
+      customerParamRef.current = sig;
+      if (params.customerName) setCustomerName(String(params.customerName));
+      if (params.customerPhone) setCustomerPhone(String(params.customerPhone));
+      setCustomerOpen(true);
+    }
+  }, [params.customerName, params.customerPhone]);
+  // IdemKey ổn định cho MỘT lần chốt (lỗi Nặng giỏ nhân đôi): giữ nguyên key
+  // khi bấm lại/retry cùng giỏ, giỏ/trạng thái đổi thì sinh key mới.
+  const checkoutKeyRef = useRef<{ sig: string; key: string } | null>(null);
+  const [priceEditError, setPriceEditError] = useState("");
 
   // Trên điện thoại dọc (Android), tách gọn 2 bước: Chọn hàng | Giỏ thanh toán
   const [mobileStep, setMobileStep] = useState<"catalog" | "cart">("catalog");
@@ -330,12 +352,17 @@ export default function SalesScreen() {
         return;
       }
     }
-    setCart(cart.map((l) => (l.key === key ? { ...l, qty: l.qty + delta } : l)).filter((l) => l.qty > 0));
+    const next = cart.map((l) => (l.key === key ? { ...l, qty: l.qty + delta } : l)).filter((l) => l.qty > 0);
+    setCart(next);
+    // Xóa hết giỏ bằng − cũng reset trạng thái phụ như "Xóa giỏ" (Medium v2.0).
+    if (next.length === 0) resetCartExtras();
   }
 
   // Đợt v2.0 (Bán nhanh): nút ✕ xóa từng món trong giỏ.
   function removeLine(key: string) {
-    setCart(cart.filter((l) => l.key !== key));
+    const next = cart.filter((l) => l.key !== key);
+    setCart(next);
+    if (next.length === 0) resetCartExtras();
   }
 
   // Đợt v2.0 (Bán nhanh): reset đủ mọi trạng thái phụ của giỏ — dùng chung
@@ -396,8 +423,24 @@ export default function SalesScreen() {
       notify("error", `Tiền khách đưa chưa đủ — còn thiếu ${formatVnd(grandTotal - cashGiven)}.`);
       return;
     }
+    if (partialMode && dueDate.trim() && !isYmd(dueDate.trim())) {
+      notify("error", "Hạn trả nợ không đúng định dạng YYYY-MM-DD (VD: 2026-12-20). Hãy sửa lại hoặc để trống.");
+      return;
+    }
     const change = cashChange;
-    const result = await checkout({
+    const sig = JSON.stringify({
+      cart: cart.map((l) => [l.key, l.qty, l.price, l.warrantyId]),
+      customerName, customerPhone, note, method,
+      discount: discount ? [discount.mode, discount.input] : null,
+      paid: partialMode ? effectivePaid : grandTotal,
+      dueDate: partialMode ? dueDate.trim() : "",
+    });
+    if (!checkoutKeyRef.current || checkoutKeyRef.current.sig !== sig) {
+      checkoutKeyRef.current = { sig, key: newIdemKey() };
+    }
+    let result: { ref: string; id: string };
+    try {
+      result = await checkout({
       items: cart.map((l) =>
         l.product
           ? {
@@ -419,9 +462,16 @@ export default function SalesScreen() {
       note: note.trim(),
       discountMode: discount?.mode,
       discountInput: discount?.input,
-      paidAmount: partialMode ? effectivePaid : grandTotal,
-      dueDate: partialMode && dueDate.trim() ? dueDate.trim() : null,
-    });
+        paidAmount: partialMode ? effectivePaid : grandTotal,
+        dueDate: partialMode && dueDate.trim() ? dueDate.trim() : null,
+        idempotencyKey: checkoutKeyRef.current.key,
+      });
+    } catch {
+      // Lỗi đã hiện toast tiếng Việt (provider) — toast nay nổi trên nội
+      // dung; giỏ giữ nguyên, key giữ nguyên để bấm lại không nhân đôi đơn.
+      return;
+    }
+    checkoutKeyRef.current = null;
     setCart([]);
     resetCartExtras();
     bankQr.reset();
@@ -457,13 +507,13 @@ export default function SalesScreen() {
           style={[
             styles.svcToggleBtn,
             {
-              backgroundColor: serviceOpen ? colors.primary : colors.primarySoft,
+              backgroundColor: serviceOpen ? colors.selectedBg : colors.primarySoft,
               borderColor: colors.primary,
             },
           ]}
         >
-          <IconSymbol name={serviceOpen ? "xmark" : "plus"} size={13} color={serviceOpen ? "#FFFFFF" : colors.primary} />
-          <Text style={{ color: serviceOpen ? "#FFFFFF" : colors.primary, fontSize: 12, fontWeight: "800" }}>
+          <IconSymbol name={serviceOpen ? "xmark" : "plus"} size={13} color={colors.primary} />
+          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "800" }}>
             Dịch vụ nhanh
           </Text>
         </Pressable>
@@ -540,12 +590,12 @@ export default function SalesScreen() {
               style={[
                 styles.chip,
                 {
-                  backgroundColor: active ? colors.primary : colors.background,
-                  borderColor: active ? colors.primary : colors.border,
+                  backgroundColor: active ? colors.selectedBg : colors.background,
+                  borderColor: active ? colors.selectedBorder : colors.border,
                 },
               ]}
             >
-              <Text style={[styles.chipText, { color: active ? "#FFFFFF" : colors.foreground }]}>
+              <Text style={[styles.chipText, { color: active ? colors.primary : colors.foreground }]}>
                 {c.label} ({cnt})
               </Text>
             </Pressable>
@@ -569,6 +619,7 @@ export default function SalesScreen() {
                   if (p.price <= 0) {
                     setPriceEditTarget(p);
                     setPriceEditValue(0);
+                    setPriceEditError("");
                     return;
                   }
                   addProductToCart(p);
@@ -635,7 +686,15 @@ export default function SalesScreen() {
   );
 
   const cartBlock = (
-    <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border, flex: 1 }]}>
+    <View
+      style={[
+        styles.panel,
+        { backgroundColor: colors.surface, borderColor: colors.border, flex: 1 },
+        // Giỏ sticky ở màn rộng (Windows): cuộn catalog dài vẫn thấy giỏ +
+        // nút Thanh toán. Chỉ web (position sticky), Android giữ nguyên.
+        isWide ? ({ position: "sticky", top: 12 } as never) : null,
+      ]}
+    >
       <View style={styles.rowBetween}>
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
           Giỏ thanh toán ({cartQtyCount} món)
@@ -717,12 +776,12 @@ export default function SalesScreen() {
                             style={[
                               styles.wChip,
                               {
-                                backgroundColor: active ? colors.foreground : colors.surface,
-                                borderColor: active ? colors.foreground : colors.border,
+                                backgroundColor: active ? colors.selectedBg : colors.surface,
+                                borderColor: active ? colors.selectedBorder : colors.border,
                               },
                             ]}
                           >
-                            <Text style={[styles.wChipText, { color: active ? colors.background : colors.foreground }]}>
+                            <Text style={[styles.wChipText, { color: active ? colors.primary : colors.foreground }]}>
                               {w.label}
                             </Text>
                           </Pressable>
@@ -768,13 +827,13 @@ export default function SalesScreen() {
                       style={[
                         styles.methodBtn,
                         {
-                          backgroundColor: active ? colors.foreground : colors.background,
-                          borderColor: active ? colors.foreground : colors.border,
+                          backgroundColor: active ? colors.selectedBg : colors.background,
+                          borderColor: active ? colors.selectedBorder : colors.border,
                         },
                       ]}
                     >
                       <Text
-                        style={{ color: active ? colors.background : colors.foreground, fontWeight: "700", fontSize: 13 }}
+                        style={{ color: active ? colors.primary : colors.foreground, fontWeight: "700", fontSize: 13 }}
                       >
                         {opt.label}
                       </Text>
@@ -884,12 +943,12 @@ export default function SalesScreen() {
                   style={[
                     styles.methodBtn,
                     {
-                      backgroundColor: active ? colors.foreground : colors.background,
-                      borderColor: active ? colors.foreground : colors.border,
+                      backgroundColor: active ? colors.selectedBg : colors.background,
+                      borderColor: active ? colors.selectedBorder : colors.border,
                     },
                   ]}
                 >
-                  <Text style={{ color: active ? colors.background : colors.foreground, fontWeight: "700", fontSize: 13 }}>
+                  <Text style={{ color: active ? colors.primary : colors.foreground, fontWeight: "700", fontSize: 13 }}>
                     {m === "tien_mat" ? "Tiền mặt" : "Chuyển khoản"}
                   </Text>
                 </Pressable>
@@ -930,14 +989,14 @@ export default function SalesScreen() {
                     style={[
                       styles.cashQuickChip,
                       {
-                        backgroundColor: cashEdited && cashInput === q.value ? colors.primary : colors.surface,
-                        borderColor: colors.border,
+                        backgroundColor: cashEdited && cashInput === q.value ? colors.selectedBg : colors.surface,
+                        borderColor: cashEdited && cashInput === q.value ? colors.selectedBorder : colors.border,
                       },
                     ]}
                   >
                     <Text
                       style={{
-                        color: cashEdited && cashInput === q.value ? "#FFFFFF" : colors.foreground,
+                        color: cashEdited && cashInput === q.value ? colors.primary : colors.foreground,
                         fontSize: 12,
                         fontWeight: "700",
                       }}
@@ -1041,8 +1100,10 @@ export default function SalesScreen() {
           <View style={styles.twoCol}>
             {/* Đợt v2.0 (Bán nhanh): nút VietQR LUÔN hiện (không giấu sau khi
                 chọn Chuyển khoản) — bấm là chuyển phương thức sang chuyển
-                khoản rồi mở mã. */}
-            {effectivePaid > 0 ? (
+                khoản rồi mở mã. 14/12 chặn QR số mẫu: bank chưa cấu hình
+                thật thì SALES không thấy nút, ADMIN bấm vào thấy dòng nhắc
+                cài STK trong modal (không có QR/chép STK số mẫu). */}
+            {effectivePaid > 0 && (isConfiguredStoreBank(dataset?.bank) || isAdmin) ? (
               <Pressable
                 onPress={() => {
                   setMethod("chuyen_khoan");
@@ -1146,12 +1207,12 @@ export default function SalesScreen() {
               onPress={() => setMobileStep("catalog")}
               style={[
                 styles.stepBtn,
-                mobileStep === "catalog" && { backgroundColor: colors.primary },
+                mobileStep === "catalog" && { backgroundColor: colors.selectedBg, borderWidth: 1, borderColor: colors.selectedBorder },
               ]}
             >
               <Text
                 style={{
-                  color: mobileStep === "catalog" ? "#FFFFFF" : colors.foreground,
+                  color: mobileStep === "catalog" ? colors.primary : colors.foreground,
                   fontSize: 12,
                   fontWeight: "800",
                 }}
@@ -1163,12 +1224,12 @@ export default function SalesScreen() {
               onPress={() => setMobileStep("cart")}
               style={[
                 styles.stepBtn,
-                mobileStep === "cart" && { backgroundColor: colors.primary },
+                mobileStep === "cart" && { backgroundColor: colors.selectedBg, borderWidth: 1, borderColor: colors.selectedBorder },
               ]}
             >
               <Text
                 style={{
-                  color: mobileStep === "cart" ? "#FFFFFF" : colors.foreground,
+                  color: mobileStep === "cart" ? colors.primary : colors.foreground,
                   fontSize: 12,
                   fontWeight: "800",
                 }}
@@ -1247,6 +1308,7 @@ export default function SalesScreen() {
               Đơn đã ghi vào Sổ quỹ và Đơn hàng. Giỏ đã được làm sạch để bán đơn tiếp theo.
             </Text>
             <View style={styles.modalActions}>
+              {roleLoaded && isAdmin ? (
               <Pressable
                 onPress={() => {
                   setDoneOrder(null);
@@ -1256,6 +1318,7 @@ export default function SalesScreen() {
               >
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Xem Sổ quỹ</Text>
               </Pressable>
+              ) : null}
               <Pressable
                 onPress={() => setDoneOrder(null)}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
@@ -1277,6 +1340,11 @@ export default function SalesScreen() {
               Món chưa có giá bán nên chưa thêm vào giỏ được. Nhập giá bán khách rồi lưu.
             </Text>
             <MoneyInput label="Giá bán khách" value={priceEditValue} onChangeValue={setPriceEditValue} />
+            {priceEditError ? (
+              <Text testID="price-edit-error" style={{ color: colors.error, fontSize: 13, fontWeight: "700" }}>
+                {priceEditError}
+              </Text>
+            ) : null}
             <View style={styles.modalActions}>
               <Pressable onPress={() => setPriceEditTarget(null)} style={[styles.mBtn, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
@@ -1286,6 +1354,8 @@ export default function SalesScreen() {
                 onPress={async () => {
                   if (!priceEditTarget || priceEditValue <= 0) return;
                   const p = priceEditTarget;
+                  setPriceEditError("");
+                  try {
                   await upsertProduct({
                     id: p.id,
                     name: p.name,
@@ -1300,6 +1370,10 @@ export default function SalesScreen() {
                     qty: p.qty,
                     note: p.note,
                   });
+                  } catch (e) {
+                    setPriceEditError(e instanceof Error ? e.message : "Lưu giá thất bại, hãy thử lại.");
+                    return;
+                  }
                   setPriceEditTarget(null);
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}

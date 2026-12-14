@@ -210,6 +210,10 @@ interface StoreContextValue {
     date?: string;
   }) => Promise<void>;
   deleteManualCash: (cashId: string) => Promise<void>;
+  /** Đợt 3 tab 14/12: nút "+ Thu / Chi sổ quỹ" ở Giao dịch đặt cờ này,
+   * Sổ quỹ mở modal ghi tay khi thấy cờ rồi tự xóa. */
+  manualCashAddRequested: boolean;
+  setManualCashAddRequested: (v: boolean) => void;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -221,6 +225,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     month: Number(nowYmd.slice(5, 7)),
   });
   const [cashbookMode, setCashbookMode] = useState<CashbookMonthMode>("collect");
+  const [manualCashAddRequested, setManualCashAddRequested] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
@@ -580,6 +585,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteProduct,
       addManualCash,
       deleteManualCash,
+      manualCashAddRequested,
+      setManualCashAddRequested,
     }),
     [
       addManualCash,
@@ -597,6 +604,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteProduct,
       error,
       loading,
+      manualCashAddRequested,
       notify,
       period,
       refreshState,

@@ -16,6 +16,7 @@ import {
   computeCashbookSummary,
   computeDashboardSummary,
   ensureOrderPaymentEventsForDataset,
+  isConfiguredStoreBank,
   isYmd,
   mergeOrderPaymentEvents,
   normalizeCuongLucType,
@@ -30,6 +31,7 @@ import {
   type Product,
   type RefundEvent,
   type RepairTicket,
+  type StoreBankInfo,
   type StoreDataset,
 } from "./money-engine";
 
@@ -64,6 +66,13 @@ export const hqBackupPayloadSchema = z.object({
     tickets: z.array(looseRecord),
     cash: z.array(looseRecord),
     tomb: z.record(z.string(), z.union([z.number(), z.string()])).optional().default({}),
+    // 14/12 (STK mất khi chuyển máy chủ): backup mới mang theo bank đã
+    // cấu hình thật để khôi phục không mất STK lần nữa. Optional nên
+    // backup cũ (không có bank) vẫn đọc được; app cũ đọc backup mới thì
+    // zod bỏ qua key lạ, không vỡ định dạng HQ-BACKUP v1.
+    bank: z
+      .object({ bin: z.string(), account: z.string(), name: z.string() })
+      .optional(),
   }),
 });
 
@@ -394,6 +403,10 @@ export function normalizeBackupToDataset(payload: HqBackupPayload): {
   tickets: RepairTicket[];
   cash: CashEntry[];
   tomb: Record<string, number | string>;
+  /** Bank thật trong file sao lưu; null nếu file cũ không có bank hoặc
+   * bank trong file là số mẫu/không hợp lệ — khôi phục khi đó GIỮ bank
+   * hiện tại, tuyệt đối không đè seed (14/12). */
+  bankFromBackup: StoreBankInfo | null;
 } {
   const products = payload.data.products.map(adaptRawProduct).filter((x): x is Product => x !== null);
   const orders = payload.data.orders.map(adaptRawOrder).filter((x): x is Order => x !== null);
@@ -406,12 +419,20 @@ export function normalizeBackupToDataset(payload: HqBackupPayload): {
   // (cùng luật loadStoreState).
   normalizeLegacyFullyRefundedOrders(orders, cash);
   normalizeOrderPaymentStatusForDataset(orders, cash);
+  const rawBank = payload.data.bank
+    ? {
+        bin: str(payload.data.bank.bin).trim(),
+        account: str(payload.data.bank.account).replace(/\s+/g, ""),
+        name: str(payload.data.bank.name).trim(),
+      }
+    : null;
   return {
     products,
     orders,
     tickets,
     cash,
     tomb: payload.data.tomb ?? {},
+    bankFromBackup: isConfiguredStoreBank(rawBank) ? rawBank : null,
   };
 }
 
@@ -431,6 +452,11 @@ export function createHqBackupPayload(dataset: StoreDataset, scope: "kho" | "ban
       tickets: dataset.tickets as unknown as Record<string, unknown>[],
       cash: dataset.cash as unknown as Record<string, unknown>[],
       tomb: dataset.tomb ?? {},
+      // 14/12: chỉ backup scope "kho" (ADMIN) mới mang bank đã cấu hình
+      // thật; bank seed mẫu không ghi vào file, scope "ban" không mang.
+      ...(scope === "kho" && isConfiguredStoreBank(dataset.bank)
+        ? { bank: { ...dataset.bank } }
+        : {}),
     },
   };
 }

@@ -10,7 +10,7 @@
  * error boundary nào nên lỗi render ở phần con cũng unmount cả màn).
  * Fix phòng thủ: màn LUÔN render được tiêu đề + nút điều hướng kể cả
  * khi phần phụ thuộc store lỗi — tách useStore ra khỏi thân màn, bọc
- * 3 phần phụ thuộc store (ToastBanner, PeriodBar, nút Cập nhật) trong
+ * 4 phần phụ thuộc store (ToastBanner, PeriodBar, nút Cập nhật, nút Thu/Chi sổ quỹ đợt 3 tab 14/12) trong
  * ErrorBoundary fallback null.
  *
  * Phạm vi test: mức source (repo không có @testing-library/react-native;
@@ -73,9 +73,9 @@ describe("Màn Giao dịch — thân màn không phụ thuộc store", () => {
     expect(TRANSACTIONS_SRC.slice(start, end)).toContain("useStore()");
   });
 
-  it("3 phần phụ thuộc store đều bọc trong ErrorBoundary fallback null", () => {
+  it("4 phần phụ thuộc store đều bọc trong ErrorBoundary fallback null", () => {
     const wrapped = TRANSACTIONS_SRC.match(/<ErrorBoundary fallback=\{null\}>/g) ?? [];
-    expect(wrapped.length).toBe(3);
+    expect(wrapped.length).toBe(4);
     expect(TRANSACTIONS_SRC).toMatch(/<ErrorBoundary fallback=\{null\}>\s*<ToastBanner \/>/);
     expect(TRANSACTIONS_SRC).toMatch(/<ErrorBoundary fallback=\{null\}>\s*<TransactionsRefreshButton \/>/);
     expect(TRANSACTIONS_SRC).toMatch(/<ErrorBoundary fallback=\{null\}>\s*<PeriodBar \/>/);

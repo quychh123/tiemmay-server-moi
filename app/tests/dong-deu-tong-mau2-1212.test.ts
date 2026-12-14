@@ -136,10 +136,10 @@ describe("Đồng đều tông Sáng Coban — 1 theme duy nhất", () => {
       expect(AUTH_GATE_SRC).not.toContain(hex);
     }
     // Banner cảnh báo dùng tông cảnh báo sáng (nền mờ + chữ warning),
-    // thẻ máy chủ đang chọn dùng nền nhạt primary, thông báo dùng success.
+    // thẻ máy chủ đang chọn dùng nền xanh nhạt selectedBg (demo 14/12), thông báo dùng success.
     expect(AUTH_GATE_SRC).toContain("colors.warningSoft");
     expect(AUTH_GATE_SRC).toContain("colors.warning");
-    expect(AUTH_GATE_SRC).toContain("colors.primarySoft");
+    expect(AUTH_GATE_SRC).toContain("colors.selectedBg");
     expect(AUTH_GATE_SRC).toContain("colors.success");
     expect(AUTH_GATE_SRC).not.toContain("rgba(233,193,110,0.12)");
   });

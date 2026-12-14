@@ -11,6 +11,8 @@ export const themeColors: {
   error: { light: string; dark: string };
   info: { light: string; dark: string };
   primarySoft: { light: string; dark: string };
+  selectedBg: { light: string; dark: string };
+  selectedBorder: { light: string; dark: string };
   successSoft: { light: string; dark: string };
   errorSoft: { light: string; dark: string };
   warningSoft: { light: string; dark: string };

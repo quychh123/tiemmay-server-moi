@@ -311,8 +311,8 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               style={[
                 nativeStyles.devTab,
                 {
-                  backgroundColor: active ? colors.primary + "26" : inputBg,
-                  borderColor: active ? colors.primary : colors.border,
+                  backgroundColor: active ? colors.selectedBg + "26" : inputBg,
+                  borderColor: active ? colors.selectedBorder : colors.border,
                 },
               ]}
             >
@@ -630,12 +630,12 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                       style={[
                         nativeStyles.bhBtn,
                         {
-                          backgroundColor: active ? colors.primary : cardBg,
-                          borderColor: active ? colors.primary : colors.border,
+                          backgroundColor: active ? colors.selectedBg : cardBg,
+                          borderColor: active ? colors.selectedBorder : colors.border,
                         },
                       ]}
                     >
-                      <Text style={{ color: active ? "#FFFFFF" : colors.foreground, fontSize: 10.5, fontWeight: active ? "700" : "600", textAlign: "center" }}>
+                      <Text style={{ color: active ? colors.primary : colors.foreground, fontSize: 10.5, fontWeight: active ? "700" : "600", textAlign: "center" }}>
                         {w.label}
                       </Text>
                     </Pressable>
@@ -796,15 +796,15 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                       style={[
                         nativeStyles.stockItem,
                         {
-                          backgroundColor: active ? colors.primary + "26" : cardBg,
-                          borderColor: active ? colors.primary : colors.border,
+                          backgroundColor: active ? colors.selectedBg + "26" : cardBg,
+                          borderColor: active ? colors.selectedBorder : colors.border,
                         },
                       ]}
                     >
                       <View
                         style={[
                           nativeStyles.checkBox,
-                          { borderColor: active ? colors.primary : colors.border, backgroundColor: active ? colors.primary : "transparent" },
+                          { borderColor: active ? colors.selectedBorder : colors.border, backgroundColor: active ? colors.selectedBg : "transparent" },
                         ]}
                       >
                         {active ? <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "800" }}>✓</Text> : null}

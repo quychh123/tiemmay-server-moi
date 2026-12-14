@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -26,6 +26,8 @@ import {
   computeCashbookSummary,
   formatDisplayDate,
   formatVnd,
+  isYmd,
+  todayYmd,
   type CashbookSummary,
   type CashCategory,
   type JournalEntry,
@@ -72,6 +74,8 @@ export default function CashbookScreen() {
     notify,
     addManualCash,
     deleteManualCash,
+    manualCashAddRequested,
+    setManualCashAddRequested,
   } = useStore();
 
   const [addOpen, setAddOpen] = useState(false);
@@ -80,13 +84,23 @@ export default function CashbookScreen() {
   const [method, setMethod] = useState<PaymentMethod>("tien_mat");
   const [category, setCategory] = useState<CashCategory>("operating");
   const [note, setNote] = useState("");
+  const [cashDate, setCashDate] = useState(todayYmd());
+  const [addError, setAddError] = useState("");
+  useEffect(() => {
+    if (manualCashAddRequested) {
+      setManualCashAddRequested(false);
+      setCashDate(todayYmd());
+      setAddError("");
+      setAddOpen(true);
+    }
+  }, [manualCashAddRequested, setManualCashAddRequested]);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   // Đợt v2.0 (chế độ quầy): ô VỐN HÀNG BÁN / LỜI RÒNG + "Gốc · Lời" mỗi dòng
   // gate bằng showCost (màn này chỉ ADMIN vào được, nút toggle luôn hiện).
   const showCost = useShowCost();
 
   // Đợt v2.0 (Giai đoạn 4): lọc Thu/Chi + modal chi tiết giao dịch.
-  const [txFilter, setTxFilter] = useState<"all" | "thu" | "chi">("all");
+  const [txFilter, setTxFilter] = useState<"all" | "thu" | "chi" | "hoan">("all");
   const [txDetail, setTxDetail] = useState<JournalEntry | null>(null);
 
   // Sổ quỹ tính trên TOÀN BỘ dòng tiền (dataset.cash) — cùng 1 đầu vào với
@@ -110,10 +124,19 @@ export default function CashbookScreen() {
     if (!summary) return [];
     if (txFilter === "thu") return summary.entries.filter((e) => e.thu > 0);
     if (txFilter === "chi") return summary.entries.filter((e) => e.chi > 0);
+    if (txFilter === "hoan")
+      return summary.entries.filter(
+        (e) => e.sourceType === "order_refund" || e.sourceType === "ticket_refund",
+      );
     return summary.entries;
   }, [summary, txFilter]);
   const thuCount = summary ? summary.entries.filter((e) => e.thu > 0).length : 0;
   const chiCount = summary ? summary.entries.filter((e) => e.chi > 0).length : 0;
+  const hoanCount = summary
+    ? summary.entries.filter(
+        (e) => e.sourceType === "order_refund" || e.sourceType === "ticket_refund",
+      ).length
+    : 0;
 
   // Summary của mode còn lại — chỉ để so 6 số với mode đang bật, không đổi
   // summary hiển thị (vẫn chọn theo cashbookMode).
@@ -127,10 +150,26 @@ export default function CashbookScreen() {
     summary && otherModeSummary ? shouldShowModesEqualNote(period, summary, otherModeSummary) : false;
 
   async function handleAddCash() {
-    await addManualCash({ kind, amount, method, category, note });
+    const date = cashDate.trim();
+    if (!isYmd(date)) {
+      setAddError("Ngày thu/chi không đúng định dạng YYYY-MM-DD (VD: 2026-12-01).");
+      return;
+    }
+    if (!(amount > 0)) {
+      setAddError("Số tiền phải lớn hơn 0đ.");
+      return;
+    }
+    try {
+      await addManualCash({ kind, amount, method, category, note, date });
+    } catch {
+      setAddError("Lưu sổ quỹ thất bại, hãy kiểm tra lại rồi thử lại.");
+      return;
+    }
     setAddOpen(false);
     setAmount(0);
     setNote("");
+    setCashDate(todayYmd());
+    setAddError("");
   }
 
   // Sổ quỹ chứa vốn/lời/số dư nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
@@ -143,7 +182,7 @@ export default function CashbookScreen() {
           <Text style={[styles.pageTitle, { color: colors.foreground }]}>Sổ quỹ</Text>
           <CounterModeToggle />
           <Pressable
-            onPress={() => setAddOpen(true)}
+            onPress={() => { setCashDate(todayYmd()); setAddError(""); setAddOpen(true); }}
             style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
           >
             <IconSymbol name="plus" size={16} color="#FFFFFF" />
@@ -159,13 +198,13 @@ export default function CashbookScreen() {
             onPress={() => setCashbookMode("collect")}
             style={[
               styles.modeBtn,
-              { backgroundColor: cashbookMode === "collect" ? colors.foreground : "transparent" },
+              { backgroundColor: cashbookMode === "collect" ? colors.selectedBg : "transparent" },
             ]}
           >
             <Text
               style={[
                 styles.modeBtnText,
-                { color: cashbookMode === "collect" ? colors.background : colors.foreground },
+                { color: cashbookMode === "collect" ? colors.primary : colors.foreground },
               ]}
             >
               Theo ngày thu tiền thật
@@ -175,13 +214,13 @@ export default function CashbookScreen() {
             onPress={() => setCashbookMode("order")}
             style={[
               styles.modeBtn,
-              { backgroundColor: cashbookMode === "order" ? colors.foreground : "transparent" },
+              { backgroundColor: cashbookMode === "order" ? colors.selectedBg : "transparent" },
             ]}
           >
             <Text
               style={[
                 styles.modeBtnText,
-                { color: cashbookMode === "order" ? colors.background : colors.foreground },
+                { color: cashbookMode === "order" ? colors.primary : colors.foreground },
               ]}
             >
               Theo ngày đơn / phiếu gốc
@@ -281,6 +320,7 @@ export default function CashbookScreen() {
                   { key: "all", label: `Tất cả (${summary.entries.length})` },
                   { key: "thu", label: `Khoản thu (${thuCount})` },
                   { key: "chi", label: `Khoản chi (${chiCount})` },
+                  { key: "hoan", label: `Hoàn tiền (${hoanCount})` },
                 ] as const).map((chip) => {
                   const active = txFilter === chip.key;
                   return (
@@ -292,11 +332,11 @@ export default function CashbookScreen() {
                         paddingVertical: 6,
                         borderRadius: 999,
                         borderWidth: 1,
-                        borderColor: active ? colors.primary : colors.border,
-                        backgroundColor: active ? colors.primary : colors.surface,
+                        borderColor: active ? colors.selectedBorder : colors.border,
+                        backgroundColor: active ? colors.selectedBg : colors.surface,
                       }}
                     >
-                      <Text style={{ color: active ? "#FFFFFF" : colors.foreground, fontSize: 12, fontWeight: "700" }}>
+                      <Text style={{ color: active ? colors.primary : colors.foreground, fontSize: 12, fontWeight: "700" }}>
                         {chip.label}
                       </Text>
                     </Pressable>
@@ -307,7 +347,9 @@ export default function CashbookScreen() {
                 <Text style={{ color: colors.muted, fontSize: 13, paddingVertical: 14 }}>
                   {txFilter === "all"
                     ? "Chưa có dòng thu/chi nào trong kỳ này."
-                    : "Không có khoản thu/chi nào trong kỳ này."}
+                    : txFilter === "hoan"
+                      ? "Không có khoản hoàn tiền nào trong kỳ này."
+                      : "Không có khoản thu/chi nào trong kỳ này."}
                 </Text>
               ) : (
                 filteredEntries.map((entry) => {
@@ -384,12 +426,12 @@ export default function CashbookScreen() {
                   style={[
                     styles.methodBtn,
                     {
-                      backgroundColor: kind === k ? (k === "thu" ? colors.success : colors.error) : colors.background,
-                      borderColor: colors.border,
+                      backgroundColor: kind === k ? (k === "thu" ? colors.successSoft : colors.errorSoft) : colors.background,
+                      borderColor: kind === k ? (k === "thu" ? colors.success : colors.error) : colors.border,
                     },
                   ]}
                 >
-                  <Text style={{ color: kind === k ? "#FFFFFF" : colors.foreground, fontWeight: "700" }}>
+                  <Text style={{ color: kind === k ? (k === "thu" ? colors.success : colors.error) : colors.foreground, fontWeight: "700" }}>
                     {k === "thu" ? "+ Khoản thu" : "− Khoản chi"}
                   </Text>
                 </Pressable>
@@ -406,12 +448,12 @@ export default function CashbookScreen() {
                   style={[
                     styles.methodBtn,
                     {
-                      backgroundColor: method === m ? colors.foreground : colors.background,
-                      borderColor: method === m ? colors.foreground : colors.border,
+                      backgroundColor: method === m ? colors.selectedBg : colors.background,
+                      borderColor: method === m ? colors.selectedBorder : colors.border,
                     },
                   ]}
                 >
-                  <Text style={{ color: method === m ? colors.background : colors.foreground, fontWeight: "700" }}>
+                  <Text style={{ color: method === m ? colors.primary : colors.foreground, fontWeight: "700" }}>
                     {m === "tien_mat" ? "Tiền mặt" : "Chuyển khoản"}
                   </Text>
                 </Pressable>
@@ -430,12 +472,12 @@ export default function CashbookScreen() {
                       style={[
                         styles.catChip,
                         {
-                          backgroundColor: active ? colors.primary : colors.background,
-                          borderColor: active ? colors.primary : colors.border,
+                          backgroundColor: active ? colors.selectedBg : colors.background,
+                          borderColor: active ? colors.selectedBorder : colors.border,
                         },
                       ]}
                     >
-                      <Text style={{ color: active ? "#FFFFFF" : colors.foreground, fontSize: 12, fontWeight: "600" }}>
+                      <Text style={{ color: active ? colors.primary : colors.foreground, fontSize: 12, fontWeight: "600" }}>
                         {CASH_CATEGORY_LABELS[cat]}
                       </Text>
                     </Pressable>
@@ -444,6 +486,25 @@ export default function CashbookScreen() {
               </View>
             </View>
 
+            <View style={{ gap: 6 }}>
+              <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "600" }}>
+                Ngày thu/chi (ghi lùi ngày được)
+              </Text>
+              <TextInput
+                testID="manual-cash-date"
+                value={cashDate}
+                onChangeText={setCashDate}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor={colors.muted}
+                autoCapitalize="none"
+                style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+              />
+            </View>
+            {addError ? (
+              <Text testID="manual-cash-error" style={{ color: colors.error, fontSize: 13, fontWeight: "700" }}>
+                {addError}
+              </Text>
+            ) : null}
             <TextInput
               value={note}
               onChangeText={setNote}

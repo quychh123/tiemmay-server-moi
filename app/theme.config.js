@@ -30,6 +30,9 @@ const cobalt = {
   error: "#DC2626",
   info: "#0369A1",
   primarySoft: "rgba(29, 78, 216, 0.11)",
+  // Đợt 3 tab Windows 14/12: trạng thái chọn xanh nhạt như demo.
+  selectedBg: "#EFF6FF",
+  selectedBorder: "#DBEAFE",
   successSoft: "rgba(21, 128, 61, 0.12)",
   errorSoft: "rgba(220, 38, 38, 0.11)",
   warningSoft: "rgba(180, 83, 9, 0.12)",
@@ -49,6 +52,8 @@ const themeColors = {
   error: { light: cobalt.error, dark: cobalt.error },
   info: { light: cobalt.info, dark: cobalt.info },
   primarySoft: { light: cobalt.primarySoft, dark: cobalt.primarySoft },
+  selectedBg: { light: cobalt.selectedBg, dark: cobalt.selectedBg },
+  selectedBorder: { light: cobalt.selectedBorder, dark: cobalt.selectedBorder },
   successSoft: { light: cobalt.successSoft, dark: cobalt.successSoft },
   errorSoft: { light: cobalt.errorSoft, dark: cobalt.errorSoft },
   warningSoft: { light: cobalt.warningSoft, dark: cobalt.warningSoft },

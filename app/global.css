@@ -1,3 +1,26 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Đợt 3 tab Windows 14/12 (demo HTML): ép input/select/textarea luôn sáng,
+   kể cả focus/autofill — không nền đen/tối che chữ trên Windows. */
+input, select, textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  caret-color: #1d4ed8;
+}
+input::placeholder, textarea::placeholder { color: #94a3b8 !important; opacity: 1; }
+input:focus, select:focus, textarea:focus {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #1d4ed8 !important;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+  outline: none;
+}
+input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus,
+select:-webkit-autofill, textarea:-webkit-autofill {
+  -webkit-text-fill-color: #0f172a !important;
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+  box-shadow: 0 0 0 1000px #ffffff inset !important;
+  transition: background-color 9999s ease-in-out 0s;
+}

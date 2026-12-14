@@ -1,5 +1,5 @@
-import { useRouter } from "expo-router";
-import React, { useMemo, useRef, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -16,6 +16,8 @@ import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { WindowsShell } from "@/components/windows-main-tabs";
+import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
 import { useStore } from "@/lib/store-provider";
@@ -37,6 +39,7 @@ const INVENTORY_KINDS = (Object.keys(PRODUCT_KIND_LABELS) as ProductKind[]).filt
 export default function InventoryScreen() {
   const colors = useColors();
   const router = useRouter();
+  const params = useLocalSearchParams<{ action?: string }>();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
   const { dataset, syncing, upsertProduct, deleteProduct, notify } = useStore();
@@ -56,6 +59,11 @@ export default function InventoryScreen() {
   const [cost, setCost] = useState(0);
   const [price, setPrice] = useState(0);
   const [qtyText, setQtyText] = useState("1");
+  const [brand, setBrand] = useState("");
+  const [note, setNote] = useState("");
+  // Đợt 3 tab Windows 14/12: nhập thêm cộng dồn riêng + lỗi hiện trong modal.
+  const [editorMode, setEditorMode] = useState<"new" | "edit" | "restock">("new");
+  const [formError, setFormError] = useState("");
 
   // Món đang chờ xác nhận xóa (08/12, đợt xóa món test).
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
@@ -132,6 +140,8 @@ export default function InventoryScreen() {
   }, [dataset?.products]);
 
   function openNew() {
+    setEditorMode("new");
+    setFormError("");
     setEditId(undefined);
     setName("");
     setKind("phu_kien");
@@ -146,10 +156,24 @@ export default function InventoryScreen() {
     setCost(0);
     setPrice(0);
     setQtyText("1");
+    setBrand("");
+    setNote("");
     setEditorOpen(true);
   }
 
+  // Nút "+ Nhập hàng" ở header 3 tab Windows dẫn tới /inventory?action=import.
+  const importActionRef = useRef(false);
+  useEffect(() => {
+    if (params.action === "import" && !importActionRef.current) {
+      importActionRef.current = true;
+      openNew();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.action]);
+
   function openEdit(p: Product) {
+    setEditorMode("edit");
+    setFormError("");
     setEditId(p.id);
     setName(p.name);
     setKind(p.kind);
@@ -162,28 +186,93 @@ export default function InventoryScreen() {
     setCost(p.cost);
     setPrice(p.price);
     setQtyText(String(p.qty));
+    setBrand(p.brand);
+    setNote(p.note ?? "");
     setEditorOpen(true);
   }
 
+  // Nhập thêm (demo 14/12): form riêng, số lượng nhập CỘNG DỒN vào tồn,
+  // giữ nguyên SKU/danh mục món đã có — không sửa số tuyệt đối như trước.
+  function openRestock(p: Product) {
+    setEditorMode("restock");
+    setFormError("");
+    setEditId(p.id);
+    setName(p.name);
+    setKind(p.kind);
+    skuAutoRef.current = false;
+    setSku(p.sku);
+    setModel(p.model);
+    setImei(p.imei);
+    setColor(p.color);
+    setCost(p.cost);
+    setPrice(p.price);
+    setQtyText("1");
+    setBrand(p.brand);
+    setNote(p.note ?? "");
+    setEditorOpen(true);
+  }
+
+  function regenSku() {
+    if (editorMode !== "new") return;
+    if (!name.trim()) {
+      setFormError("Nhập tên sản phẩm / dòng máy trước, mã SKU sẽ tự điền theo tên.");
+      return;
+    }
+    skuAutoRef.current = true;
+    const code = makeAutoSku({ kind, name, model });
+    if (code) {
+      setSku(code);
+      setFormError("");
+      notify("success", `Đã tự điền SKU: ${code}`);
+    } else {
+      setFormError("Không tạo được mã SKU tự động, mã sẽ tự sinh khi lưu.");
+    }
+  }
+
   async function handleSave() {
-    await upsertProduct({
-      id: editId,
-      name,
-      kind,
-      sku: sku.trim() || undefined,
-      model,
-      imei,
-      color,
-      cost,
-      price,
-      qty: Math.max(0, parseInt(qtyText, 10) || 0),
-    });
+    // Validate tại chỗ + lỗi hiện TRONG modal (toast đầu màn bị modal che).
+    if (!name.trim()) {
+      setFormError("Tên sản phẩm không được để trống.");
+      return;
+    }
+    const qtyNum = Number(qtyText);
+    if (!Number.isInteger(qtyNum) || qtyNum < 0 || (editorMode === "restock" && qtyNum < 1)) {
+      setFormError(
+        editorMode === "restock"
+          ? "Số lượng nhập thêm phải là số nguyên từ 1 trở lên."
+          : "Số lượng tồn phải là số nguyên từ 0 trở lên.",
+      );
+      return;
+    }
+    const current = editId ? dataset?.products.find((x) => x.id === editId) : undefined;
+    const finalQty = editorMode === "restock" ? (current?.qty ?? 0) + qtyNum : qtyNum;
+    try {
+      await upsertProduct({
+        id: editId,
+        name: name.trim(),
+        kind,
+        sku: sku.trim() || undefined,
+        model,
+        brand,
+        imei,
+        color,
+        cost,
+        price,
+        qty: finalQty,
+        note,
+      });
+    } catch (e) {
+      setFormError(toVietnameseErrorMessage(e, "Lưu sản phẩm thất bại, hãy thử lại."));
+      return;
+    }
     setEditorOpen(false);
+    if (editorMode === "restock") notify("success", `Đã nhập +${qtyNum} ${name.trim()} (${sku})`);
   }
 
   // Kho chứa giá vốn/lời dự kiến từng món nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
   return (
     <AdminOnlyGate>
+    <WindowsShell active="kho" onAction={openNew}>
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
@@ -194,7 +283,7 @@ export default function InventoryScreen() {
           <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Kho hàng</Text>
           <Pressable onPress={openNew} style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
             <IconSymbol name="plus" size={16} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>Nhập hàng</Text>
+            <Text style={styles.primaryBtnText}>+ Nhập hàng (Tự điền SKU)</Text>
           </Pressable>
         </View>
 
@@ -203,9 +292,13 @@ export default function InventoryScreen() {
             <Text style={styles.sumLbl}>VỐN TỒN KHO</Text>
             <Text style={styles.sumVal}>{formatVnd(totals.stockCost)}</Text>
           </View>
+          <View style={{ flex: 1, alignItems: "center" }}>
+            <Text style={styles.sumLbl}>LỢI NHUẬN DỰ KIẾN</Text>
+            <Text style={[styles.sumVal, { color: colors.success }]}>+{formatVnd(Math.max(0, totals.stockRetail - totals.stockCost))}</Text>
+          </View>
           <View style={{ flex: 1, alignItems: "flex-end" }}>
-            <Text style={styles.sumLbl}>GIÁ BÁN DỰ KIẾN</Text>
-            <Text style={[styles.sumVal, { color: colors.warning }]}>{formatVnd(totals.stockRetail)}</Text>
+            <Text style={styles.sumLbl}>MẶT HÀNG ĐANG HIỂN THỊ</Text>
+            <Text style={[styles.sumVal, { color: colors.primary }]}>{products.length}</Text>
           </View>
         </View>
 
@@ -226,12 +319,12 @@ export default function InventoryScreen() {
             style={[
               styles.chip,
               {
-                backgroundColor: kindFilter === "all" ? colors.primary : colors.surface,
-                borderColor: kindFilter === "all" ? colors.primary : colors.border,
+                backgroundColor: kindFilter === "all" ? colors.selectedBg : colors.surface,
+                borderColor: kindFilter === "all" ? colors.selectedBorder : colors.border,
               },
             ]}
           >
-            <Text style={[styles.chipText, { color: kindFilter === "all" ? "#FFFFFF" : colors.foreground }]}>
+            <Text style={[styles.chipText, { color: kindFilter === "all" ? colors.primary : colors.foreground }]}>
               Tất cả ({dataset?.products.filter((p) => p.kind !== "cuong_luc").length ?? 0})
             </Text>
           </Pressable>
@@ -244,12 +337,12 @@ export default function InventoryScreen() {
                 style={[
                   styles.chip,
                   {
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.selectedBg : colors.surface,
+                    borderColor: active ? colors.selectedBorder : colors.border,
                   },
                 ]}
               >
-                <Text style={[styles.chipText, { color: active ? "#FFFFFF" : colors.foreground }]}>
+                <Text style={[styles.chipText, { color: active ? colors.primary : colors.foreground }]}>
                   {PRODUCT_KIND_LABELS[k]}
                 </Text>
               </Pressable>
@@ -313,6 +406,13 @@ export default function InventoryScreen() {
                       {p.status === "da_ban" ? "Đã bán" : `Tồn: ${p.qty}`}
                     </Text>
                   </View>
+                  <Pressable
+                    testID={`restock-${p.id}`}
+                    onPress={() => openRestock(p)}
+                    style={[styles.restockBtn, { borderColor: colors.selectedBorder, backgroundColor: colors.selectedBg }]}
+                  >
+                    <Text style={{ color: colors.primary, fontSize: 11, fontWeight: "700" }}>+ Nhập thêm</Text>
+                  </Pressable>
                 </View>
               </Pressable>
             );
@@ -325,70 +425,117 @@ export default function InventoryScreen() {
           <ScrollView contentContainerStyle={styles.modalScroll}>
             <View style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text style={[styles.modalTitle, { color: colors.foreground }]}>
-                {editId ? "Cập nhật sản phẩm" : "Thêm sản phẩm vào kho"}
+                {editorMode === "restock"
+                  ? `Nhập hàng — ${name}`
+                  : editorMode === "edit"
+                    ? "Cập nhật sản phẩm"
+                    : "Nhập hàng mới vào kho"}
               </Text>
-              <TextInput
-                value={name}
-                onChangeText={changeName}
-                placeholder="Tên sản phẩm *"
-                placeholderTextColor={colors.muted}
-                style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
-              />
-              <View style={styles.catGrid}>
-                {INVENTORY_KINDS.map((k) => (
-                  <Pressable
-                    key={k}
-                    onPress={() => changeKind(k)}
-                    style={[
-                      styles.catChip,
-                      {
-                        backgroundColor: kind === k ? colors.primary : colors.background,
-                        borderColor: kind === k ? colors.primary : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: kind === k ? "#FFFFFF" : colors.foreground, fontSize: 12, fontWeight: "600" }}>
-                      {PRODUCT_KIND_LABELS[k]}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <View style={styles.twoCol}>
+              {formError ? (
+                <View testID="inventory-form-error" style={[styles.formError, { backgroundColor: colors.errorSoft, borderColor: colors.error }]}>
+                  <Text style={{ color: colors.error, fontSize: 13, fontWeight: "700" }}>{formError}</Text>
+                </View>
+              ) : null}
+              <View style={{ gap: 4 }}>
+                <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Tên sản phẩm / dòng máy *</Text>
                 <TextInput
-                  value={sku}
-                  onChangeText={(v) => {
-                    // User gõ tay → mã hiện tại là mã tay, giữ nguyên mọi lúc.
-                    skuAutoRef.current = false;
-                    setSku(v);
-                  }}
-                  placeholder="Mã SKU (tự sinh nếu trống)"
+                  value={name}
+                  onChangeText={changeName}
+                  placeholder="Tên sản phẩm *"
                   placeholderTextColor={colors.muted}
-                  style={[styles.textInput, { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
-                />
-                <TextInput
-                  value={qtyText}
-                  onChangeText={setQtyText}
-                  keyboardType="numeric"
-                  placeholder="SL tồn"
-                  placeholderTextColor={colors.muted}
-                  style={[styles.textInput, { width: 90, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                  style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
                 />
               </View>
+              <View style={{ gap: 4 }}>
+                <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Danh mục</Text>
+                <View style={styles.catGrid}>
+                  {INVENTORY_KINDS.map((k) => (
+                    <Pressable
+                      key={k}
+                      onPress={() => changeKind(k)}
+                      style={[
+                        styles.catChip,
+                        {
+                          backgroundColor: kind === k ? colors.selectedBg : colors.background,
+                          borderColor: kind === k ? colors.selectedBorder : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ color: kind === k ? colors.primary : colors.foreground, fontSize: 12, fontWeight: "600" }}>
+                        {PRODUCT_KIND_LABELS[k]}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
               <View style={styles.twoCol}>
-                <TextInput
-                  value={model}
-                  onChangeText={changeModel}
-                  placeholder="Đời máy"
-                  placeholderTextColor={colors.muted}
-                  style={[styles.textInput, { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
-                />
-                <TextInput
-                  value={imei}
-                  onChangeText={setImei}
-                  placeholder="IMEI (nếu là máy)"
-                  placeholderTextColor={colors.muted}
-                  style={[styles.textInput, { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
-                />
+                <View style={{ flex: 1, gap: 4 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Mã SKU (tự điền)</Text>
+                    {editorMode === "new" ? (
+                      <Pressable
+                        testID="regen-sku"
+                        onPress={regenSku}
+                        style={[styles.regenBtn, { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder }]}
+                      >
+                        <Text style={{ color: colors.primary, fontSize: 11, fontWeight: "700" }}>Tự điền lại SKU</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                  <TextInput
+                    testID="sku-input"
+                    value={sku}
+                    editable={editorMode !== "restock"}
+                    onFocus={() => {
+                      // Bấm/focus ô SKU (demo 14/12): tự điền khi nhập mới và
+                      // mã đang trống/là mã tự sinh; mã gõ tay giữ nguyên.
+                      if (editorMode === "new") refreshAutoSku({ kind, name, model });
+                    }}
+                    onChangeText={(v) => {
+                      skuAutoRef.current = false;
+                      setSku(v);
+                    }}
+                    placeholder="Bấm vào để tự điền SKU..."
+                    placeholderTextColor={colors.muted}
+                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                  />
+                </View>
+                <View style={{ width: 110, gap: 4 }}>
+                  <Text style={[styles.fieldLabel, { color: colors.foreground }]}>
+                    {editorMode === "restock" ? "Số lượng nhập" : "SL tồn"}
+                  </Text>
+                  <TextInput
+                    testID="qty-input"
+                    value={qtyText}
+                    onChangeText={setQtyText}
+                    keyboardType="numeric"
+                    placeholder={editorMode === "restock" ? "SL nhập thêm" : "SL tồn"}
+                    placeholderTextColor={colors.muted}
+                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                  />
+                </View>
+              </View>
+              <View style={styles.twoCol}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Đời máy</Text>
+                  <TextInput
+                    value={model}
+                    onChangeText={changeModel}
+                    placeholder="Đời máy"
+                    placeholderTextColor={colors.muted}
+                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={[styles.fieldLabel, { color: colors.foreground }]}>IMEI (nếu là máy)</Text>
+                  <TextInput
+                    value={imei}
+                    onChangeText={setImei}
+                    placeholder="IMEI (nếu là máy)"
+                    placeholderTextColor={colors.muted}
+                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                  />
+                </View>
               </View>
               <View style={styles.twoCol}>
                 <View style={{ flex: 1 }}>
@@ -398,8 +545,18 @@ export default function InventoryScreen() {
                   <MoneyInput label="Giá bán" value={price} onChangeValue={setPrice} />
                 </View>
               </View>
+              <View style={{ gap: 4 }}>
+                <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Ghi chú</Text>
+                <TextInput
+                  value={note}
+                  onChangeText={setNote}
+                  placeholder="Ghi chú món hàng (tùy chọn)"
+                  placeholderTextColor={colors.muted}
+                  style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                />
+              </View>
               <View style={styles.modalActions}>
-                {editId ? (
+                {editorMode === "edit" ? (
                   <Pressable
                     onPress={() => {
                       const target = products.find((p) => p.id === editId) ?? null;
@@ -419,7 +576,7 @@ export default function InventoryScreen() {
                   onPress={handleSave}
                   style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
                 >
-                  <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Lưu sản phẩm</Text>
+                  <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>{editorMode === "restock" ? "Lưu nhập kho" : "Lưu sản phẩm"}</Text>
                 </Pressable>
               </View>
             </View>
@@ -442,6 +599,7 @@ export default function InventoryScreen() {
         }}
       />
     </ScreenContainer>
+    </WindowsShell>
     </AdminOnlyGate>
   );
 }
@@ -476,6 +634,10 @@ const styles = StyleSheet.create({
   catChip: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
   twoCol: { flexDirection: "row", gap: 8 },
   textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },
+  fieldLabel: { fontSize: 12, fontWeight: "700" },
+  formError: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  regenBtn: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, borderWidth: 1 },
+  restockBtn: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
 });

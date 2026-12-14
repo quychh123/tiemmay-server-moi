@@ -15,6 +15,7 @@ import {
   hasOrderMoneyTransaction,
   hasRecentIdemKeyEvent,
   hasTicketMoneyTransaction,
+  isConfiguredStoreBank,
   isPhoneKind,
   isProductSellable,
   isStockTracked,
@@ -27,6 +28,7 @@ import {
   orderRefundableAmount,
   productUnitCost,
   resolveWarranty,
+  SEED_STORE_BANK,
   summarizeOrderPayment,
   summarizeTicketPayment,
   ticketMachines,
@@ -48,6 +50,7 @@ import {
   type ProductKind,
   type RefundEvent,
   type RepairTicket,
+  type StoreBankInfo,
   type StoreDataset,
   type TicketMachine,
   type TicketPart,
@@ -472,11 +475,9 @@ function createInitialSeedDataset(): StoreDataset {
     rev: 1,
     storeId: DEFAULT_STORE_KEY,
     storeName: "Tiệm Máy — Quầy Sửa Chữa & Bán Lẻ",
-    bank: {
-      bin: "970422",
-      account: "0901234567",
-      name: "TIEM MAY STORE",
-    },
+    // STK mẫu seed — QR/chép STK bị chặn tới khi ADMIN nhập STK thật
+    // ở màn Tài khoản (isConfiguredStoreBank, 14/12).
+    bank: { ...SEED_STORE_BANK },
     products,
     orders,
     tickets,
@@ -1070,6 +1071,21 @@ export async function checkoutOrder(input: {
   const ymd = isYmd(input.date) ? input.date : todayYmd();
   // L1 (13/12, N1): key chống checkout trùng — xem nhánh ticket + đơn mới.
   const checkoutKey = input.idempotencyKey?.trim() || "";
+  // Đợt 3 tab Windows 14/12 (lỗi Nặng giỏ nhân đôi): retry cùng
+  // idempotencyKey trong 10 phút trả lại ĐƠN CŨ cho MỌI giỏ (trước đây chỉ
+  // checkout 1 dòng phiếu) — bấm 2 lần/mất mạng bấm lại không tạo đơn trùng,
+  // không trừ kho 2 lần. Kiểm trước mọi guard tồn kho/phiếu.
+  if (checkoutKey) {
+    const replay = state.orders.find(
+      (o) =>
+        o.checkoutIdemKey === checkoutKey &&
+        o.status !== "cancelled" &&
+        o.status !== "refunded" &&
+        Date.now() - (o.createdAt ?? 0) < 10 * 60 * 1000 &&
+        Date.now() - (o.createdAt ?? 0) >= 0,
+    );
+    if (replay) return { state, order: replay };
+  }
   const orderItems: OrderItem[] = [];
   let phoneSubtotal = 0;
   let otherSubtotal = 0;
@@ -1090,7 +1106,10 @@ export async function checkoutOrder(input: {
         }
         needed.set(prod.id, totalNeed);
       }
-      const unitPrice = req.price !== undefined && req.price > 0 ? toIntVnd(req.price) : toIntVnd(prod.price);
+      // Đợt 3 tab Windows 14/12 (lỗi Nặng giá đè): giá món kho LUÔN lấy từ
+      // kho server, bỏ qua giá client gửi kèm (sửa giá đi đường upsertProduct).
+      // Dòng dịch vụ ngoài kho/phiếu ở nhánh dưới giữ nguyên giá của chúng.
+      const unitPrice = toIntVnd(prod.price);
       const unitCost = productUnitCost(prod);
       const warranty = resolveWarranty(req.warrantyId, prod.kind, unitPrice);
       const warrantyUntil = warranty.months > 0 ? addMonthsYmd(ymd, warranty.months) : null;
@@ -3062,7 +3081,9 @@ export async function upsertProduct(
     existing.price = Math.max(0, toIntVnd(input.price));
     existing.qty = qty;
     existing.status = existing.status === "da_ban" && qty === 0 ? "da_ban" : status;
-    existing.note = input.note?.trim();
+    // Đợt 3 tab Windows 14/12: không gửi note thì GIỮ ghi chú cũ như
+    // brand/model/color/imei (trước đây gán undefined = xóa lặng).
+    existing.note = input.note?.trim() ?? existing.note;
     existing.rev += 1;
     existing.updatedAt = Date.now();
     const saved = await saveStoreState(state);
@@ -3182,6 +3203,44 @@ export async function deleteManualCashEntry(cashId: string): Promise<StoreDatase
 }
 
 // ============================================================================
+// STK NHẬN CHUYỂN KHOẢN (14/12 — STK thật mất khi chuyển máy chủ 07/12 vì
+// sao lưu không mang bank + app không có đường sửa; ADMIN nhập 1 lần ở
+// màn Tài khoản, QR/chép STK chỉ hiện khi đã cấu hình thật)
+// ============================================================================
+
+export async function updateStoreBank(input: {
+  bin: string;
+  account: string;
+  name: string;
+}): Promise<{ state: StoreDataset; bank: StoreBankInfo }> {
+  return withStoreLock(async () => {
+    const bin = String(input.bin || "").trim();
+    const account = String(input.account || "").replace(/\s+/g, "");
+    const name = String(input.name || "").trim();
+    if (!/^\d{6}$/.test(bin)) {
+      throw new Error("Mã ngân hàng (BIN) phải gồm đúng 6 chữ số.");
+    }
+    if (!/^\d{6,20}$/.test(account)) {
+      throw new Error("Số tài khoản chỉ gồm chữ số, dài từ 6 đến 20 số.");
+    }
+    if (!name) {
+      throw new Error("Tên chủ tài khoản không được để trống.");
+    }
+    if (name.length > 100) {
+      throw new Error("Tên chủ tài khoản quá dài (tối đa 100 ký tự).");
+    }
+    const bank: StoreBankInfo = { bin, account, name };
+    if (!isConfiguredStoreBank(bank)) {
+      throw new Error("Đây là STK mẫu của bản dùng thử, hãy nhập STK thật của cửa hàng.");
+    }
+    const state = structuredClone(await loadStoreState());
+    state.bank = bank;
+    const saved = await saveStoreState(state);
+    return { state: saved, bank: saved.bank };
+  });
+}
+
+// ============================================================================
 // SAO LƯU, ĐỐI CHIẾU & KHÔI PHỤC KHÔNG ĐÈ DỮ LIỆU
 // ============================================================================
 
@@ -3225,6 +3284,9 @@ export async function applyStoreBackup(input: {
     );
     const replaced: StoreDataset = {
       ...current,
+      // 14/12: file sao lưu có bank thật thì nhận theo file; file cũ
+      // không có bank (hoặc bank mẫu) thì GIỮ bank hiện tại, không đè seed.
+      bank: incoming.bankFromBackup ?? current.bank,
       products: incoming.products,
       orders: incoming.orders,
       tickets: incoming.tickets,
@@ -3254,6 +3316,11 @@ export async function applyStoreBackup(input: {
   const merged = mergeDatasetsNonDestructive(current, incoming);
   const next: StoreDataset = {
     ...current,
+    // Gộp không đè (14/12): bank hiện tại đã cấu hình thật thì giữ;
+    // đang là số mẫu mà file có bank thật thì nhận bank từ file.
+    bank: isConfiguredStoreBank(current.bank)
+      ? current.bank
+      : (incoming.bankFromBackup ?? current.bank),
     products: merged.products,
     orders: merged.orders,
     tickets: merged.tickets,

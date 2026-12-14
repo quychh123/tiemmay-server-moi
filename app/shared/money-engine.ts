@@ -468,6 +468,35 @@ export interface StoreBankInfo {
   name: string;
 }
 
+/**
+ * STK mẫu trong seed dataset (14/12, điều tra STK mất khi chuyển máy chủ
+ * 07/12): file sao lưu không mang bank nên dataset Tiệm Máy mang số mẫu
+ * này và QR tạo từ số mẫu. 1 implementation duy nhất: seed dùng hằng này,
+ * guard QR/chép STK nhận diện đúng nó là "chưa cài STK thật".
+ */
+export const SEED_STORE_BANK: StoreBankInfo = {
+  bin: "970422",
+  account: "0901234567",
+  name: "TIEM MAY STORE",
+};
+
+/** Bank đã cấu hình thật chưa: đủ BIN 6 số + STK 6–20 số + tên chủ TK,
+ * và không phải STK mẫu seed. Chưa cấu hình thật thì tuyệt đối không
+ * hiện VietQR / nút Chép STK (tiền khách không được vào số mẫu). */
+export function isConfiguredStoreBank(
+  bank: StoreBankInfo | null | undefined,
+): bank is StoreBankInfo {
+  if (!bank) return false;
+  const bin = String(bank.bin || "").trim();
+  const account = String(bank.account || "").replace(/\s+/g, "");
+  const name = String(bank.name || "").trim();
+  if (!/^\d{6}$/.test(bin)) return false;
+  if (!/^\d{6,20}$/.test(account)) return false;
+  if (!name) return false;
+  if (bin === SEED_STORE_BANK.bin && account === SEED_STORE_BANK.account) return false;
+  return true;
+}
+
 export interface StoreDataset {
   rev: number;
   storeId: string;
@@ -993,7 +1022,8 @@ export function buildVietQrImageUrl(
   amount: number,
   addInfo: string,
 ): string | null {
-  if (!bank || !bank.bin || !bank.account || amount <= 0) return null;
+  // Chặn QR số mẫu (14/12): bank seed/chưa cấu hình thật → không tạo QR.
+  if (!isConfiguredStoreBank(bank) || amount <= 0) return null;
   const params = new URLSearchParams({
     amount: String(Math.max(0, Math.trunc(amount))),
     addInfo: addInfo.slice(0, 50),

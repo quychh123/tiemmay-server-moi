@@ -1,11 +1,12 @@
-import { Tabs } from "expo-router";
-import { Platform } from "react-native";
+import { Tabs, usePathname } from "expo-router";
+import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { CounterModeProvider } from "@/lib/counter-mode";
+import { WindowsShell, type WindowsShellActive } from "@/components/windows-main-tabs";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -37,10 +38,22 @@ export default function TabLayout() {
   // thấy giá gốc/lời, xem repairs.tsx) để bán + thu nợ qua Đơn hàng.
   // Chưa đọc xong role thì hiện đủ tab để ADMIN không bị lóe mất tab.
   const { isAdmin, roleLoaded } = useIsAdmin();
+  const pathname = usePathname();
+  // Đợt 3 tab Windows 14/12: Giao dịch gồm cả Đơn hàng/Sổ quỹ; các tab
+  // Tổng quan/Bán nhanh/Sửa chữa giữ nguyên, header chỉ thêm đường vào thẳng.
+  const shellActive: WindowsShellActive = pathname.includes("orders")
+    ? "donhang"
+    : pathname.includes("transactions") || pathname.includes("cashbook")
+      ? "giaodich"
+      : pathname.includes("sales") || pathname.includes("repairs")
+        ? null
+        : "dashboard";
+  const showShellSidebar = shellActive !== null;
   const hideAdminTab = roleLoaded && !isAdmin;
 
   return (
     <CounterModeProvider>
+      <WindowsShell active={shellActive} showSidebar={showShellSidebar}>
       <Tabs
         screenOptions={{
         tabBarActiveTintColor: colors.primary,
@@ -133,6 +146,7 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+      </WindowsShell>
     </CounterModeProvider>
   );
 }

@@ -776,12 +776,12 @@ export default function RepairsScreen() {
             style={[
               styles.chip,
               {
-                backgroundColor: statusFilter === "all" ? colors.primary : colors.surface,
-                borderColor: statusFilter === "all" ? colors.primary : colors.border,
+                backgroundColor: statusFilter === "all" ? colors.selectedBg : colors.surface,
+                borderColor: statusFilter === "all" ? colors.selectedBorder : colors.border,
               },
             ]}
           >
-            <Text style={[styles.chipText, { color: statusFilter === "all" ? "#FFFFFF" : colors.foreground }]}>
+            <Text style={[styles.chipText, { color: statusFilter === "all" ? colors.primary : colors.foreground }]}>
               Tất cả ({dataset?.tickets.length ?? 0})
             </Text>
           </Pressable>
@@ -795,12 +795,12 @@ export default function RepairsScreen() {
                 style={[
                   styles.chip,
                   {
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? colors.selectedBg : colors.surface,
+                    borderColor: active ? colors.selectedBorder : colors.border,
                   },
                 ]}
               >
-                <Text style={[styles.chipText, { color: active ? "#FFFFFF" : colors.foreground }]}>
+                <Text style={[styles.chipText, { color: active ? colors.primary : colors.foreground }]}>
                   {TICKET_STATUS_LABELS[st]} ({cnt})
                 </Text>
               </Pressable>
@@ -1258,14 +1258,14 @@ export default function RepairsScreen() {
                   style={[
                     styles.methodBtn,
                     {
-                      backgroundColor: returnIntent === k ? colors.foreground : colors.background,
-                      borderColor: returnIntent === k ? colors.foreground : colors.border,
+                      backgroundColor: returnIntent === k ? colors.selectedBg : colors.background,
+                      borderColor: returnIntent === k ? colors.selectedBorder : colors.border,
                     },
                   ]}
                 >
                   <Text
                     style={{
-                      color: returnIntent === k ? colors.background : colors.foreground,
+                      color: returnIntent === k ? colors.primary : colors.foreground,
                       fontSize: 12,
                       fontWeight: "700",
                     }}
@@ -1363,12 +1363,12 @@ export default function RepairsScreen() {
                   style={[
                     styles.methodBtn,
                     {
-                      backgroundColor: payMethod === m ? colors.foreground : colors.background,
-                      borderColor: payMethod === m ? colors.foreground : colors.border,
+                      backgroundColor: payMethod === m ? colors.selectedBg : colors.background,
+                      borderColor: payMethod === m ? colors.selectedBorder : colors.border,
                     },
                   ]}
                 >
-                  <Text style={{ color: payMethod === m ? colors.background : colors.foreground, fontWeight: "700" }}>
+                  <Text style={{ color: payMethod === m ? colors.primary : colors.foreground, fontWeight: "700" }}>
                     {m === "tien_mat" ? "Tiền mặt" : "Chuyển khoản"}
                   </Text>
                 </Pressable>
@@ -1427,9 +1427,9 @@ export default function RepairsScreen() {
                 <Pressable
                   key={m}
                   onPress={() => setCancelMethod(m)}
-                  style={[styles.methodBtn, { backgroundColor: cancelMethod === m ? colors.foreground : colors.background, borderColor: cancelMethod === m ? colors.foreground : colors.border }]}
+                  style={[styles.methodBtn, { backgroundColor: cancelMethod === m ? colors.selectedBg : colors.background, borderColor: cancelMethod === m ? colors.selectedBorder : colors.border }]}
                 >
-                  <Text style={{ color: cancelMethod === m ? colors.background : colors.foreground, fontWeight: "700" }}>
+                  <Text style={{ color: cancelMethod === m ? colors.primary : colors.foreground, fontWeight: "700" }}>
                     {m === "tien_mat" ? "Tiền mặt" : "Chuyển khoản"}
                   </Text>
                 </Pressable>

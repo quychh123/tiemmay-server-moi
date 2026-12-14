@@ -14,7 +14,7 @@
 // (yearChart = nguồn số tháng của kỳ "Cả năm"), tháng đang chọn tô sáng,
 // tiêu đề "Doanh thu theo tháng". Dữ liệu cột vẫn là tiền thu thật cộng
 // theo tháng (L6 09/12) — nhãn theo đúng mẫu anh chốt.
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -116,24 +116,24 @@ const NAV_GROUPS: Array<{ group: string; items: NavItemDef[] }> = [
     group: "TỔNG QUAN",
     items: [
       { label: "Dashboard tài chính", icon: "house.fill", route: "" },
-      { label: "Sổ quỹ & giao dịch", icon: "banknote.fill", route: "/(tabs)/transactions" },
-      { label: "Báo cáo lợi nhuận", icon: "chart.bar.fill", action: "profit" },
+      { label: "Giao dịch (Đơn & Quỹ)", icon: "banknote.fill", route: "/(tabs)/transactions" },
+      { label: "Báo cáo tài chính", icon: "chart.bar.fill", action: "profit" },
     ],
   },
   {
     group: "QUẢN LÝ CỬA HÀNG",
     items: [
       { label: "Kho hàng", icon: "shippingbox.fill", route: "/inventory" },
-      { label: "Khách hàng & công nợ", icon: "person.2.fill", route: "/customers" },
+      { label: "Khách hàng & Công nợ", icon: "person.2.fill", route: "/customers" },
       { label: "Đơn hàng", icon: "doc.text.fill", route: "/(tabs)/orders" },
-      { label: "Sửa chữa", icon: "wrench.and.screwdriver.fill", route: "/(tabs)/repairs" },
+      { label: "Sửa chữa & Phiếu", icon: "wrench.and.screwdriver.fill", route: "/(tabs)/repairs" },
     ],
   },
   {
     group: "HỆ THỐNG",
     items: [
-      { label: "Sao lưu dữ liệu", icon: "externaldrive.fill", route: "/backup" },
-      { label: "Cài đặt tài khoản", icon: "gearshape.fill", route: "/accounts" },
+      { label: "Sao lưu & Khôi phục", icon: "externaldrive.fill", route: "/backup" },
+      { label: "Tài khoản & Phân quyền", icon: "gearshape.fill", route: "/accounts" },
     ],
   },
 ];
@@ -261,6 +261,7 @@ function WebFilter() {
 
 export function DashboardWeb({ dash, yearChart, reconciled, lowStockCount, lowStockItems, refundedTotal, storeName, loading, syncing, refreshState }: DashboardWebProps) {
   const router = useRouter();
+  const params = useLocalSearchParams<{ report?: string }>();
   const { width } = useWindowDimensions();
   const { isAdmin } = useIsAdmin();
   // Đợt v2.0 (chế độ quầy): leadFoot + flow steps vốn/lãi gate bằng showCost.
@@ -311,9 +312,18 @@ export function DashboardWeb({ dash, yearChart, reconciled, lowStockCount, lowSt
     mainScrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
   }, []);
 
+  // Sidebar khung Windows: "Báo cáo tài chính" dẫn về Dashboard kèm
+  // ?report=profit -> cuộn tới thẻ đối soát lợi nhuận như mục cũ.
+  useEffect(() => {
+    if (params.report === "profit" && dash) {
+      const t = setTimeout(scrollToProfit, 350);
+      return () => clearTimeout(t);
+    }
+  }, [params.report, dash, scrollToProfit]);
+
   return (
     <View style={[styles.root, narrow && styles.rootNarrow]}>
-      {narrow ? (
+      {width >= 700 ? null : narrow ? (
         // Mẫu ≤850px: sidebar thành thanh ngang trên cùng (logo + nav cuộn
         // ngang, ẩn nhóm + footer). Xếp dọc: logo 1 hàng, nav 1 hàng full
         // width — xếp ngang (row) làm logoText flex:1 ăn hết width, nav chỉ
@@ -583,7 +593,7 @@ export function DashboardWeb({ dash, yearChart, reconciled, lowStockCount, lowSt
                 )}
               </View>
               {[
-                { label: "Sửa chữa", value: dash.revenueBreakdown.repair },
+                { label: "Sửa chữa & Phiếu", value: dash.revenueBreakdown.repair },
                 { label: "Phụ kiện", value: dash.revenueBreakdown.accessory },
                 { label: "Bán máy", value: dash.revenueBreakdown.device },
               ].map((g, idx) => (
@@ -676,9 +686,9 @@ const styles = StyleSheet.create({
   rolePillText: { color: PAL.lime, fontSize: 11, fontWeight: "700" },
   filters: { flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 2, marginBottom: 18, paddingRight: 8 },
   filterChip: { borderWidth: 1, borderColor: PAL.line, backgroundColor: PAL.chipBg, borderRadius: 9, paddingHorizontal: 12, paddingVertical: 9 },
-  filterChipActive: { backgroundColor: PAL.lime, borderColor: PAL.lime },
+  filterChipActive: { backgroundColor: _PL.selectedBg, borderColor: _PL.selectedBorder },
   filterText: { color: PAL.chipText, fontSize: 11, fontWeight: "600" },
-  filterTextDark: { color: "#FFFFFF", fontWeight: "800" },
+  filterTextDark: { color: PAL.lime, fontWeight: "800" },
   centerBox: { paddingVertical: 60, alignItems: "center", gap: 10 },
   loadingText: { color: PAL.muted, fontSize: 14 },
   hero: { flexDirection: "row", gap: 14 },

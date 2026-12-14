@@ -307,23 +307,23 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                               style={[
                                 webStyles.whBtn,
                                 {
-                                  backgroundColor: active ? colors.primary : inputBg,
-                                  borderColor: active ? colors.primary : colors.border,
+                                  backgroundColor: active ? colors.selectedBg : inputBg,
+                                  borderColor: active ? colors.selectedBorder : colors.border,
                                 },
                               ]}
                             >
                               <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 4 }}>
                                 <Text
-                                  style={{ color: active ? "#FFFFFF" : colors.foreground, fontSize: 12, fontWeight: "700", flex: 1 }}
+                                  style={{ color: active ? colors.primary : colors.foreground, fontSize: 12, fontWeight: "700", flex: 1 }}
                                   numberOfLines={1}
                                 >
                                   {prod.name}
                                 </Text>
-                                <Text style={{ color: active ? "#FFFFFF" : colors.primary, fontSize: 11, fontWeight: "700" }}>
+                                <Text style={{ color: active ? colors.primary : colors.primary, fontSize: 11, fontWeight: "700" }}>
                                   + Chọn
                                 </Text>
                               </View>
-                              <Text style={{ color: active ? "#FFFFFF" : colors.muted, fontSize: 11 }}>
+                              <Text style={{ color: active ? colors.primary : colors.muted, fontSize: 11 }}>
                                 Tồn {prod.qty}
                                 {` · Gốc ${formatVnd(prod.cost)}`}
                                 {` · Bán ${formatVnd(prod.price)}`}
@@ -492,12 +492,12 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                           style={[
                             webStyles.chip,
                             {
-                              backgroundColor: active ? colors.primary : inputBg,
-                              borderColor: active ? colors.primary : colors.border,
+                              backgroundColor: active ? colors.selectedBg : inputBg,
+                              borderColor: active ? colors.selectedBorder : colors.border,
                             },
                           ]}
                         >
-                          <Text style={{ color: active ? "#FFFFFF" : colors.foreground, fontSize: 12, fontWeight: "600" }}>
+                          <Text style={{ color: active ? colors.primary : colors.foreground, fontSize: 12, fontWeight: "600" }}>
                             {w.label}
                           </Text>
                         </Pressable>

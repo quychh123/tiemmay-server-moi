@@ -20,12 +20,12 @@ export function CounterModeToggle() {
       style={[
         styles.pill,
         {
-          backgroundColor: counterMode ? colors.primary : colors.surface,
-          borderColor: counterMode ? colors.primary : colors.border,
+          backgroundColor: counterMode ? colors.selectedBg : colors.surface,
+          borderColor: counterMode ? colors.selectedBorder : colors.border,
         },
       ]}
     >
-      <Text style={[styles.pillText, { color: counterMode ? "#FFFFFF" : colors.foreground }]}>
+      <Text style={[styles.pillText, { color: counterMode ? colors.primary : colors.foreground }]}>
         {counterMode ? "Chế độ Admin" : "Nhân viên quầy"}
       </Text>
     </Pressable>

@@ -61,22 +61,22 @@ describe("Dashboard Windows (web) — Finance 5.0", () => {
     expect(WEB_SRC).toContain("QUẢN LÝ CỬA HÀNG");
     expect(WEB_SRC).toContain("HỆ THỐNG");
     expect(WEB_SRC).toContain("Dashboard tài chính");
-    expect(WEB_SRC).toContain("Sổ quỹ & giao dịch");
-    expect(WEB_SRC).toContain("Báo cáo lợi nhuận");
-    // Thứ tự đúng mẫu: Báo cáo lợi nhuận là mục thứ 3 nhóm TỔNG QUAN,
-    // sau Sổ quỹ & giao dịch (so trong khối NAV_GROUPS, không phải cả file
+    expect(WEB_SRC).toContain("Giao dịch (Đơn & Quỹ)");
+    expect(WEB_SRC).toContain("Báo cáo tài chính");
+    // Thứ tự đúng mẫu: Báo cáo tài chính là mục thứ 3 nhóm TỔNG QUAN,
+    // sau Giao dịch (Đơn & Quỹ) (so trong khối NAV_GROUPS, không phải cả file
     // vì cụm này còn xuất hiện ở comment đầu file).
     const navStart = WEB_SRC.indexOf("const NAV_GROUPS");
     const navBlock = WEB_SRC.slice(navStart, WEB_SRC.indexOf("];", navStart));
-    expect(navBlock.indexOf("Báo cáo lợi nhuận")).toBeGreaterThan(
-      navBlock.indexOf("Sổ quỹ & giao dịch"),
+    expect(navBlock.indexOf("Báo cáo tài chính")).toBeGreaterThan(
+      navBlock.indexOf("Giao dịch (Đơn & Quỹ)"),
     );
     expect(WEB_SRC).toContain("Kho hàng");
-    expect(WEB_SRC).toContain("Khách hàng & công nợ");
+    expect(WEB_SRC).toContain("Khách hàng & Công nợ");
     expect(WEB_SRC).toContain("Đơn hàng");
     expect(WEB_SRC).toContain("Sửa chữa");
-    expect(WEB_SRC).toContain("Sao lưu dữ liệu");
-    expect(WEB_SRC).toContain("Cài đặt tài khoản");
+    expect(WEB_SRC).toContain("Sao lưu & Khôi phục");
+    expect(WEB_SRC).toContain("Tài khoản & Phân quyền");
     // Nội dung chính.
     expect(WEB_SRC).toContain("Trung tâm tài chính");
     expect(WEB_SRC).toContain("Đối soát lợi nhuận kỳ này");
@@ -130,10 +130,10 @@ describe("Dashboard Windows (web) — Finance 5.0", () => {
   });
 
   it("sidebar: 'Báo cáo lợi nhuận' cuộn tới thẻ đối soát, không làm màn mới", () => {
-    // Mục "Báo cáo lợi nhuận" có trong sidebar nhưng KHÔNG phải màn mới:
+    // Mục "Báo cáo tài chính" có trong sidebar nhưng KHÔNG phải màn mới:
     // action "profit" -> cuộn tới + làm nổi thẻ đối soát lợi nhuận ngay
     // trên màn này (báo cáo lợi nhuận chính là mục đó).
-    expect(WEB_SRC).toContain("Báo cáo lợi nhuận");
+    expect(WEB_SRC).toContain("Báo cáo tài chính");
     expect(WEB_SRC).toContain('action: "profit"');
     expect(WEB_SRC).toContain("scrollToProfit");
     expect(WEB_SRC).toContain("profitFlash");

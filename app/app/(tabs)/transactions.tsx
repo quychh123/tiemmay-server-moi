@@ -41,6 +41,24 @@ function TransactionsRefreshButton() {
   );
 }
 
+function TransactionsCashButton() {
+  const colors = useColors();
+  const router = useRouter();
+  const { setManualCashAddRequested } = useStore();
+  return (
+    <Pressable
+      testID="transactions-create-cash"
+      onPress={() => {
+        setManualCashAddRequested(true);
+        router.push("/(tabs)/cashbook");
+      }}
+      style={[styles.actionBtn, { backgroundColor: colors.selectedBg, borderWidth: 1, borderColor: colors.selectedBorder }]}
+    >
+      <Text style={[styles.actionBtnText, { color: colors.primary }]}>+ Thu / Chi sổ quỹ</Text>
+    </Pressable>
+  );
+}
+
 export default function TransactionsScreen() {
   const colors = useColors();
   const router = useRouter();
@@ -61,6 +79,14 @@ export default function TransactionsScreen() {
           <ErrorBoundary fallback={null}>
             <TransactionsRefreshButton />
           </ErrorBoundary>
+          <Pressable testID="transactions-create-order" onPress={() => router.push("/(tabs)/sales")} style={[styles.actionBtn, { backgroundColor: colors.primary }]}>
+            <Text style={styles.actionBtnText}>+ Tạo đơn</Text>
+          </Pressable>
+          {showCashbook ? (
+            <ErrorBoundary fallback={null}>
+              <TransactionsCashButton />
+            </ErrorBoundary>
+          ) : null}
         </View>
 
         <ErrorBoundary fallback={null}>
@@ -70,9 +96,9 @@ export default function TransactionsScreen() {
         <View style={[styles.tabBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Pressable
             onPress={() => router.push("/(tabs)/orders")}
-            style={[styles.tab, { backgroundColor: colors.primary }]}
+            style={[styles.tab, { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder }]}
           >
-            <IconSymbol name="doc.text.fill" size={20} color="#FFFFFF" />
+            <IconSymbol name="doc.text.fill" size={20} color={colors.primary} />
             <Text style={styles.activeTabText}>Đơn hàng</Text>
           </Pressable>
           {showCashbook ? (
@@ -117,7 +143,7 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 13, marginTop: 3 },
   tabBar: { flexDirection: "row", gap: 8, padding: 6, borderWidth: 1, borderRadius: 16 },
   tab: { flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
-  activeTabText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  activeTabText: { color: "#1D4ED8", fontSize: 14, fontWeight: "800" },
   tabText: { fontSize: 14, fontWeight: "800" },
   infoCard: { borderWidth: 1, borderRadius: 15, padding: 16, gap: 7 },
   infoTitle: { fontSize: 15, fontWeight: "800" },
@@ -126,4 +152,6 @@ const styles = StyleSheet.create({
   quickCard: { flex: 1, borderWidth: 1, borderRadius: 15, padding: 16, gap: 8, minHeight: 150 },
   quickTitle: { fontSize: 15, fontWeight: "800" },
   quickText: { fontSize: 12, lineHeight: 17 },
+  actionBtn: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
+  actionBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
 });

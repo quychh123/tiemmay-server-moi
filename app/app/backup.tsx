@@ -13,6 +13,7 @@ import {
 import { ConfirmModal } from "@/components/confirm-modal";
 import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
+import { WindowsShell } from "@/components/windows-main-tabs";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
@@ -22,7 +23,7 @@ import { exportBackupNative } from "@/lib/backup-export";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { trpc } from "@/lib/trpc";
 import type { BackupReconciliationPreview } from "@/shared/backup-codec";
-import { formatVnd } from "@/shared/money-engine";
+import { formatVnd, groupCustomers } from "@/shared/money-engine";
 
 export default function BackupScreen() {
   const colors = useColors();
@@ -185,6 +186,7 @@ export default function BackupScreen() {
   // ADMIN-only, ẩn theo isAdmin. AdminOnlyGate chặn cả màn nên không
   // dùng được cho từng khối — màn này không bọc gate nữa.
   return (
+    <WindowsShell active="saoluu">
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
@@ -196,7 +198,7 @@ export default function BackupScreen() {
             <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
           </Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.pageTitle, { color: colors.foreground }]}>Sao lưu & Khôi phục (.hqbak)</Text>
+            <Text style={[styles.pageTitle, { color: colors.foreground }]}>Sao lưu & Khôi phục</Text>
             <Text style={{ color: colors.muted, fontSize: 12 }}>
               Tương thích 100% chuẩn HQ-ENC v1 (PBKDF2-SHA256 + AES-256-GCM) · Chế độ Gộp KHÔNG đè dữ liệu
             </Text>
@@ -209,19 +211,19 @@ export default function BackupScreen() {
           <View style={styles.countRow}>
             <View style={styles.countItem}>
               <Text style={styles.countVal}>{dataset?.products.length ?? 0}</Text>
-              <Text style={styles.countLbl}>Sản phẩm</Text>
+              <Text style={styles.countLbl}>Kho hàng</Text>
             </View>
             <View style={styles.countItem}>
               <Text style={styles.countVal}>{dataset?.orders.length ?? 0}</Text>
               <Text style={styles.countLbl}>Đơn hàng</Text>
             </View>
             <View style={styles.countItem}>
-              <Text style={styles.countVal}>{dataset?.tickets.length ?? 0}</Text>
-              <Text style={styles.countLbl}>Phiếu sửa</Text>
-            </View>
-            <View style={styles.countItem}>
               <Text style={styles.countVal}>{dataset?.cash.length ?? 0}</Text>
               <Text style={styles.countLbl}>Sổ quỹ</Text>
+            </View>
+            <View style={styles.countItem}>
+              <Text style={styles.countVal}>{dataset ? groupCustomers(dataset.orders, dataset.tickets, dataset.cash).length : 0}</Text>
+              <Text style={styles.countLbl}>Khách hàng</Text>
             </View>
           </View>
         </View>
@@ -249,7 +251,7 @@ export default function BackupScreen() {
               />
               <Pressable
                 onPress={() => webFileInputRef.current?.click()}
-                style={[styles.pickBtn, { backgroundColor: colors.foreground }]}
+                style={[styles.pickBtn, { backgroundColor: colors.primary }]}
               >
                 <IconSymbol name="square.and.arrow.up" size={16} color={colors.background} />
                 <Text style={{ color: colors.background, fontWeight: "700", fontSize: 13 }}>
@@ -485,7 +487,7 @@ export default function BackupScreen() {
             <Pressable
               disabled={busy}
               onPress={() => handleExport(true)}
-              style={[styles.actionBtn, { flex: 1, backgroundColor: colors.foreground }]}
+              style={[styles.actionBtn, { flex: 1, backgroundColor: colors.primary }]}
             >
               <Text style={[styles.actionBtnText, { color: colors.background }]}>
                 Xuất tệp .hqbak (Mã hóa)
@@ -572,6 +574,7 @@ export default function BackupScreen() {
         }}
       />
     </ScreenContainer>
+    </WindowsShell>
   );
 }
 
