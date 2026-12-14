@@ -14,7 +14,7 @@ import { accessoryGroupOf, compareAccessories, sortAccessoriesInPlace, type Prod
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const salesSrc = readFileSync(join(root, "app/(tabs)/sales.tsx"), "utf8");
-const invSrc = readFileSync(join(root, "app/inventory.tsx"), "utf8");
+const invSrc = readFileSync(join(root, "app/(tabs)/inventory.tsx"), "utf8");
 
 function prod(name: string, sku = "SKU"): Product {
   return {

@@ -144,10 +144,10 @@ describe("Ngày tiếp nhận trên phiếu (slipDate) — lưu theo từng máy
 describe("Áp mẫu 2 tối — form native mới (components/repairs-form-native.tsx)", () => {
   it("tồn tại và có đủ 3 mục + footer (13/12: §4 dời ra footer cố định đáy màn hình)", () => {
     expect(fs.existsSync(NATIVE_PATH)).toBe(true);
-    expect(NATIVE_SRC).toContain("1. THÔNG TIN KHÁCH HÀNG");
+    expect(NATIVE_SRC).toContain("1. KHÁCH HÀNG");
     expect(NATIVE_SRC).toContain("THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN");
-    expect(NATIVE_SRC).toContain("3. TỔNG HỢP TOÀN PHIẾU");
-    expect(NATIVE_SRC).toContain("TỔNG GIÁ TRỊ PHIẾU");
+    expect(NATIVE_SRC).toContain("TỔNG DỰ KIẾN TOÀN PHIẾU");
+    expect(NATIVE_SRC).toContain("Tổng dự kiến:");
     expect(NATIVE_SRC).toContain("LỜI DỰ KIẾN");
     // §4 không còn nằm cuối form — nút Hủy/Lưu ở RepairsFormFooter (ngoài ScrollView).
     expect(NATIVE_SRC).not.toContain("4. NÚT THAO TÁC");
@@ -158,8 +158,8 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
   it("ô 'Ngày tiếp nhận trên phiếu' có mặt + pill 'Chi tiết công'", () => {
     expect(NATIVE_SRC).toContain("Ngày tiếp nhận trên phiếu");
     expect(NATIVE_SRC).toContain("slipDate");
-    expect(NATIVE_SRC).toContain("Chi tiết công");
-    expect(NATIVE_SRC).toContain("Xóa máy");
+    expect(NATIVE_SRC).toContain("TIỀN CÔNG & BẢO HÀNH");
+    expect(NATIVE_SRC).toContain("Xóa");
   });
 
   it("KHÔNG còn nút trạng thái thanh toán trong form (anh chốt 09:44 + 11:59 13/12)", () => {
@@ -181,13 +181,13 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
   });
 
   it("linh kiện kho + ngoài kho hiện cùng lúc, trừ tồn khi trả máy (13/12: kho thành modal)", () => {
-    expect(NATIVE_SRC).toContain("Linh kiện TRONG KHO");
-    expect(NATIVE_SRC).toContain("Linh kiện NGOÀI KHO");
+    expect(NATIVE_SRC).toContain("Linh kiện trong kho (Máy #");
+    expect(NATIVE_SRC).toContain("Linh kiện ngoài kho (Máy #");
     expect(NATIVE_SRC).toContain("Trừ tồn kho khi phiếu chuyển sang Đã trả máy");
     expect(NATIVE_SRC).toContain("warehousePartsFor");
     // 2 nút thêm máy như demo (không phải 1 nút như form web).
-    expect(NATIVE_SRC).toContain("Thêm máy thứ 2");
-    expect(NATIVE_SRC).toContain("Thêm máy thứ 3");
+    expect(NATIVE_SRC).toContain("+ Thêm máy khác");
+    expect(NATIVE_SRC).toContain("Máy #");
     // Tab chuyển máy.
     expect(NATIVE_SRC).toContain("activeMachineIdx");
   });

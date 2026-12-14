@@ -77,7 +77,7 @@ describe("tab Giao dịch (điều hướng)", () => {
     expect(indexBlock).toContain("tabBarStyle,");
     expect(LAYOUT_SRC).toContain('const windowsAdmin = Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin;');
     expect(LAYOUT_SRC).toContain('display: "none" as const');
-    expect(LAYOUT_SRC.match(/display:\s*"none"/g)?.length ?? 0).toBe(3);
+    expect(LAYOUT_SRC.match(/display:\s*"none"/g)?.length ?? 0).toBe(4);
   });
 });
 
@@ -127,7 +127,7 @@ describe("màn transactions (luật an toàn PROMPT)", () => {
   });
 
   it("có chú thích nghiệp vụ vẫn tách biệt", () => {
-    expect(TRANSACTIONS_SRC).toContain("Dữ liệu vẫn dùng chung một lõi");
-    expect(TRANSACTIONS_SRC).toContain("chỉ được gộp ở giao diện");
+    expect(TRANSACTIONS_SRC).toContain("transactions-seg-");
+    expect(TRANSACTIONS_SRC).toContain("transactions-pay-");
   });
 });

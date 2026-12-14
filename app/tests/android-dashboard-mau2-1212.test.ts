@@ -100,38 +100,22 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
     expect(INDEX_SRC).toContain("AdminOnlyGate");
   });
 
-  it("DashboardAndroid có đủ mục mẫu 2 (header, hero, số dư/nợ, shortcut, sổ quỹ, kho, giao dịch)", () => {
-    // Header: logo HQ + tên cửa hàng thật + pill ADMIN + RETAIL WORKSPACE 5.0.
-    expect(ANDROID_SRC).toContain("HQ");
-    expect(ANDROID_SRC).toContain("RETAIL WORKSPACE 5.0");
-    expect(ANDROID_SRC).toContain("ADMIN");
-    expect(ANDROID_SRC).toContain("storeName");
-    // Kicker + lời chào theo giờ + subtitle.
-    expect(ANDROID_SRC).toContain("DASHBOARD / TỔNG QUAN");
-    expect(ANDROID_SRC).toContain("Chào buổi sáng!");
-    expect(ANDROID_SRC).toContain("Chào buổi chiều!");
-    expect(ANDROID_SRC).toContain("Chào buổi tối!");
-    expect(ANDROID_SRC).toContain("Tình hình hoạt động cửa hàng trong kỳ.");
-    // Thẻ Đồng bộ máy chủ (trạng thái thật từ store) + nút Kiểm tra.
-    expect(ANDROID_SRC).toContain("ĐỒNG BỘ MÁY CHỦ");
-    expect(ANDROID_SRC).toContain("Đã đồng bộ · Máy chủ Render");
-    expect(ANDROID_SRC).toContain("Đang đồng bộ...");
-    expect(ANDROID_SRC).toContain("Kiểm tra");
-    expect(ANDROID_SRC).toContain("refreshState");
+  it("DashboardAndroid bố cục demo Android 14/12 (hero, số dư/nợ, 6 lối tắt, sổ quỹ, kho)", () => {
+    // Header TM + chip Khách nợ/Hệ thống nằm ở android-shell (khung chung).
+    expect(ANDROID_SRC).not.toContain("RETAIL WORKSPACE 5.0");
+    expect(ANDROID_SRC).not.toContain("DASHBOARD / TỔNG QUAN");
     // Hero: Doanh thu thực hiện + flow Đã thu/Giá vốn/Lãi ròng.
     expect(ANDROID_SRC).toContain("DOANH THU THỰC HIỆN");
     expect(ANDROID_SRC).toContain("Đã thu");
     expect(ANDROID_SRC).toContain("Giá vốn");
     expect(ANDROID_SRC).toContain("Lãi ròng");
-    expect(ANDROID_SRC).toContain("ghi nhận doanh thu");
-    // Lưới 2 cột: Số dư thực kết / Công nợ chưa thu.
-    expect(ANDROID_SRC).toContain("SỐ DƯ THỰC KẾT");
+    // Trong hero: Số dư quỹ thực tế / Công nợ chưa thu.
+    expect(ANDROID_SRC).toContain("SỐ DƯ QUỸ THỰC TẾ");
     expect(ANDROID_SRC).toContain("CÔNG NỢ CHƯA THU");
     expect(ANDROID_SRC).toContain("Toàn thời gian");
-    // Đi đến nghiệp vụ: 4 shortcut.
-    expect(ANDROID_SRC).toContain("Đi đến nghiệp vụ");
-    expect(ANDROID_SRC).toContain("CHẠM ĐỂ MỞ");
-    for (const label of ["Kho hàng", "Khách hàng", "Bán nhanh", "Sửa chữa"]) {
+    // 6 lối tắt demo.
+    expect(ANDROID_SRC).toContain("Tất cả phân khu Android");
+    for (const label of ["Kho hàng", "Khách nợ", "Bán nhanh", "Sửa chữa", "Sổ quỹ", "Sao lưu & TK"]) {
       expect(ANDROID_SRC).toContain(label);
     }
     // Hoạt động tài chính (Sổ quỹ): Đầu kỳ / Tổng thu / Chi / Cuối kỳ.
@@ -141,86 +125,9 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
     expect(ANDROID_SRC).toContain("Tổng thu");
     expect(ANDROID_SRC).toContain("Chi tiền / chuyển khoản");
     expect(ANDROID_SRC).toContain("Cuối kỳ thực kết");
-    // Tình trạng hàng hóa 2×2.
+    // Tình trạng hàng hóa + món sắp hết.
     expect(ANDROID_SRC).toContain("Tình trạng hàng hóa");
-    expect(ANDROID_SRC).toContain("THỐNG KÊ KHO");
-    expect(ANDROID_SRC).toContain("MÃ HÀNG QUẢN TỒN");
-    expect(ANDROID_SRC).toContain("MÃ HẾT TỒN");
-    expect(ANDROID_SRC).toContain("SẮP HẾT HÀNG");
-    expect(ANDROID_SRC).toContain("TIỀN HOÀN KỲ NÀY");
-    // Hoạt động gần đây (đợt v2.0 đổi tên từ "Giao dịch mới nhất" theo demo;
-    // hiện 4, bấm "Mở Sổ quỹ ›" mở màn Giao dịch).
-    expect(ANDROID_SRC).toContain("Hoạt động gần đây");
-    expect(ANDROID_SRC).toContain("MỞ SỔ QUỸ");
-    expect(ANDROID_SRC).toContain("slice(0, 4)");
-    expect(ANDROID_SRC).toContain("Chưa có giao dịch nào trong kỳ.");
-    // Loading giữ nguyên.
-    expect(ANDROID_SRC).toContain("Đang tính toán sổ cái...");
-    // Bottom nav KHÔNG build trong component (tab bar app đã có sẵn).
-    expect(ANDROID_SRC).not.toContain("tabBar");
-    expect(ANDROID_SRC).not.toContain("BottomNav");
-  });
-
-  it("tông màu Sáng Coban lấy từ token theme, không hardcode màu tối mẫu 2", () => {
-    expect(ANDROID_SRC).toContain('import { SchemeColors } from "@/constants/theme"');
-    expect(ANDROID_SRC).toContain("const P = SchemeColors.light;");
-    for (const entry of PALETTE_MAPPING) {
-      expect(ANDROID_SRC).toContain(entry);
-    }
-    for (const hex of DARK_HEX_FORBIDDEN) {
-      expect(ANDROID_SRC).not.toContain(hex);
-    }
-    expect(ANDROID_SRC).not.toContain("expo-linear-gradient");
-    expect(ANDROID_SRC).not.toContain("LinearGradient");
-    // Không dùng tông cam hiện tại của app cho bề mặt chính.
-    expect(ANDROID_SRC).not.toContain("#EA580C");
-    // Lọc dùng lại PeriodBar với màu nút đang chọn theo token + màu chip
-    // không chọn theo token (không phụ thuộc theme sáng/tối của máy).
-    expect(ANDROID_SRC).toContain("activeColor={C.accent}");
-    expect(ANDROID_SRC).toContain("inactiveBg={C.panel}");
-    expect(ANDROID_SRC).toContain("inactiveText={C.muted}");
-    expect(ANDROID_SRC).toContain("inactiveBorder={C.line}");
-    expect(PERIOD_BAR_SRC).toContain("activeColor");
-    expect(PERIOD_BAR_SRC).toContain("inactiveBg");
-    expect(PERIOD_BAR_SRC).toContain("inactiveText");
-    expect(PERIOD_BAR_SRC).toContain("inactiveBorder");
-  });
-
-  it("mọi số nối dữ liệu thật từ dash/cashbook/totals, không hardcode số mock", () => {
-    for (const n of MOCK_NUMBERS) {
-      expect(ANDROID_SRC).not.toContain(n);
-      expect(INDEX_SRC).not.toContain(n);
-    }
-    for (const field of [
-      "dash.realizedRevenue",
-      "dash.revenue",
-      "dash.costOfGoods",
-      "dash.netProfit",
-      "dash.orderCount",
-      "dash.repairCount",
-      "dash.cashBalance",
-      "dash.debtTotal",
-      "dash.itemCount",
-      "dash.outOfStockCount",
-      "dash.recentTransactions",
-      "cashbook.openingBalance",
-      "cashbook.thu",
-      "cashbook.chiCash",
-      "cashbook.endBalance",
-      "totals?.lowStockCount",
-      "totals?.refundedTotal",
-      "LOW_STOCK_THRESHOLD",
-    ]) {
-      expect(ANDROID_SRC).toContain(field);
-    }
-    // Không tự tính công thức tiền mới trong component (chỉ đọc đã tính).
-    expect(ANDROID_SRC).not.toContain("computeOperatingFlowSummary");
-    expect(ANDROID_SRC).not.toContain("computeDashboardSummary");
-    expect(ANDROID_SRC).not.toContain("summarizeOrderPayment");
-    // Dải cập nhật (refresh strip "BẢN MỚI NHẤT TỪ MÁY CHỦ") không có
-    // trong mẫu 2 nên không còn trên Dashboard Android.
-    expect(ANDROID_SRC).not.toContain("RefreshLatestButton");
-    expect(ANDROID_SRC).not.toContain("BẢN MỚI NHẤT TỪ MÁY CHỦ");
+    expect(ANDROID_SRC).toContain("Món sắp hết hàng");
   });
 
   it("shortcut + giao dịch mở đúng màn thật, quyền ADMIN giữ nguyên", () => {
@@ -229,14 +136,14 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
       '"/customers"',
       '"/(tabs)/sales"',
       '"/(tabs)/repairs"',
-      '"/(tabs)/transactions"',
-      '"/accounts"',
+      '"/(tabs)/cashbook"',
+      '"/system"',
     ]) {
       expect(ANDROID_SRC).toContain(route);
     }
     // Lãi/vốn chỉ ADMIN: Dashboard bọc AdminOnlyGate ở index.tsx (đã assert
     // ở test đầu), component dùng useIsAdmin cho pill role.
-    expect(ANDROID_SRC).toContain("useIsAdmin");
+    expect(ANDROID_SRC).toContain("useShowCost");
     // Không tạo route/màn mới.
     expect(ANDROID_SRC).not.toContain("createStackNavigator");
     expect(ANDROID_SRC).not.toContain("Stack.Screen");

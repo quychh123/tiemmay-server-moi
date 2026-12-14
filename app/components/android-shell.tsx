@@ -1,0 +1,112 @@
+import { useRouter } from "expo-router";
+import React from "react";
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useColors } from "@/hooks/use-colors";
+import { useIsAdmin } from "@/hooks/use-is-admin";
+import { useStore } from "@/lib/store-provider";
+
+/**
+ * Khung Android áp nguyên demo tổng hợp 14/12 (file
+ * TongHopAppDemoChoAndroid-phieu-linh-kien-trong-ngo): header logo TM +
+ * tên tiệm thật + trạng thái đồng bộ thật + chip Khách nợ / Hệ thống.
+ * Chỉ điện thoại (native hoặc web màn hẹp < 700) + ADMIN; SALES không
+ * hiện chip (không lộ khu nợ/hệ thống), Windows màn rộng giữ sidebar.
+ */
+export function useIsPhoneFrame(): boolean {
+  const { width } = useWindowDimensions();
+  return Platform.OS !== "web" || width < 700;
+}
+
+export function AndroidHeader() {
+  const colors = useColors();
+  const router = useRouter();
+  const isPhone = useIsPhoneFrame();
+  const { isAdmin, roleLoaded } = useIsAdmin();
+  const { dataset, syncing, error } = useStore();
+
+  if (!isPhone || !roleLoaded || !isAdmin) return null;
+
+  const meta = syncing
+    ? "Đang đồng bộ máy chủ..."
+    : error
+      ? "Lỗi kết nối máy chủ"
+      : dataset
+        ? "Tổng hợp đầy đủ · Đã đồng bộ"
+        : "Đang kết nối máy chủ...";
+
+  return (
+    <View
+      testID="android-header"
+      style={[styles.topbar, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}
+    >
+      <View style={styles.brand}>
+        <View style={[styles.logo, { backgroundColor: colors.primary }]}>
+          <Text style={styles.logoText}>TM</Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={[styles.brandName, { color: colors.foreground }]}>
+            {dataset?.storeName || "Tiệm Máy Android"}
+          </Text>
+          <View style={styles.metaRow}>
+            <View style={[styles.liveDot, { backgroundColor: error ? colors.error : colors.success }]} />
+            <Text numberOfLines={1} style={[styles.brandMeta, { color: colors.muted }]}>
+              {meta}
+            </Text>
+          </View>
+        </View>
+      </View>
+      <View style={styles.chips}>
+        <Pressable
+          testID="android-chip-khach-no"
+          onPress={() => router.push("/customers")}
+          style={({ pressed }) => [
+            styles.chip,
+            { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder, opacity: pressed ? 0.7 : 1 },
+          ]}
+        >
+          <Text style={[styles.chipText, { color: colors.primary }]}>Khách nợ</Text>
+        </Pressable>
+        <Pressable
+          testID="android-chip-he-thong"
+          onPress={() => router.push("/system")}
+          style={({ pressed }) => [
+            styles.chip,
+            { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder, opacity: pressed ? 0.7 : 1 },
+          ]}
+        >
+          <Text style={[styles.chipText, { color: colors.primary }]}>Hệ thống</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  topbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 15,
+    paddingTop: 8,
+    paddingBottom: 11,
+    borderBottomWidth: 1,
+  },
+  brand: { flexDirection: "row", alignItems: "center", gap: 10, flex: 1, minWidth: 0 },
+  logo: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  logoText: { color: "#FFFFFF", fontWeight: "800", fontSize: 13 },
+  brandName: { fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 1 },
+  liveDot: { width: 6, height: 6, borderRadius: 999 },
+  brandMeta: { fontSize: 11, flex: 1 },
+  chips: { flexDirection: "row", alignItems: "center", gap: 6 },
+  chip: { borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  chipText: { fontSize: 11, fontWeight: "700" },
+});

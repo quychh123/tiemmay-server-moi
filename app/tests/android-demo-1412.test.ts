@@ -1,0 +1,127 @@
+/**
+ * android-demo-1412.test.ts — hồi quy đợt áp nguyên demo Android tổng hợp
+ * 14/12 (TongHopAppDemoChoAndroid-phieu-linh-kien-trong-ngo).
+ * Bố cục khóa ở mức source (probe Chrome kiểm render/bấm thật 390/1440);
+ * luật phiếu (giá tính LK ngoài < giá vốn bị chặn) khóa ở handler thật.
+ * Đối chứng âm: chạy trên code cũ (main 63b1070f) các assert này FAIL.
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+describe("khung Android demo 14/12", () => {
+  it("header TM + chip Khách nợ/Hệ thống, chỉ điện thoại + ADMIN", () => {
+    const shell = read("components/android-shell.tsx");
+    expect(shell).toContain("android-header");
+    expect(shell).toContain("Khách nợ");
+    expect(shell).toContain("Hệ thống");
+    expect(shell).toContain('router.push("/customers")');
+    expect(shell).toContain('router.push("/system")');
+    expect(shell).toContain("!isPhone || !roleLoaded || !isAdmin");
+  });
+
+  it("bottom nav 5 tab ADMIN thêm Kho hàng, SALES ẩn Kho + Tổng quan", () => {
+    const layout = read("app/(tabs)/_layout.tsx");
+    expect(layout).toContain('name="inventory"');
+    expect(layout).toContain('title: "Kho hàng"');
+    expect(layout).toContain("hideAdminTab");
+    expect(layout).toContain("tabBarActiveBackgroundColor: colors.selectedBg");
+    // Kho là tab thật, không còn route stack trùng.
+    expect(existsSync(new URL("../app/(tabs)/inventory.tsx", import.meta.url))).toBe(true);
+    expect(existsSync(new URL("../app/inventory.tsx", import.meta.url))).toBe(false);
+    const root = read("app/_layout.tsx");
+    expect(root).toContain('name="system"');
+    expect(root).not.toContain('name="inventory"');
+  });
+
+  it("Tổng quan demo: hero + 6 lối tắt + món sắp hết, điện thoại dùng DashboardAndroid", () => {
+    const dash = read("components/dashboard-android.tsx");
+    for (const label of ["Kho hàng", "Khách nợ", "Bán nhanh", "Sửa chữa", "Sổ quỹ", "Sao lưu & TK"]) {
+      expect(dash).toContain(`label: "${label}"`);
+    }
+    expect(dash).toContain("Tất cả phân khu Android");
+    expect(dash).toContain("Món sắp hết hàng (Tồn ≤");
+    expect(dash).toContain("SỐ DƯ QUỸ THỰC TẾ");
+    expect(dash).toContain("CÔNG NỢ CHƯA THU");
+    const index = read("app/(tabs)/index.tsx");
+    expect(index).toContain('Platform.OS === "web" && width >= 700');
+  });
+
+  it("lọc kỳ thẻ gọn Kỳ dữ liệu + badge, giữ Năm/Tháng/Tuần", () => {
+    const bar = read("components/period-bar.tsx");
+    expect(bar).toContain("Kỳ dữ liệu");
+    expect(bar).toContain("periodBadge");
+    expect(bar).toContain("WeekModeRow");
+  });
+
+  it("Giao dịch điện thoại: segment số đếm + KPI + lọc thu, Sổ quỹ ADMIN", () => {
+    const tx = read("app/(tabs)/transactions.tsx");
+    expect(tx).toContain("transactions-seg-cashbook");
+    expect(tx).toContain("Đơn hàng ({hub?.orderCount ?? 0})");
+    expect(tx).toContain("Sổ quỹ ({hub?.cashCount ?? 0})");
+    expect(tx).toContain("transactions-pay-");
+    expect(tx).toContain("phone={!isWindows}");
+  });
+
+  it("Kho/Khách bố cục demo, không Ẩn Tồn 0, không −1/+1", () => {
+    const inv = read("app/(tabs)/inventory.tsx");
+    expect(inv).toContain("Bấm vào ô SKU tự điền mã theo danh mục");
+    expect(inv).not.toContain("Ẩn Tồn 0");
+    expect(inv).not.toContain("adjStock");
+    const cust = read("app/customers.tsx");
+    expect(cust).toContain("Ưu tiên khách đang nợ lên đầu");
+    expect(cust).toContain('"+ Khách"');
+  });
+
+  it("Hệ thống hub dẫn vào sao lưu/tài khoản/đối chiếu thật, ADMIN-only", () => {
+    const sys = read("app/system.tsx");
+    expect(sys).toContain("AdminOnlyGate");
+    expect(sys).toContain('route: "/backup"');
+    expect(sys).toContain('route: "/accounts"');
+    expect(sys).toContain('route: "/settings"');
+    expect(sys).toContain("STK VietQR");
+  });
+});
+
+describe("phiếu tiếp nhận demo Android 14/12", () => {
+  it("danh sách thẻ đầu demo, lọc đủ 7 trạng thái thật", () => {
+    const rep = read("app/(tabs)/repairs.tsx");
+    expect(rep).toContain("1 khách đem nhiều máy · Tách riêng từng máy");
+    expect(rep).toContain('"+ Thêm phiếu"');
+    expect(rep).toContain("TICKET_STATUS_LIST.map");
+  });
+
+  it("form sheet mục 1/2, thẻ Máy #n, LK kho/ngoài, tổng dự kiến", () => {
+    const form = read("components/repairs-form-native.tsx");
+    expect(form).toContain("1. KHÁCH HÀNG");
+    expect(form).toContain("1 khách · nhiều máy");
+    expect(form).toContain("2. MÁY TIẾP NHẬN");
+    expect(form).toContain("+ Thêm máy khác");
+    expect(form).toContain("Máy #${activeIdx + 1}");
+    expect(form).toContain("Linh kiện trong kho (Máy #");
+    expect(form).toContain("Trừ tồn kho khi phiếu chuyển sang Đã trả máy; lúc tiếp nhận chưa trừ tồn.");
+    expect(form).toContain("+ LK kho");
+    expect(form).toContain("Linh kiện ngoài kho (Máy #");
+    expect(form).toContain("+ LK ngoài");
+    expect(form).toContain('label="Giá vốn"');
+    expect(form).toContain('label="Giá tính"');
+    expect(form).toContain('label="Tiền công (đ)"');
+    expect(form).toContain("Tổng dự kiến:");
+    expect(form).toContain("Lưu phiếu");
+    // Không toggle thanh toán trong form.
+    expect(form).not.toContain("Đã thanh toán");
+    expect(form).not.toContain("Chưa thanh toán");
+  });
+
+  it("giá tính LK ngoài thấp hơn giá vốn bị chặn, lỗi hiện trong form", () => {
+    const rep = read("app/(tabs)/repairs.tsx");
+    expect(rep).toContain("toIntVnd(machine.extSale) < toIntVnd(machine.extCost)");
+    expect(rep).toContain('setFormError("Giá tính không được thấp hơn giá vốn linh kiện ngoài kho.")');
+  });
+
+  it("điện thoại dùng form native, Windows rộng giữ form web", () => {
+    const rep = read("app/(tabs)/repairs.tsx");
+    expect(rep).toContain('const isWeb = Platform.OS === "web" && width >= 700;');
+  });
+});

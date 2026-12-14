@@ -35,7 +35,7 @@ import { stripTestRecords } from "./strip-test-records";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const routersSrc = readFileSync(join(root, "server/routers.ts"), "utf8");
 const storeSrc = readFileSync(join(root, "server/tiemmay-store.ts"), "utf8");
-const inventorySrc = readFileSync(join(root, "app/inventory.tsx"), "utf8");
+const inventorySrc = readFileSync(join(root, "app/(tabs)/inventory.tsx"), "utf8");
 const providerSrc = readFileSync(join(root, "lib/store-provider.tsx"), "utf8");
 
 const SALES_CTX = {

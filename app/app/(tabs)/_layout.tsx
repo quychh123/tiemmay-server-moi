@@ -1,5 +1,5 @@
 import { Tabs, usePathname } from "expo-router";
-import { Platform, useWindowDimensions } from "react-native";
+import { Platform, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol } from "@/components/ui/icon-symbol";
@@ -7,6 +7,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { CounterModeProvider } from "@/lib/counter-mode";
 import { WindowsShell, type WindowsShellActive } from "@/components/windows-main-tabs";
+import { AndroidHeader } from "@/components/android-shell";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -46,11 +47,13 @@ export default function TabLayout() {
   const shellActive: WindowsShellActive =
     pathname.includes("transactions") || pathname.includes("orders") || pathname.includes("cashbook")
       ? "giaodich"
-      : pathname.includes("repairs")
-        ? "suachua"
-        : pathname.includes("sales")
-          ? null
-          : "dashboard";
+      : pathname.includes("inventory")
+        ? "kho"
+        : pathname.includes("repairs")
+          ? "suachua"
+          : pathname.includes("sales")
+            ? null
+            : "dashboard";
   const hideAdminTab = roleLoaded && !isAdmin;
   const windowsAdmin = Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin;
   const tabBarStyle = windowsAdmin ? { ...baseTabBarStyle, display: "none" as const } : baseTabBarStyle;
@@ -58,9 +61,14 @@ export default function TabLayout() {
   return (
     <CounterModeProvider>
       <WindowsShell active={shellActive} showPeriod={!pathname.includes("sales")}>
+      <View style={{ flex: 1, minHeight: 0 }}>
+      <AndroidHeader />
       <Tabs
         screenOptions={{
         tabBarActiveTintColor: colors.primary,
+        // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
+        tabBarActiveBackgroundColor: colors.selectedBg,
+        tabBarItemStyle: { borderRadius: 12, marginHorizontal: 2 },
         tabBarInactiveTintColor: colors.muted,
         headerShown: false,
         // lazy: false — nạp sẵn cả 5 tab ngay khi vào app. Mặc định lazy
@@ -110,6 +118,19 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="inventory"
+        options={{
+          // Demo Android 14/12: bottom nav ADMIN 5 tab thêm Kho hàng.
+          // SALES ẩn nút + xẹp wrapper (như orders/cashbook); AdminOnlyGate
+          // trong inventory.tsx chặn cả đường route trực tiếp.
+          ...(hideAdminTab
+            ? { tabBarButton: () => null, tabBarItemStyle: { display: "none" as const } }
+            : {}),
+          title: "Kho hàng",
+          tabBarIcon: ({ color }) => <IconSymbol size={23} name="shippingbox.fill" color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="orders"
         options={{
           // Ẩn khỏi tab bar (vào bằng màn Giao dịch) nhưng route vẫn còn để
@@ -143,6 +164,7 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+      </View>
       </WindowsShell>
     </CounterModeProvider>
   );

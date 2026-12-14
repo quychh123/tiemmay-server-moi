@@ -13,7 +13,7 @@
  * `handleSaveTicket` tách ra thành hàm thuần để test được (SĐT khách KHÔNG
  * bắt buộc; tên khách + model từng máy + ngày tiếp nhận/slipDate vẫn bắt).
  */
-import { isYmd, todayYmd, validateIntakeDate } from "../shared/money-engine";
+import { isYmd, todayYmd, toIntVnd, validateIntakeDate } from "../shared/money-engine";
 
 export interface SummaryRow {
   key: string;
@@ -62,6 +62,16 @@ export interface TicketDraftMachineInput {
   model: string;
   intakeDate: string;
   slipDate: string;
+  // 14/12 sửa NO-GO checker: kiểm linh kiện/tiền công tại ĐIỂM LƯU, không
+  // chỉ ở nút "+ LK ngoài" — lưu thẳng phần đang gõ dở hoặc sửa giá linh
+  // kiện đã thêm đều phải qua cùng một luật. Trường optional để test cũ
+  // (chỉ model/ngày) giữ nguyên ý nghĩa.
+  parts?: Array<{ src?: string; name?: string; cost?: number; sale?: number }>;
+  extName?: string;
+  extCost?: number;
+  extSale?: number;
+  laborFee?: number;
+  selectedProdId?: string | null;
 }
 
 export function validateTicketDraft(
@@ -85,6 +95,46 @@ export function validateTicketDraft(
     }
     if (slipDateYmd > today) {
       return `Máy số ${i + 1}: Ngày tiếp nhận trên phiếu không được là ngày tương lai.`;
+    }
+    // Tiền công: ô nhập đã kẹp ≥ 0, trống = 0đ là hợp lệ; âm (nếu lọt
+    // qua đường khác) thì chặn, không lưu số sai.
+    if (toIntVnd(m.laborFee) < 0) {
+      return `Máy số ${i + 1}: Tiền công không được âm.`;
+    }
+    // Linh kiện NGOÀI KHO đã thêm (kể cả vừa sửa giá gốc/giá thay trong
+    // form, kể cả phiếu cũ mở ra sửa): giá tính bắt buộc > 0 và không
+    // thấp hơn giá vốn — cùng luật nút "+ LK ngoài" + server.
+    for (const p of m.parts ?? []) {
+      if (p.src !== "ngoai") continue;
+      const partName = String(p.name || "").trim() || "linh kiện ngoài kho";
+      if (Math.max(0, toIntVnd(p.sale)) <= 0) {
+        return `Máy số ${i + 1}: Thiếu giá thay của linh kiện ngoài kho "${partName}" — vui lòng nhập giá tính khách.`;
+      }
+      if (toIntVnd(p.sale) < toIntVnd(p.cost)) {
+        return `Máy số ${i + 1}: Giá tính không được thấp hơn giá vốn linh kiện ngoài kho "${partName}".`;
+      }
+    }
+    // Linh kiện ngoài kho đang gõ dở chưa bấm "+ LK ngoài": handleSaveTicket
+    // tự gom vào phiếu (giữ hành vi cũ), nhưng phải qua đúng luật trên —
+    // đây là đường vòng checker tái hiện (vốn 100k, giá tính 50k, bấm
+    // thẳng Lưu phiếu). Có giá mà chưa có tên cũng chặn, không mất lặng.
+    const extName = String(m.extName || "").trim();
+    if (extName || toIntVnd(m.extCost) > 0 || toIntVnd(m.extSale) > 0) {
+      if (!extName) {
+        return `Máy số ${i + 1}: Vui lòng nhập tên linh kiện ngoài kho đang nhập dở, hoặc xóa giá đã nhập.`;
+      }
+      if (Math.max(0, toIntVnd(m.extSale)) <= 0) {
+        return `Máy số ${i + 1}: Vui lòng nhập giá thay (giá tính khách) cho linh kiện ngoài kho.`;
+      }
+      if (toIntVnd(m.extSale) < toIntVnd(m.extCost)) {
+        return `Máy số ${i + 1}: Giá tính không được thấp hơn giá vốn linh kiện ngoài kho.`;
+      }
+    }
+    // Linh kiện KHO đang chọn mà chưa bấm "+ LK kho": trước đây lưu thẳng
+    // là mất lặng lựa chọn. Chặn lưu, chỉ rõ cách thêm hoặc bỏ chọn
+    // (bấm lại món đang chọn để bỏ — handleSelectWarehouseProduct).
+    if (m.selectedProdId) {
+      return `Máy số ${i + 1}: Đang chọn linh kiện trong kho chưa thêm vào phiếu — bấm + LK kho để thêm, hoặc bấm lại món đang chọn để bỏ chọn.`;
     }
   }
   return null;

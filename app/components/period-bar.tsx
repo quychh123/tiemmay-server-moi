@@ -173,8 +173,29 @@ export function PeriodBar({
   // mới; PeriodBar này chỉ còn cho Android/SALES/màn hẹp, tránh 2 bộ lọc.
   if (Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin) return null;
 
+  // Demo Android 14/12: thẻ lọc kỳ gọn "Kỳ dữ liệu" + badge kỳ đang chọn,
+  // pill tháng; giữ Năm/Cả năm/12 tháng/Tuần thật bên trong thẻ.
+  const periodBadge =
+    period.month === "all"
+      ? `Cả năm ${period.year}`
+      : `Tháng ${period.month} / ${period.year}${period.mode === "week" ? " · Tuần" : ""}`;
+
   return (
-    <View style={styles.wrap}>
+    <View
+      testID="period-bar"
+      style={[styles.wrap, { backgroundColor: colors.surface, borderColor: colors.border }]}
+    >
+      <View style={styles.periodHead}>
+        <Text style={[styles.periodEyebrow, { color: colors.muted }]}>Kỳ dữ liệu</Text>
+        <Text
+          style={[
+            styles.periodBadge,
+            { color: colors.primary, backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder },
+          ]}
+        >
+          {periodBadge}
+        </Text>
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {years.map((y) => {
           const active = period.year === y;
@@ -273,7 +294,10 @@ const styles = StyleSheet.create({
   // Khong margin doc: container cua cac man da co gap rieng (Dashboard 14,
   // So quy 12); margin 6 lam khoang cach quanh chip thanh 20/18, lech voi
   // cac hang khac trong cung man.
-  wrap: { marginVertical: 0 },
+  wrap: { marginVertical: 0, borderWidth: 1, borderRadius: 18, paddingHorizontal: 13, paddingVertical: 10 },
+  periodHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 7 },
+  periodEyebrow: { fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.4 },
+  periodBadge: { fontSize: 11, fontWeight: "800", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2 },
   chip: {
     paddingHorizontal: 11,

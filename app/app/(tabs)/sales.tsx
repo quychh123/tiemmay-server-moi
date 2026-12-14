@@ -1234,7 +1234,7 @@ export default function SalesScreen() {
                   fontWeight: "800",
                 }}
               >
-                2. Giỏ thanh toán ({cartQtyCount})
+                2. Giỏ ({cartQtyCount})
               </Text>
             </Pressable>
           </View>

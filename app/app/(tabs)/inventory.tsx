@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
@@ -17,7 +17,6 @@ import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { WindowsShell } from "@/components/windows-main-tabs";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
@@ -39,7 +38,6 @@ const INVENTORY_KINDS = (Object.keys(PRODUCT_KIND_LABELS) as ProductKind[]).filt
 
 export default function InventoryScreen() {
   const colors = useColors();
-  const router = useRouter();
   const params = useLocalSearchParams<{ action?: string }>();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
@@ -274,23 +272,19 @@ export default function InventoryScreen() {
   // Kho chứa giá vốn/lời dự kiến từng món nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
   return (
     <AdminOnlyGate>
-    <WindowsShell active="kho">
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
         <View style={styles.headerRow}>
-          {!isWindows ? (
-            <Pressable onPress={() => router.back()} style={[styles.backBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-              <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
-            </Pressable>
-          ) : null}
           <View style={{ flex: 1 }}>
             <Text style={[isWindows ? styles.pageTitleWindows : styles.pageTitle, { color: colors.foreground }]}>Kho hàng</Text>
-            {isWindows ? <Text style={[styles.pageSub, { color: colors.muted }]}>Quản lý tồn kho, SKU tự điền và nhập hàng</Text> : null}
+            <Text style={[styles.pageSub, { color: colors.muted }]}>
+              {isWindows ? "Quản lý tồn kho, SKU tự điền và nhập hàng" : "Bấm vào ô SKU tự điền mã theo danh mục"}
+            </Text>
           </View>
           <Pressable onPress={openNew} style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
             <IconSymbol name="plus" size={16} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>+ Nhập hàng (Tự điền SKU)</Text>
+            <Text style={styles.primaryBtnText}>{isWindows ? "+ Nhập hàng (Tự điền SKU)" : "+ Nhập hàng"}</Text>
           </Pressable>
         </View>
 
@@ -320,7 +314,7 @@ export default function InventoryScreen() {
               <Text style={[styles.sumVal, { color: colors.success }]}>+{formatVnd(Math.max(0, totals.stockRetail - totals.stockCost))}</Text>
             </View>
             <View style={{ flex: 1, alignItems: "flex-end" }}>
-              <Text style={styles.sumLbl}>MẶT HÀNG ĐANG HIỂN THỊ</Text>
+              <Text style={styles.sumLbl}>MẶT HÀNG HIỂN THỊ</Text>
               <Text style={[styles.sumVal, { color: colors.primary }]}>{products.length}</Text>
             </View>
           </View>
@@ -667,7 +661,6 @@ export default function InventoryScreen() {
         }}
       />
     </ScreenContainer>
-    </WindowsShell>
     </AdminOnlyGate>
   );
 }
@@ -677,12 +670,12 @@ const styles = StyleSheet.create({
   containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  pageTitle: { fontSize: 21, fontWeight: "800" },
+  pageTitle: { fontSize: 15, fontWeight: "800" },
   primaryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10 },
   primaryBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   summaryBar: { flexDirection: "row", borderRadius: 14, padding: 15 },
-  sumLbl: { color: SchemeColors.light.muted, fontSize: 10, fontWeight: "700" },
-  sumVal: { color: SchemeColors.light.foreground, fontSize: 18, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
+  sumLbl: { color: SchemeColors.light.muted, fontSize: 8.5, fontWeight: "700" },
+  sumVal: { color: SchemeColors.light.foreground, fontSize: 13.5, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
   searchBox: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, height: 42, gap: 8 },
   searchInput: { flex: 1, fontSize: 14 },
   chipRow: { gap: 6, paddingVertical: 2 },

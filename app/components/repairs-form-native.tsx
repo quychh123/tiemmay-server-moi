@@ -259,11 +259,12 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           <View style={[nativeStyles.numBadge, { backgroundColor: colors.primary }]}>
             <Text style={nativeStyles.numBadgeText}>1</Text>
           </View>
-          <Text style={[nativeStyles.sectionTitle, { color: colors.foreground }]}>1. THÔNG TIN KHÁCH HÀNG</Text>
+          <Text style={[nativeStyles.sectionTitle, { color: colors.foreground }]}>1. KHÁCH HÀNG</Text>
+          <Text style={{ color: colors.muted, fontSize: 10, fontWeight: "700" }}>1 khách · nhiều máy</Text>
         </View>
         <View style={nativeStyles.row2}>
           <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>Tên khách hàng *</Text>
+            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>Tên khách *</Text>
             <TextInput
               value={customerName}
               onChangeText={onCustomerName}
@@ -273,11 +274,11 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>SĐT khách</Text>
+            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>SĐT</Text>
             <TextInput
               value={customerPhone}
               onChangeText={onCustomerPhone}
-              placeholder="Nhập SĐT khách"
+              placeholder="090..."
               keyboardType="phone-pad"
               placeholderTextColor={colors.muted}
               style={[nativeStyles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: inputBg }]}
@@ -294,16 +295,20 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       {/* §2 THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN */}
       <View style={nativeStyles.sectionHead}>
         <Text style={[nativeStyles.sectionTitle, { color: colors.primary }]}>
-          2. THÔNG TIN MÁY &amp; TÌNH TRẠNG TIẾP NHẬN
-        </Text>
-        <Text style={{ color: colors.muted, fontSize: 10.5 }}>{draftMachines.length} máy</Text>
+          2. MÁY TIẾP NHẬN</Text>
+        <Pressable
+          onPress={() => addMachineTo(draftMachines.length + 1)}
+          style={[nativeStyles.btnAddDev, { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder, paddingHorizontal: 10 }]}
+        >
+          <Text style={{ color: colors.primary, fontSize: 10.5, fontWeight: "700" }}>+ Thêm máy khác</Text>
+        </Pressable>
       </View>
 
       {/* Thanh chuyển nhanh máy (theo demo). */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
         {draftMachines.map((dm, di) => {
           const active = di === activeIdx;
-          const code = `02.${di + 1}`;
+          const code = `Máy #${di + 1}`;
           return (
             <Pressable
               key={dm.localKey}
@@ -317,7 +322,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               ]}
             >
               <Text style={{ color: active ? colors.primary : colors.muted, fontSize: 10.5, fontWeight: "700" }}>
-                {dm.model.trim() ? `${code} · ${dm.model.trim()}` : code}
+                {dm.model.trim() ? `${code} — ${dm.model.trim()}` : code}
               </Text>
             </Pressable>
           );
@@ -337,7 +342,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
             style={[nativeStyles.machineSummaryRow, { backgroundColor: inputBg, borderColor: colors.border }]}
           >
             <Text style={{ color: colors.foreground, fontSize: 10.5, fontWeight: "700", flex: 1 }} numberOfLines={1}>
-              {`Máy ${di + 1} · ${dm.model.trim() ? dm.model.trim() : "Chưa nhập đời máy"} · ${
+              {`Máy #${di + 1} — ${dm.model.trim() ? dm.model.trim() : "Chưa nhập dòng máy"} · ${
                 dm.imei.trim() ? "IMEI đã nhập" : "Chưa nhập IMEI"
               } · Tổng ${formatVnd(t.total)}`}
             </Text>
@@ -354,11 +359,11 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
         ]}
       >
         <Text style={{ color: colors.primary, fontSize: 10.5, fontWeight: "700", flex: 1 }}>
-          {`02.${activeIdx + 1} - THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN · Chi tiết công - ${activeIdx + 1}/${draftMachines.length}`}
+          {`Máy #${activeIdx + 1}${m.model.trim() ? ` — ${m.model.trim()}` : ""}`}
         </Text>
         {draftMachines.length > 1 ? (
           <Pressable onPress={() => removeMachine(m.localKey)} style={{ padding: 3 }}>
-            <Text style={{ color: colors.error, fontSize: 10.5, fontWeight: "700" }}>Xóa máy</Text>
+            <Text style={{ color: colors.error, fontSize: 10.5, fontWeight: "700" }}>Xóa</Text>
           </Pressable>
         ) : null}
       </View>
@@ -367,7 +372,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       <View style={[nativeStyles.machineCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
         <View style={nativeStyles.row2}>
           <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>Đời máy</Text>
+            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>{`Dòng máy (Máy #${activeIdx + 1})`}</Text>
             <TextInput
               value={m.model}
               onChangeText={(v) => updateMachine(m.localKey, { model: v })}
@@ -381,7 +386,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
             <TextInput
               value={m.imei}
               onChangeText={(v) => updateMachine(m.localKey, { imei: v })}
-              placeholder="Nhập IMEI / Serial"
+              placeholder="Phân biệt cây máy..."
               placeholderTextColor={colors.muted}
               style={[nativeStyles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: inputBg }]}
             />
@@ -399,11 +404,11 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>Tình trạng tiếp nhận / lỗi báo khách</Text>
+            <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>Lỗi báo khách</Text>
             <TextInput
               value={m.intake}
               onChangeText={(v) => updateMachine(m.localKey, { intake: v })}
-              placeholder="Lỗi báo khách..."
+              placeholder="VD: Hư màn, thay pin..."
               placeholderTextColor={colors.muted}
               style={[nativeStyles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: inputBg }]}
             />
@@ -442,12 +447,12 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
         {/* LINH KIỆN THAY THẾ — 2 panel hiện cùng lúc (theo demo, bỏ tab kho/ngoài kho của form cũ). */}
         <View style={[nativeStyles.subBox, { backgroundColor: inputBg, borderColor: colors.border }]}>
           <View style={nativeStyles.subBoxHead}>
-            <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>Linh kiện TRONG KHO</Text>
+            <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>{`Linh kiện trong kho (Máy #${activeIdx + 1})`}</Text>
           </View>
           {/* 13/12 fix cuộn §1: không xổ toàn bộ danh sách kho trong form chính —
               chỉ ô tìm + nút mở modal (danh sách nằm trong modal, có cuộn riêng). */}
           <Text style={{ color: colors.success, fontSize: 10, fontWeight: "700" }}>
-            Trừ tồn kho khi phiếu chuyển sang Đã trả máy
+            Trừ tồn kho khi phiếu chuyển sang Đã trả máy; lúc tiếp nhận chưa trừ tồn.
           </Text>
           <Pressable
             onPress={() => {
@@ -490,7 +495,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                   onPress={() => handleAddWarehousePart(m.localKey)}
                   style={[nativeStyles.smallAddBtn, { backgroundColor: colors.primary }]}
                 >
-                  <Text style={{ color: "#FFFFFF", fontSize: 10.5, fontWeight: "700" }}>+ Thêm từ kho</Text>
+                  <Text style={{ color: "#FFFFFF", fontSize: 10.5, fontWeight: "700" }}>+ LK kho</Text>
                 </Pressable>
               </View>
             </View>
@@ -531,7 +536,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
             (chỉ tiêu đề + nút mở); đã thêm thì hiện dòng compact có nút xóa. */}
         <View style={[nativeStyles.subBox, { backgroundColor: inputBg, borderColor: colors.border }]}>
           <View style={nativeStyles.subBoxHead}>
-            <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>Linh kiện NGOÀI KHO</Text>
+            <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>{`Linh kiện ngoài kho (Máy #${activeIdx + 1})`}</Text>
             <View style={[nativeStyles.tagPill, { backgroundColor: colors.warning + "26" }]}>
               <Text style={{ color: colors.warning, fontSize: 10, fontWeight: "700" }}>Mua ngoài - Không trừ tồn kho</Text>
             </View>
@@ -549,14 +554,14 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                 <View style={{ flex: 1 }}>
                   <MoneyInput
                     compact
-                    label="Giá gốc (nhập ngoài, không bắt buộc)"
+                    label="Giá vốn"
                     value={m.extCost}
                     onChangeValue={(v) => updateMachine(m.localKey, { extCost: v })}
                     helperText="Để trống = 0đ, lời tính theo giá thay"
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <MoneyInput compact label="Giá thay (tính khách)" value={m.extSale} onChangeValue={(v) => updateMachine(m.localKey, { extSale: v })} />
+                  <MoneyInput compact label="Giá tính" value={m.extSale} onChangeValue={(v) => updateMachine(m.localKey, { extSale: v })} />
                 </View>
               </View>
               <View style={nativeStyles.headerRow}>
@@ -567,7 +572,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                   onPress={() => handleAddExternalPart(m.localKey)}
                   style={[nativeStyles.smallAddBtn, { backgroundColor: colors.success }]}
                 >
-                  <Text style={{ color: "#FFFFFF", fontSize: 10.5, fontWeight: "700" }}>+ Thêm ngoài kho</Text>
+                  <Text style={{ color: "#FFFFFF", fontSize: 10.5, fontWeight: "700" }}>+ LK ngoài</Text>
                 </Pressable>
               </View>
               <Pressable onPress={() => setExtOpen(false)} style={{ paddingVertical: 2 }}>
@@ -618,7 +623,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           </Pressable>
           {laborOpen ? (
             <>
-              <MoneyInput compact label="Tiền công sửa chữa (đ)" value={m.laborFee} onChangeValue={(v) => updateMachine(m.localKey, { laborFee: v })} />
+              <MoneyInput compact label="Tiền công (đ)" value={m.laborFee} onChangeValue={(v) => updateMachine(m.localKey, { laborFee: v })} />
               <Text style={[nativeStyles.fieldLabel, { color: colors.foreground }]}>Mức bảo hành</Text>
               <View style={nativeStyles.bhGrid}>
                 {warrantyPresets.map((w) => {
@@ -679,24 +684,14 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           )}
         </View>
 
-        {/* Nút thêm máy — 2 nút như demo. */}
-        <View style={nativeStyles.addDevRow}>
-          <Pressable
-            onPress={() => addMachineTo(2)}
-            style={[nativeStyles.btnAddDev, { backgroundColor: colors.primary + "14", borderColor: colors.primary }]}
-          >
-            <Text style={{ color: colors.primary, fontSize: 10.5, fontWeight: "700", textAlign: "center" }}>+ Thêm máy thứ 2</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => addMachineTo(3)}
-            style={[nativeStyles.btnAddDev, { backgroundColor: colors.primary + "14", borderColor: colors.primary }]}
-          >
-            <Text style={{ color: colors.primary, fontSize: 10.5, fontWeight: "700", textAlign: "center" }}>+ Thêm máy thứ 3</Text>
-          </Pressable>
-        </View>
-        <Text style={{ color: colors.muted, fontSize: 10, textAlign: "center", paddingHorizontal: 16 }}>
-          Nhấn nút để thêm thông tin điện thoại cùng khách hàng vào cùng phiếu
-        </Text>
+        <Pressable
+          onPress={() => addMachineTo(draftMachines.length + 1)}
+          style={[nativeStyles.btnAddDev, { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder }]}
+        >
+          <Text style={{ color: colors.primary, fontSize: 11, fontWeight: "700", textAlign: "center" }}>
+            + Thêm máy khác
+          </Text>
+        </Pressable>
       </View>
 
       {/* §3 TỔNG HỢP TOÀN PHIẾU */}
@@ -705,7 +700,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           <View style={[nativeStyles.numBadge, { backgroundColor: colors.primary }]}>
             <Text style={nativeStyles.numBadgeText}>3</Text>
           </View>
-          <Text style={[nativeStyles.sectionTitle, { color: colors.foreground }]}>3. TỔNG HỢP TOÀN PHIẾU</Text>
+          <Text style={[nativeStyles.sectionTitle, { color: colors.foreground }]}>TỔNG DỰ KIẾN TOÀN PHIẾU</Text>
         </View>
         <View style={{ gap: 4 }}>
           {draftMachines.map((dm, di) => {
@@ -738,7 +733,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
             </View>
           ))}
           <View style={[nativeStyles.totalGrand, { borderTopColor: colors.border }]}>
-            <Text style={{ color: colors.foreground, fontSize: 12.5, fontWeight: "800" }}>TỔNG GIÁ TRỊ PHIẾU:</Text>
+            <Text style={{ color: colors.foreground, fontSize: 12.5, fontWeight: "800" }}>Tổng dự kiến:</Text>
             <Text style={{ color: colors.primary, fontSize: 12.5, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
               {formatVnd(summary.customerTotal)}
             </Text>
@@ -865,7 +860,7 @@ export function RepairsFormFooter(props: RepairsFormFooterProps) {
       ) : null}
       <View style={nativeStyles.footerRow}>
         <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: "800", flex: 1 }} numberOfLines={1}>
-          {`Tổng ${formatVnd(grand.total)}`}
+          {`Tổng dự kiến: ${formatVnd(grand.total)}`}
         </Text>
         <Pressable onPress={onClose} style={[nativeStyles.footerCancel, { borderColor: colors.border }]}>
           <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: "700", textAlign: "center" }}>Hủy</Text>

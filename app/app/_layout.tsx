@@ -145,7 +145,7 @@ export default function RootLayout() {
             <InternalAuthGate key={selectedServer}>
               <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="inventory" />
+              <Stack.Screen name="system" />
               <Stack.Screen name="customers" />
               <Stack.Screen name="backup" />
               <Stack.Screen name="settings" />

@@ -13,7 +13,7 @@ import { cuongLucTypeLabel } from "../shared/money-engine";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const salesSrc = readFileSync(join(root, "app/(tabs)/sales.tsx"), "utf8");
-const invSrc = readFileSync(join(root, "app/inventory.tsx"), "utf8");
+const invSrc = readFileSync(join(root, "app/(tabs)/inventory.tsx"), "utf8");
 
 describe("V1 nhan loai cuong luc", () => {
   it("V1-0: thuong -> Thường, cnt -> Chống nhìn trộm, lạ/trống -> rỗng", () => {

@@ -250,7 +250,7 @@ describe("Fix cuộn — thu gọn ngoài kho + công/BH + accordion máy (§2�
 describe("Fix cuộn — sticky footer (§6)", () => {
   it("RepairsFormFooter tồn tại trong file native: [Tổng …] [Hủy] [Lưu phiếu] + '···'", () => {
     expect(NATIVE_SRC).toContain("export function RepairsFormFooter");
-    expect(NATIVE_SRC).toContain("Tổng ${formatVnd(grand.total)}");
+    expect(NATIVE_SRC).toContain("Tổng dự kiến: ${formatVnd(grand.total)}");
     expect(NATIVE_SRC).toContain("Lưu phiếu");
     expect(NATIVE_SRC).toContain("Lưu & + phiếu khác");
     expect(NATIVE_SRC).toContain("···");

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Platform } from "react-native";
+import { Platform, useWindowDimensions } from "react-native";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { DashboardAndroid } from "@/components/dashboard-android";
 import { DashboardWeb } from "@/components/dashboard-web";
@@ -8,6 +8,7 @@ import { computeOperatingFlowSummary, lowStockItems } from "@/shared/money-engin
 
 export default function DashboardScreen() {
   const { dataset, loading, syncing, period, error, refreshState } = useStore();
+  const { width } = useWindowDimensions();
 
   // 10/12 (cong-thuc-van-hanh): 1 lần gọi computeOperatingFlowSummary thay
   // cho 2 lần gọi computeDashboardSummary + computeCashbookSummary riêng —
@@ -26,8 +27,9 @@ export default function DashboardScreen() {
     [dataset],
   );
 
-  // Web Windows áp nguyên demo tổng hợp mới 14/12; Android giữ DashboardAndroid.
-  if (Platform.OS === "web") {
+  // Windows màn rộng áp nguyên demo tổng hợp mới 14/12; điện thoại
+  // (Android native + web hẹp) áp demo Android tổng hợp 14/12.
+  if (Platform.OS === "web" && width >= 700) {
     return (
       <AdminOnlyGate>
         <DashboardWeb dash={dash} loading={loading} />
@@ -37,8 +39,8 @@ export default function DashboardScreen() {
 
   // Dashboard chứa lời/két/nợ/vốn kho nên chỉ ADMIN (AdminOnlyGate chặn
   // cả đường URL trực tiếp; tab Tổng quan cũng ẩn với SALES ở _layout).
-  // Android (native): layout mẫu 2 Retail Flow (anh chốt 12/12) — component
-  // riêng app/components/dashboard-android.tsx; nhánh web ở trên giữ nguyên.
+  // Điện thoại: demo Android tổng hợp 14/12 — component riêng
+  // app/components/dashboard-android.tsx.
   return (
     <AdminOnlyGate>
       <DashboardAndroid

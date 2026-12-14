@@ -182,7 +182,7 @@ describe("Đồng đều tông Sáng Coban — 1 theme duy nhất", () => {
       "app/(tabs)/transactions.tsx",
       "app/(tabs)/orders.tsx",
       "app/(tabs)/cashbook.tsx",
-      "app/inventory.tsx",
+      "app/(tabs)/inventory.tsx",
       "app/customers.tsx",
       "app/accounts.tsx",
       "app/backup.tsx",

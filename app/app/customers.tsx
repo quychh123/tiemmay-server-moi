@@ -235,7 +235,7 @@ export default function CustomersScreen() {
           <View style={{ flex: 1 }}>
             <Text style={[isWindows ? styles.pageTitleWindows : styles.pageTitle, { color: colors.foreground }]}>Khách hàng &amp; Công nợ</Text>
             <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>
-              Ưu tiên khách đang nợ lên đầu để theo dõi và thu công nợ nhanh
+              Ưu tiên khách đang nợ lên đầu
             </Text>
           </View>
           <Pressable
@@ -243,7 +243,7 @@ export default function CustomersScreen() {
             onPress={() => { setAddError(""); setAddOpen(true); }}
             style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
           >
-            <Text style={styles.primaryBtnText}>+ Thêm khách</Text>
+            <Text style={styles.primaryBtnText}>{isWindows ? "+ Thêm khách" : "+ Khách"}</Text>
           </Pressable>
         </View>
 
@@ -272,7 +272,7 @@ export default function CustomersScreen() {
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Tìm tên khách, SĐT (09xx / +84)..."
+              placeholder="Tìm tên khách, SĐT..."
               placeholderTextColor={colors.muted}
               style={[styles.searchInput, { color: colors.foreground }]}
             />
@@ -567,7 +567,7 @@ const styles = StyleSheet.create({
   primaryBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
   primaryBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
   kpiRow: { flexDirection: "row", gap: 12, flexWrap: "wrap" },
-  kpiCard: { flex: 1, minWidth: 180, borderRadius: 14, borderWidth: 1, padding: 16 },
+  kpiCard: { flex: 1, minWidth: 100, borderRadius: 14, borderWidth: 1, padding: 12 },
   heroLbl: { color: SchemeColors.light.muted, fontSize: 10, fontWeight: "700" },
   heroVal: { color: SchemeColors.light.foreground, fontSize: 19, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
   filterRow: { flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" },

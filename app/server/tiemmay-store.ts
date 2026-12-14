@@ -2148,17 +2148,33 @@ function assertTicketWarehouseParts(
 // Việc 4 (08/12) — giữ luật cũ "Thiếu giá khách" (server.js ~1421) cho
 // part NGOÀI KHO mới thêm: giá thay (giá tính khách) bắt buộc > 0.
 // Giá gốc thì KHÔNG bắt buộc (trống/thiếu = 0, lời = giá thay).
-// Part cũ của phiếu (cùng id) giữ nguyên snapshot, không chặn lại.
+// 14/12 sửa NO-GO checker: giá tính KHÔNG được thấp hơn giá vốn — chặn ở
+// server cho part mới VÀ part cũ bị sửa giá (client lưu thẳng phần đang
+// gõ dở / sửa giá trong form từng vòng qua được nút "+ LK ngoài").
+// Part cũ giữ nguyên snapshot (cùng id + cùng cost/sale như đã lưu) thì
+// không chặn lại, để sửa trường khác trên phiếu cũ không bị kẹt vì dữ
+// liệu lịch sử; đã đụng vào giá thì phải đúng luật.
 function assertExternalPartSale(
-  parts: Array<{ id?: string; name: string; productId: string | null; sale: number }>,
+  parts: Array<{ id?: string; name: string; productId: string | null; cost: number; sale: number }>,
   keepPartIds: ReadonlySet<string> = new Set(),
+  oldPartsById: ReadonlyMap<string, { cost: number; sale: number }> = new Map(),
 ): void {
   for (const part of parts) {
     if (part.productId) continue;
-    if (part.id && keepPartIds.has(part.id)) continue;
+    if (part.id && keepPartIds.has(part.id)) {
+      const old = oldPartsById.get(part.id);
+      if (old && toIntVnd(old.cost) === toIntVnd(part.cost) && toIntVnd(old.sale) === toIntVnd(part.sale)) {
+        continue;
+      }
+    }
     if (Math.max(0, toIntVnd(part.sale)) <= 0) {
       throw new Error(
         `Thiếu giá thay của linh kiện ngoài kho "${part.name}" — vui lòng nhập giá tính khách.`,
+      );
+    }
+    if (toIntVnd(part.sale) < toIntVnd(part.cost)) {
+      throw new Error(
+        `Giá tính không được thấp hơn giá vốn linh kiện ngoài kho "${part.name}".`,
       );
     }
   }
@@ -2557,8 +2573,18 @@ export async function updateRepairTicket(input: {
       // part cũ của phiếu (cùng id) giữ nguyên snapshot, chỉ chặn part mới.
       assertTicketWarehouseParts(parts, state.products, new Set(ticket.parts.map((p) => p.id).filter(Boolean) as string[]));
 
-      // Việc 4 (08/12): part ngoài kho mới phải có giá thay (giá khách).
-      assertExternalPartSale(parts, new Set(ticket.parts.map((p) => p.id).filter(Boolean) as string[]));
+      // Việc 4 (08/12) + 14/12: part ngoài kho mới/sửa giá phải có giá
+      // thay > 0 và giá tính không thấp hơn giá vốn; part cũ nguyên
+      // snapshot thì giữ nguyên.
+      assertExternalPartSale(
+        parts,
+        new Set(ticket.parts.map((p) => p.id).filter(Boolean) as string[]),
+        new Map(
+          ticket.parts
+            .filter((p) => p.id)
+            .map((p) => [p.id as string, { cost: p.cost, sale: p.sale }]),
+        ),
+      );
 
       const needed = new Map<string, number>();
       for (const part of parts) {

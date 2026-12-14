@@ -122,7 +122,7 @@ describe("Windows demo mới — số hub Giao dịch + Chi tiền lẻ", () => 
 describe("Windows demo mới — khóa bố cục, gỡ bố cục cũ", () => {
   const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
   const shell = read("../components/windows-main-tabs.tsx");
-  const inventory = read("../app/inventory.tsx");
+  const inventory = read("../app/(tabs)/inventory.tsx");
   const customers = read("../app/customers.tsx");
   const transactions = read("../app/(tabs)/transactions.tsx");
   const cashbook = read("../app/(tabs)/cashbook.tsx");

@@ -257,9 +257,10 @@ export default function RepairsScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
-  // Mẫu 2 tối — CHỈ WEB (Windows): form mới ở RepairsFormWeb; native giữ
-  // nguyên form cũ bên dưới (cổng theo Platform.OS, mẫu index.tsx:41).
-  const isWeb = Platform.OS === "web";
+  // Form phiếu: Windows màn rộng giữ RepairsFormWeb; điện thoại (Android
+  // native + web hẹp) dùng RepairsFormNative theo demo Android 14/12.
+  const isWeb = Platform.OS === "web" && width >= 700;
+  const isPhone = !isWeb;
   const { dataset, period, syncing, notify, refreshState, createTicket, updateTicket, updateTicketStatus, addTicketPayment, cancelTicket, deleteTicket } = useStore();
   // SALES xem phiếu nhưng KHÔNG thấy giá gốc/lời và không tạo/sửa/trả máy/
   // nhận trả trước (các mutation đó server chỉ cho ADMIN). Thu nợ phiếu đã
@@ -503,6 +504,14 @@ export default function RepairsScreen() {
   }
 
   function handleSelectWarehouseProduct(machineKey: string, prod: Product) {
+    // 14/12 sửa NO-GO: bấm lại đúng món đang chọn thì BỎ CHỌN — lưu phiếu
+    // chặn khi còn linh kiện kho chọn dở chưa thêm, phải có đường thoát
+    // ngoài việc thêm rồi xóa.
+    const machine = draftMachines.find((m) => m.localKey === machineKey);
+    if (machine?.selectedProdId === prod.id) {
+      updateMachine(machineKey, { selectedProdId: null, khoCost: 0, khoSale: 0 });
+      return;
+    }
     updateMachine(machineKey, { selectedProdId: prod.id, khoCost: prod.cost, khoSale: prod.price });
   }
 
@@ -569,6 +578,12 @@ export default function RepairsScreen() {
       notify("error", "Vui lòng nhập giá thay (giá tính khách) cho linh kiện ngoài kho.");
       return;
     }
+    // Demo Android 14/12: giá tính không được thấp hơn giá vốn mua ngoài.
+    if (toIntVnd(machine.extSale) < toIntVnd(machine.extCost)) {
+      setFormError("Giá tính không được thấp hơn giá vốn linh kiện ngoài kho.");
+      return;
+    }
+    setFormError(null);
     updateMachine(machineKey, {
       parts: [
         ...machine.parts,
@@ -721,11 +736,25 @@ export default function RepairsScreen() {
             onNativeRefresh={refreshState}
           />
         </View>
-        <View style={styles.headerRow}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.pageTitle, { color: colors.foreground }]}>Phiếu sửa chữa</Text>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>
-              Phân biệt rõ linh kiện trong kho (tự trừ tồn) và ngoài kho · Kèm giá gốc &amp; giá thay
+        <View
+          style={[
+            styles.headerRow,
+            isPhone && {
+              backgroundColor: colors.surface,
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: 18,
+              paddingHorizontal: 14,
+              paddingVertical: 13,
+            },
+          ]}
+        >
+          <View style={{ flex: 1, minWidth: isPhone ? 170 : 0 }}>
+            <Text style={[styles.pageTitle, { color: colors.foreground, fontSize: isPhone ? 15 : 22 }]}>Phiếu sửa chữa</Text>
+            <Text style={{ color: colors.muted, fontSize: isPhone ? 11.5 : 12 }}>
+              {isPhone
+                ? "1 khách đem nhiều máy · Tách riêng từng máy"
+                : "Phân biệt rõ linh kiện trong kho (tự trừ tồn) và ngoài kho · Kèm giá gốc & giá thay"}
             </Text>
           </View>
           {/* Quyền cũ POST /api/tickets (server.js:3358): nhân viên được
@@ -733,10 +762,11 @@ export default function RepairsScreen() {
           <CounterModeToggle />
           <Pressable onPress={openCreateModal} style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
             <IconSymbol name="plus" size={16} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>Thêm phiếu</Text>
+            <Text style={styles.primaryBtnText}>{isPhone ? "+ Thêm phiếu" : "Thêm phiếu"}</Text>
           </Pressable>
         </View>
 
+        {!isPhone ? (
         <Pressable
           onPress={openCreateModal}
           style={({ pressed }) => [
@@ -755,6 +785,7 @@ export default function RepairsScreen() {
           </View>
           <IconSymbol name="chevron.right" size={18} color="#FFFFFF" />
         </Pressable>
+        ) : null}
 
         {/* Đợt v2.0 (lọc Tháng/Tuần): phiếu lọc theo kỳ (ngày tiếp nhận). */}
         <PeriodBar />
@@ -1495,7 +1526,7 @@ const styles = StyleSheet.create({
   container: { padding: 16, paddingBottom: 32, gap: 12 },
   containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
   refreshStrip: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, padding: 9 },
-  headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 },
+  headerRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 },
   pageTitle: { fontSize: 22, fontWeight: "800" },
   primaryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10 },
   primaryBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },

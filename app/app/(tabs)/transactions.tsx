@@ -5,7 +5,6 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer } from "@/components/screen-container";
-import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
@@ -62,11 +61,12 @@ function TransactionsCashButton() {
   );
 }
 
-function TransactionsHubSummary({ showCashbook }: { showCashbook: boolean }) {
+function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook: boolean; phone?: boolean }) {
   const colors = useColors();
   const router = useRouter();
   const { dataset, period, cashbookMode } = useStore();
   const [search, setSearch] = useState("");
+  const [payFilter, setPayFilter] = useState<"all" | "paid" | "debt">("all");
 
   const hub = useMemo(
     () =>
@@ -84,11 +84,12 @@ function TransactionsHubSummary({ showCashbook }: { showCashbook: boolean }) {
   );
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!hub || !q) return hub?.rows ?? [];
-    return hub.rows.filter((r) =>
-      `${r.ref} ${r.customerName} ${r.customerPhone} ${r.content}`.toLowerCase().includes(q),
-    );
-  }, [hub, search]);
+    return (hub?.rows ?? []).filter((r) => {
+      if (phone && payFilter === "paid" && r.debt > 0) return false;
+      if (phone && payFilter === "debt" && r.debt <= 0) return false;
+      return !q || `${r.ref} ${r.customerName} ${r.customerPhone} ${r.content}`.toLowerCase().includes(q);
+    });
+  }, [hub, payFilter, phone, search]);
   const kpi = useMemo(
     () => ({
       total: rows.reduce((s, r) => s + r.total, 0),
@@ -106,6 +107,119 @@ function TransactionsHubSummary({ showCashbook }: { showCashbook: boolean }) {
       </Text>
     </View>
   );
+
+  // Demo Android 14/12: segment Đơn hàng/Sổ quỹ kèm số đếm, KPI 3 ô,
+  // tìm + lọc thu, thẻ đơn. Sổ quỹ vẫn màn riêng ADMIN (bấm segment qua),
+  // thu nợ qua màn Đơn hàng thật (một phần/đủ), không thu đủ một chạm.
+  if (phone) {
+    return (
+      <>
+        <View style={[styles.seg, { backgroundColor: colors.surface2 }]}>
+          <View style={[styles.segBtn, styles.segBtnActive, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.segText, { color: colors.primary }]}>
+              Đơn hàng ({hub?.orderCount ?? 0})
+            </Text>
+          </View>
+          {showCashbook ? (
+            <Pressable
+              testID="transactions-seg-cashbook"
+              onPress={() => router.push("/(tabs)/cashbook")}
+              style={styles.segBtn}
+            >
+              <Text style={[styles.segText, { color: colors.muted }]}>Sổ quỹ ({hub?.cashCount ?? 0})</Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        <View style={styles.kpiRowPhone}>
+          {kpiCard("Tổng đơn", formatVnd(kpi.total), colors.foreground, "transactions-kpi-total")}
+          {kpiCard("Đã thu", formatVnd(kpi.paid), colors.success, "transactions-kpi-paid")}
+          {kpiCard("Còn nợ", formatVnd(kpi.debt), colors.error, "transactions-kpi-debt")}
+        </View>
+
+        <View style={[styles.searchCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <TextInput
+            testID="transactions-search"
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Tìm mã đơn, tên khách, sản phẩm..."
+            placeholderTextColor={colors.muted}
+            style={[styles.searchInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
+          />
+          <View style={styles.payPillRow}>
+            {(
+              [
+                { key: "all", label: "Tất cả" },
+                { key: "paid", label: "Đã thu đủ" },
+                { key: "debt", label: "Còn nợ" },
+              ] as Array<{ key: "all" | "paid" | "debt"; label: string }>
+            ).map((chip) => {
+              const active = payFilter === chip.key;
+              return (
+                <Pressable
+                  key={chip.key}
+                  testID={`transactions-pay-${chip.key}`}
+                  onPress={() => setPayFilter(chip.key)}
+                  style={[
+                    styles.payPill,
+                    {
+                      backgroundColor: active ? colors.selectedBg : colors.surface,
+                      borderColor: active ? colors.selectedBorder : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: active ? colors.primary : colors.foreground, fontSize: 12, fontWeight: "700" }}>
+                    {chip.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {rows.length === 0 ? (
+          <Text style={[styles.empty, { color: colors.muted }]}>Chưa có đơn nào trong kỳ này.</Text>
+        ) : (
+          rows.map((r) => (
+            <View key={r.key} style={[styles.orderCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={styles.hubTop}>
+                <Text style={[styles.cellStrong, { color: colors.foreground }]}>
+                  {r.customerName || "Khách lẻ"}{" "}
+                  <Text style={[styles.cellSub, { color: colors.muted }]}>· {r.ref}</Text>
+                </Text>
+                {r.debt > 0 ? (
+                  <Text style={[styles.debtBadge, { color: colors.error, backgroundColor: colors.errorSoft, borderColor: colors.error }]}>
+                    Nợ {formatVnd(r.debt)}
+                  </Text>
+                ) : (
+                  <Text style={[styles.debtBadge, { color: colors.success, backgroundColor: colors.successSoft, borderColor: colors.success }]}>
+                    Đã thu đủ
+                  </Text>
+                )}
+              </View>
+              <Text numberOfLines={2} style={[styles.cellSub, { color: colors.muted }]}>
+                {r.content}
+              </Text>
+              <View style={styles.hubTop}>
+                <Text style={[styles.cellMoney, { color: colors.foreground }]}>{formatVnd(r.total)}</Text>
+                {r.debt > 0 ? (
+                  <Pressable
+                    testID={`transactions-collect-${r.ref}`}
+                    onPress={() => router.push("/(tabs)/orders")}
+                    style={[styles.collectBtn, { backgroundColor: colors.primary }]}
+                  >
+                    <Text style={styles.collectBtnText}>+ Thu</Text>
+                  </Pressable>
+                ) : (
+                  <Text style={[styles.cellSub, { color: colors.muted }]}>Hoàn tất</Text>
+                )}
+              </View>
+            </View>
+          ))
+        )}
+      </>
+    );
+  }
 
   return (
     <>
@@ -237,7 +351,7 @@ export default function TransactionsScreen() {
       </ErrorBoundary>
       <ScrollView contentContainerStyle={[styles.container, isWindows && styles.containerWindows]}>
         <View style={styles.headerRow}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: isWindows ? 0 : 170 }}>
             <Text style={[isWindows ? styles.titleWindows : styles.title, { color: colors.foreground }]}>Giao dịch</Text>
             <Text style={[styles.subtitle, { color: colors.muted }]}>Đơn hàng và dòng tiền trong cùng một khu vực</Text>
           </View>
@@ -258,75 +372,21 @@ export default function TransactionsScreen() {
           <PeriodBar />
         </ErrorBoundary>
 
-        {isWindows ? (
-          <ErrorBoundary fallback={null}>
-            <TransactionsHubSummary showCashbook={showCashbook} />
-          </ErrorBoundary>
-        ) : (
-          <>
-            <View style={[styles.tabBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Pressable
-                onPress={() => router.push("/(tabs)/orders")}
-                style={[styles.tab, { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder }]}
-              >
-                <IconSymbol name="doc.text.fill" size={20} color={colors.primary} />
-                <Text style={styles.activeTabText}>Đơn hàng</Text>
-              </Pressable>
-              {showCashbook ? (
-                <Pressable
-                  onPress={() => router.push("/(tabs)/cashbook")}
-                  style={[styles.tab, { backgroundColor: colors.background, borderColor: colors.border }]}
-                >
-                  <IconSymbol name="banknote.fill" size={20} color={colors.foreground} />
-                  <Text style={[styles.tabText, { color: colors.foreground }]}>Sổ quỹ</Text>
-                </Pressable>
-              ) : null}
-            </View>
-
-            <View style={[styles.infoCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.infoTitle, { color: colors.foreground }]}>Dữ liệu vẫn dùng chung một lõi</Text>
-              <Text style={[styles.infoText, { color: colors.muted }]}>Đơn hàng và Sổ quỹ chỉ được gộp ở giao diện. Payment, Refund, journal, kho, công nợ, giá vốn, lợi nhuận và audit vẫn chạy bằng các hàm hiện tại.</Text>
-            </View>
-
-            <View style={styles.quickGrid}>
-              <Pressable onPress={() => router.push("/(tabs)/orders")} style={[styles.quickCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <IconSymbol name="doc.text.fill" size={28} color={colors.primary} />
-                <Text style={[styles.quickTitle, { color: colors.foreground }]}>Mở Đơn hàng</Text>
-                <Text style={[styles.quickText, { color: colors.muted }]}>Phụ kiện, dịch vụ, điện thoại và phiếu tiếp nhận</Text>
-              </Pressable>
-              {showCashbook ? (
-                <Pressable onPress={() => router.push("/(tabs)/cashbook")} style={[styles.quickCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                  <IconSymbol name="banknote.fill" size={28} color={colors.success} />
-                  <Text style={[styles.quickTitle, { color: colors.foreground }]}>Mở Sổ quỹ</Text>
-                  <Text style={[styles.quickText, { color: colors.muted }]}>Thu, chi, hoàn tiền và hai chế độ ngày lọc</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          </>
-        )}
+        <ErrorBoundary fallback={null}>
+          <TransactionsHubSummary showCashbook={showCashbook} phone={!isWindows} />
+        </ErrorBoundary>
       </ScrollView>
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14 },
+  container: { padding: 14, gap: 11 },
   containerWindows: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48, gap: 12 },
   headerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 },
-  title: { fontSize: 25, fontWeight: "900" },
+  title: { fontSize: 17, fontWeight: "900" },
   titleWindows: { fontSize: 17, fontWeight: "800" },
   subtitle: { fontSize: 12, marginTop: 2 },
-  tabBar: { flexDirection: "row", gap: 8, padding: 6, borderWidth: 1, borderRadius: 16 },
-  tab: { flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
-  activeTabText: { color: "#1D4ED8", fontSize: 14, fontWeight: "800" },
-  tabText: { fontSize: 14, fontWeight: "800" },
-  infoCard: { borderWidth: 1, borderRadius: 15, padding: 16, gap: 7 },
-  infoTitle: { fontSize: 15, fontWeight: "800" },
-  infoText: { fontSize: 13, lineHeight: 19 },
-  quickGrid: { flexDirection: "row", gap: 12 },
-  quickCard: { flex: 1, borderWidth: 1, borderRadius: 15, padding: 16, gap: 8, minHeight: 150 },
-  quickTitle: { fontSize: 15, fontWeight: "800" },
-  quickText: { fontSize: 12, lineHeight: 17 },
   actionBtn: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
   actionBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   hubGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
@@ -337,9 +397,9 @@ const styles = StyleSheet.create({
   hubCount: { fontSize: 19, fontWeight: "800", fontVariant: ["tabular-nums"] },
   hubText: { fontSize: 12 },
   kpiRow: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  kpiCard: { flex: 1, minWidth: 180, borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15 },
+  kpiCard: { flex: 1, minWidth: 100, borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 12 },
   kpiLabel: { fontSize: 12, fontWeight: "600" },
-  kpiVal: { fontSize: 16, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
+  kpiVal: { fontSize: 14, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
   searchCard: { borderWidth: 1, borderRadius: 16, padding: 12 },
   searchInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13 },
   tableCard: { flex: 1, minWidth: 860, borderWidth: 1, borderRadius: 16, overflow: "hidden" },
@@ -359,4 +419,15 @@ const styles = StyleSheet.create({
   smallBtn: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
   smallBtnText: { fontSize: 12, fontWeight: "700" },
   doneText: { fontSize: 12, fontWeight: "700" },
+  seg: { flexDirection: "row", padding: 4, borderRadius: 14, gap: 4 },
+  segBtn: { flex: 1, minHeight: 38, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  segBtnActive: { shadowColor: "#0F172A", shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  segText: { fontSize: 12.5, fontWeight: "700" },
+  kpiRowPhone: { flexDirection: "row", gap: 8 },
+  payPillRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+  payPill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  orderCard: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 13, gap: 8 },
+  debtBadge: { fontSize: 11, fontWeight: "800", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1, overflow: "hidden", fontVariant: ["tabular-nums"] },
+  collectBtn: { borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5 },
+  collectBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
 });
