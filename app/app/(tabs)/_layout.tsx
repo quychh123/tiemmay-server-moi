@@ -61,7 +61,9 @@ export default function TabLayout() {
       <WindowsShell active={shellActive} showPeriod={!pathname.includes("sales")}>
       <View style={{ flex: 1, minHeight: 0 }}>
       <AndroidHeader />
-      <AndroidPeriodBar />
+      {/* Bán nhanh/POS không dùng kỳ dữ liệu: ẩn thẻ kỳ ở màn hẹp để catalog
+          có thêm chiều cao như demo; state kỳ vẫn giữ trong store cho các màn khác. */}
+      {pathname.includes("sales") ? null : <AndroidPeriodBar />}
       <Tabs
         screenOptions={{
         tabBarActiveTintColor: colors.primary,

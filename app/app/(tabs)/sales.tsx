@@ -1,8 +1,10 @@
 import { useRouter } from "expo-router";
 import { useLocalSearchParams } from "expo-router";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,10 +20,20 @@ import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { VietQrModal } from "@/components/vietqr-modal";
+import {
+  buildMobileSalesCatalog,
+  MOBILE_SALES_PILLS,
+  MOBILE_SALES_TABS,
+  mobileSalesBadges,
+  resolveMobileSalesFilter,
+  type MobileSalesPill,
+  type MobileSalesTab,
+} from "@/components/sales-mobile-catalog";
 import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
 import { useShowCost } from "@/lib/counter-mode";
+import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { newIdemKey, useStore } from "@/lib/store-provider";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import {
@@ -94,6 +106,140 @@ const SERVICE_PRESETS = [
   "Vệ sinh máy",
 ];
 
+const MOBILE_BADGE_COLORS = {
+  neutral: { backgroundColor: "#F1F5F9", color: "#64748B" },
+  ok: { backgroundColor: "#F0FDF4", color: "#15803D" },
+  low: { backgroundColor: "#FFFBEB", color: "#B45309" },
+  one: { backgroundColor: "#FEF2F2", color: "#DC2626" },
+  warn: { backgroundColor: "#FFFBEB", color: "#B45309" },
+} as const;
+
+/**
+ * Dòng món màn hẹp theo demo 6.67": memo để gõ tìm kiếm/đổi số lượng một món
+ * không buộc mọi dòng catalog render lại khi props của chúng không đổi.
+ * Handler giỏ/sửa giá vẫn là handler POS cũ ở SalesScreen.
+ */
+const MobileProductRow = React.memo(function MobileProductRow({
+  product,
+  index,
+  qty,
+  showCost,
+  onPress,
+  onDecrement,
+  onIncrement,
+}: {
+  product: Product;
+  index: number;
+  qty: number;
+  showCost: boolean;
+  onPress: (product: Product) => void;
+  onDecrement: (product: Product) => void;
+  onIncrement: (product: Product) => void;
+}) {
+  const badges = mobileSalesBadges(product);
+  return (
+    <Pressable
+      testID={`mobile-product-${product.id}`}
+      onPress={() => onPress(product)}
+      style={({ pressed }) => [
+        styles.mobileProductRow,
+        index > 0 && styles.mobileProductRowDivider,
+        qty > 0 && styles.mobileProductRowSelected,
+        pressed && styles.mobilePressed,
+      ]}
+    >
+      <Text style={styles.mobileProductIndex}>{index + 1}</Text>
+      <View style={styles.mobileProductInfo}>
+        <Text style={styles.mobileProductName} numberOfLines={2}>
+          {product.name}
+        </Text>
+        <View style={styles.mobileBadgeRow}>
+          {badges.map((badge) => (
+            <View
+              key={badge.label}
+              style={[
+                styles.mobileBadge,
+                { backgroundColor: MOBILE_BADGE_COLORS[badge.tone].backgroundColor },
+              ]}
+            >
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                style={[
+                  styles.mobileBadgeText,
+                  { color: MOBILE_BADGE_COLORS[badge.tone].color },
+                ]}
+              >
+                {badge.label}
+              </Text>
+            </View>
+          ))}
+          {showCost && product.price > 0 ? (
+            <View style={[styles.mobileBadge, styles.mobileCostBadge]}>
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                style={[styles.mobileBadgeText, styles.mobileCostBadgeText]}
+              >
+                Gốc {formatVnd(product.cost)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+      <View style={styles.mobileProductRight}>
+        <Text style={styles.mobileProductPrice}>
+          {product.price > 0 ? formatVnd(product.price) : "Chưa có giá"}
+        </Text>
+        <View style={styles.mobileStepper}>
+          <Pressable
+            testID={`mobile-minus-${product.id}`}
+            accessibilityLabel={`Giảm ${product.name}`}
+            disabled={qty <= 0}
+            onPress={() => onDecrement(product)}
+            style={[
+              styles.mobileStepBtn,
+              qty <= 0 ? styles.mobileStepBtnDisabled : styles.mobileStepBtnMinus,
+            ]}
+          >
+            <Text
+              style={[
+                styles.mobileStepBtnText,
+                qty <= 0 ? styles.mobileStepBtnTextDisabled : styles.mobileStepBtnTextMinus,
+              ]}
+            >
+              −
+            </Text>
+          </Pressable>
+          <Text testID={`mobile-qty-${product.id}`} style={styles.mobileStepQty}>
+            {qty}
+          </Text>
+          <Pressable
+            testID={`mobile-plus-${product.id}`}
+            accessibilityLabel={
+              product.price > 0 ? `Thêm ${product.name}` : `Sửa giá ${product.name}`
+            }
+            onPress={() => onIncrement(product)}
+            style={[
+              styles.mobileStepBtn,
+              qty > 0 ? styles.mobileStepBtnPlusSelected : styles.mobileStepBtnPlus,
+            ]}
+          >
+            <Text
+              style={[
+                styles.mobileStepBtnText,
+                qty > 0 ? styles.mobileStepBtnTextPlusSelected : styles.mobileStepBtnTextPlus,
+              ]}
+            >
+              +
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    </Pressable>
+  );
+});
+
 export default function SalesScreen() {
   const colors = useColors();
   const router = useRouter();
@@ -126,8 +272,13 @@ export default function SalesScreen() {
   const checkoutKeyRef = useRef<{ sig: string; key: string } | null>(null);
   const [priceEditError, setPriceEditError] = useState("");
 
-  // Trên điện thoại dọc (Android), tách gọn 2 bước: Chọn hàng | Giỏ thanh toán
-  const [mobileStep, setMobileStep] = useState<"catalog" | "cart">("catalog");
+  // Áo Bán nhanh Android demo 6.67" (14/12): catalog nhóm + thanh giỏ đáy +
+  // bottom sheet. Chỉ state trình bày màn hẹp; giỏ/checkout dùng chung POS cũ.
+  const [mobileTab, setMobileTab] = useState<MobileSalesTab>("all");
+  const [mobilePill, setMobilePill] = useState<MobileSalesPill>("all");
+  const [cartSheetOpen, setCartSheetOpen] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
+  const [serviceError, setServiceError] = useState("");
 
   const [query, setQuery] = useState("");
   const [kindFilter, setKindFilter] = useState<string>("all");
@@ -186,15 +337,30 @@ export default function SalesScreen() {
     return `BAN-${h.toString(36).toUpperCase()}`;
   }, [cart]);
 
-  const sellableProducts = useMemo(() => {
-    const sellable = (dataset?.products ?? [])
-      // Món "Chưa có giá" (price 0) vẫn hiện để sửa giá ngay tại đây
-      // (luật cũ M-8) thay vì ẩn hẳn — trừ pin (không bán lẻ qua giỏ).
-      .filter(
+  const posBaseProducts = useMemo(
+    () =>
+      (dataset?.products ?? []).filter(
         (p) =>
           isProductSellable(p) ||
+          // Món "Chưa có giá" (price 0) vẫn hiện để sửa giá ngay tại đây
+          // (luật cũ M-8) thay vì ẩn hẳn — trừ pin (không bán lẻ qua giỏ).
           (p.price <= 0 && p.kind !== "pin" && p.status === "trong_kho" && p.qty > 0),
-      )
+      ),
+    [dataset?.products],
+  );
+
+  const mobileCatalog = useMemo(
+    () =>
+      buildMobileSalesCatalog(
+        posBaseProducts,
+        { tab: mobileTab, pill: mobilePill, query },
+        (kind) => PRODUCT_KIND_LABELS[kind],
+      ),
+    [posBaseProducts, mobileTab, mobilePill, query],
+  );
+
+  const sellableProducts = useMemo(() => {
+    const sellable = posBaseProducts
       .filter((p) => (kindFilter === "all" ? true : p.kind === kindFilter))
       .filter((p) =>
         matchesSearch(`${p.name} ${p.sku} ${p.imei} ${p.model} ${p.color} ${PRODUCT_KIND_LABELS[p.kind]}`, query),
@@ -217,7 +383,7 @@ export default function SalesScreen() {
     // Bước sort cường lực ở trên giữ nguyên y hệt (chỉ đổi thứ tự trong
     // nhóm cường lực), bước này chỉ sắp lại dãy con phụ kiện tại chỗ.
     return sortAccessoriesInPlace(sellable);
-  }, [dataset?.products, kindFilter, query]);
+  }, [posBaseProducts, kindFilter, query]);
 
   const kindCounts = useMemo(() => {
     const all = (dataset?.products ?? []).filter(isProductSellable);
@@ -280,7 +446,7 @@ export default function SalesScreen() {
   }, [isAccessoryOnly, partialMode]);
   const cartQtyCount = useMemo(() => cart.reduce((s, l) => s + l.qty, 0), [cart]);
 
-  function addProductToCart(product: Product) {
+  const addProductToCart = useCallback((product: Product) => {
     setCart((prev) => {
       const idx = prev.findIndex((l) => l.product?.id === product.id);
       const limit = maxCartQty(product);
@@ -308,18 +474,56 @@ export default function SalesScreen() {
         },
       ];
     });
+  }, [notify]);
+
+  const openPriceEdit = useCallback((product: Product) => {
+    setPriceEditTarget(product);
+    setPriceEditValue(0);
+    setPriceEditError("");
+  }, []);
+
+  const handleMobileProductPress = useCallback(
+    (product: Product) => {
+      if (product.price <= 0) {
+        openPriceEdit(product);
+        return;
+      }
+      addProductToCart(product);
+    },
+    [addProductToCart, openPriceEdit],
+  );
+
+  function resetMobileFilters() {
+    setQuery("");
+    setMobileTab("all");
+    setMobilePill("all");
+  }
+
+  function selectMobileTab(tab: MobileSalesTab) {
+    const next = resolveMobileSalesFilter({ tab: mobileTab, pill: mobilePill }, { tab });
+    setMobileTab(next.tab);
+    setMobilePill(next.pill);
+  }
+
+  function selectMobilePill(pill: MobileSalesPill) {
+    const next = resolveMobileSalesFilter({ tab: mobileTab, pill: mobilePill }, { pill });
+    setMobileTab(next.tab);
+    setMobilePill(next.pill);
   }
 
   function addQuickServiceToCart() {
     const cleanName = svcName.trim();
     if (!cleanName) {
+      setServiceError("Vui lòng nhập tên dịch vụ nhanh.");
       notify("error", "Vui lòng nhập tên dịch vụ nhanh.");
       return;
     }
     if (svcPrice <= 0) {
+      setServiceError("Giá bán dịch vụ phải lớn hơn 0.");
       notify("error", "Giá bán dịch vụ phải lớn hơn 0.");
       return;
     }
+    setServiceError("");
     setCart((prev) => [
       ...prev,
       {
@@ -357,6 +561,13 @@ export default function SalesScreen() {
     // Xóa hết giỏ bằng − cũng reset trạng thái phụ như "Xóa giỏ" (Medium v2.0).
     if (next.length === 0) resetCartExtras();
   }
+
+  const handleMobileDecrement = useCallback(
+    (product: Product) => updateQty(`prod_${product.id}`, -1),
+    // updateQty đọc cart hiện tại để chạm trần/reset giỏ đúng luật cũ.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cart, notify],
+  );
 
   // Đợt v2.0 (Bán nhanh): nút ✕ xóa từng món trong giỏ.
   function removeLine(key: string) {
@@ -409,22 +620,30 @@ export default function SalesScreen() {
   // phương thức + trả một phần + đã thu + ngày hẹn + tiền khách đưa.
   function handleClearCart() {
     setCart([]);
+    setCheckoutError("");
     resetCartExtras();
   }
 
   async function handleCheckout() {
+    setCheckoutError("");
     if (!cart.length) {
+      setCheckoutError("Giỏ hàng đang trống.");
       notify("error", "Giỏ hàng đang trống.");
       return;
     }
     // Đợt v2.0 (Bán nhanh): tiền mặt đưa chưa đủ tổng phải thu thì chặn,
     // không ghi đơn.
     if (method === "tien_mat" && !partialMode && cashGiven < grandTotal) {
-      notify("error", `Tiền khách đưa chưa đủ — còn thiếu ${formatVnd(grandTotal - cashGiven)}.`);
+      const message = `Tiền khách đưa chưa đủ — còn thiếu ${formatVnd(grandTotal - cashGiven)}.`;
+      setCheckoutError(message);
+      notify("error", message);
       return;
     }
     if (partialMode && dueDate.trim() && !isYmd(dueDate.trim())) {
-      notify("error", "Hạn trả nợ không đúng định dạng YYYY-MM-DD (VD: 2026-12-20). Hãy sửa lại hoặc để trống.");
+      const message =
+        "Hạn trả nợ không đúng định dạng YYYY-MM-DD (VD: 2026-12-20). Hãy sửa lại hoặc để trống.";
+      setCheckoutError(message);
+      notify("error", message);
       return;
     }
     const change = cashChange;
@@ -466,9 +685,13 @@ export default function SalesScreen() {
         dueDate: partialMode && dueDate.trim() ? dueDate.trim() : null,
         idempotencyKey: checkoutKeyRef.current.key,
       });
-    } catch {
-      // Lỗi đã hiện toast tiếng Việt (provider) — toast nay nổi trên nội
-      // dung; giỏ giữ nguyên, key giữ nguyên để bấm lại không nhân đôi đơn.
+    } catch (e) {
+      // Toast provider vẫn hiện; sheet cũng giữ câu tiếng Việt tại chỗ để
+      // người bán không mất lỗi khi toast tắt. Giỏ/key giữ nguyên để bấm
+      // lại không nhân đôi đơn.
+      setCheckoutError(
+        toVietnameseErrorMessage(e, "Thanh toán thất bại, hãy kiểm tra lại rồi thử lại."),
+      );
       return;
     }
     checkoutKeyRef.current = null;
@@ -476,7 +699,8 @@ export default function SalesScreen() {
     resetCartExtras();
     bankQr.reset();
     setQrOpen(false);
-    setMobileStep("catalog");
+    setCartSheetOpen(false);
+    setCheckoutError("");
     // Đợt v2.0 (Bán nhanh): modal hoàn tất — mã đơn + tiền thối (nếu có).
     setDoneOrder({ ref: result.ref, change });
   }
@@ -498,29 +722,8 @@ export default function SalesScreen() {
     { key: "linh_kien", label: "Linh kiện" },
   ];
 
-  const catalogBlock = (
-    <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border, flex: 1.25 }]}>
-      <View style={styles.rowBetween}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Chọn hàng & Dịch vụ</Text>
-        <Pressable
-          onPress={() => setServiceOpen((v) => !v)}
-          style={[
-            styles.svcToggleBtn,
-            {
-              backgroundColor: serviceOpen ? colors.selectedBg : colors.primarySoft,
-              borderColor: colors.primary,
-            },
-          ]}
-        >
-          <IconSymbol name={serviceOpen ? "xmark" : "plus"} size={13} color={colors.primary} />
-          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "800" }}>
-            Dịch vụ nhanh
-          </Text>
-        </Pressable>
-      </View>
-
-      {/* Khối thêm nhanh Dịch vụ (Giá gốc + Giá bán) */}
-      {serviceOpen ? (
+  // Khối thêm nhanh Dịch vụ (Giá gốc + Giá bán), dùng chung wide/narrow.
+  const serviceFormBlock = (
         <View style={[styles.serviceBox, { backgroundColor: colors.background, borderColor: colors.primary }]}>
           <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "800" }}>
             Thêm Dịch vụ / Món ngoài kho vào giỏ
@@ -538,7 +741,7 @@ export default function SalesScreen() {
           </ScrollView>
           <TextInput
             value={svcName}
-            onChangeText={setSvcName}
+            onChangeText={(txt) => { setSvcName(txt); setServiceError(""); }}
             placeholder="Tên dịch vụ (VD: Màn hình JK FHD, Nạp gói SIM...)"
             placeholderTextColor={colors.muted}
             style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
@@ -550,9 +753,14 @@ export default function SalesScreen() {
               </View>
             ) : null}
             <View style={{ flex: 1 }}>
-              <MoneyInput label="Giá bán khách" value={svcPrice} onChangeValue={setSvcPrice} />
+              <MoneyInput label="Giá bán khách" value={svcPrice} onChangeValue={(v) => { setSvcPrice(v); setServiceError(""); }} />
             </View>
           </View>
+          {serviceError ? (
+            <Text testID="quick-service-error" style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>
+              {serviceError}
+            </Text>
+          ) : null}
           <View style={styles.rowBetween}>
             {showCost ? (
               <Text style={{ color: svcPrice - svcCost >= 0 ? colors.success : colors.error, fontSize: 12, fontWeight: "700" }}>
@@ -566,7 +774,30 @@ export default function SalesScreen() {
             </Pressable>
           </View>
         </View>
-      ) : null}
+  );
+
+  const catalogBlock = (
+    <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border, flex: 1.25 }]}>
+      <View style={styles.rowBetween}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Chọn hàng & Dịch vụ</Text>
+        <Pressable
+          onPress={() => { setServiceError(""); setServiceOpen((v) => !v); }}
+          style={[
+            styles.svcToggleBtn,
+            {
+              backgroundColor: serviceOpen ? colors.selectedBg : colors.primarySoft,
+              borderColor: colors.primary,
+            },
+          ]}
+        >
+          <IconSymbol name={serviceOpen ? "xmark" : "plus"} size={13} color={colors.primary} />
+          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "800" }}>
+            Dịch vụ nhanh
+          </Text>
+        </Pressable>
+      </View>
+
+      {serviceOpen ? serviceFormBlock : null}
 
       <View style={[styles.searchBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
         <IconSymbol name="magnifyingglass" size={17} color={colors.muted} />
@@ -685,33 +916,8 @@ export default function SalesScreen() {
     </View>
   );
 
-  const cartBlock = (
-    <View
-      style={[
-        styles.panel,
-        { backgroundColor: colors.surface, borderColor: colors.border, flex: 1 },
-        // Giỏ sticky ở màn rộng (Windows): cuộn catalog dài vẫn thấy giỏ +
-        // nút Thanh toán. Chỉ web (position sticky), Android giữ nguyên.
-        isWide ? ({ position: "sticky", top: 12 } as never) : null,
-      ]}
-    >
-      <View style={styles.rowBetween}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-          Giỏ thanh toán ({cartQtyCount} món)
-        </Text>
-        {cart.length > 0 ? (
-          <Pressable onPress={handleClearCart}>
-            <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>Xóa giỏ</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      {cart.length === 0 ? (
-        <Text style={[styles.emptyText, { color: colors.muted }]}>
-          Chạm vào phụ kiện, cường lực, SIM, máy hoặc bấm "+ Dịch vụ nhanh" để thêm vào đơn.
-        </Text>
-      ) : (
-        <View style={{ gap: 10 }}>
+  const cartLinesBlock = (
+    <>
           {cart.map((line) => {
             const eligibleWarranty = line.product ? isWarrantyEligible(line.kind, line.price) : false;
             return (
@@ -793,7 +999,11 @@ export default function SalesScreen() {
               </View>
             );
           })}
+    </>
+  );
 
+  const discountBlock = (
+    <>
           {cart.length > 0 ? (
             <View style={[styles.subBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
               <Text style={[styles.miniLabel, { color: colors.foreground }]}>
@@ -880,7 +1090,11 @@ export default function SalesScreen() {
               ) : null}
             </View>
           ) : null}
+    </>
+  );
 
+  const customerBlock = (
+    <>
           {/* Đợt v2.0 (Bán nhanh): khối khách thu gọn dạng accordion (như demo
               POS v1) — mặc định đóng, chỉ hiện tóm tắt tên/SĐT đã nhập. */}
           <Pressable
@@ -932,7 +1146,11 @@ export default function SalesScreen() {
               />
             </View>
           ) : null}
+    </>
+  );
 
+  const methodBlock = (
+    <>
           <View style={styles.twoCol}>
             {(["tien_mat", "chuyen_khoan"] as PaymentMethod[]).map((m) => {
               const active = method === m;
@@ -955,7 +1173,11 @@ export default function SalesScreen() {
               );
             })}
           </View>
+    </>
+  );
 
+  const cashBlock = (
+    <>
           {method === "tien_mat" && !partialMode ? (
             <View style={[styles.subBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
               <MoneyInput
@@ -1019,7 +1241,11 @@ export default function SalesScreen() {
               </Text>
             </View>
           ) : null}
+    </>
+  );
 
+  const partialToggleBlock = (
+    <>
           {!isAccessoryOnly ? (
             <Pressable
               onPress={() => {
@@ -1039,7 +1265,11 @@ export default function SalesScreen() {
               </Text>
             </Pressable>
           ) : null}
+    </>
+  );
 
+  const partialBlock = (
+    <>
           {partialMode ? (
             <View style={{ gap: 8 }}>
               <MoneyInput
@@ -1060,7 +1290,11 @@ export default function SalesScreen() {
               />
             </View>
           ) : null}
+    </>
+  );
 
+  const summaryBlock = (
+    <>
           <View style={[styles.summaryBox, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}>
             <View style={styles.rowBetween}>
               <Text style={{ color: colors.muted, fontSize: 12 }}>Tạm tính</Text>
@@ -1096,8 +1330,11 @@ export default function SalesScreen() {
               </View>
             ) : null}
           </View>
+    </>
+  );
 
-          <View style={styles.twoCol}>
+  const qrButtonsBlock = (
+    <>
             {/* Đợt v2.0 (Bán nhanh): nút VietQR LUÔN hiện (không giấu sau khi
                 chọn Chuyển khoản) — bấm là chuyển phương thức sang chuyển
                 khoản rồi mở mã. 14/12 chặn QR số mẫu: bank chưa cấu hình
@@ -1136,6 +1373,11 @@ export default function SalesScreen() {
                 </Text>
               </Pressable>
             ) : null}
+    </>
+  );
+
+  const checkoutButtonBlock = (
+    <>
             <Pressable
               disabled={syncing}
               onPress={handleCheckout}
@@ -1148,134 +1390,557 @@ export default function SalesScreen() {
                 {syncing ? "Đang lưu..." : `Thanh toán ${formatVnd(effectivePaid)}`}
               </Text>
             </Pressable>
-          </View>
+    </>
+  );
+
+  const bankQrErrorBlock = (
+    <>
           {bankQr.createError ? (
             <Text style={{ color: "#DC2626", fontSize: 12 }}>{bankQr.createError}</Text>
+          ) : null}
+    </>
+  );
+
+  const paymentBlocks = (
+    <>
+      {discountBlock}
+      {customerBlock}
+      {methodBlock}
+      {cashBlock}
+      {partialToggleBlock}
+      {partialBlock}
+      {summaryBlock}
+    </>
+  );
+
+  const cartBlock = (
+    <View
+      style={[
+        styles.panel,
+        { backgroundColor: colors.surface, borderColor: colors.border, flex: 1 },
+        // Giỏ sticky ở màn rộng (Windows): cuộn catalog dài vẫn thấy giỏ +
+        // nút Thanh toán. Chỉ web (position sticky), Android giữ nguyên.
+        isWide ? ({ position: "sticky", top: 12 } as never) : null,
+      ]}
+    >
+      <View style={styles.rowBetween}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+          Giỏ thanh toán ({cartQtyCount} món)
+        </Text>
+        {cart.length > 0 ? (
+          <Pressable onPress={handleClearCart}>
+            <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>Xóa giỏ</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {cart.length === 0 ? (
+        <Text style={[styles.emptyText, { color: colors.muted }]}>
+          Chạm vào phụ kiện, cường lực, SIM, máy hoặc bấm "+ Dịch vụ nhanh" để thêm vào đơn.
+        </Text>
+      ) : (
+        <View style={{ gap: 10 }}>
+          {cartLinesBlock}
+          {paymentBlocks}
+          <View style={styles.twoCol}>
+            {qrButtonsBlock}
+            {checkoutButtonBlock}
+          </View>
+          {bankQrErrorBlock}
+          {checkoutError ? (
+            <Text testID="checkout-error" style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>
+              {checkoutError}
+            </Text>
           ) : null}
         </View>
       )}
     </View>
   );
 
-  return (
-    <ScreenContainer edges={["left", "right"]}>
-      <ToastBanner />
-      <ScrollView
-        contentContainerStyle={[
-          styles.container,
-          isWide && styles.containerWide,
-          !isWide && cartQtyCount > 0 && { paddingBottom: 100 },
-        ]}
-      >
-        {/* Dọn sót cũ Android 14/12: điện thoại theo demo POS (segment
-            1. Chọn hàng / 2. Giỏ ngay đầu màn) — bỏ tiêu đề cũ + nút
-            Cập nhật/Sao lưu/Nhân viên quầy rải ở đây, đã gom vào Hệ
-            thống. Windows màn rộng giữ hàng cũ. */}
-        {isWide ? (
-        <View style={styles.rowBetween}>
-          <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Bán hàng nhanh</Text>
-          <RefreshLatestButton
-            color={colors.foreground}
-            borderColor={colors.border}
-            backgroundColor={colors.surface}
-            syncing={syncing}
-            onNativeRefresh={refreshState}
-          />
-          {/* Đường vào màn Sao lưu cho cả SALES (xem trước) lẫn ADMIN
-              (08/12, V-1 đợt preview-sales: đường vào duy nhất trước đây
-              nằm trong Dashboard bị AdminOnlyGate chặn nên SALES không
-              tới được /backup). Dùng lại icon + route sẵn có. */}
+
+  const cartQtyByProductId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const line of cart) {
+      if (line.product) map.set(line.product.id, line.qty);
+    }
+    return map;
+  }, [cart]);
+
+  // Áo demo màn hẹp: header/search/tab/pill cố định trên catalog cuộn.
+  const mobileSalesBlock = (
+    <View style={styles.mobileRoot}>
+      <View style={styles.mobileHeader}>
+        <View style={styles.mobileTitleRow}>
+          <View style={styles.mobileTitleWrap}>
+            <Text style={styles.mobileTitle}>Bán nhanh</Text>
+            <View style={styles.mobileDeviceTag}>
+              <Text style={styles.mobileDeviceTagText}>{"6.67\" FHD+ · 20:9"}</Text>
+            </View>
+          </View>
           <Pressable
-            onPress={() => router.push("/backup")}
+            testID="mobile-sales-reset"
+            onPress={resetMobileFilters}
+            style={styles.mobileResetBtn}
+          >
+            <Text style={styles.mobileResetText}>Đặt lại</Text>
+          </Pressable>
+        </View>
+        <Text style={styles.mobileStatus}>
+          Đang hiện {mobileCatalog.visible.length}/{mobileCatalog.base.length} mục · Chạm dòng
+          hoặc + để chọn
+        </Text>
+        <View testID="mobile-sales-search-box" style={styles.mobileSearchBox}>
+          <IconSymbol name="magnifyingglass" size={17} color="#64748B" />
+          <TextInput
+            testID="mobile-sales-search"
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Tìm đời máy, BAKO, IMEI, dây, sạc, SIM..."
+            placeholderTextColor="#94A3B8"
+            style={styles.mobileSearchInput}
+          />
+          {query ? (
+            <Pressable
+              testID="mobile-sales-search-clear"
+              accessibilityLabel="Xóa tìm kiếm"
+              onPress={() => setQuery("")}
+              style={styles.mobileSearchClear}
+            >
+              <Text style={styles.mobileSearchClearText}>×</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <View style={styles.mobileTabs}>
+          {MOBILE_SALES_TABS.map((tab) => {
+            const active = mobileTab === tab.key;
+            return (
+              <Pressable
+                key={tab.key}
+                testID={`mobile-sales-tab-${tab.key}`}
+                onPress={() => selectMobileTab(tab.key)}
+                style={[styles.mobileTab, active && styles.mobileTabActive]}
+              >
+                <Text style={[styles.mobileTabLabel, active && styles.mobileTabLabelActive]}>
+                  {tab.label}
+                </Text>
+                <Text style={[styles.mobileTabCount, active && styles.mobileTabCountActive]}>
+                  {mobileCatalog.tabCounts[tab.key]}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.mobilePillRow}
+        >
+          {MOBILE_SALES_PILLS.map((pill) => {
+            const active = mobilePill === pill.key;
+            return (
+              <Pressable
+                key={pill.key}
+                testID={`mobile-sales-pill-${pill.key}`}
+                onPress={() => selectMobilePill(pill.key)}
+                style={[styles.mobilePill, active && styles.mobilePillActive]}
+              >
+                <Text style={[styles.mobilePillText, active && styles.mobilePillTextActive]}>
+                  {pill.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+          <Pressable
+            testID="mobile-quick-service-open"
+            onPress={() => {
+              setServiceError("");
+              setServiceOpen(true);
+            }}
+            style={styles.mobileServicePill}
+          >
+            <Text style={styles.mobileServicePillText}>+ Dịch vụ nhanh</Text>
+          </Pressable>
+        </ScrollView>
+      </View>
+
+      <ScrollView
+        testID="mobile-sales-catalog"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.mobileCatalogContent}
+      >
+        {mobileCatalog.groups.length === 0 ? (
+          <View style={styles.mobileEmptyCard}>
+            <Text style={styles.mobileEmptyIcon}>⌕</Text>
+            <Text style={styles.mobileEmptyTitle}>Không tìm thấy mục phù hợp</Text>
+            <Text style={styles.mobileEmptyText}>
+              Thử đổi từ khóa hoặc đặt lại tab và bộ lọc nhanh.
+            </Text>
+            <Pressable onPress={resetMobileFilters} style={styles.mobileEmptyReset}>
+              <Text style={styles.mobileEmptyResetText}>Đặt lại tất cả bộ lọc</Text>
+            </Pressable>
+          </View>
+        ) : (
+          mobileCatalog.groups.map((group) => (
+            <View key={group.key} style={styles.mobileGroupCard}>
+              <View style={styles.mobileGroupHeader}>
+                <View style={[styles.mobileGroupDot, { backgroundColor: group.dot }]} />
+                <Text style={styles.mobileGroupTitle}>{group.label}</Text>
+                <Text style={styles.mobileGroupCount}>{group.products.length} mục</Text>
+              </View>
+              {group.products.map((product, index) => (
+                <MobileProductRow
+                  key={product.id}
+                  product={product}
+                  index={index}
+                  qty={cartQtyByProductId.get(product.id) ?? 0}
+                  showCost={showCost}
+                  onPress={handleMobileProductPress}
+                  onDecrement={handleMobileDecrement}
+                  onIncrement={handleMobileProductPress}
+                />
+              ))}
+            </View>
+          ))
+        )}
+      </ScrollView>
+
+      <View testID="mobile-cart-bar" style={styles.mobileCartBar}>
+        <Pressable
+          testID="mobile-cart-open"
+          onPress={() => {
+            setCheckoutError("");
+            setCartSheetOpen(true);
+          }}
+          style={styles.mobileCartInfo}
+        >
+          <Text style={styles.mobileCartText} numberOfLines={1}>
+            {cartQtyCount === 0
+              ? "0 món đã chọn · Nhấn xem đơn"
+              : `${cart.length} mặt hàng · ${cartQtyCount} món · Nhấn xem đơn`}
+          </Text>
+          <Text style={styles.mobileCartTotal}>{formatVnd(grandTotal)}</Text>
+        </Pressable>
+        <Pressable
+          testID="mobile-cart-clear"
+          disabled={cart.length === 0}
+          onPress={handleClearCart}
+          style={[
+            styles.mobileCartClear,
+            cart.length === 0 && styles.mobileCartClearDisabled,
+          ]}
+        >
+          <Text
             style={[
-              styles.jumpCartBtn,
-              {
-                borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: colors.surface,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 6,
-              },
+              styles.mobileCartClearText,
+              cart.length === 0 && styles.mobileCartClearTextDisabled,
             ]}
           >
-            <IconSymbol name="externaldrive.fill" size={15} color={colors.foreground} />
-            <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "800" }}>Sao lưu</Text>
-          </Pressable>
-          <CounterModeToggle />
-        </View>
-        ) : null}
+            Xóa
+          </Text>
+        </Pressable>
+        <Pressable
+          testID="mobile-cart-view"
+          onPress={() => {
+            setCheckoutError("");
+            setCartSheetOpen(true);
+          }}
+          style={styles.mobileCartView}
+        >
+          <Text style={styles.mobileCartViewText}>Xem đơn</Text>
+          <View style={styles.mobileCartCountPill}>
+            <Text style={styles.mobileCartCountText}>{cartQtyCount}</Text>
+          </View>
+        </Pressable>
+      </View>
+    </View>
+  );
 
-        {/* Thanh chuyển 2 bước gọn gàng trên màn hình dọc Android */}
-        {!isWide ? (
-          <View style={[styles.stepSwitch, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+  const mobileCartLinesBlock = (
+    <View style={styles.mobileSheetLines}>
+      {cart.map((line) => {
+        const eligibleWarranty = line.product
+          ? isWarrantyEligible(line.kind, line.price)
+          : false;
+        const meta = [
+          line.product ? PRODUCT_KIND_LABELS[line.product.kind] : "Dịch vụ nhanh",
+          line.product?.sku,
+          line.product?.imei ? `IMEI •••${line.product.imei.slice(-6)}` : "",
+          `${formatVnd(line.price)} × ${line.qty}`,
+          showCost ? `Gốc ${formatVnd(line.cost * line.qty)}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <View key={line.key} style={styles.mobileSheetLine}>
+            <View style={styles.mobileSheetLineTop}>
+              <View style={styles.mobileSheetLineInfo}>
+                <Text style={styles.mobileSheetLineName} numberOfLines={2}>
+                  {line.name}
+                </Text>
+                <Text style={styles.mobileSheetLineMeta}>{meta}</Text>
+              </View>
+              <View style={styles.mobileSheetLineRight}>
+                <Text style={styles.mobileSheetLineTotal}>
+                  {formatVnd(line.price * line.qty)}
+                </Text>
+                <View style={styles.mobileStepper}>
+                  <Pressable
+                    testID={`mobile-sheet-minus-${line.key}`}
+                    accessibilityLabel={`Giảm ${line.name}`}
+                    onPress={() => updateQty(line.key, -1)}
+                    style={[styles.mobileStepBtn, styles.mobileStepBtnMinus]}
+                  >
+                    <Text style={[styles.mobileStepBtnText, styles.mobileStepBtnTextMinus]}>
+                      −
+                    </Text>
+                  </Pressable>
+                  <Text style={styles.mobileStepQty}>{line.qty}</Text>
+                  <Pressable
+                    testID={`mobile-sheet-plus-${line.key}`}
+                    accessibilityLabel={`Thêm ${line.name}`}
+                    onPress={() => updateQty(line.key, 1)}
+                    style={[styles.mobileStepBtn, styles.mobileStepBtnPlusSelected]}
+                  >
+                    <Text
+                      style={[
+                        styles.mobileStepBtnText,
+                        styles.mobileStepBtnTextPlusSelected,
+                      ]}
+                    >
+                      +
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    testID={`mobile-sheet-delete-${line.key}`}
+                    accessibilityLabel={`Xóa ${line.name} khỏi giỏ`}
+                    onPress={() => removeLine(line.key)}
+                    style={styles.mobileSheetDelete}
+                  >
+                    <Text style={styles.mobileSheetDeleteText}>×</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+            {eligibleWarranty ? (
+              <View style={styles.warrantyWrap}>
+                <Text style={[styles.miniLabel, { color: colors.muted }]}>
+                  Bảo hành (≥150k):
+                </Text>
+                <View style={styles.warrantyRow}>
+                  {WARRANTY_CHIPS.map((w) => {
+                    const active = line.warrantyId === w.id;
+                    return (
+                      <Pressable
+                        key={w.id}
+                        onPress={() => updateWarranty(line.key, w.id)}
+                        style={[
+                          styles.wChip,
+                          {
+                            backgroundColor: active ? colors.selectedBg : colors.surface,
+                            borderColor: active ? colors.selectedBorder : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.wChipText,
+                            { color: active ? colors.primary : colors.foreground },
+                          ]}
+                        >
+                          {w.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+
+  const mobileCartSheet = (
+    <Modal
+      visible={!isWide && cartSheetOpen}
+      transparent
+      animationType="slide"
+      onRequestClose={() => setCartSheetOpen(false)}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.mobileSheetKeyboard}
+      >
+        <Pressable
+          accessibilityLabel="Đóng chi tiết đơn"
+          onPress={() => setCartSheetOpen(false)}
+          style={styles.mobileSheetBackdrop}
+        />
+        <View testID="mobile-cart-sheet" style={styles.mobileSheet}>
+          <View style={styles.mobileSheetHeader}>
+            <Text style={styles.mobileSheetTitle}>
+              Chi tiết đơn tạm tính ({cartQtyCount} món)
+            </Text>
+            {cart.length > 0 ? (
+              <Pressable onPress={handleClearCart} style={styles.mobileSheetClear}>
+                <Text style={styles.mobileSheetClearText}>Xóa giỏ</Text>
+              </Pressable>
+            ) : null}
             <Pressable
-              onPress={() => setMobileStep("catalog")}
-              style={[
-                styles.stepBtn,
-                mobileStep === "catalog" && { backgroundColor: colors.selectedBg, borderWidth: 1, borderColor: colors.selectedBorder },
-              ]}
+              testID="mobile-cart-sheet-close"
+              accessibilityLabel="Đóng chi tiết đơn"
+              onPress={() => setCartSheetOpen(false)}
+              style={styles.mobileSheetClose}
             >
-              <Text
-                style={{
-                  color: mobileStep === "catalog" ? colors.primary : colors.foreground,
-                  fontSize: 12,
-                  fontWeight: "800",
-                }}
-              >
-                1. Chọn hàng
-              </Text>
+              <Text style={styles.mobileSheetCloseText}>×</Text>
             </Pressable>
+          </View>
+          <ScrollView
+            testID="mobile-cart-sheet-scroll"
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.mobileSheetContent}
+          >
+            {cart.length === 0 ? (
+              <View style={styles.mobileSheetEmpty}>
+                <Text style={styles.mobileEmptyTitle}>Chưa chọn món nào</Text>
+                <Text style={styles.mobileEmptyText}>
+                  Chạm dòng hàng hoặc nút + để thêm vào đơn.
+                </Text>
+              </View>
+            ) : (
+              <>
+                {mobileCartLinesBlock}
+                <Text style={styles.mobilePaymentTitle}>Thanh toán</Text>
+                <View style={styles.mobilePaymentBlocks}>
+                  {paymentBlocks}
+                  {effectivePaid > 0 &&
+                  (isConfiguredStoreBank(dataset?.bank) || isAdmin || bankQr.configured) ? (
+                    <View style={styles.twoCol}>{qrButtonsBlock}</View>
+                  ) : null}
+                  {bankQrErrorBlock}
+                </View>
+              </>
+            )}
+          </ScrollView>
+          {checkoutError ? (
+            <Text testID="mobile-checkout-error" style={styles.mobileCheckoutError}>
+              {checkoutError}
+            </Text>
+          ) : null}
+          <View style={styles.mobileSheetFooter}>
+            <View style={styles.mobileSheetFooterTotal}>
+              <Text style={styles.mobileSheetFooterLabel}>
+                {partialMode ? "Đã thu lần này" : "Tổng phải thu"}
+              </Text>
+              <Text style={styles.mobileSheetFooterAmount}>{formatVnd(effectivePaid)}</Text>
+            </View>
             <Pressable
-              onPress={() => setMobileStep("cart")}
+              testID="mobile-checkout"
+              disabled={syncing}
+              onPress={handleCheckout}
               style={[
-                styles.stepBtn,
-                mobileStep === "cart" && { backgroundColor: colors.selectedBg, borderWidth: 1, borderColor: colors.selectedBorder },
+                styles.mobileCheckoutBtn,
+                syncing && styles.mobileCheckoutBtnDisabled,
               ]}
             >
-              <Text
-                style={{
-                  color: mobileStep === "cart" ? colors.primary : colors.foreground,
-                  fontSize: 12,
-                  fontWeight: "800",
-                }}
-              >
-                2. Giỏ ({cartQtyCount})
+              <Text style={styles.mobileCheckoutBtnText}>
+                {syncing ? "Đang lưu..." : `Thanh toán ${formatVnd(effectivePaid)}`}
               </Text>
             </Pressable>
           </View>
-        ) : null}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
 
-        {isWide ? (
+  const mobileServiceSheet = (
+    <Modal
+      visible={!isWide && serviceOpen}
+      transparent
+      animationType="slide"
+      onRequestClose={() => setServiceOpen(false)}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.mobileSheetKeyboard}
+      >
+        <Pressable
+          accessibilityLabel="Đóng dịch vụ nhanh"
+          onPress={() => setServiceOpen(false)}
+          style={styles.mobileSheetBackdrop}
+        />
+        <View testID="mobile-service-sheet" style={styles.mobileSheet}>
+          <View style={styles.mobileSheetHeader}>
+            <Text style={styles.mobileSheetTitle}>Dịch vụ nhanh</Text>
+            <Pressable
+              accessibilityLabel="Đóng dịch vụ nhanh"
+              onPress={() => setServiceOpen(false)}
+              style={styles.mobileSheetClose}
+            >
+              <Text style={styles.mobileSheetCloseText}>×</Text>
+            </Pressable>
+          </View>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.mobileServiceContent}
+          >
+            {serviceFormBlock}
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+
+  return (
+    <ScreenContainer edges={["left", "right"]}>
+      <ToastBanner />
+      {isWide ? (
+        <ScrollView contentContainerStyle={[styles.container, styles.containerWide]}>
+          <View style={styles.rowBetween}>
+            <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>
+              Bán hàng nhanh
+            </Text>
+            <RefreshLatestButton
+              color={colors.foreground}
+              borderColor={colors.border}
+              backgroundColor={colors.surface}
+              syncing={syncing}
+              onNativeRefresh={refreshState}
+            />
+            <Pressable
+              onPress={() => router.push("/backup")}
+              style={[
+                styles.jumpCartBtn,
+                {
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  backgroundColor: colors.surface,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                },
+              ]}
+            >
+              <IconSymbol name="externaldrive.fill" size={15} color={colors.foreground} />
+              <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "800" }}>
+                Sao lưu
+              </Text>
+            </Pressable>
+            <CounterModeToggle />
+          </View>
           <View style={[styles.split, styles.splitWide]}>
             {catalogBlock}
             {cartBlock}
           </View>
-        ) : mobileStep === "catalog" ? (
-          catalogBlock
-        ) : (
-          cartBlock
-        )}
-      </ScrollView>
+        </ScrollView>
+      ) : (
+        mobileSalesBlock
+      )}
 
-      {/* Đợt v2.0 (Bán nhanh): thanh tóm tắt giỏ CỐ ĐỊNH phía dưới (theo demo)
-          — thay pill nổi "Giỏ (n) · Xđ" trùng lặp đã bỏ ở header. */}
-      {!isWide && cartQtyCount > 0 ? (
-        <Pressable
-          onPress={() => setMobileStep(mobileStep === "catalog" ? "cart" : "catalog")}
-          style={[styles.bottomBar, { backgroundColor: colors.surface, borderColor: colors.border }]}
-        >
-          <View>
-            <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "800" }}>
-              Giỏ ({cartQtyCount} món)
-            </Text>
-            <Text style={{ color: colors.primary, fontSize: 15, fontWeight: "800" }}>{formatVnd(grandTotal)}</Text>
-          </View>
-          <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "800" }}>
-            {mobileStep === "catalog" ? "Xem giỏ →" : "← Chọn hàng"}
-          </Text>
-        </Pressable>
-      ) : null}
+      {mobileCartSheet}
+      {mobileServiceSheet}
 
       <VietQrModal
         visible={qrOpen}
@@ -1399,8 +2064,6 @@ const styles = StyleSheet.create({
   containerWide: { maxWidth: 1240, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
   pageTitle: { fontSize: 21, fontWeight: "800" },
   jumpCartBtn: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999 },
-  stepSwitch: { flexDirection: "row", borderWidth: 1, borderRadius: 12, padding: 4, gap: 4 },
-  stepBtn: { flex: 1, paddingVertical: 9, borderRadius: 9, alignItems: "center" },
   split: { gap: 14 },
   splitWide: { flexDirection: "row", alignItems: "flex-start" },
   panel: { borderRadius: 14, borderWidth: 1, padding: 14, gap: 10 },
@@ -1489,22 +2152,413 @@ const styles = StyleSheet.create({
   // Đợt v2.0 (Bán nhanh): gợi ý nhanh tiền khách đưa + thanh giỏ cố định.
   cashQuickRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   cashQuickChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1 },
-  bottomBar: {
-    position: "absolute",
-    left: 12,
-    right: 12,
-    bottom: 12,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    shadowColor: "#0F172A",
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+  // ===== Bán nhanh Android demo 6.67" (14/12) =====
+  mobileRoot: { flex: 1, backgroundColor: "#F1F5F9" },
+  mobileHeader: {
+    backgroundColor: "#FFFFFF",
+    borderBottomWidth: 1,
+    borderBottomColor: "#E2E8F0",
+    paddingHorizontal: 10,
+    paddingTop: 8,
+    paddingBottom: 8,
+    gap: 7,
   },
+  mobileTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  mobileTitleWrap: { flexDirection: "row", alignItems: "center", gap: 7, flex: 1, minWidth: 0 },
+  mobileTitle: { color: "#0F172A", fontSize: 16, fontWeight: "800" },
+  mobileDeviceTag: {
+    backgroundColor: "#F0FDFA",
+    borderWidth: 1,
+    borderColor: "#99F6E4",
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  mobileDeviceTagText: { color: "#0F766E", fontSize: 10.5, fontWeight: "800" },
+  mobileResetBtn: {
+    minHeight: 32,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+  },
+  mobileResetText: { color: "#334155", fontSize: 12, fontWeight: "800" },
+  mobileStatus: { color: "#64748B", fontSize: 11.5, lineHeight: 15 },
+  mobileSearchBox: {
+    height: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    backgroundColor: "#F8FAFC",
+    paddingLeft: 10,
+    paddingRight: 4,
+  },
+  mobileSearchInput: {
+    flex: 1,
+    minWidth: 0,
+    height: 40,
+    color: "#0F172A",
+    fontSize: 13,
+    paddingVertical: 0,
+    textAlignVertical: "center",
+  },
+  mobileSearchClear: {
+    width: 36,
+    height: 36,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mobileSearchClearText: { color: "#64748B", fontSize: 22, lineHeight: 24, fontWeight: "600" },
+  mobileTabs: { flexDirection: "row", gap: 6 },
+  mobileTab: {
+    flex: 1,
+    height: 40,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 2,
+  },
+  mobileTabActive: { backgroundColor: "#0F766E", borderColor: "#0F766E" },
+  mobileTabLabel: { color: "#334155", fontSize: 12, lineHeight: 15, fontWeight: "800" },
+  mobileTabLabelActive: { color: "#FFFFFF" },
+  mobileTabCount: {
+    color: "#64748B",
+    fontSize: 10.5,
+    lineHeight: 13,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  mobileTabCountActive: { color: "#CCFBF1" },
+  mobilePillRow: { gap: 6, paddingRight: 2 },
+  mobilePill: {
+    minHeight: 32,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 999,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mobilePillActive: { backgroundColor: "#115E59", borderColor: "#115E59" },
+  mobilePillText: { color: "#475569", fontSize: 11.5, fontWeight: "800" },
+  mobilePillTextActive: { color: "#FFFFFF" },
+  mobileServicePill: {
+    minHeight: 32,
+    borderWidth: 1,
+    borderColor: "#0F766E",
+    borderRadius: 999,
+    backgroundColor: "#F0FDFA",
+    paddingHorizontal: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mobileServicePillText: { color: "#0F766E", fontSize: 11.5, fontWeight: "800" },
+  mobileCatalogContent: { padding: 10, paddingBottom: 96, gap: 10 },
+  mobileGroupCard: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 14,
+    overflow: "hidden",
+  },
+  mobileGroupHeader: {
+    minHeight: 36,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    backgroundColor: "#F8FAFC",
+    borderBottomWidth: 1,
+    borderBottomColor: "#E2E8F0",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  mobileGroupDot: { width: 8, height: 8, borderRadius: 4 },
+  mobileGroupTitle: { flex: 1, color: "#0F172A", fontSize: 12, fontWeight: "800" },
+  mobileGroupCount: { color: "#64748B", fontSize: 11, fontWeight: "700" },
+  mobileProductRow: {
+    minHeight: 58,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    backgroundColor: "#FFFFFF",
+  },
+  mobileProductRowDivider: { borderTopWidth: 1, borderTopColor: "#EEF2F7" },
+  mobileProductRowSelected: { backgroundColor: "#F0FDFA" },
+  mobilePressed: { opacity: 0.78 },
+  mobileProductIndex: {
+    width: 18,
+    color: "#94A3B8",
+    fontSize: 11,
+    fontWeight: "800",
+    textAlign: "center",
+    fontVariant: ["tabular-nums"],
+  },
+  mobileProductInfo: { flex: 1, minWidth: 0, gap: 2 },
+  mobileProductName: { color: "#0F172A", fontSize: 13.5, lineHeight: 16, fontWeight: "800" },
+  mobileBadgeRow: { flexDirection: "row", flexWrap: "nowrap", gap: 3, minWidth: 0 },
+  mobileBadge: { borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1, minWidth: 0, flexShrink: 1 },
+  mobileBadgeText: { fontSize: 10.5, lineHeight: 13, fontWeight: "700" },
+  mobileCostBadge: { backgroundColor: "#EFF6FF", flexShrink: 0 },
+  mobileCostBadgeText: { color: "#1D4ED8" },
+  mobileProductRight: { alignItems: "flex-end", gap: 2, flexShrink: 0 },
+  mobileProductPrice: {
+    color: "#1D4ED8",
+    fontSize: 13,
+    lineHeight: 15,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
+  mobileStepper: { flexDirection: "row", alignItems: "center", gap: 4 },
+  mobileStepBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mobileStepBtnMinus: { backgroundColor: "#FFFFFF", borderColor: "#E2E8F0" },
+  mobileStepBtnDisabled: { backgroundColor: "#F8FAFC", borderColor: "#EEF2F7" },
+  mobileStepBtnPlus: { backgroundColor: "#F0FDFA", borderColor: "#99F6E4" },
+  mobileStepBtnPlusSelected: { backgroundColor: "#0F766E", borderColor: "#0F766E" },
+  mobileStepBtnText: { fontSize: 19, lineHeight: 22, fontWeight: "800" },
+  mobileStepBtnTextMinus: { color: "#334155" },
+  mobileStepBtnTextDisabled: { color: "#CBD5E1" },
+  mobileStepBtnTextPlus: { color: "#0F766E" },
+  mobileStepBtnTextPlusSelected: { color: "#FFFFFF" },
+  mobileStepQty: {
+    minWidth: 22,
+    color: "#0F172A",
+    fontSize: 13,
+    fontWeight: "800",
+    textAlign: "center",
+    fontVariant: ["tabular-nums"],
+  },
+  mobileEmptyCard: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 14,
+    padding: 22,
+    alignItems: "center",
+    gap: 7,
+  },
+  mobileEmptyIcon: { color: "#94A3B8", fontSize: 28, lineHeight: 30, fontWeight: "700" },
+  mobileEmptyTitle: { color: "#0F172A", fontSize: 15, fontWeight: "800", textAlign: "center" },
+  mobileEmptyText: { color: "#64748B", fontSize: 12.5, lineHeight: 17, textAlign: "center" },
+  mobileEmptyReset: {
+    marginTop: 4,
+    minHeight: 38,
+    borderRadius: 10,
+    backgroundColor: "#0F766E",
+    paddingHorizontal: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mobileEmptyResetText: { color: "#FFFFFF", fontSize: 12.5, fontWeight: "800" },
+  mobileCartBar: {
+    position: "absolute",
+    left: 10,
+    right: 10,
+    bottom: 10,
+    minHeight: 64,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#0F172A",
+    borderRadius: 14,
+    padding: 8,
+  },
+  mobileCartInfo: { flex: 1, minWidth: 0, paddingLeft: 4, gap: 1 },
+  mobileCartText: { color: "#CBD5E1", fontSize: 11.5, lineHeight: 14, fontWeight: "700" },
+  mobileCartTotal: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    lineHeight: 19,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
+  mobileCartClear: {
+    minWidth: 48,
+    height: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#334155",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+  mobileCartClearDisabled: { opacity: 0.45 },
+  mobileCartClearText: { color: "#FCA5A5", fontSize: 12, fontWeight: "800" },
+  mobileCartClearTextDisabled: { color: "#94A3B8" },
+  mobileCartView: {
+    minWidth: 92,
+    height: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 10,
+    backgroundColor: "#14B8A6",
+    paddingHorizontal: 10,
+  },
+  mobileCartViewText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  mobileCartCountPill: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 5,
+  },
+  mobileCartCountText: { color: "#0F766E", fontSize: 11, fontWeight: "800" },
+  mobileSheetKeyboard: { flex: 1, justifyContent: "flex-end" },
+  mobileSheetBackdrop: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: "rgba(15,23,42,0.58)",
+  },
+  mobileSheet: {
+    maxHeight: "88%",
+    backgroundColor: "#F1F5F9",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    overflow: "hidden",
+  },
+  mobileSheetHeader: {
+    minHeight: 54,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FFFFFF",
+    borderBottomWidth: 1,
+    borderBottomColor: "#E2E8F0",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  mobileSheetTitle: { flex: 1, color: "#0F172A", fontSize: 15, fontWeight: "800" },
+  mobileSheetClear: { paddingHorizontal: 6, paddingVertical: 8 },
+  mobileSheetClearText: { color: "#DC2626", fontSize: 12, fontWeight: "800" },
+  mobileSheetClose: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mobileSheetCloseText: { color: "#334155", fontSize: 24, lineHeight: 26, fontWeight: "600" },
+  mobileSheetContent: { padding: 10, paddingBottom: 16, gap: 10 },
+  mobileSheetLines: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 14,
+    overflow: "hidden",
+  },
+  mobileSheetLine: {
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: "#EEF2F7",
+    gap: 7,
+  },
+  mobileSheetLineTop: { flexDirection: "row", alignItems: "center", gap: 8 },
+  mobileSheetLineInfo: { flex: 1, minWidth: 0, gap: 3 },
+  mobileSheetLineName: { color: "#0F172A", fontSize: 13.5, lineHeight: 16, fontWeight: "800" },
+  mobileSheetLineMeta: { color: "#64748B", fontSize: 11, lineHeight: 14 },
+  mobileSheetLineRight: { alignItems: "flex-end", gap: 4 },
+  mobileSheetLineTotal: {
+    color: "#1D4ED8",
+    fontSize: 13.5,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
+  mobileSheetDelete: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#FECACA",
+    backgroundColor: "#FEF2F2",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mobileSheetDeleteText: { color: "#DC2626", fontSize: 20, lineHeight: 22, fontWeight: "700" },
+  mobileSheetEmpty: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 14,
+    padding: 22,
+    alignItems: "center",
+    gap: 7,
+  },
+  mobilePaymentTitle: { color: "#0F172A", fontSize: 14, fontWeight: "800", marginTop: 2 },
+  mobilePaymentBlocks: { gap: 10 },
+  mobileCheckoutError: {
+    color: "#B91C1C",
+    backgroundColor: "#FEF2F2",
+    borderTopWidth: 1,
+    borderTopColor: "#FECACA",
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontWeight: "700",
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  mobileSheetFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#FFFFFF",
+    borderTopWidth: 1,
+    borderTopColor: "#E2E8F0",
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 14,
+  },
+  mobileSheetFooterTotal: { minWidth: 104, gap: 1 },
+  mobileSheetFooterLabel: { color: "#64748B", fontSize: 11, fontWeight: "700" },
+  mobileSheetFooterAmount: {
+    color: "#0F172A",
+    fontSize: 17,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
+  mobileCheckoutBtn: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: "#0F766E",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+  },
+  mobileCheckoutBtnDisabled: { opacity: 0.65 },
+  mobileCheckoutBtnText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  mobileServiceContent: { padding: 10, paddingBottom: 18 },
+
 });

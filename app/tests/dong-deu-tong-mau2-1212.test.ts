@@ -176,8 +176,14 @@ describe("Đồng đều tông Sáng Coban — 1 theme duy nhất", () => {
     // Các màn chính dùng ScreenContainer + useColors() nên nền theo
     // theme; không màn nào hardcode nền tối nữa, cũng không hardcode
     // nền trắng (dùng colors.surface thay vì "#FFFFFF").
+    // Bán nhanh màn hẹp theo demo 6.67" 14/12 dùng thẻ trắng/nền
+    // #F1F5F9/thanh giỏ #0F172A có chủ đích; các màn còn lại giữ theme.
+    const sales = read("app/(tabs)/sales.tsx");
+    expect(sales).toContain('backgroundColor: "#F1F5F9"');
+    expect(sales).toContain('backgroundColor: "#0F172A"');
+    expect(sales).not.toContain('backgroundColor: "#1C2026"');
+    expect(sales).not.toContain('backgroundColor: "#101517"');
     for (const rel of [
-      "app/(tabs)/sales.tsx",
       "app/(tabs)/repairs.tsx",
       "app/(tabs)/transactions.tsx",
       "app/(tabs)/orders.tsx",

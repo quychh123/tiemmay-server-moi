@@ -16,16 +16,16 @@ import { dirname, join } from "node:path";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const salesSrc = readFileSync(join(root, "app/(tabs)/sales.tsx"), "utf8");
 
-// Luật hiển thị pill, trích đúng điều kiện trong sales.tsx (~837):
-// !isWide && cartQtyCount > 0 && mobileStep === "catalog"
+// Demo Bán nhanh 6.67" (14/12) thay pill/step cũ bằng thanh giỏ đáy
+// LUÔN hiện trên màn hẹp, kể cả giỏ trống; sheet mở phía trên thanh này.
 function pillVisible(args: { isWide: boolean; cartQtyCount: number; mobileStep: "catalog" | "cart" }): boolean {
-  return !args.isWide && args.cartQtyCount > 0 && args.mobileStep === "catalog";
+  return !args.isWide;
 }
 
 describe("V6 pill gio: luat hien/an", () => {
-  it("V6-0: pill an khi gio rong — ke ca sau khi ve danh sach", () => {
-    expect(pillVisible({ isWide: false, cartQtyCount: 0, mobileStep: "catalog" })).toBe(false);
-    expect(pillVisible({ isWide: false, cartQtyCount: 0, mobileStep: "cart" })).toBe(false);
+  it("V6-0: thanh gio demo hien ca khi gio rong", () => {
+    expect(pillVisible({ isWide: false, cartQtyCount: 0, mobileStep: "catalog" })).toBe(true);
+    expect(pillVisible({ isWide: false, cartQtyCount: 0, mobileStep: "cart" })).toBe(true);
   });
 
   it("V6-1: pill hien khi gio co mon va dang o buoc danh sach", () => {
@@ -33,8 +33,8 @@ describe("V6 pill gio: luat hien/an", () => {
     expect(pillVisible({ isWide: false, cartQtyCount: 3, mobileStep: "catalog" })).toBe(true);
   });
 
-  it("V6-2: pill khong hien khi dang o buoc gio, ke ca gio co mon", () => {
-    expect(pillVisible({ isWide: false, cartQtyCount: 1, mobileStep: "cart" })).toBe(false);
+  it("V6-2: thanh gio van o catalog khi sheet gio mo phia tren", () => {
+    expect(pillVisible({ isWide: false, cartQtyCount: 1, mobileStep: "cart" })).toBe(true);
   });
 
   it("V6-3: pill khong hien tren man rong (giao dien 2 cot)", () => {
@@ -43,10 +43,11 @@ describe("V6 pill gio: luat hien/an", () => {
 
   it("V6-4: khoa tinh — thanh gio co dinh doc cartQtyCount suy tu state cart, Xoa gio setCart([])", () => {
     expect(salesSrc).toContain("cartQtyCount = useMemo(() => cart.reduce((s, l) => s + l.qty, 0), [cart])");
-    // Đợt v2.0: pill nổi "Giỏ (n)" đã bỏ, thay bằng thanh tóm tắt giỏ CỐ
-    // ĐỊNH phía dưới — vẫn chỉ hiện khi giỏ có món (cartQtyCount > 0).
-    expect(salesSrc).toContain("!isWide && cartQtyCount > 0");
-    expect(salesSrc).toContain("styles.bottomBar");
+    // Demo 6.67": thanh giỏ đáy luôn hiện màn hẹp, không còn điều kiện
+    // cartQtyCount > 0 hay step catalog/cart.
+    expect(salesSrc).not.toContain("!isWide && cartQtyCount > 0");
+    expect(salesSrc).toContain('testID="mobile-cart-bar"');
+    expect(salesSrc).toContain("styles.mobileCartBar");
     expect(salesSrc).toContain("Xóa giỏ");
     // Nút "Xóa giỏ" gọi handleClearCart, và handleClearCart reset giỏ về
     // rỗng (O1, 11/12: kèm reset giảm giá về "Không giảm"; đợt v2.0 reset đủ).

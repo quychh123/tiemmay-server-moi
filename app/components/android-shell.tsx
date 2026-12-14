@@ -85,9 +85,9 @@ export function AndroidHeader() {
 }
 
 /**
- * Thẻ Kỳ dữ liệu CHUNG của demo Android: nằm dưới header, trên mọi tab
- * (demo đặt ngoài các pane). Dọn sót cũ 14/12: bỏ thẻ lặp từng màn
- * (Tổng quan/Sửa chữa/Giao dịch/Đơn hàng/Sổ quỹ), lọc kỳ vẫn toàn cục.
+ * Thẻ Kỳ dữ liệu CHUNG của demo Android: nằm dưới header trên các tab
+ * cần kỳ; Bán nhanh/POS ẩn thẻ này ở _layout để catalog rộng như demo.
+ * Dọn sót cũ 14/12: bỏ thẻ lặp từng màn, lọc kỳ vẫn toàn cục trong store.
  */
 export function AndroidPeriodBar() {
   const isPhone = useIsPhoneFrame();
