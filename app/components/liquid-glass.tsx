@@ -37,6 +37,7 @@ export function GlassPressable({
   disabled,
   onPressIn,
   onPressOut,
+  onLayout,
   glassVariant,
   ...props
 }: PressableProps & { glassVariant?: GlassVariant }) {
@@ -45,6 +46,7 @@ export function GlassPressable({
   const scale = useRef(new Animated.Value(1)).current;
   const shine = useRef(new Animated.Value(0)).current;
   const [showShine, setShowShine] = useState(false);
+  const [outerWidth, setOuterWidth] = useState(0);
   const animate = (pressed: boolean) => {
     if (!liquid || disabled) return;
     if (pressed) setShowShine(true);
@@ -84,6 +86,13 @@ export function GlassPressable({
   // auto-width shrink-wrap theo nội dung. Inner giữ flexShrink:1 +
   // minWidth:0 (chỉ co): bỏ shrink thì thẻ row meta dài (SKU·model·IMEI)
   // lấy min-content đẩy giá/nút ra ngoài mép phải (NO-GO checker 15/12).
+  // Bản 1245 lộ họ thứ tư (ảnh 12:54): outer ROW full-width (dòng món
+  // Bán nhanh) mà inner chỉ shrink không grow thì Yoga đo inner theo nội
+  // dung, cột tên flex:1 sập ~0, tên biến mất, stepper dồn trái. Luật
+  // cuối: inner row nhận bề rộng PX đo thật từ onLayout outer trừ
+  // padding/border — row full-width lấp đúng để cột flex:1 phân phối,
+  // nút auto-width (Xem đơn/Nhập hàng) giữ đúng bề rộng nội dung đã đo,
+  // không flexGrow/width% nên không giãn họ cũ. Outer cột: stretch ngang.
   const baseStyle = typeof style === "function" ? (style as any)({ pressed: false }) : style;
   const flat = StyleSheet.flatten(baseStyle) ?? {};
   const prominent =
@@ -91,6 +100,18 @@ export function GlassPressable({
     (glassVariant === "prominent" ||
       flat.backgroundColor === colors.primary ||
       flat.backgroundColor === "#0F766E");
+  const padH = flat.paddingHorizontal ?? flat.padding ?? 0;
+  const padLeft = flat.paddingLeft ?? padH;
+  const padRight = flat.paddingRight ?? padH;
+  // Prominent tự thêm borderWidth:1 ở outerStyle: phải trừ cả border đó,
+  // thiếu 2px thì inner rộng hơn content box, outer auto-width nở 2px mỗi
+  // vòng onLayout thành vòng lặp giãn (probe Kho/giỏ FAIL 15/12).
+  const borderEach = flat.borderWidth ?? (prominent ? 1 : 0);
+  const borderH = (flat.borderLeftWidth ?? borderEach) + (flat.borderRightWidth ?? borderEach);
+  const innerWidth =
+    flat.flexDirection === "row" && outerWidth > 0
+      ? Math.max(0, outerWidth - padLeft - padRight - borderH)
+      : undefined;
   const outerStyle = (state: any) => {
     const base = typeof style === "function" ? (style as any)(state) : style;
     return [
@@ -126,6 +147,11 @@ export function GlassPressable({
         animate(false);
         onPressOut?.(e);
       }}
+      onLayout={(e: LayoutChangeEvent) => {
+        const w = e.nativeEvent.layout.width;
+        if (w > 0 && Math.abs(w - outerWidth) > 0.5) setOuterWidth(w);
+        onLayout?.(e);
+      }}
       style={outerStyle}
     >
       {(state: any) => (
@@ -136,6 +162,7 @@ export function GlassPressable({
               alignSelf: "stretch",
               flexShrink: 1,
               minWidth: 0,
+              ...(innerWidth !== undefined ? { width: innerWidth } : null),
               flexDirection: flat.flexDirection,
               alignItems: flat.alignItems,
               justifyContent: flat.justifyContent,
