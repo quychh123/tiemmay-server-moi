@@ -380,7 +380,7 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     expect(dashNov.revenue).toBe(3_500_000);
   });
 
-  it("đợt 3 — đơn thu 2 tháng: realized chỉ tính 1 lần ở tháng thu đầu tiên; cash chia theo tháng thu thật", () => {
+  it("luật 15/12 — đơn thu 2 tháng: realized + cash gán tháng gốc đơn", () => {
     const TS_NOV15 = 1794700800000;
     const TS_DEC09 = 1796774400000;
     const o = mkOrder({
@@ -401,11 +401,11 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     const dec = { year: 2026, month: 12 as const };
     const tNov = computeRealizedRevenueTotals([o], [], cash, nov);
     expect(tNov.realizedRevenue).toBe(4_500_000); // đủ doanh thu ngay tháng thu đầu
-    expect(tNov.cashCollectedNet).toBe(2_000_000);
+    expect(tNov.cashCollectedNet).toBe(4_500_000); // thu nốt T12 vẫn gán T11
     expect(tNov.orderCount).toBe(1);
     const tDec = computeRealizedRevenueTotals([o], [], cash, dec);
-    expect(tDec.realizedRevenue).toBe(0); // không đếm trùng tháng thứ 2
-    expect(tDec.cashCollectedNet).toBe(2_500_000); // nhưng tiền thu T12 vẫn tính
+    expect(tDec.realizedRevenue).toBe(0);
+    expect(tDec.cashCollectedNet).toBe(0); // Dashboard không tính tháng thu
     expect(tDec.orderCount).toBe(0);
     const tAll = computeRealizedRevenueTotals([o], [], cash, PERIOD);
     expect(tAll.realizedRevenue).toBe(4_500_000);
@@ -527,7 +527,7 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     expect(sumRepairs).toBe(tAll.repairCount - 1); // phiếu nợ chỉ đếm ở "all"
   });
 
-  it("đợt 3 — hoàn tiền tháng sau: realized NET ghi vào tháng thu đầu tiên; cash tháng hoàn bị trừ", () => {
+  it("luật 15/12 — hoàn tiền tháng sau: realized NET + cash gán tháng gốc", () => {
     const TS_NOV15 = 1794700800000;
     const TS_DEC09 = 1796774400000;
     const o = mkOrder({
@@ -546,17 +546,17 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     const dec = { year: 2026, month: 12 as const };
     const tNov = computeRealizedRevenueTotals([o], [], cash, nov);
     expect(tNov.realizedRevenue).toBe(4_000_000); // NET 4,5tr − 500k hoàn cash
-    expect(tNov.cashCollectedNet).toBe(2_000_000);
+    expect(tNov.cashCollectedNet).toBe(1_500_000); // 2tr thu − 500k hoàn, gán T11
     const tDec = computeRealizedRevenueTotals([o], [], cash, dec);
     expect(tDec.realizedRevenue).toBe(0);
-    expect(tDec.cashCollectedNet).toBe(-500_000); // tiền hoàn ra trong T12
+    expect(tDec.cashCollectedNet).toBe(0);
     const tAll = computeRealizedRevenueTotals([o], [], cash, PERIOD);
     expect(tAll.realizedRevenue).toBe(4_000_000);
     expect(tAll.cashCollectedNet).toBe(1_500_000);
     expect(tNov.cashCollectedNet + tDec.cashCollectedNet).toBe(tAll.cashCollectedNet);
   });
 
-  it("đợt 3 — vượt thu rồi hoàn sau: cash tháng kẹp trần, tổng tháng = normalized", () => {
+  it("luật 15/12 — vượt thu rồi hoàn sau: cash kẹp trần gán tháng gốc, tổng = normalized", () => {
     const TS_NOV15 = 1794700800000;
     const TS_DEC09 = 1796774400000;
     const o = mkOrder({
@@ -573,20 +573,20 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     ];
     const nov = { year: 2026, month: 11 as const };
     const dec = { year: 2026, month: 12 as const };
-    // T11: thu 5tr nhưng kẹp trần 4,5tr (phần vượt 500k không vào cash tháng);
-    // T12: hoàn 1tr ăn phần vượt 500k trước nên cash T12 chỉ −500k.
+    // Gán tháng gốc: thu 5tr kẹp trần 4,5tr, hoàn 1tr ăn phần vượt trước
+    // → cash T11 = 4tr, T12 = 0.
     const tNov = computeRealizedRevenueTotals([o], [], cash, nov);
-    expect(tNov.cashCollectedNet).toBe(4_500_000);
+    expect(tNov.cashCollectedNet).toBe(4_000_000);
     expect(tNov.realizedRevenue).toBe(3_500_000); // NET 4,5tr − 1tr hoàn cash
     const tDec = computeRealizedRevenueTotals([o], [], cash, dec);
-    expect(tDec.cashCollectedNet).toBe(-500_000);
+    expect(tDec.cashCollectedNet).toBe(0);
     const tAll = computeRealizedRevenueTotals([o], [], cash, PERIOD);
     expect(tAll.cashCollectedNet).toBe(4_000_000); // = normalizedNetCashHeld
     expect(tAll.realizedRevenue).toBe(3_500_000);
     expect(tNov.cashCollectedNet + tDec.cashCollectedNet).toBe(tAll.cashCollectedNet);
   });
 
-  it("đợt 3 — phiếu thu 2 tháng: realized 1 lần ở tháng thu đầu; cash chia theo tháng", () => {
+  it("luật 15/12 — phiếu thu 2 tháng: realized + cash gán tháng gốc phiếu", () => {
     const t = mkTicket({ id: "t_2m", date: "2026-11-20", returnDate: "2026-11-20", price: 1_500_000 });
     const cash: CashEntry[] = [
       { id: "ct1", kind: "thu", amount: 1_000_000, method: "tien_mat", note: "", date: "2026-11-20", ticketId: "t_2m", createdAt: 1794700800000 },
@@ -596,11 +596,11 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     const dec = { year: 2026, month: 12 as const };
     const tNov = computeRealizedRevenueTotals([], [t], cash, nov);
     expect(tNov.realizedRevenue).toBe(1_500_000);
-    expect(tNov.cashCollectedNet).toBe(1_000_000);
+    expect(tNov.cashCollectedNet).toBe(1_500_000);
     expect(tNov.repairCount).toBe(1);
     const tDec = computeRealizedRevenueTotals([], [t], cash, dec);
     expect(tDec.realizedRevenue).toBe(0);
-    expect(tDec.cashCollectedNet).toBe(500_000);
+    expect(tDec.cashCollectedNet).toBe(0);
     expect(tDec.repairCount).toBe(0);
     const tAll = computeRealizedRevenueTotals([], [t], cash, PERIOD);
     expect(tAll.realizedRevenue).toBe(1_500_000);

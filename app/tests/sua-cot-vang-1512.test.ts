@@ -20,21 +20,21 @@ function block(src: string, marker: string, len = 700) {
 }
 
 describe("Sửa cột vàng máy thật 15/12", () => {
-  it("inner GlassPressable grow/stretch chỉ theo trục ngang, không width %", () => {
-    // Bản 1100 width:"100%" làm Kho giãn (xem sua-kho-gian-1512.test.ts):
-    // luật đúng là outer row -> flexGrow ngang, outer column -> stretch ngang.
+  it("inner GlassPressable không flexGrow/% , chỉ stretch ngang", () => {
+    // Luật cuối sau 1132 (Xem đơn tràn): inner không flexGrow trục nào,
+    // không width/height %; stretch ngang, cao theo nội dung.
     const inner = block(GLASS, 'testID="glass-press-inner"');
     expect(inner).not.toContain('width: "100%"');
-    expect(inner).toContain("isRow ? { flexGrow: 1, flexShrink: 1 }");
-    expect(inner).toContain('isRow ? undefined : "stretch"');
+    expect(inner).not.toContain("flexGrow");
+    expect(inner).toContain('alignSelf: "stretch"');
   });
 
   it("inner HapticTab không flexGrow, bị giới hạn trong tab button", () => {
     const inner = block(HAPTIC, 'testID="glass-nav-press-inner"', 450);
     expect(inner).not.toContain("flexGrow");
-    expect(inner).not.toContain('alignSelf: "stretch"');
-    expect(inner).toContain('width: "100%"');
-    expect(inner).toContain('height: "100%"');
+    expect(inner).not.toContain('width: "100%"');
+    expect(inner).not.toContain('height: "100%"');
+    expect(inner).toContain("flex: 1");
   });
 
   it("lens nav/segmented + scroll-edge bị clip và giới hạn chiều cao", () => {
@@ -57,8 +57,8 @@ describe("Sửa cột vàng máy thật 15/12", () => {
   it("Kho giữ nút Nhập thêm selectedBg nhưng không còn cơ chế kéo cột", () => {
     expect(INVENTORY).toContain("+ Nhập thêm");
     expect(INVENTORY).toContain("backgroundColor: colors.selectedBg");
-    // flexGrow chỉ có điều kiện theo trục ngang, không flexGrow dọc trần.
-    expect(GLASS).toContain("isRow ? { flexGrow: 1, flexShrink: 1 }");
+    // Inner không còn flexGrow trong style (chỉ còn trong comment lịch sử).
+    expect(block(GLASS, 'testID="glass-press-inner"')).not.toContain("flexGrow");
     expect(HAPTIC).not.toContain("flexGrow");
   });
 });

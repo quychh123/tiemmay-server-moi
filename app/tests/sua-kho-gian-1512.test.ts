@@ -30,12 +30,12 @@ describe("Sửa Kho giãn máy thật 15/12 bản 1100", () => {
     expect(inner).not.toContain("flexShrink: 1,\n              flexDirection");
   });
 
-  it("inner grow theo trục ngang khi outer row, stretch ngang khi outer column", () => {
+  it("inner không flexGrow trục nào, chỉ stretch ngang (luật cuối 1132)", () => {
     const inner = block(GLASS, 'testID="glass-press-inner"');
-    // flexGrow chỉ khi flexDirection row (ngang), không bao giờ dọc.
-    expect(inner).toContain("isRow ? { flexGrow: 1, flexShrink: 1 }");
-    expect(inner).toContain('isRow ? undefined : "stretch"');
-    expect(GLASS).toContain('flat.flexDirection === "row"');
+    // flexGrow ngang cũng giãn nút auto-width trên Yoga (Xem đơn tràn
+    // 11:41 bản 1132) nên bỏ hẳn; stretch ngang + cao theo nội dung.
+    expect(inner).not.toContain("flexGrow");
+    expect(inner).toContain('alignSelf: "stretch"');
   });
 
   it("Kho header giữ tiêu đề flex:1 + nút Nhập hàng primaryBtn row", () => {

@@ -75,13 +75,17 @@ export function GlassPressable({
   // hàng cha khi Pressable ngoài auto-width, nút "+ Nhập hàng" chiếm hết
   // headerRow, cột tiêu đề flex:1 bị bóp ~0, chữ quấn dọc làm header cao
   // nửa màn, tổng vốn/tìm kiếm rơi sau nav. Web CSS không lộ cả hai.
-  // Luật theo trục: outer row -> inner flexGrow NGANG (bounded theo hàng;
-  // outer auto-width không có free space nên nút shrink-wrap), outer
-  // column -> inner alignSelf stretch NGANG, cao theo nội dung. Không
-  // width % và không flexGrow dọc ở inner.
+  // Bản 1132 lại lộ họ thứ ba: inner flexGrow NGANG khi outer row làm
+  // nút auto-width "Xem đơn" giãn tràn phải, bóp info giỏ về ~0, thanh
+  // giỏ cao phủ danh sách (ảnh 11:41). Luật cuối: inner KHÔNG flexGrow
+  // bất kỳ trục nào, KHÔNG width/height %; chỉ alignSelf stretch NGANG
+  // (Pressable mặc định cột nên stretch là chiều ngang), cao theo nội
+  // dung. Outer definite/full-width vẫn lấp ngang nhờ stretch, outer
+  // auto-width shrink-wrap theo nội dung. Inner giữ flexShrink:1 +
+  // minWidth:0 (chỉ co): bỏ shrink thì thẻ row meta dài (SKU·model·IMEI)
+  // lấy min-content đẩy giá/nút ra ngoài mép phải (NO-GO checker 15/12).
   const baseStyle = typeof style === "function" ? (style as any)({ pressed: false }) : style;
   const flat = StyleSheet.flatten(baseStyle) ?? {};
-  const isRow = flat.flexDirection === "row" || flat.flexDirection === "row-reverse";
   const prominent =
     liquid &&
     (glassVariant === "prominent" ||
@@ -129,8 +133,9 @@ export function GlassPressable({
           <Animated.View
             testID="glass-press-inner"
             style={{
-              ...(isRow ? { flexGrow: 1, flexShrink: 1 } : null),
-              alignSelf: isRow ? undefined : "stretch",
+              alignSelf: "stretch",
+              flexShrink: 1,
+              minWidth: 0,
               flexDirection: flat.flexDirection,
               alignItems: flat.alignItems,
               justifyContent: flat.justifyContent,

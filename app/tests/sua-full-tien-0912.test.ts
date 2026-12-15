@@ -526,8 +526,9 @@ describe("V4 — phiếu cancelled đóng góp cashCollectedNet = retainedAmount
 
 // ================================================================ V8
 describe("V8 — Dashboard: tiền và số đếm cùng 1 tập (realized)", () => {
-  it("đơn thu 2tr T11 + 2,5tr T12: T12 cash 2,5tr nhưng orderCount 0 (doanh thu ghi T11)", () => {
+  it("luật 15/12 đơn thu 2tr T11 + 2,5tr T12: T12 cash 0, doanh thu+cash ghi tháng gốc T11", () => {
     const order = mkOrder({
+      date: "2026-11-20",
       total: 4_500_000,
       status: "paid",
       paymentEvents: [
@@ -536,10 +537,11 @@ describe("V8 — Dashboard: tiền và số đếm cùng 1 tập (realized)", ()
       ],
     });
     const rDec = computeRealizedRevenueTotals([order], [], [], { year: 2026, month: 12 });
-    expect(rDec.cashCollectedNet).toBe(2_500_000);
+    expect(rDec.cashCollectedNet).toBe(0);
     expect(rDec.orderCount).toBe(0);
     const rNov = computeRealizedRevenueTotals([order], [], [], { year: 2026, month: 11 });
     expect(rNov.realizedRevenue).toBe(4_500_000);
+    expect(rNov.cashCollectedNet).toBe(4_500_000);
     expect(rNov.orderCount).toBe(1);
   });
 });

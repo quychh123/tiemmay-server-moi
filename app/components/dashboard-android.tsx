@@ -21,7 +21,6 @@ import { useShowCost } from "@/lib/counter-mode";
 import type {
   CashbookSummary,
   DashboardSummary,
-  LowStockItem,
   OperatingFlowSummary,
 } from "@/shared/money-engine";
 import {
@@ -91,8 +90,6 @@ export interface DashboardAndroidProps {
   dash: DashboardSummary | null;
   cashbook: CashbookSummary | null;
   totals: OperatingFlowSummary["totals"] | null;
-  /** Món quản tồn sắp hết (đợt v2.0, thẻ "Món sắp hết") — tính ở index.tsx từ dataset.products. */
-  lowStockItems: LowStockItem[];
   /** Phiếu đã sửa xong chờ trả máy (status sua_xong) + tổng phiếu chưa hủy — mẫu số vòng cảnh báo. */
   waitingTicketCount: number;
   totalTicketCount: number;
@@ -108,7 +105,6 @@ export function DashboardAndroid({
   dash,
   cashbook,
   totals,
-  lowStockItems,
   waitingTicketCount,
   totalTicketCount,
   loading,
@@ -439,33 +435,6 @@ export function DashboardAndroid({
                   {(totals?.refundedTotal ?? 0) > 0 ? "Phát sinh hoàn tiền" : "Không phát sinh"}
                 </Text>
               </View>
-            </View>
-
-            {/* Món sắp hết (đợt v2.0, demo): tên + số lượng còn, bấm → Kho hàng. */}
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Món sắp hết hàng (Tồn ≤ {LOW_STOCK_THRESHOLD})</Text>
-              <Pressable onPress={() => router.push("/inventory")}>
-                <Text style={styles.sectionTag}>Mở kho</Text>
-              </Pressable>
-            </View>
-            <View style={styles.panel}>
-              {lowStockItems.length === 0 ? (
-                <Text style={styles.emptyText}>Không có món sắp hết.</Text>
-              ) : (
-                lowStockItems.map((p, idx, arr) => (
-                  <Pressable
-                    key={p.id}
-                    onPress={() => router.push("/inventory")}
-                    style={[styles.txRow, idx === arr.length - 1 && styles.txRowLast]}
-                  >
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.txTitle} numberOfLines={1}>{p.name}</Text>
-                      <Text style={styles.txSub}>Mã quản tồn · sắp hết hàng</Text>
-                    </View>
-                    <Text style={[styles.txAmt, { color: C.warn }]}>Còn {p.qty}</Text>
-                  </Pressable>
-                ))
-              )}
             </View>
 
             {/* Hoạt động gần đây */}

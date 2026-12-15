@@ -421,7 +421,7 @@ export default function InventoryScreen() {
                 onPress={() => openEdit(p)}
                 style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
               >
-                <View style={{ flex: 1, gap: 3 }}>
+                <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                   <Text style={[styles.prodName, { color: colors.foreground }]}>{p.name}</Text>
                   <Text style={[styles.prodMeta, { color: colors.muted }]}>
                     {PRODUCT_KIND_LABELS[p.kind]} · {p.sku}

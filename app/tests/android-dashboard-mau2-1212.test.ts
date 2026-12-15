@@ -125,9 +125,9 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
     expect(ANDROID_SRC).toContain("Tổng thu");
     expect(ANDROID_SRC).toContain("Chi tiền / chuyển khoản");
     expect(ANDROID_SRC).toContain("Cuối kỳ thực kết");
-    // Tình trạng hàng hóa + món sắp hết.
+    // Tình trạng hàng hóa; mục Món sắp hết hàng đã xóa theo anh 15/12.
     expect(ANDROID_SRC).toContain("Tình trạng hàng hóa");
-    expect(ANDROID_SRC).toContain("Món sắp hết hàng");
+    expect(ANDROID_SRC).not.toContain("Món sắp hết hàng");
   });
 
   it("shortcut + giao dịch mở đúng màn thật, quyền ADMIN giữ nguyên", () => {

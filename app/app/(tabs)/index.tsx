@@ -4,7 +4,7 @@ import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { DashboardAndroid } from "@/components/dashboard-android";
 import { DashboardWeb } from "@/components/dashboard-web";
 import { useStore } from "@/lib/store-provider";
-import { computeOperatingFlowSummary, lowStockItems } from "@/shared/money-engine";
+import { computeOperatingFlowSummary } from "@/shared/money-engine";
 
 export default function DashboardScreen() {
   const { dataset, loading, syncing, period, error, refreshState } = useStore();
@@ -20,12 +20,6 @@ export default function DashboardScreen() {
 
   const dash = flow?.dashboard ?? null;
   const cashbookCheck = flow?.cashbook ?? null;
-
-  // Đợt v2.0: danh sách món sắp hết cho thẻ "Món sắp hết" (cả 2 dashboard).
-  const lowStockList = useMemo(
-    () => (dataset ? lowStockItems(dataset.products) : []),
-    [dataset],
-  );
 
   // Windows màn rộng áp nguyên demo tổng hợp mới 14/12; điện thoại
   // (Android native + web hẹp) áp demo Android tổng hợp 14/12.
@@ -47,7 +41,6 @@ export default function DashboardScreen() {
         dash={dash}
         cashbook={cashbookCheck}
         totals={flow?.totals ?? null}
-        lowStockItems={lowStockList}
         waitingTicketCount={(dataset?.tickets ?? []).filter((t) => t.status === "sua_xong").length}
         totalTicketCount={(dataset?.tickets ?? []).filter((t) => t.status !== "cancelled").length}
         storeName={dataset?.storeName || "Tiệm Máy"}

@@ -2012,6 +2012,7 @@ export function orderCashCollectedInPeriod(
   order: Order,
   cash: readonly CashEntry[],
   period?: PeriodFilter,
+  attribution: "collect" | "origin" = "collect",
 ): number {
   const st = computeOrderPaymentState(order, cash);
   if (!period) return st.normalizedNetCashHeld;
@@ -2060,7 +2061,11 @@ export function orderCashCollectedInPeriod(
   // Đi bộ theo thời gian; mỗi bước kẹp số giữ ròng vào [0, adjustedTotal]:
   // thu vượt rồi hoàn sau đó thì khoản hoàn ăn phần vượt trước (không làm
   // tổng tháng lệch), và tổng mọi bước = normalizedNetCashHeld.
+  // Luật Dashboard 15/12: attribution "origin" gán mọi chuyển động tiền
+  // của đơn về tháng gốc (nợ T11 thu T12 tính T11); "collect" giữ tháng
+  // thu thật cho Sổ quỹ. Thứ tự đi bộ vẫn theo ngày thật.
   moves.sort((a, b) => (a.ymd < b.ymd ? -1 : a.ymd > b.ymd ? 1 : a.seq - b.seq));
+  if (attribution === "origin") for (const m of moves) m.ymd = origin;
   let uncapped = 0;
   let prevCapped = 0;
   let walkTotal = 0;
@@ -2099,9 +2104,21 @@ function orderRealizedRevenueInPeriod(
   realizedRevenue: number,
   cash: readonly CashEntry[],
   period?: PeriodFilter,
+  attribution: "collect" | "origin" = "origin",
 ): number {
   if (!period) return realizedRevenue;
   const first = orderFirstCollectionYmd(order, cash);
+  if (attribution === "origin") {
+    // Dashboard 15/12: doanh thu thực hiện gán tháng gốc đơn, nhưng chỉ
+    // khi đã có thu thật (hoặc legacy thu đủ không ngày thu) — nợ chưa
+    // thu đồng nào không tính vào tháng riêng lẻ.
+    const origin = orderOriginYmd(order);
+    if (!first && !orderFullyPaidWithoutCollectionDate(order, cash)) {
+      return period.month === "all" && Number(origin.slice(0, 4)) === period.year ? realizedRevenue : 0;
+    }
+    if (period.month === "all") return Number(origin.slice(0, 4)) === period.year ? realizedRevenue : 0;
+    return inPeriodYmd(origin, period) ? realizedRevenue : 0;
+  }
   if (period.month === "all") {
     const attrYear = first ? Number(first.slice(0, 4)) : Number(orderOriginYmd(order).slice(0, 4));
     return attrYear === period.year ? realizedRevenue : 0;
@@ -2169,6 +2186,7 @@ export function ticketCashCollectedInPeriod(
   cash: readonly CashEntry[],
   linkMap: Map<string, string>,
   period?: PeriodFilter,
+  attribution: "collect" | "origin" = "collect",
 ): number {
   const paidTotal = summarizeTicketPayment(ticket, orders, cash, linkMap).paidTotal;
   if (!period) return paidTotal;
@@ -2190,7 +2208,7 @@ export function ticketCashCollectedInPeriod(
       const capped = Math.min(uncapped, total);
       const d = capped - prevCapped;
       prevCapped = capped;
-      const ymd = cashRowYmd(c, origin);
+      const ymd = attribution === "origin" ? origin : cashRowYmd(c, origin);
       if (period.month === "all") {
         if (Number(ymd.slice(0, 4)) === period.year) inPeriod += d;
       } else if (inPeriodYmd(ymd, period)) {
@@ -2216,6 +2234,7 @@ export function ticketRetainedCashInPeriod(
   ticket: RepairTicket,
   cash: readonly CashEntry[],
   period?: PeriodFilter,
+  attribution: "collect" | "origin" = "collect",
 ): number {
   const total = Math.max(0, toIntVnd(ticket.price));
   const origin = ticketOriginYmd(ticket);
@@ -2229,7 +2248,7 @@ export function ticketRetainedCashInPeriod(
   let retained = 0;
   let inPeriod = 0;
   for (const c of rows) {
-    const ymd = cashRowYmd(c, origin);
+    const ymd = attribution === "origin" ? origin : cashRowYmd(c, origin);
     const before = retained;
     retained = Math.min(total, Math.max(0, retained + (c.kind === "thu" ? toIntVnd(c.amount) : -toIntVnd(c.amount))));
     const d = retained - before;
@@ -2257,7 +2276,7 @@ export function computeRealizedRevenueTotals(
   for (const o of orders) {
     const st = computeOrderPaymentState(o, cash);
     const realizedInPeriod = orderRealizedRevenueInPeriod(o, st.realizedRevenue, cash, period);
-    const cashInPeriod = orderCashCollectedInPeriod(o, cash, period);
+    const cashInPeriod = orderCashCollectedInPeriod(o, cash, period, "origin");
     realizedRevenue += realizedInPeriod;
     cashCollectedNet += cashInPeriod;
     if (realizedInPeriod > 0) orderCount++;
@@ -2268,7 +2287,7 @@ export function computeRealizedRevenueTotals(
     // tháng thu/hoàn thật; realizedRevenue vẫn 0, không đếm repairCount.
     if (t.status === "cancelled" && toIntVnd(t.price) > 0) {
       if (linkMap.has(t.id)) continue; // đã có đơn sống: tiền tính ở đơn
-      cashCollectedNet += ticketRetainedCashInPeriod(t, cash, period);
+      cashCollectedNet += ticketRetainedCashInPeriod(t, cash, period, "origin");
       continue;
     }
     if (t.status !== "da_tra" || toIntVnd(t.price) <= 0) continue;
@@ -2276,17 +2295,17 @@ export function computeRealizedRevenueTotals(
     if (linkMap.has(t.id)) continue;
     const realized = Math.max(0, toIntVnd(t.price) - toIntVnd(t.refundAmount));
     let realizedInPeriod = 0;
+    // Dashboard 15/12: gán tháng gốc phiếu (returnDate), chỉ khi đã có
+    // thu thật — nợ chưa thu đồng nào không vào tháng riêng lẻ.
+    const origin = ticketOriginYmd(t);
     if (!period) {
       realizedInPeriod = realized;
     } else if (period.month === "all") {
-      const first = ticketFirstCollectionYmd(t, cash);
-      const attrYear = first ? Number(first.slice(0, 4)) : Number(ticketOriginYmd(t).slice(0, 4));
-      if (attrYear === period.year) realizedInPeriod = realized;
-    } else {
-      const first = ticketFirstCollectionYmd(t, cash);
-      if (first && inPeriodYmd(first, period)) realizedInPeriod = realized;
+      if (Number(origin.slice(0, 4)) === period.year) realizedInPeriod = realized;
+    } else if (ticketFirstCollectionYmd(t, cash) && inPeriodYmd(origin, period)) {
+      realizedInPeriod = realized;
     }
-    const cashInPeriod = ticketCashCollectedInPeriod(t, orders, cash, linkMap, period);
+    const cashInPeriod = ticketCashCollectedInPeriod(t, orders, cash, linkMap, period, "origin");
     realizedRevenue += realizedInPeriod;
     cashCollectedNet += cashInPeriod;
     if (realizedInPeriod > 0) repairCount++;
@@ -3490,7 +3509,11 @@ export function computeDashboardSummary(
   cash: readonly CashEntry[],
   period: PeriodFilter,
 ): DashboardSummary {
-  const cb = computeCashbookSummary(orders, tickets, cash, period, "collect");
+  // Luật mới anh chốt 12:09 15/12: Dashboard doanh thu/đã thu/lời gán
+  // theo tháng GỐC đơn/phiếu (nợ T11 thu đủ 15/12 tính T11, không T12).
+  // Sổ quỹ vẫn 2 chế độ Thu thật/Theo đơn riêng; cashBalance toàn thời
+  // gian không đổi. Manual thu/chi origin = ngày ghi nên không lệch.
+  const cb = computeCashbookSummary(orders, tickets, cash, period, "order");
   // CÔNG NỢ CHƯA THU = tổng nợ còn lại TOÀN THỜI GIAN, không lọc theo kỳ.
   // Luật mới anh chủ chốt 07/12 (báo trên VC12: nợ chỉ hiện theo 1 tháng
   // mặc định, chuyển tháng là mất): thay luật cũ "Còn nợ lọc theo tháng
@@ -3546,7 +3569,7 @@ export function computeDashboardSummary(
     for (let m = 1; m <= 12; m++) {
       const key = `${period.year}-${String(m).padStart(2, "0")}`;
       const rev = businessEntries
-        .filter((e) => e.collectYmd.slice(0, 7) === key)
+        .filter((e) => e.originYmd.slice(0, 7) === key)
         .reduce((s, e) => s + e.thu, 0);
       chart.push({ label: `T${m}`, revenue: rev });
     }
@@ -3557,7 +3580,7 @@ export function computeDashboardSummary(
     for (let i = 0; i < 7; i++) {
       const key = new Date(startMs + i * DAY_MS).toISOString().slice(0, 10);
       const rev = businessEntries
-        .filter((e) => e.collectYmd === key)
+        .filter((e) => e.originYmd === key)
         .reduce((s, e) => s + e.thu, 0);
       chart.push({ label: weekLabels[i], revenue: rev });
     }
@@ -3566,7 +3589,7 @@ export function computeDashboardSummary(
     for (let d = 1; d <= daysInMonth; d++) {
       const key = `${period.year}-${String(period.month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
       const rev = businessEntries
-        .filter((e) => e.collectYmd === key)
+        .filter((e) => e.originYmd === key)
         .reduce((s, e) => s + e.thu, 0);
       chart.push({ label: String(d), revenue: rev });
     }
@@ -3839,7 +3862,7 @@ export function computeOperatingFlowSummary(
       (e) =>
         e.kind === "chi" &&
         (e.sourceType === "order_refund" || e.sourceType === "ticket_refund") &&
-        inPeriodYmd(e.collectYmd, period),
+        inPeriodYmd(e.originYmd, period),
     )
     .reduce((s, e) => s + e.chi, 0);
 

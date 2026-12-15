@@ -36,13 +36,13 @@ describe("khung Android demo 14/12", () => {
     expect(root).not.toContain('name="inventory"');
   });
 
-  it("Tổng quan demo: hero + 6 lối tắt + món sắp hết, điện thoại dùng DashboardAndroid", () => {
+  it("Tổng quan demo: hero + 6 lối tắt, không mục món sắp hết, điện thoại dùng DashboardAndroid", () => {
     const dash = read("components/dashboard-android.tsx");
     for (const label of ["Kho hàng", "Khách nợ", "Bán nhanh", "Sửa chữa", "Sổ quỹ", "Sao lưu & TK"]) {
       expect(dash).toContain(`label: "${label}"`);
     }
     expect(dash).toContain("Đi nhanh"); // Liquid Glass Demo 8 (anh chốt 22:21 14/12) thay nhãn cũ
-    expect(dash).toContain("Món sắp hết hàng (Tồn ≤");
+    expect(dash).not.toContain("Món sắp hết hàng"); // anh chốt xóa 15/12
     expect(dash).toContain("SỐ DƯ QUỸ");
     expect(dash).toContain("CÔNG NỢ CHƯA THU");
     const index = read("app/(tabs)/index.tsx");

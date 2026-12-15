@@ -30,11 +30,10 @@ export function HapticTab(props: BottomTabBarButtonProps) {
       <Animated.View
         testID="glass-nav-press-inner"
         style={{
-          width: "100%",
-          height: "100%",
-          maxWidth: "100%",
-          maxHeight: "100%",
-          flexShrink: 1,
+          // Không width/height % (họ lỗi giãn Yoga 15/12): tab button
+          // definite nên flex:1 + stretch lấp đúng ô tab.
+          flex: 1,
+          alignSelf: "stretch",
           alignItems: "center",
           justifyContent: "center",
           transform: [{ scale }],
