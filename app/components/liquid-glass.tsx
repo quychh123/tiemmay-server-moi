@@ -71,11 +71,17 @@ export function GlassPressable({
   // Máy thật 15/12 bản 0927: inner flexGrow:1 + alignSelf stretch khiến
   // Yoga native trong ScrollView kéo nút/thẻ giãn hết chiều cao còn lại
   // (nút "+ Nhập thêm" selectedBg thành cột vàng full màn, Kho trống).
-  // Web CSS không lộ vì flex-grow trong hộp auto-height không có free
-  // space. Inner tuyệt đối không flexGrow: rộng bằng content box ngoài,
-  // cao theo nội dung.
+  // Bản 1100 đổi sang width:"100%" lại giãn kiểu khác: Yoga tính % theo
+  // hàng cha khi Pressable ngoài auto-width, nút "+ Nhập hàng" chiếm hết
+  // headerRow, cột tiêu đề flex:1 bị bóp ~0, chữ quấn dọc làm header cao
+  // nửa màn, tổng vốn/tìm kiếm rơi sau nav. Web CSS không lộ cả hai.
+  // Luật theo trục: outer row -> inner flexGrow NGANG (bounded theo hàng;
+  // outer auto-width không có free space nên nút shrink-wrap), outer
+  // column -> inner alignSelf stretch NGANG, cao theo nội dung. Không
+  // width % và không flexGrow dọc ở inner.
   const baseStyle = typeof style === "function" ? (style as any)({ pressed: false }) : style;
   const flat = StyleSheet.flatten(baseStyle) ?? {};
+  const isRow = flat.flexDirection === "row" || flat.flexDirection === "row-reverse";
   const prominent =
     liquid &&
     (glassVariant === "prominent" ||
@@ -123,9 +129,8 @@ export function GlassPressable({
           <Animated.View
             testID="glass-press-inner"
             style={{
-              width: "100%",
-              maxWidth: "100%",
-              flexShrink: 1,
+              ...(isRow ? { flexGrow: 1, flexShrink: 1 } : null),
+              alignSelf: isRow ? undefined : "stretch",
               flexDirection: flat.flexDirection,
               alignItems: flat.alignItems,
               justifyContent: flat.justifyContent,

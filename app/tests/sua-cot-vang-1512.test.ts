@@ -20,14 +20,13 @@ function block(src: string, marker: string, len = 700) {
 }
 
 describe("Sửa cột vàng máy thật 15/12", () => {
-  it("inner GlassPressable không flexGrow/alignSelf stretch kéo giãn native", () => {
+  it("inner GlassPressable grow/stretch chỉ theo trục ngang, không width %", () => {
+    // Bản 1100 width:"100%" làm Kho giãn (xem sua-kho-gian-1512.test.ts):
+    // luật đúng là outer row -> flexGrow ngang, outer column -> stretch ngang.
     const inner = block(GLASS, 'testID="glass-press-inner"');
-    expect(inner).not.toContain("flexGrow");
-    expect(inner).not.toContain('alignSelf: "stretch"');
-    // Inner chỉ rộng bằng content box của Pressable ngoài, cao theo nội dung.
-    expect(inner).toContain('width: "100%"');
-    expect(inner).toContain('maxWidth: "100%"');
-    expect(inner).toContain("flexShrink: 1");
+    expect(inner).not.toContain('width: "100%"');
+    expect(inner).toContain("isRow ? { flexGrow: 1, flexShrink: 1 }");
+    expect(inner).toContain('isRow ? undefined : "stretch"');
   });
 
   it("inner HapticTab không flexGrow, bị giới hạn trong tab button", () => {
@@ -58,7 +57,8 @@ describe("Sửa cột vàng máy thật 15/12", () => {
   it("Kho giữ nút Nhập thêm selectedBg nhưng không còn cơ chế kéo cột", () => {
     expect(INVENTORY).toContain("+ Nhập thêm");
     expect(INVENTORY).toContain("backgroundColor: colors.selectedBg");
-    expect(GLASS).not.toContain("flexGrow: 1");
-    expect(HAPTIC).not.toContain("flexGrow: 1");
+    // flexGrow chỉ có điều kiện theo trục ngang, không flexGrow dọc trần.
+    expect(GLASS).toContain("isRow ? { flexGrow: 1, flexShrink: 1 }");
+    expect(HAPTIC).not.toContain("flexGrow");
   });
 });
