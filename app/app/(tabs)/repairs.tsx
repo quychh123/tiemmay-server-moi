@@ -20,7 +20,8 @@ import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { RepairsFormNative, RepairsFormFooter } from "@/components/repairs-form-native";
 import { RepairsFormWeb } from "@/components/repairs-form-web";
 import { validateTicketDraft } from "@/components/repairs-form-summary";
-import { ScreenContainer } from "@/components/screen-container";
+import { ScreenContainer, useBottomInset } from "@/components/screen-container";
+import { contentBottomPadding } from "@/lib/floating-nav";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
@@ -343,6 +344,7 @@ function TicketMoneySummary({
 
 export default function RepairsScreen() {
   const router = useRouter();
+  const bottomInset = useBottomInset();
   const baseColors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
@@ -853,6 +855,8 @@ export default function RepairsScreen() {
         contentContainerStyle={[
           styles.container,
           isWide && styles.containerWide,
+          // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
+          !isWide && { paddingBottom: contentBottomPadding(bottomInset) },
           isPhone && { paddingHorizontal: 16, paddingTop: 4 },
         ]}
       >
@@ -1893,7 +1897,7 @@ export default function RepairsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 128, gap: 10 },
+  container: { padding: 12, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 26, paddingTop: 18, paddingBottom: 48, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },

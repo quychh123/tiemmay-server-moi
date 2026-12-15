@@ -21,6 +21,7 @@ import {
   isStockTracked,
   isTempQtyKind,
   isYmd,
+  minimumCheckoutPaidAmount,
   normalizeCuongLucType,
   normalizeLegacyFullyRefundedOrders,
   normalizeOrderPaymentStatusForDataset,
@@ -1089,6 +1090,10 @@ export async function checkoutOrder(input: {
   const orderItems: OrderItem[] = [];
   let phoneSubtotal = 0;
   let otherSubtotal = 0;
+  // Fix 15/12 (giỏ trộn): tách phần được nợ (máy + phiếu) khỏi phần phải
+  // thu đủ 100% (phụ kiện/dịch vụ + dịch vụ ngoài kho) trong otherSubtotal.
+  let ticketSubtotal = 0;
+  let accessorySubtotal = 0;
 
   // 1) Kiểm tra tồn kho toàn bộ trước khi trừ (atomic)
   const needed = new Map<string, number>();
@@ -1127,7 +1132,10 @@ export async function checkoutOrder(input: {
         warrantyUntil,
       });
       if (isPhoneKind(prod.kind)) phoneSubtotal += unitPrice * qty;
-      else otherSubtotal += unitPrice * qty;
+      else {
+        otherSubtotal += unitPrice * qty;
+        accessorySubtotal += unitPrice * qty;
+      }
     } else if (req.ticketId) {
       const ticket = state.tickets.find((t) => t.id === req.ticketId);
       if (!ticket) throw new Error("Không tìm thấy phiếu sửa.");
@@ -1196,6 +1204,7 @@ export async function checkoutOrder(input: {
         paidTicketPrice: linePrice,
       });
       otherSubtotal += linePrice;
+      ticketSubtotal += linePrice;
     } else {
       const name = String(req.name || "").trim();
       const price = Math.max(0, toIntVnd(req.price));
@@ -1214,6 +1223,7 @@ export async function checkoutOrder(input: {
         color: "",
       });
       otherSubtotal += price * qty;
+      accessorySubtotal += price * qty;
     }
   }
 
@@ -1241,13 +1251,23 @@ export async function checkoutOrder(input: {
   }
   const paidNow = input.paidAmount === undefined ? total : Math.max(0, toIntVnd(input.paidAmount));
 
-  // Giỏ chỉ phụ kiện/dịch vụ (không máy, không dòng phiếu sửa): bắt buộc
-  // thanh toán đủ sau giảm giá, không ghi công nợ — chặn cả đường gọi API
-  // trực tiếp, không chỉ ẩn nút ở client. Đơn có máy HOẶC có phiếu vẫn
-  // được nợ theo luật hiện có (kể cả đường trả máy phiếu paidAmount = 0).
-  const hasTicketItem = orderItems.some((it) => it.ticketId);
-  if (phoneSubtotal <= 0 && !hasTicketItem && paidNow < total) {
-    throw new Error("Phụ kiện/dịch vụ phải thanh toán đủ sau khi giảm giá, không ghi công nợ.");
+  // Fix 15/12 (giỏ trộn 2053): phụ kiện/dịch vụ LUÔN thu đủ 100% kể cả khi
+  // giỏ trộn máy/phiếu — chỉ phần điện thoại/phiếu mới được nợ. Server là
+  // chốt cuối (chặn cả gọi API trực tiếp), client khóa cùng helper chung
+  // minimumCheckoutPaidAmount. Giỏ chỉ PK/DV giữ nguyên câu lỗi cũ; giỏ
+  // chỉ máy/phiếu tối thiểu 0 (trả máy phiếu paidAmount = 0 vẫn được nợ).
+  const minimumPaid = minimumCheckoutPaidAmount({
+    phoneSubtotal,
+    ticketSubtotal,
+    accessorySubtotal,
+    discountAmount: discount?.amount ?? 0,
+  });
+  if (paidNow < minimumPaid) {
+    throw new Error(
+      phoneSubtotal <= 0 && ticketSubtotal <= 0
+        ? "Phụ kiện/dịch vụ phải thanh toán đủ sau khi giảm giá, không ghi công nợ."
+        : `Phụ kiện/dịch vụ phải thanh toán đủ ${minimumPaid.toLocaleString("vi-VN")}đ ngay, chỉ phần điện thoại/phiếu sửa mới được ghi nợ.`,
+    );
   }
 
   // 3) Trừ tồn kho an toàn

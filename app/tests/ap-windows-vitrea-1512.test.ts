@@ -26,9 +26,9 @@ describe("Áp Windows Vitrea (anh chốt demo 15/12)", () => {
     expect(DASH).toContain("Đi nhanh");
     expect(DASH).not.toContain("24.680.000");
     expect(DASH).toContain("useShowCost");
-    expect(DASH).toContain("money(dash?.revenue)");
-    expect(DASH).toContain("dash.revenue / dash.realizedRevenue");
-    expect(DASH).not.toContain("cashCollectedNet");
+    expect(DASH).toContain("money(dash?.cashCollectedNet)"); // fix 15/12: Đã thu ròng
+    expect(DASH).toContain("dash.cashCollectedNet / dash.realizedRevenue");
+    expect(DASH).not.toMatch(/dash\?\.revenue(?![A-Za-z])/);
   });
   it("không native module mới", () => {
     for (const src of [SHELL, DASH, PROVIDER]) { expect(src).not.toContain("expo-blur"); expect(src).not.toContain("expo-linear-gradient"); }

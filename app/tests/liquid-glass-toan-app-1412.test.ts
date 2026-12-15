@@ -40,8 +40,10 @@ describe("Liquid Glass toàn app Android/màn hẹp", () => {
   });
 
   it("bottom nav cộng safe-area inset thật, nằm trên thanh hệ thống", () => {
-    expect(LAYOUT).toContain("bottom: insets.bottom + 8");
-    expect(LAYOUT).toContain("height: 60");
+    // Fix 15/12: offset nav suy từ insets.bottom thật qua helper chung
+    // (trước đây assert "+ 8" chỉ khớp tình cờ vào "+ 84" của fade).
+    expect(LAYOUT).toContain("bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP");
+    expect(LAYOUT).toContain("height: FLOATING_NAV_HEIGHT");
   });
 
   it("Bán nhanh màn hẹp hết thẻ trắng/chữ đen sót", () => {

@@ -75,7 +75,7 @@ describe("Liquid Glass — áo Demo 8 scope Dashboard, không rò", () => {
     expect(DASH).toContain("liquid-chart");
     expect(DASH).toContain("liquid-progress");
     expect(DASH).toContain("dash.chart");
-    expect(DASH).toContain("collectedProgress(dash.revenue, dash.realizedRevenue)");
+    expect(DASH).toContain("collectedProgress(dash.cashCollectedNet, dash.realizedRevenue)");
     expect(DASH).toContain("↗");
     expect(DASH).toContain("#FACC15");
     expect(DASH).toContain("onTouchMove");

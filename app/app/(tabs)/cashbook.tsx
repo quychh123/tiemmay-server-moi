@@ -14,7 +14,8 @@ import { ConfirmModal } from "@/components/confirm-modal";
 import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
-import { ScreenContainer } from "@/components/screen-container";
+import { ScreenContainer, useBottomInset } from "@/components/screen-container";
+import { contentBottomPadding } from "@/lib/floating-nav";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
@@ -150,6 +151,7 @@ function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
 
 export default function CashbookScreen() {
   const baseColors = useColors();
+  const bottomInset = useBottomInset();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
   const isPhone = useIsPhoneFrame();
@@ -272,6 +274,8 @@ export default function CashbookScreen() {
           styles.container,
           isWide && styles.containerWide,
           isPhone && { paddingHorizontal: 16, paddingTop: 4 },
+          // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
+          !isWide && { paddingBottom: contentBottomPadding(bottomInset) },
         ]}
       >
         <View style={[styles.headerRow, isPhone && { alignItems: "flex-start", gap: 10 }]}>
@@ -882,7 +886,7 @@ export default function CashbookScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 128, gap: 10 },
+  container: { padding: 12, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 26, paddingTop: 18, paddingBottom: 48, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },

@@ -160,8 +160,10 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
   const money = (v: number | undefined) => formatVnd(v ?? 0);
   const costMoney = (v: number | undefined) => (showCost ? money(v) : "—");
   const chart = dash?.chart ?? [];
+  // Fix 15/12: Đã thu = tiền giữ RÒNG (cashCollectedNet, đã trừ hoàn),
+  // không phải thu gộp chưa trừ hoàn — khớp Android + Sổ quỹ.
   const collectedPct = dash && dash.realizedRevenue > 0
-    ? Math.min(100, Math.round((dash.revenue / dash.realizedRevenue) * 1000) / 10)
+    ? Math.min(100, Math.round((dash.cashCollectedNet / dash.realizedRevenue) * 1000) / 10)
     : 0;
   const collectedLabel = `${String(collectedPct).replace(".", ",")}%`;
   const marginPct = dash && dash.realizedRevenue > 0 ? Math.round((dash.netProfit / dash.realizedRevenue) * 100) : 0;
@@ -180,7 +182,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
     {
       testID: "dashboard-cash-collected",
       icon: "banknote.fill",
-      value: money(dash?.revenue),
+      value: money(dash?.cashCollectedNet),
       label: "Đã thu trong kỳ",
       badge: collectedLabel,
       badgeBg: "rgba(74,222,128,0.85)",
@@ -207,7 +209,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
   ];
 
   const bars: Array<{ label: string; value: number; display: string; color: string; testID?: string }> = [
-    { label: "Đã thu trong kỳ", value: dash?.revenue ?? 0, display: money(dash?.revenue), color: BLUE },
+    { label: "Đã thu trong kỳ", value: dash?.cashCollectedNet ?? 0, display: money(dash?.cashCollectedNet), color: BLUE },
     ...(showCost
       ? [{ label: "Lãi ròng", value: Math.max(0, dash?.netProfit ?? 0), display: money(dash?.netProfit), color: YELLOW }]
       : []),

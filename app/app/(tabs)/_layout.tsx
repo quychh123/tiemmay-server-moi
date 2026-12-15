@@ -10,6 +10,7 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { WindowsShell, type WindowsShellActive } from "@/components/windows-main-tabs";
 import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
 import { useIsPhoneFrame } from "@/components/phone-frame";
+import { FLOATING_NAV_BOTTOM_GAP, FLOATING_NAV_HEIGHT, floatingNavTopOffset } from "@/lib/floating-nav";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -94,11 +95,11 @@ export default function TabLayout() {
           position: "absolute" as const,
           left: navSide,
           right: navSide,
-          bottom: insets.bottom + 12,
+          bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP,
           paddingTop: 7,
           paddingBottom: 7,
           paddingHorizontal: 7,
-          height: 72,
+          height: FLOATING_NAV_HEIGHT,
           borderRadius: 27,
           backgroundColor: "rgba(10,14,24,0.92)",
           borderTopWidth: 1,
@@ -242,7 +243,7 @@ export default function TabLayout() {
             style={{
               position: "absolute",
               left: navSide + 7,
-              bottom: insets.bottom + 19,
+              bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP + 7,
               width: navLensWidth,
               height: 58,
               maxHeight: 58,
@@ -254,7 +255,7 @@ export default function TabLayout() {
               transform: [{ translateX: navLensX }],
             }}
           />
-          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 84 }}>
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: floatingNavTopOffset(insets.bottom) }}>
             <ScrollEdgeFade edge="bottom" />
           </View>
         </>

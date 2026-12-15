@@ -5,7 +5,8 @@ import { useRouter } from "expo-router";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
-import { ScreenContainer } from "@/components/screen-container";
+import { ScreenContainer, useBottomInset } from "@/components/screen-container";
+import { contentBottomPadding } from "@/lib/floating-nav";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
@@ -539,6 +540,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
 
 export default function TransactionsScreen() {
   const baseColors = useColors();
+  const bottomInset = useBottomInset();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const { isAdmin, roleLoaded } = useIsAdmin();
@@ -559,6 +561,8 @@ export default function TransactionsScreen() {
           isWindows && styles.containerWindows,
           isWide && styles.containerWide,
           !isWindows && { paddingHorizontal: 16, paddingTop: 4 },
+          // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
+          !isWide && { paddingBottom: contentBottomPadding(bottomInset) },
         ]}
       >
         {/* Dọn sót cũ Android 14/12: điện thoại theo demo Giao dịch
@@ -606,7 +610,7 @@ export default function TransactionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 128, gap: 10 },
+  container: { padding: 12, gap: 10 },
   containerWindows: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48, gap: 12 },
   containerWide: { paddingHorizontal: 26, paddingTop: 18, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).

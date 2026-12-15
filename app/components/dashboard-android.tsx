@@ -22,6 +22,8 @@ import Svg, {
 } from "react-native-svg";
 import { ToastBanner } from "@/components/period-bar";
 import { collectedProgress } from "@/lib/dashboard-liquid-glass";
+import { contentBottomPadding } from "@/lib/floating-nav";
+import { useBottomInset } from "@/components/screen-container";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useShowCost } from "@/lib/counter-mode";
 import { useThemeContextOptional } from "@/lib/theme-provider";
@@ -303,7 +305,10 @@ export function DashboardAndroid({
   const ready = !loading && dash && cashbook;
   // Specular highlight chạy theo chạm trên hero (Liquid Glass), JS/RN sẵn có.
   const [specular, setSpecular] = useState({ x: 60, y: 0 });
-  const progress = dash ? collectedProgress(dash.revenue, dash.realizedRevenue) : null;
+  const bottomInset = useBottomInset();
+  // Fix 15/12: Đã thu = tiền giữ RÒNG (cashCollectedNet, đã trừ hoàn),
+  // không phải thu gộp chưa trừ hoàn — khớp Windows + Sổ quỹ.
+  const progress = dash ? collectedProgress(dash.cashCollectedNet, dash.realizedRevenue) : null;
   const progressPct = progress
     ? `${progress.percent % 1 === 0 ? progress.percent.toFixed(0) : progress.percent.toFixed(1).replace(".", ",")}%`
     : "0%";
@@ -355,7 +360,7 @@ export function DashboardAndroid({
           icon: "banknote.fill" as IconSymbolName,
           iconColor: C.goodText,
           iconBg: "rgba(52,211,153,0.16)",
-          value: dash.revenue,
+          value: dash.cashCollectedNet,
           format: formatVnd,
           sub: "Tiền thu thật trong kỳ",
         },
@@ -410,7 +415,7 @@ export function DashboardAndroid({
       <ToastBanner />
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[styles.container, { paddingBottom: contentBottomPadding(bottomInset) }]}
         refreshControl={<RefreshControl refreshing={syncing} onRefresh={refreshState} tintColor={C.accent} />}
       >
         {/* Thẻ Kỳ dữ liệu chung ở khung Android (seg Tháng/Tuần lens). */}
@@ -471,7 +476,7 @@ export function DashboardAndroid({
                   style={styles.heroValue}
                 />
                 <Text style={styles.heroSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                  Đã thu <Text style={styles.heroSubStrong}>{formatVnd(dash.revenue)}</Text>
+                  Đã thu <Text style={styles.heroSubStrong}>{formatVnd(dash.cashCollectedNet)}</Text>
                   {" · còn "}
                   {formatVnd(progress?.remaining ?? 0)}
                 </Text>
@@ -650,7 +655,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "transparent" },
   backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   scroll: { flex: 1, backgroundColor: "transparent" },
-  container: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 132, gap: 11, maxWidth: 520, width: "100%", alignSelf: "center" },
+  container: { paddingHorizontal: 16, paddingTop: 4, gap: 11, maxWidth: 520, width: "100%", alignSelf: "center" },
   centerBox: { paddingVertical: 60, alignItems: "center", gap: 10 },
   loadingText: { color: C.muted, fontSize: 14 },
   headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },

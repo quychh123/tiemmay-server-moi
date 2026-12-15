@@ -14,7 +14,8 @@ import {
 import { MoneyInput } from "@/components/money-input";
 import { ConfirmModal } from "@/components/confirm-modal";
 import { ToastBanner } from "@/components/period-bar";
-import { ScreenContainer } from "@/components/screen-container";
+import { ScreenContainer, useBottomInset } from "@/components/screen-container";
+import { contentBottomPadding } from "@/lib/floating-nav";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
@@ -125,6 +126,7 @@ function inventoryGroupKey(p: Product): InventoryGroupKey {
 
 export default function InventoryScreen() {
   const baseColors = useColors();
+  const bottomInset = useBottomInset();
   const params = useLocalSearchParams<{ action?: string }>();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
@@ -402,6 +404,8 @@ export default function InventoryScreen() {
           styles.container,
           phoneUi && styles.container50,
           isWide && styles.containerWide,
+          // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
+          !isWide && { paddingBottom: contentBottomPadding(bottomInset) },
         ]}
       >
         <View style={[styles.headerRow, phoneUi && styles.headerRow50]}>
@@ -1133,7 +1137,7 @@ export default function InventoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 128, gap: 10 },
+  container: { padding: 12, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 26, paddingTop: 18, paddingBottom: 48, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },

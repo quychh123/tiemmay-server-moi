@@ -14,7 +14,8 @@ import {
 import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
 import { MoneyInput } from "@/components/money-input";
 import { ToastBanner } from "@/components/period-bar";
-import { ScreenContainer } from "@/components/screen-container";
+import { ScreenContainer, useBottomInset } from "@/components/screen-container";
+import { contentBottomPadding } from "@/lib/floating-nav";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { WindowsShell } from "@/components/windows-main-tabs";
 import { useColors } from "@/hooks/use-colors";
@@ -47,6 +48,7 @@ type CustomerFilter = "all" | "debt" | "regular";
 
 export default function CustomersScreen() {
   const colors = useColors();
+  const bottomInset = useBottomInset();
   const router = useRouter();
   const params = useLocalSearchParams<{ action?: string }>();
   const { width } = useWindowDimensions();
@@ -230,7 +232,7 @@ export default function CustomersScreen() {
     <AndroidPeriodBar />
     <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
-      <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
+      <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide, !isWide && { paddingBottom: contentBottomPadding(bottomInset) }]}>
         <View style={styles.headerRow}>
           {!isWindows ? (
             <Pressable onPress={() => router.back()} style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.14)", backgroundColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.055)", ...(isPhone ? { borderRadius: 14 } : null) }]}>
@@ -574,7 +576,7 @@ export default function CustomersScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 128, gap: 10 },
+  container: { padding: 12, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 28, paddingTop: 22, paddingBottom: 48, gap: 16 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },

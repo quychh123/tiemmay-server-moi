@@ -590,7 +590,7 @@ describe("V9 — journal: vốn trừ món đã trả; chi hoàn đơn sống l�
     expect(chi.length).toBe(1);
     expect(chi[0].isOperatingExpense).toBe(false);
     expect(chi[0].cost).toBeNull();
-    expect(chi[0].profit).toBeNull();
+    expect(chi[0].profit).toBe(-1_000_000); // fix 15/12: hoàn một phần trừ lãi gộp
     expect(j.some((e) => e.sourceType === "manual" && e.sourceId === order.id)).toBe(false);
   });
 });

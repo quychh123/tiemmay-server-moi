@@ -22,7 +22,7 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
     expect(DASH).toContain("padding: 16");
     expect(DASH).toContain("fontSize: 35");
     expect(DASH).toContain("CountUp");
-    expect(DASH).toContain("collectedProgress(dash.revenue, dash.realizedRevenue)");
+    expect(DASH).toContain("collectedProgress(dash.cashCollectedNet, dash.realizedRevenue)");
     expect(DASH).toContain('testID="liquid-progress"');
     expect(DASH).toContain("progressAnim.interpolate");
     expect(DASH).not.toContain("expo-linear-gradient");

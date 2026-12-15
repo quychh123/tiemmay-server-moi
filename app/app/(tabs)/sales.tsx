@@ -35,6 +35,7 @@ import { SchemeColors } from "@/constants/theme";
 import { useShowCost } from "@/lib/counter-mode";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
+import { cartBarBottomOffset, floatingNavTopOffset } from "@/lib/floating-nav";
 import { newIdemKey, useStore } from "@/lib/store-provider";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import {
@@ -50,6 +51,7 @@ import {
   cuongLucTypeLabel,
   matchesSearch,
   maxCartQty,
+  minimumCheckoutPaidAmount,
   percentFromAmount,
   PRODUCT_KIND_LABELS,
   sortAccessoriesInPlace,
@@ -562,7 +564,18 @@ export default function SalesScreen() {
   );
 
   const grandTotal = Math.max(0, cartSubtotal - (discount?.amount ?? 0));
-  const effectivePaid = partialMode ? Math.min(grandTotal, paidNow) : grandTotal;
+  // Fix 15/12 (giỏ trộn): phụ kiện/dịch vụ thu đủ 100% ngay cả khi trộn
+  // máy — khóa tiền thu tối thiểu bằng helper chung với server (chốt cuối
+  // ở checkoutOrder). Giỏ bán hàng không có dòng phiếu nên ticketSubtotal 0.
+  const minimumPaid = minimumCheckoutPaidAmount({
+    phoneSubtotal,
+    ticketSubtotal: 0,
+    accessorySubtotal: otherSubtotal,
+    discountAmount: discount?.amount ?? 0,
+  });
+  const effectivePaid = partialMode
+    ? Math.min(grandTotal, Math.max(minimumPaid, paidNow))
+    : grandTotal;
   const remainingDebt = Math.max(0, grandTotal - effectivePaid);
   // Đợt v2.0 (Bán nhanh): tiền khách đưa — chưa sửa thì mặc định đúng tiền
   // (grandTotal); chỉ tính tiền thối khi trả tiền mặt đủ, không trả một phần.
@@ -765,6 +778,12 @@ export default function SalesScreen() {
     // không ghi đơn.
     if (method === "tien_mat" && !partialMode && cashGiven < grandTotal) {
       const message = `Tiền khách đưa chưa đủ — còn thiếu ${formatVnd(grandTotal - cashGiven)}.`;
+      setCheckoutError(message);
+      notify("error", message);
+      return;
+    }
+    if (partialMode && paidNow < minimumPaid) {
+      const message = `Phụ kiện/dịch vụ phải thanh toán đủ ${formatVnd(minimumPaid)} ngay, chỉ phần điện thoại mới được ghi nợ.`;
       setCheckoutError(message);
       notify("error", message);
       return;
@@ -1382,7 +1401,7 @@ export default function SalesScreen() {
             <Pressable
               onPress={() => {
                 setPartialMode((v) => !v);
-                if (!partialMode) setPaidNow(Math.round(grandTotal / 2));
+                if (!partialMode) setPaidNow(Math.max(minimumPaid, Math.round(grandTotal / 2)));
               }}
               style={[
                 styles.toggleRow,
@@ -1408,7 +1427,11 @@ export default function SalesScreen() {
                 label="Số tiền khách trả hôm nay"
                 value={paidNow}
                 onChangeValue={setPaidNow}
-                helperText={`Còn nợ ghi sổ: ${formatVnd(remainingDebt)}`}
+                helperText={
+                  minimumPaid > 0
+                    ? `Thu tối thiểu ${formatVnd(minimumPaid)} (phụ kiện/dịch vụ thu đủ) · Còn nợ ghi sổ: ${formatVnd(remainingDebt)}`
+                    : `Còn nợ ghi sổ: ${formatVnd(remainingDebt)}`
+                }
               />
               <TextInput
                 value={dueDate}
@@ -1720,8 +1743,14 @@ export default function SalesScreen() {
         // Checker 15/12: catalog dừng trên nav nổi (không chữ nhóm nào
         // nằm dưới nav/cart pill ở trạng thái nghỉ; paddingBottom 188
         // để cuộn clear khi cart pill hiện).
-        style={demo50 ? { marginBottom: bottomInset + 84 } : undefined}
-        contentContainerStyle={[styles.mobileCatalogContent, demo50 && styles.mobileCatalogContent50]}
+        style={demo50 ? { marginBottom: floatingNavTopOffset(bottomInset) } : undefined}
+        contentContainerStyle={[
+          styles.mobileCatalogContent,
+          demo50 && styles.mobileCatalogContent50,
+          // Fix 15/12: padding đáy theo inset thật — catalog không demo50
+          // phải cuộn clear khỏi cart pill (đáy inset+92, cao 72) + nav.
+          { paddingBottom: demo50 ? 188 : bottomInset + 176 },
+        ]}
       >
         {mobileCatalog.groups.length === 0 ? (
           <View style={[styles.mobileEmptyCard, demo50 && styles.mobileEmptyCard50]}>
@@ -1779,7 +1808,7 @@ export default function SalesScreen() {
       <GlassMaterialize
         key={`cart-${cartQtyCount}`}
         testID="mobile-cart-bar"
-        style={[styles.mobileCartBar, demo50 && styles.mobileCartBar50, { bottom: bottomInset + 76 }]}
+        style={[styles.mobileCartBar, demo50 && styles.mobileCartBar50, { bottom: cartBarBottomOffset(bottomInset) }]}
       >
         <Pressable
           testID="mobile-cart-open"
@@ -2304,7 +2333,7 @@ export default function SalesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 128, gap: 10 },
+  container: { padding: 12, gap: 10 },
   containerWide: { maxWidth: 1440, width: "100%", alignSelf: "center", paddingHorizontal: 26, paddingTop: 18, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },
