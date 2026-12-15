@@ -4,6 +4,7 @@ import React from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
 import { CounterModeToggle } from "@/components/counter-mode-toggle";
+import { ChangePinCard } from "@/components/change-pin-card";
 import { useAuthSession } from "@/components/internal-auth-gate";
 import { ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
@@ -28,7 +29,7 @@ import { useIsPhoneFrame } from "@/components/phone-frame";
  */
 export default function SystemScreen() {
   const colors = useColors();
-  const { glassDensity, setGlassDensity } = useThemeContext();
+  const { glassDensity, setGlassDensity, reducedMotion, setReducedMotion } = useThemeContext();
   const isPhone = useIsPhoneFrame();
   const router = useRouter();
   const { isAdmin, roleLoaded } = useIsAdmin();
@@ -155,6 +156,22 @@ export default function SystemScreen() {
                 />
               </View>
             ) : null}
+
+            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: "column", alignItems: "stretch" }]}>
+              <Text style={[styles.cardTitle, { color: colors.foreground }]}>Giảm chuyển động</Text>
+              <Text style={[styles.cardSub, { color: colors.muted }]}>Hạn chế trượt/nảy khi chuyển tab</Text>
+              <GlassSegmented
+                testID="reduced-motion-segmented"
+                value={reducedMotion ? "on" : "off"}
+                onChange={(key) => setReducedMotion(key === "on")}
+                options={[
+                  { key: "off", label: "Đầy đủ", testID: "reduced-motion-off" },
+                  { key: "on", label: "Giảm", testID: "reduced-motion-on" },
+                ]}
+              />
+            </View>
+
+            <ChangePinCard />
 
             {visibleItems.map((item) => (
               <Pressable

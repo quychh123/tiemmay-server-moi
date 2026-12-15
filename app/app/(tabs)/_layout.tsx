@@ -58,13 +58,37 @@ export default function TabLayout() {
             : "dashboard";
   const hideAdminTab = roleLoaded && !isAdmin;
   const windowsAdmin = Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin;
+  // SALES màn rộng (checker 15/12): bar đáy full-width + khối vàng active
+  // 476px chồng cảm giác lên Bán nhanh. Giữ quyền 3 tab SALES nhưng thu
+  // thành pill kính giữa màn, nằm trong flow (không absolute) nên không
+  // chồng catalog/cart, active chỉ tint vàng như nav Android.
+  const windowsSales = Platform.OS === "web" && width >= 700 && roleLoaded && !isAdmin;
   const isPhone = useIsPhoneFrame();
   // Liquid Glass toàn app Android (anh ra lệnh 23:05 14/12): nav pill
   // nổi lens vàng MỌI tab điện thoại; Windows rộng giữ sidebar Coban.
   const liquid = isPhone && !windowsAdmin;
   const tabBarStyle = windowsAdmin
     ? { ...baseTabBarStyle, display: "none" as const }
-    : liquid
+    : windowsSales
+      ? {
+          alignSelf: "center" as const,
+          width: Math.min(520, width - 32),
+          marginBottom: 12,
+          paddingTop: 5,
+          paddingBottom: 5,
+          height: 60,
+          borderRadius: 999,
+          backgroundColor: "rgba(47,55,66,0.92)",
+          borderTopWidth: 1,
+          borderWidth: 1,
+          borderColor: "rgba(255,255,255,0.34)",
+          shadowColor: "#000000",
+          shadowOffset: { width: 0, height: 14 },
+          shadowOpacity: 0.34,
+          shadowRadius: 24,
+          elevation: 12,
+        }
+      : liquid
       ? {
           position: "absolute" as const,
           left: 12,
@@ -105,11 +129,11 @@ export default function TabLayout() {
       {liquid ? <ScrollEdgeFade edge="top" /> : null}
       <Tabs
         screenOptions={{
-        tabBarActiveTintColor: liquid ? "#FACC15" : colors.primary,
+        tabBarActiveTintColor: liquid || windowsSales ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
-        tabBarActiveBackgroundColor: liquid ? "transparent" : colors.selectedBg,
-        tabBarItemStyle: { borderRadius: liquid ? 999 : 12, marginHorizontal: liquid ? 0 : 2 },
-        tabBarInactiveTintColor: liquid ? "rgba(255,255,255,0.72)" : colors.muted,
+        tabBarActiveBackgroundColor: liquid || windowsSales ? "transparent" : colors.selectedBg,
+        tabBarItemStyle: { borderRadius: liquid || windowsSales ? 999 : 12, marginHorizontal: liquid || windowsSales ? 0 : 2 },
+        tabBarInactiveTintColor: liquid || windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
         headerShown: false,
         // lazy: false — nạp sẵn cả 5 tab ngay khi vào app. Mặc định lazy
         // (chỉ mount tab khi bấm lần đầu) khiến lần bấm đầu phải tải chunk
@@ -120,9 +144,12 @@ export default function TabLayout() {
         lazy: false,
         tabBarButton: HapticTab,
         tabBarLabelStyle: {
-          fontSize: liquid ? 9.5 : 11,
+          fontSize: liquid ? 9.5 : windowsSales ? 10.5 : 11,
+          // lineHeight tường minh: thiếu nó nhãn nav pill bị cắt dọc
+          // (đo thật h=8px, soi mắt chỉ thấy chấm dưới icon 15/12).
+          lineHeight: liquid ? 12 : windowsSales ? 13 : 14,
           fontWeight: "700",
-          marginTop: 2,
+          marginTop: 1,
         },
         tabBarStyle,
       }}

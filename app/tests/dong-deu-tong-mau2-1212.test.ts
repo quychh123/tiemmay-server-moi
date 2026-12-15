@@ -100,8 +100,8 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
     expect(THEME_CONFIG_SRC).toContain("module.exports = { themeColors }");
   });
 
-  it("ThemeProvider chọn Liquid cho điện thoại/màn hẹp, Coban màn rộng", () => {
-    expect(THEME_PROVIDER_SRC).toContain('Platform.OS !== "web" || width < 700');
+  it("ThemeProvider Liquid điện thoại/màn hẹp + Vitrea Windows rộng", () => {
+    expect(THEME_PROVIDER_SRC).toContain('? "light" : "dark"');
     expect(THEME_PROVIDER_SRC).not.toContain("useSystemColorScheme");
     expect(THEME_PROVIDER_SRC).not.toContain("systemScheme");
     // Vẫn giữ setColorScheme cho theme-lab (dev); applyScheme vẫn set
@@ -111,8 +111,8 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
     expect(THEME_PROVIDER_SRC).toContain('root.dataset.theme = scheme');
   });
 
-  it("hook web: hẹp dark Liquid, rộng light Coban", () => {
-    expect(COLOR_SCHEME_WEB_SRC).toContain("width < 700");
+  it("hook web: dark Liquid/Vitrea mọi khổ", () => {
+    expect(COLOR_SCHEME_WEB_SRC).toContain("hydrated ? \"dark\"");
     expect(COLOR_SCHEME_WEB_SRC).toContain('"dark"');
     expect(COLOR_SCHEME_WEB_SRC).not.toContain("useRNColorScheme");
     expect(COLOR_SCHEME_WEB_SRC).not.toContain("useSystemColorScheme");
@@ -182,8 +182,8 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
 
   it("tab bar theo theme (nền surface sáng, tab chọn coban, tab thường mờ)", () => {
     // Tab thường theo theme; riêng route Tổng quan Liquid Glass tint vàng.
-    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? "#FACC15" : colors.primary');
-    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? "rgba(255,255,255,0.72)" : colors.muted');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid || windowsSales ? "#FACC15" : colors.primary');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid || windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
     expect(TAB_LAYOUT_SRC).toContain("backgroundColor: colors.surface");
     expect(TAB_LAYOUT_SRC).toContain("borderTopColor: colors.border");
   });

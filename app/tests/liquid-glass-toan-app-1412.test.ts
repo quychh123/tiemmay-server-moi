@@ -17,7 +17,7 @@ const DASH = read("components/dashboard-android.tsx");
 const SALES = read("app/(tabs)/sales.tsx");
 
 describe("Liquid Glass toàn app Android/màn hẹp", () => {
-  it("palette dark là Liquid Glass, light giữ Sáng Coban cho Windows rộng", () => {
+  it("palette dark Liquid/Vitrea, light Coban dự phòng", () => {
     expect(THEME).toContain('background: "transparent"');
     expect(THEME).toContain('surface: "rgba(255,255,255,0.13)"');
     expect(THEME).toContain('foreground: "#FFFFFF"');
@@ -26,9 +26,9 @@ describe("Liquid Glass toàn app Android/màn hẹp", () => {
     expect(THEME).toContain("light: cobalt");
   });
 
-  it("provider + hook web chọn Liquid cho điện thoại/màn hẹp, Coban cho màn rộng", () => {
-    expect(PROVIDER).toContain('Platform.OS !== "web" || width < 700');
-    expect(WEB_SCHEME).toContain("width < 700");
+  it("provider + hook web dark Liquid/Vitrea", () => {
+    expect(PROVIDER).toContain('? "light" : "dark"');
+    expect(WEB_SCHEME).toContain("hydrated ? \"dark\"");
     expect(WEB_SCHEME).toContain('"dark"');
   });
 
@@ -103,7 +103,7 @@ describe("Sửa NO-GO checker: modal đặc + hydration + backdrop", () => {
     expect(PROVIDER).toContain("hydrated");
     expect(PROVIDER).toContain('Platform.OS === "web" && !hydrated ? "light"');
     expect(WEB_SCHEME).toContain("hydrated");
-    expect(WEB_SCHEME).toContain('return hydrated && width < 700 ? "dark" : "light"');
+    expect(WEB_SCHEME).toContain('return hydrated ? "dark" : "light"');
     expect(read("app/_layout.tsx")).toContain("hydrated");
   });
   it("N1: backdrop bọc overflow hidden, không tràn ngang tài liệu", () => {

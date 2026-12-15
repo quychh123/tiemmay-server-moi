@@ -1,7 +1,10 @@
 import { useRouter } from "expo-router";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
-import React, { useEffect, useMemo, useState } from "react";
-import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
+import { useThemeContextOptional } from "@/lib/theme-provider";
+import { GlobalSearchTasks } from "@/components/global-search-tasks";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
@@ -147,11 +150,27 @@ function WindowsPeriodFilter() {
   );
 }
 
+const NAV_ITEMS: Array<{ key: Exclude<WindowsShellActive, null>; label: string; short: string; route: string; icon: IconSymbolName }> = [
+  { key: "dashboard", label: "Dashboard tài chính", short: "Dashboard", route: "/(tabs)", icon: "house.fill" },
+  { key: "giaodich", label: "Giao dịch (Đơn & Quỹ)", short: "Giao dịch", route: "/(tabs)/transactions", icon: "doc.text.fill" },
+  { key: "kho", label: "Kho hàng", short: "Kho", route: "/inventory", icon: "shippingbox.fill" },
+  { key: "khach", label: "Khách hàng & Công nợ", short: "Khách nợ", route: "/customers", icon: "person.2.fill" },
+  { key: "suachua", label: "Sửa chữa & Phiếu", short: "Sửa chữa", route: "/(tabs)/repairs", icon: "wrench.and.screwdriver.fill" },
+  { key: "saoluu", label: "Sao lưu & Khôi phục", short: "Sao lưu", route: "/backup", icon: "externaldrive.fill" },
+  { key: "taikhoan", label: "Tài khoản & Phân quyền", short: "Tài khoản", route: "/accounts", icon: "gearshape.fill" },
+];
+
+function systemReducedMotion() {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    : false;
+}
+
 /**
- * Khung Windows áp nguyên demo tổng hợp mới 14/12: sidebar 7 mục / 3 nhóm
- * + thẻ ADMIN dưới sidebar + thẻ lọc kỳ trên nội dung. Không thanh trên,
- * không tab nhanh, không nút hành động theo tab của bản 1356.
- * Chỉ web màn rộng + ADMIN; SALES/Android giữ điều hướng hiện tại.
+ * Khung Windows Vitrea (anh chốt demo 15/12): kính tối, top pill nav 7 mục
+ * lens trượt morphing, rail icon trái lens trượt, chuyển cảnh theo hướng,
+ * tìm kiếm thật + Tạo đơn + Kính trong/đặc. Chỉ web màn rộng + ADMIN;
+ * SALES/Android hẹp giữ điều hướng hiện tại.
  */
 export function WindowsShell({
   active,
@@ -167,6 +186,15 @@ export function WindowsShell({
   const { width } = useWindowDimensions();
   const { isAdmin, roleLoaded } = useIsAdmin();
   const { dataset, period, cashbookMode } = useStore();
+  const theme = useThemeContextOptional();
+  const layouts = useRef<Record<string, { x: number; w: number }>>({});
+  const lensX = useRef(new Animated.Value(0)).current;
+  const lensW = useRef(new Animated.Value(0)).current;
+  const railY = useRef(new Animated.Value(0)).current;
+  const enter = useRef(new Animated.Value(0)).current;
+  const prevIndex = useRef(0);
+  const activeIndex = Math.max(0, NAV_ITEMS.findIndex((i) => i.key === active));
+  const direction = activeIndex >= prevIndex.current ? 1 : -1;
 
   const counts = useMemo(() => {
     if (!dataset) return { giaoDich: 0, kho: 0, khach: 0, suaChua: 0 };
@@ -178,123 +206,211 @@ export function WindowsShell({
       suaChua: dataset.tickets.length,
     };
   }, [cashbookMode, dataset, period]);
+  const badges: Record<string, string> = {
+    dashboard: "Tổng",
+    giaodich: String(counts.giaoDich),
+    kho: String(counts.kho),
+    khach: String(counts.khach),
+    suachua: String(counts.suaChua),
+  };
+
+  const moveLens = useCallback(() => {
+    const item = NAV_ITEMS[activeIndex];
+    const box = item ? layouts.current[item.key] : undefined;
+    if (!box) return;
+    const cfg = { useNativeDriver: false, speed: 22, bounciness: 6 } as const;
+    if (systemReducedMotion() || theme?.reducedMotion) {
+      lensX.setValue(box.x); lensW.setValue(box.w); railY.setValue(activeIndex * 46);
+      return;
+    }
+    Animated.spring(lensX, { toValue: box.x, ...cfg }).start();
+    Animated.spring(lensW, { toValue: box.w, ...cfg }).start();
+    Animated.spring(railY, { toValue: activeIndex * 46, useNativeDriver: true, speed: 22, bounciness: 6 }).start();
+  }, [activeIndex, lensW, lensX, railY]);
+
+  useEffect(() => { moveLens(); }, [moveLens, width]);
+  useEffect(() => {
+    enter.setValue(systemReducedMotion() || theme?.reducedMotion ? 1 : 0);
+    if (!systemReducedMotion() && !theme?.reducedMotion) {
+      Animated.timing(enter, { toValue: 1, duration: 420, useNativeDriver: true }).start();
+    }
+    prevIndex.current = activeIndex;
+  }, [active, activeIndex, enter]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        document.querySelector<HTMLElement>('[data-testid="global-search-open"]')?.click();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
 
   if (Platform.OS !== "web" || width < 700 || !roleLoaded || !isAdmin) {
     return <>{children}</>;
   }
 
-  const groups: Array<{
-    title: string;
-    items: Array<{ key: Exclude<WindowsShellActive, null>; label: string; route: string; badge?: string }>;
-  }> = [
-    {
-      title: "Tổng quan",
-      items: [
-        { key: "dashboard", label: "Dashboard tài chính", route: "/(tabs)", badge: "Tổng" },
-        { key: "giaodich", label: "Giao dịch (Đơn & Quỹ)", route: "/(tabs)/transactions", badge: String(counts.giaoDich) },
-      ],
-    },
-    {
-      title: "Quản lý cửa hàng",
-      items: [
-        { key: "kho", label: "Kho hàng", route: "/inventory", badge: String(counts.kho) },
-        { key: "khach", label: "Khách hàng & Công nợ", route: "/customers", badge: String(counts.khach) },
-        { key: "suachua", label: "Sửa chữa & Phiếu", route: "/(tabs)/repairs", badge: String(counts.suaChua) },
-      ],
-    },
-    {
-      title: "Hệ thống",
-      items: [
-        { key: "saoluu", label: "Sao lưu & Khôi phục", route: "/backup" },
-        { key: "taikhoan", label: "Tài khoản & Phân quyền", route: "/accounts" },
-      ],
-    },
-  ];
+  const go = (route: string) => { router.push(route as never); };
+  // Co giãn top pill (checker 15/12: 1440 nhãn cắt "Giao d…/K…/Khách…"
+  // vì navItem/Text shrink trong khi phải còn ~210px trống): nhãn +
+  // badge không shrink, brand/actions gọn dần theo bề rộng để 7 nhãn
+  // đọc đủ ở 1440/1920, lens vẫn đo onLayout từng nút nên khớp.
+  const compact = width < 1600;
+  const narrow = width < 1250;
 
   return (
-    <View testID="windows-shell" style={[styles.shell, { backgroundColor: colors.background }]}>
-      <View testID="windows-sidebar" style={[styles.sidebar, { backgroundColor: colors.surface, borderRightColor: colors.border }]}>
-        <ScrollView contentContainerStyle={styles.sidebarContent}>
-          {groups.map((g) => (
-            <View key={g.title}>
-              <Text style={[styles.groupTitle, { color: colors.muted }]}>{g.title}</Text>
-              {g.items.map((item) => {
-                const selected = active === item.key;
-                return (
-                  <Pressable
-                    key={item.key}
-                    testID={`windows-side-${item.key}`}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => router.push(item.route as never)}
-                    style={[
-                      styles.sideItem,
-                      selected
-                        ? { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder }
-                        : { backgroundColor: "transparent", borderColor: "transparent" },
-                    ]}
-                  >
-                    <Text numberOfLines={1} style={[styles.sideLabel, { color: selected ? colors.primary : colors.foreground }]}>
-                      {item.label}
-                    </Text>
-                    {item.badge ? (
-                      <Text
-                        style={[
-                          styles.sideBadge,
-                          {
-                            color: selected ? colors.primary : colors.muted,
-                            backgroundColor: selected ? colors.surface : colors.surface2,
-                            borderColor: colors.border,
-                          },
-                        ]}
-                      >
-                        {item.badge}
-                      </Text>
-                    ) : null}
-                  </Pressable>
-                );
-              })}
+    <View testID="windows-shell" style={styles.shell}>
+      <View style={[styles.topBar, compact && { gap: 10 }]}>
+        <View style={[styles.brand, compact && { paddingHorizontal: 10, gap: 8 }, { backgroundColor: colors.glassClear, borderColor: colors.border }]}>
+          <View style={styles.brandMark}><Text style={styles.brandMarkText}>TM</Text></View>
+          {narrow ? null : (
+            <View>
+              <Text style={[styles.brandTitle, { color: colors.foreground }]}>Tiệm Máy</Text>
+              {compact ? null : (
+                <Text style={[styles.brandSub, { color: colors.muted }]}>Quản trị viên: ADMIN · Ổn định</Text>
+              )}
             </View>
-          ))}
-        </ScrollView>
-        <View style={[styles.adminCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.adminRow}>
-            <Text style={[styles.adminTitle, { color: colors.foreground }]}>Quản trị viên: ADMIN</Text>
-            <Text style={[styles.okBadge, { color: colors.success, backgroundColor: colors.successSoft, borderColor: colors.success }]}>
-              Ổn định
-            </Text>
-          </View>
-          <Text style={[styles.adminSub, { color: colors.muted }]}>Dữ liệu thật từ máy chủ cửa hàng</Text>
+          )}
+        </View>
+        <View testID="windows-top-nav" style={[styles.topNav, { backgroundColor: colors.glassClear, borderColor: colors.border }]}>
+          <Animated.View
+            pointerEvents="none"
+            testID="windows-nav-lens"
+            style={[styles.navLens, { width: lensW, transform: [{ translateX: lensX }] }]}
+          />
+          {NAV_ITEMS.map((item) => {
+            const selected = active === item.key;
+            return (
+              <Pressable
+                key={item.key}
+                testID={`windows-side-${item.key}`}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
+                accessibilityState={{ selected }}
+                onLayout={(e) => {
+                  layouts.current[item.key] = { x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width };
+                  if (selected) moveLens();
+                }}
+                onPress={() => go(item.route)}
+                style={[styles.navItem, compact && { paddingHorizontal: 8, gap: 4 }]}
+              >
+                <IconSymbol name={item.icon} size={15} color={selected ? "#FFFFFF" : colors.muted} />
+                <Text numberOfLines={1} style={[styles.navLabel, compact && { fontSize: 12 }, { color: selected ? "#FFFFFF" : colors.muted }]}>
+                  {item.short}
+                </Text>
+                {!narrow && badges[item.key] ? (
+                  <Text style={[styles.navBadge, { color: selected ? "#FFFFFF" : colors.muted }]}>{badges[item.key]}</Text>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={styles.topActions}>
+          <GlobalSearchTasks />
+          <Pressable
+            testID="windows-create-order"
+            accessibilityRole="button"
+            accessibilityLabel="Tạo đơn Bán nhanh"
+            onPress={() => go("/(tabs)/sales")}
+            style={[styles.createBtn, compact && { paddingHorizontal: 11 }, { backgroundColor: colors.glassProminent }]}
+          >
+            <IconSymbol name="plus" size={15} color="#1C1917" />
+            <Text style={styles.createText}>Tạo đơn</Text>
+          </Pressable>
+          {theme && !narrow ? (
+            <Pressable
+              testID="windows-glass-density"
+              accessibilityRole="button"
+              accessibilityLabel={theme.glassDensity === "clear" ? "Kính trong, bấm để đổi Kính đặc" : "Kính đặc, bấm để đổi Kính trong"}
+              onPress={() => theme.setGlassDensity(theme.glassDensity === "clear" ? "regular" : "clear")}
+              style={[styles.densityBtn, compact && { paddingHorizontal: 10 }, { backgroundColor: colors.glassClear, borderColor: colors.border }]}
+            >
+              <Text style={[styles.densityText, { color: colors.foreground }]}>
+                {theme.glassDensity === "clear" ? "Kính trong" : "Kính đặc"}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
-      <View style={styles.main}>
-        {showPeriod ? (
-          <View style={styles.periodWrap}>
-            <WindowsPeriodFilter />
-          </View>
-        ) : null}
-        <View style={{ flex: 1, minHeight: 0 }}>{children}</View>
+      <View style={styles.body}>
+        <View testID="windows-rail" style={[styles.rail, { backgroundColor: colors.glassClear, borderColor: colors.border }]}>
+          <Animated.View
+            pointerEvents="none"
+            testID="windows-rail-lens"
+            style={[styles.railLens, { transform: [{ translateY: railY }] }]}
+          />
+          {NAV_ITEMS.map((item) => (
+            <Pressable
+              key={item.key}
+              testID={`windows-rail-${item.key}`}
+              accessibilityRole="button"
+              accessibilityLabel={item.label}
+              accessibilityState={{ selected: active === item.key }}
+              onPress={() => go(item.route)}
+              style={styles.railItem}
+            >
+              <IconSymbol name={item.icon} size={17} color={active === item.key ? "#FFFFFF" : colors.muted} />
+            </Pressable>
+          ))}
+        </View>
+        <View style={styles.main}>
+          {showPeriod ? (
+            <View style={styles.periodWrap}>
+              <WindowsPeriodFilter />
+            </View>
+          ) : null}
+          <Animated.View
+            key={active ?? "none"}
+            style={{
+              flex: 1, minHeight: 0,
+              opacity: enter,
+              transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [direction * 56, 0] }) }],
+            }}
+          >
+            {children}
+          </Animated.View>
+        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  shell: { flex: 1, flexDirection: "row", minHeight: 0 },
-  sidebar: { width: 242, flexShrink: 0, borderRightWidth: 1, padding: 12, justifyContent: "space-between", gap: 12 },
-  sidebarContent: { paddingBottom: 8 },
-  groupTitle: { fontSize: 10.5, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.5, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 5 },
-  sideItem: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 11, borderWidth: 1, marginBottom: 3 },
-  sideLabel: { fontSize: 13, fontWeight: "600", flex: 1 },
-  sideBadge: { fontSize: 10, fontWeight: "800", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, borderWidth: 1, overflow: "hidden", fontVariant: ["tabular-nums"] },
-  adminCard: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 10, gap: 3 },
-  adminRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  adminTitle: { fontSize: 12, fontWeight: "700" },
-  okBadge: { fontSize: 10, fontWeight: "800", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, borderWidth: 1, overflow: "hidden" },
-  adminSub: { fontSize: 12 },
-  main: { flex: 1, minWidth: 0, minHeight: 0 },
-  periodWrap: { paddingHorizontal: 22, paddingTop: 18 },
-  periodCard: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, gap: 10 },
+  shell: { flex: 1, minHeight: 0, paddingHorizontal: 18, paddingTop: 14, gap: 12, backgroundColor: "#2F3742", overflow: "hidden" },
+  topBar: { flexDirection: "row", alignItems: "center", gap: 14, zIndex: 30 },
+  brand: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, flexShrink: 0 },
+  brandMark: { width: 34, height: 34, borderRadius: 999, backgroundColor: "rgba(147,197,253,0.85)", alignItems: "center", justifyContent: "center" },
+  brandMarkText: { fontSize: 12, fontWeight: "900", color: "#0F172A" },
+  brandTitle: { fontSize: 15, fontWeight: "800" },
+  brandSub: { fontSize: 10.5 },
+  topNav: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 999, padding: 5, position: "relative", overflow: "hidden", flexShrink: 1 },
+  navLens: { position: "absolute", top: 5, bottom: 5, left: 0, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.16)", borderWidth: 1, borderColor: "rgba(255,255,255,0.34)" },
+  navItem: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 999, flexShrink: 0 },
+  navLabel: { fontSize: 12.5, fontWeight: "700", flexShrink: 0 },
+  navBadge: { fontSize: 10, fontWeight: "800", fontVariant: ["tabular-nums"], flexShrink: 0 },
+  topActions: { flexDirection: "row", alignItems: "center", gap: 8, marginLeft: "auto", flexShrink: 0 },
+  searchBox: { flexDirection: "row", alignItems: "center", gap: 7, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, height: 38, width: 170 },
+  searchInput: { flex: 1, fontSize: 12.5, outlineStyle: "none" } as never,
+  createBtn: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 999, paddingHorizontal: 14, height: 38 },
+  createText: { fontSize: 13, fontWeight: "800", color: "#1C1917" },
+  densityBtn: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, height: 38, justifyContent: "center" },
+  densityText: { fontSize: 12, fontWeight: "700" },
+  searchResults: { position: "absolute", top: 48, right: 150, width: 340, borderWidth: 1, borderRadius: 16, padding: 8, zIndex: 40 },
+  searchRow: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10 },
+  searchTitle: { fontSize: 13, fontWeight: "700" },
+  searchSub: { fontSize: 11.5 },
+  searchEmpty: { fontSize: 12.5, padding: 10 },
+  body: { flex: 1, minHeight: 0, flexDirection: "row", gap: 14 },
+  rail: { width: 52, borderWidth: 1, borderRadius: 999, paddingVertical: 8, alignItems: "center", position: "relative", alignSelf: "flex-start" },
+  railLens: { position: "absolute", top: 8, width: 38, height: 38, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.16)", borderWidth: 1, borderColor: "rgba(255,255,255,0.34)" },
+  railItem: { width: 46, height: 46, alignItems: "center", justifyContent: "center", borderRadius: 999 },
+  main: { flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden" },
+  periodWrap: { paddingBottom: 4 },
+  periodCard: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
   periodTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 },
   periodControls: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, flex: 1 },
   periodLabel: { fontSize: 12.5, fontWeight: "700" },

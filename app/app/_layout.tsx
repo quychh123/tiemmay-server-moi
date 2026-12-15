@@ -44,7 +44,7 @@ export default function RootLayout() {
   // Hydration web (checker V2): render đầu xác định, sau mount mới theo width.
   const [hydrated, setHydrated] = useState(Platform.OS !== "web");
   useEffect(() => { setHydrated(true); }, []);
-  const liquidNav = Platform.OS !== "web" || (hydrated && winWidth < 700);
+  const liquidNav = Platform.OS !== "web" || hydrated; // Vitrea Windows rộng kính tối 15/12
   const navTheme = liquidNav
     ? { ...DarkTheme, colors: { ...DarkTheme.colors, background: "#2F3742", card: "rgba(47,55,66,0.92)", text: "#FFFFFF", border: "rgba(255,255,255,0.30)", primary: "#FACC15" } }
     : DefaultTheme;

@@ -12,6 +12,8 @@ type ThemeContextValue = {
   setColorScheme: (scheme: ColorScheme) => void;
   glassDensity: GlassDensity;
   setGlassDensity: (density: GlassDensity) => void;
+  reducedMotion: boolean;
+  setReducedMotion: (v: boolean) => void;
   colors: ThemeColorPalette;
 };
 
@@ -26,8 +28,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // đã giống nhau nên đổi scheme không đổi màu.
   const { width } = useWindowDimensions();
   // Liquid Glass toàn app Android/màn hẹp (23:05 14/12): điện thoại
-  // (native) hoặc web màn hẹp < 700 dùng scheme dark Liquid; Windows
-  // màn rộng giữ Sáng Coban. setColorScheme (theme-lab dev) ghi đè tạm.
+  // (native) hoặc web màn hẹp < 700 dùng scheme dark Liquid; Windows rộng Vitrea kính tối (anh chốt 15/12). setColorScheme (theme-lab dev) ghi đè tạm.
   const [override, setColorSchemeState] = useState<ColorScheme | null>(null);
   // Hydration web (checker V2): HTML tĩnh render với width=0 nên scheme
   // theo width làm server dark/backdrop, client 1440 light -> React #418.
@@ -36,7 +37,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(Platform.OS !== "web");
   useEffect(() => { setHydrated(true); }, []);
   const phoneScheme: ColorScheme =
-    Platform.OS === "web" && !hydrated ? "light" : Platform.OS !== "web" || width < 700 ? "dark" : "light";
+    Platform.OS === "web" && !hydrated ? "light" : "dark";
   const colorScheme = override ?? phoneScheme;
   // Kính trong/Kính đặc (SwiftUI Liquid Glass 15/12): mặc định "clear"
   // đúng vẻ 2359; "regular" đặc hơn cho chữ dễ đọc. Lưu local bằng
@@ -46,6 +47,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.getItem(GLASS_DENSITY_KEY)
       .then((v) => { if (v === "regular" || v === "clear") setGlassDensityState(v); })
       .catch(() => {});
+  }, []);
+  const [reducedMotion, setReducedMotionState] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem("tiemmay-reduced-motion").then((v) => setReducedMotionState(v === "1")).catch(() => {});
+  }, []);
+  const setReducedMotion = useCallback((v: boolean) => {
+    setReducedMotionState(v);
+    AsyncStorage.setItem("tiemmay-reduced-motion", v ? "1" : "0").catch(() => {});
   }, []);
   const setGlassDensity = useCallback((density: GlassDensity) => {
     setGlassDensityState(density);
@@ -125,9 +134,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setColorScheme,
       glassDensity,
       setGlassDensity,
+      reducedMotion,
+      setReducedMotion,
       colors,
     }),
-    [colorScheme, setColorScheme, glassDensity, setGlassDensity, colors],
+    [colorScheme, setColorScheme, glassDensity, setGlassDensity, reducedMotion, setReducedMotion, colors],
   );
 
   return (

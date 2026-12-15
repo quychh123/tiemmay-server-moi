@@ -129,8 +129,8 @@ describe("Windows demo mới — khóa bố cục, gỡ bố cục cũ", () => {
   const accounts = read("../app/accounts.tsx");
   const backup = read("../app/backup.tsx");
 
-  it("khung sidebar 7 mục + lọc kỳ demo, năm từ availableFilterYears (2026+)", () => {
-    for (const label of ["Tổng quan", "Quản lý cửa hàng", "Hệ thống", "Kỳ dữ liệu:", "Cả năm", "Tất cả", "Quản trị viên: ADMIN"]) {
+  it("khung Vitrea top pill 7 mục + lọc kỳ, năm từ availableFilterYears (2026+)", () => {
+    for (const label of ["windows-top-nav", "windows-nav-lens", "windows-rail", "Kỳ dữ liệu:", "Cả năm", "Tất cả", "Quản trị viên: ADMIN"]) {
       expect(shell).toContain(label);
     }
     expect(shell).toContain("availableFilterYears");

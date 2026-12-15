@@ -1,0 +1,122 @@
+import { useRouter } from "expo-router";
+import React, { useMemo, useState } from "react";
+import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { IconSymbol } from "@/components/ui/icon-symbol";
+import { useColors } from "@/hooks/use-colors";
+import { useStore } from "@/lib/store-provider";
+import { formatVnd } from "@/shared/money-engine";
+
+/** Tìm kiếm toàn cục + Việc cần làm (demo Android 5.0 / Vitrea bổ sung
+ * 15/12): dữ liệu thật từ dataset, bấm kết quả đi đúng màn thật. */
+export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
+  const colors = useColors();
+  const router = useRouter();
+  const { dataset } = useStore();
+  const [mode, setMode] = useState<null | "search" | "tasks">(null);
+  const [query, setQuery] = useState("");
+
+  const tasks = useMemo(() => {
+    if (!dataset) return [];
+    const paidByTicket = new Map<string, number>();
+    for (const c of dataset.cash) {
+      if (c.ticketId && c.kind === "thu") paidByTicket.set(c.ticketId, (paidByTicket.get(c.ticketId) ?? 0) + c.amount);
+    }
+    const out: Array<{ id: string; title: string; sub: string; route: string }> = [];
+    for (const t of dataset.tickets) {
+      if (t.status === "sua_xong") out.push({ id: `w-${t.id}`, title: `${t.customerName} · ${t.model}`, sub: "Sửa xong, chờ khách lấy máy", route: "/(tabs)/repairs" });
+      const owed = t.price - (paidByTicket.get(t.id) ?? 0);
+      if (t.status === "da_tra" && owed > 0) out.push({ id: `d-${t.id}`, title: `${t.customerName} · còn nợ ${formatVnd(owed)}`, sub: `Phiếu ${t.model}`, route: "/customers" });
+    }
+    for (const o of dataset.orders) {
+      if (o.status === "partial") out.push({ id: `o-${o.id}`, title: `${o.customerName || o.ref} · đơn còn nợ`, sub: o.ref, route: "/(tabs)/transactions" });
+    }
+    return out.slice(0, 20);
+  }, [dataset]);
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q || !dataset) return [];
+    const out: Array<{ id: string; title: string; sub: string; route: string }> = [];
+    for (const p of dataset.products) {
+      if (`${p.name} ${p.sku} ${p.model ?? ""} ${p.imei ?? ""}`.toLowerCase().includes(q))
+        out.push({ id: `p-${p.id}`, title: p.name, sub: `Kho · ${p.sku} · tồn ${p.qty}`, route: "/inventory" });
+      if (out.length >= 12) return out;
+    }
+    for (const t of dataset.tickets) {
+      if (`${t.customerName} ${t.model} ${t.customerPhone} ${t.imei}`.toLowerCase().includes(q))
+        out.push({ id: `t-${t.id}`, title: `${t.customerName} · ${t.model}`, sub: "Phiếu sửa chữa", route: "/(tabs)/repairs" });
+      if (out.length >= 12) return out;
+    }
+    for (const o of dataset.orders) {
+      if (`${o.customerName} ${o.ref} ${o.customerPhone}`.toLowerCase().includes(q))
+        out.push({ id: `o-${o.id}`, title: o.customerName || o.ref, sub: `Đơn ${o.ref}`, route: "/(tabs)/transactions" });
+      if (out.length >= 12) return out;
+    }
+    return out;
+  }, [dataset, query]);
+
+  const go = (route: string) => { setMode(null); setQuery(""); router.push(route as never); };
+  const rows = mode === "tasks" ? tasks : results;
+
+  return (
+    <>
+      <Pressable testID="global-search-open" accessibilityRole="button" accessibilityLabel="Tìm kiếm toàn cục"
+        onPress={() => setMode("search")} style={[styles.iconBtn, compact && { width: 30, height: 30 }, { backgroundColor: colors.glassClear, borderColor: colors.border }]}>
+        <IconSymbol name="magnifyingglass" size={compact ? 15 : 16} color={colors.foreground} />
+      </Pressable>
+      <Pressable testID="tasks-open" accessibilityRole="button" accessibilityLabel="Việc cần làm"
+        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && { width: 30, height: 30 }, { backgroundColor: colors.glassClear, borderColor: colors.border }]}>
+        <IconSymbol name="checkmark.circle.fill" size={compact ? 15 : 16} color={colors.foreground} />
+        {tasks.length > 0 ? <View style={styles.badge}><Text style={styles.badgeText}>{tasks.length}</Text></View> : null}
+      </Pressable>
+      <Modal visible={mode !== null} transparent animationType="fade" onRequestClose={() => setMode(null)}>
+        <View style={styles.backdrop}>
+          <View testID={mode === "tasks" ? "tasks-sheet" : "global-search-sheet"}
+            style={[styles.sheet, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <View style={styles.head}>
+              <Text style={[styles.title, { color: colors.foreground }]}>{mode === "tasks" ? "Việc cần làm" : "Tìm kiếm toàn cục"}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Đóng" onPress={() => setMode(null)} style={styles.close}>
+                <IconSymbol name="xmark" size={16} color={colors.foreground} />
+              </Pressable>
+            </View>
+            {mode === "search" ? (
+              <TextInput testID="global-search-input" autoFocus value={query} onChangeText={setQuery}
+                placeholder="Gõ tên khách, máy, SKU, đơn..." placeholderTextColor={colors.muted}
+                style={[styles.input, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]} />
+            ) : null}
+            <ScrollView style={styles.list}>
+              {rows.length === 0 ? (
+                <Text style={[styles.empty, { color: colors.muted }]}>
+                  {mode === "tasks" ? "Không có việc cần làm lúc này." : query.trim() ? "Không tìm thấy kết quả khớp." : "Gõ để tìm món, khách, phiếu, đơn."}
+                </Text>
+              ) : rows.map((r) => (
+                <Pressable key={r.id} onPress={() => go(r.route)} style={[styles.row, { borderColor: colors.border }]}>
+                  <Text numberOfLines={1} style={[styles.rowTitle, { color: colors.foreground }]}>{r.title}</Text>
+                  <Text numberOfLines={1} style={[styles.rowSub, { color: colors.muted }]}>{r.sub}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  iconBtn: { width: 34, height: 34, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  badge: { position: "absolute", top: -4, right: -4, minWidth: 16, height: 16, borderRadius: 999, backgroundColor: "#DC2626", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  badgeText: { color: "#FFFFFF", fontSize: 9, fontWeight: "800" },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end", padding: 14 },
+  sheet: { borderWidth: 1, borderRadius: 22, padding: 16, gap: 10, maxHeight: "82%", width: "100%", maxWidth: 560, alignSelf: "center" },
+  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  title: { fontSize: 17, fontWeight: "800" },
+  close: { width: 32, height: 32, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, height: 42, fontSize: 13.5 },
+  list: { flexGrow: 0 },
+  row: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 7 },
+  rowTitle: { fontSize: 13.5, fontWeight: "700" },
+  rowSub: { fontSize: 11.5, marginTop: 1 },
+  empty: { fontSize: 13, paddingVertical: 18, textAlign: "center" },
+});

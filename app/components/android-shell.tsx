@@ -1,11 +1,12 @@
 import { usePathname, useRouter } from "expo-router";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
 import { PeriodBar } from "@/components/period-bar";
+import { GlobalSearchTasks } from "@/components/global-search-tasks";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 export { useIsPhoneFrame } from "@/components/phone-frame";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -31,6 +32,11 @@ export function AndroidHeader() {
   const { isAdmin, roleLoaded } = useIsAdmin();
   const { dataset, syncing, error } = useStore();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  // Header co theo máy (checker 15/12: 412 đã chật, 360 rủi ro tràn):
+  // chip/icon/logo nhỏ dần, tên tiệm giữ chỗ đọc được, meta rút ngắn.
+  const compact = width < 400;
+  const tiny = width < 375;
 
   if (!isPhone || !roleLoaded) return null;
 
@@ -39,7 +45,9 @@ export function AndroidHeader() {
     : error
       ? "Lỗi kết nối máy chủ"
       : dataset
-        ? "Tổng hợp đầy đủ · Đã đồng bộ"
+        ? width < 430
+          ? "Đã đồng bộ"
+          : "Tổng hợp đầy đủ · Đã đồng bộ"
         : "Đang kết nối máy chủ...";
 
   return (
@@ -52,12 +60,12 @@ export function AndroidHeader() {
           : { backgroundColor: colors.surface, borderBottomColor: colors.border, paddingTop: 6 + insets.top },
       ]}
     >
-      <View style={styles.brand}>
-        <View style={[styles.logo, { backgroundColor: liquid ? "rgba(255,255,255,0.16)" : colors.primary, borderWidth: liquid ? 1 : 0, borderColor: "rgba(255,255,255,0.45)" }]}>
+      <View style={[styles.brand, compact && { gap: 6 }]}>
+        <View style={[styles.logo, tiny && { width: 28, height: 28, borderRadius: 9 }, { backgroundColor: liquid ? "rgba(255,255,255,0.16)" : colors.primary, borderWidth: liquid ? 1 : 0, borderColor: "rgba(255,255,255,0.45)" }]}>
           <Text style={styles.logoText}>TM</Text>
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={[styles.brandName, { color: liquid ? "#FFFFFF" : colors.foreground }]}>
+          <Text numberOfLines={2} style={[styles.brandName, compact && { fontSize: 12.5, lineHeight: 14 }, { color: liquid ? "#FFFFFF" : colors.foreground }]}>
             {dataset?.storeName || "Tiệm Máy Android"}
           </Text>
           <View style={styles.metaRow}>
@@ -68,19 +76,12 @@ export function AndroidHeader() {
           </View>
         </View>
       </View>
-      <View style={styles.chips}>
+      <View style={[styles.chips, compact && { gap: 4 }]}>
+        <GlobalSearchTasks compact />
         {isAdmin ? (
-        <Pressable
-          testID="android-chip-khach-no"
-          onPress={() => router.push("/customers")}
-          style={({ pressed }) => [
-            styles.chip,
-            liquid
-              ? { backgroundColor: "rgba(255,255,255,0.13)", borderColor: "rgba(255,255,255,0.34)", opacity: pressed ? 0.7 : 1 }
-              : { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder, opacity: pressed ? 0.7 : 1 },
-          ]}
-        >
-          <Text style={[styles.chipText, { color: liquid ? "#FFFFFF" : colors.primary }]}>Khách nợ</Text>
+        <Pressable testID="android-chip-khach-no" onPress={() => router.push("/customers")}
+          style={({ pressed }) => [styles.chip, compact && { paddingHorizontal: 7 }, { backgroundColor: "rgba(255,255,255,0.13)", borderColor: "rgba(255,255,255,0.34)", opacity: pressed ? 0.7 : 1 }]}>
+          <Text numberOfLines={1} style={[styles.chipText, compact && { fontSize: 10 }, { color: "#FFFFFF" }]}>Khách nợ</Text>
         </Pressable>
         ) : null}
         <Pressable
@@ -88,12 +89,13 @@ export function AndroidHeader() {
           onPress={() => router.push("/system")}
           style={({ pressed }) => [
             styles.chip,
+            compact && { paddingHorizontal: 7 },
             liquid
               ? { backgroundColor: "rgba(255,255,255,0.13)", borderColor: "rgba(255,255,255,0.34)", opacity: pressed ? 0.7 : 1 }
               : { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder, opacity: pressed ? 0.7 : 1 },
           ]}
         >
-          <Text style={[styles.chipText, { color: liquid ? "#FACC15" : colors.primary }]}>Hệ thống</Text>
+          <Text numberOfLines={1} style={[styles.chipText, compact && { fontSize: 10 }, { color: liquid ? "#FACC15" : colors.primary }]}>Hệ thống</Text>
         </Pressable>
       </View>
     </View>
@@ -140,8 +142,8 @@ const styles = StyleSheet.create({
   metaRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 1 },
   liveDot: { width: 6, height: 6, borderRadius: 999 },
   brandMeta: { fontSize: 10, flex: 1 },
-  chips: { flexDirection: "row", alignItems: "center", gap: 6 },
-  chip: { borderWidth: 1, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
+  chips: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 },
+  chip: { borderWidth: 1, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, flexShrink: 0 },
   chipText: { fontSize: 10.5, fontWeight: "700" },
   periodWrap: { paddingHorizontal: 10, paddingTop: 7 },
   periodWrapLiquid: { backgroundColor: "transparent", paddingHorizontal: 10, paddingTop: 7, paddingBottom: 0 },

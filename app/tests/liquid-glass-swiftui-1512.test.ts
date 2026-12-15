@@ -91,7 +91,7 @@ describe("Liquid Glass SwiftUI toàn app Android", () => {
     }
   });
 
-  it("không native module mới, Windows Coban giữ", () => {
+  it("không native module mới", () => {
     for (const src of [THEME, PROVIDER, GLASS, LAYOUT, SALES]) {
       expect(src).not.toContain("expo-blur");
       expect(src).not.toContain("expo-linear-gradient");
