@@ -1,5 +1,5 @@
 import { Colors, type ColorScheme, type ThemeColorPalette } from "@/constants/theme";
-import { useThemeContextOptional } from "@/lib/theme-provider";
+import { useThemeContextOptional } from "@/lib/theme-context";
 import { useColorScheme } from "./use-color-scheme";
 
 /** Palette hiện tại, gồm mật độ Kính trong/Kính đặc từ ThemeProvider. */

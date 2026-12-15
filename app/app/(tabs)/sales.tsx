@@ -1,5 +1,5 @@
-import { useRouter } from "expo-router";
-import { GlassMaterialize, GlassPressable as Pressable, GlassSegmented } from "@/components/liquid-glass";
+import { useFocusEffect, useRouter } from "expo-router";
+import { GlassMaterialize, GlassPressable as Pressable, GlassSegmented, StaggerRise } from "@/components/liquid-glass";
 import { useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -368,6 +368,12 @@ const MobileProductRow = React.memo(function MobileProductRow({
 });
 
 export default function SalesScreen() {
+  // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
+  const [staggerActive, setStaggerActive] = useState(false);
+  useFocusEffect(useCallback(() => {
+    setStaggerActive(true);
+    return () => setStaggerActive(false);
+  }, []));
   const baseColors = useColors();
   const bottomInset = useBottomInset();
   const router = useRouter();
@@ -1626,6 +1632,7 @@ export default function SalesScreen() {
   const mobileSalesBlock = (
     <View style={styles.mobileRoot}>
       <View style={[styles.mobileHeader, demo50 && styles.mobileHeader50]}>
+        <StaggerRise active={staggerActive} index={0} testID="stagger-sales-0">
         <View style={styles.mobileTitleRow}>
           {demo50 ? (
             <View style={styles.mobileTitleWrap50}>
@@ -1648,12 +1655,14 @@ export default function SalesScreen() {
             <Text style={[styles.mobileResetText, demo50 && styles.mobileResetText50]}>Đặt lại</Text>
           </Pressable>
         </View>
+        </StaggerRise>
         {!demo50 ? (
           <Text style={styles.mobileStatus}>
             Đang hiện {mobileCatalog.visible.length}/{mobileCatalog.base.length} mục · Chạm dòng
             hoặc + để chọn
           </Text>
         ) : null}
+        <StaggerRise active={staggerActive} index={1} testID="stagger-sales-1">
         <View
           testID="mobile-sales-search-box"
           style={[styles.mobileSearchBox, demo50 && styles.mobileSearchBox50]}
@@ -1678,6 +1687,8 @@ export default function SalesScreen() {
             </Pressable>
           ) : null}
         </View>
+        </StaggerRise>
+        <StaggerRise active={staggerActive} index={2} testID="stagger-sales-2">
         <GlassSegmented
           testID="mobile-sales-tabs-segmented"
           value={mobileTab}
@@ -1689,6 +1700,8 @@ export default function SalesScreen() {
             testID: `mobile-sales-tab-${tab.key}`,
           }))}
         />
+        </StaggerRise>
+        <StaggerRise active={staggerActive} index={3} testID="stagger-sales-3">
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -1735,6 +1748,7 @@ export default function SalesScreen() {
             </Text>
           </Pressable>
         </ScrollView>
+        </StaggerRise>
       </View>
 
       <ScrollView
@@ -1769,8 +1783,8 @@ export default function SalesScreen() {
             </Pressable>
           </View>
         ) : (
-          mobileCatalog.groups.map((group) => (
-            <View key={group.key} style={[styles.mobileGroupCard, demo50 && styles.mobileGroupCard50]}>
+          mobileCatalog.groups.map((group, gi) => (
+            <StaggerRise active={staggerActive} key={group.key} index={4 + Math.min(gi, 8)} testID={`stagger-sales-group-${gi}`} style={[styles.mobileGroupCard, demo50 && styles.mobileGroupCard50]}>
               <View style={[styles.mobileGroupHeader, demo50 && styles.mobileGroupHeader50]}>
                 {!demo50 ? (
                   <View style={[styles.mobileGroupDot, { backgroundColor: group.dot }]} />
@@ -1795,7 +1809,7 @@ export default function SalesScreen() {
                   onIncrement={handleMobileProductPress}
                 />
               ))}
-            </View>
+            </StaggerRise>
           ))
         )}
       </ScrollView>
@@ -1806,7 +1820,6 @@ export default function SalesScreen() {
           paddingBottom 188 để cuộn clear khỏi pill+nav. */}
       {cartQtyCount > 0 ? (
       <GlassMaterialize
-        key={`cart-${cartQtyCount}`}
         testID="mobile-cart-bar"
         style={[styles.mobileCartBar, demo50 && styles.mobileCartBar50, { bottom: cartBarBottomOffset(bottomInset) }]}
       >
@@ -2019,7 +2032,7 @@ export default function SalesScreen() {
     <Modal
       visible={!isWide && cartSheetOpen}
       transparent
-      animationType="slide"
+      animationType="fade"
       onRequestClose={() => setCartSheetOpen(false)}
     >
       <KeyboardAvoidingView
@@ -2125,7 +2138,7 @@ export default function SalesScreen() {
     <Modal
       visible={!isWide && serviceOpen}
       transparent
-      animationType="slide"
+      animationType="fade"
       onRequestClose={() => setServiceOpen(false)}
     >
       <KeyboardAvoidingView

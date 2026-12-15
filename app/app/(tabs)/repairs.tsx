@@ -1,6 +1,7 @@
-import { useRouter } from "expo-router";
-import { GlassPressable as Pressable } from "@/components/liquid-glass";
-import React, { useMemo, useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { GlassPressable as Pressable, StaggerRise } from "@/components/liquid-glass";
+import { CountUp } from "@/components/dashboard-android";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   Modal,
   Platform,
@@ -343,6 +344,12 @@ function TicketMoneySummary({
 }
 
 export default function RepairsScreen() {
+  // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
+  const [staggerActive, setStaggerActive] = useState(false);
+  useFocusEffect(useCallback(() => {
+    setStaggerActive(true);
+    return () => setStaggerActive(false);
+  }, []));
   const router = useRouter();
   const bottomInset = useBottomInset();
   const baseColors = useColors();
@@ -878,7 +885,7 @@ export default function RepairsScreen() {
           />
         </View>
         ) : null}
-        <View style={[styles.headerRow, isPhone && { alignItems: "flex-start" }]}>
+        <StaggerRise active={staggerActive} index={0} enabled={isPhone} testID="stagger-repairs-0" style={[styles.headerRow, isPhone && { alignItems: "flex-start" }]}>
           <View style={{ flex: 1, minWidth: isPhone ? 170 : 0 }}>
             {isPhone ? (
               <Text style={styles.demoEyebrow}>Sửa chữa</Text>
@@ -914,7 +921,7 @@ export default function RepairsScreen() {
             <IconSymbol name="plus" size={isPhone ? 20 : 16} color={isPhone ? DEMO.dark : isWide ? VITREA.dark : "#FFFFFF"} />
             {!isPhone ? <Text numberOfLines={1} style={[styles.primaryBtnText, isWide && { color: VITREA.dark, flexShrink: 0 }]}>Thêm phiếu</Text> : null}
           </Pressable>
-        </View>
+        </StaggerRise>
 
         {!isPhone ? (
         <Pressable
@@ -951,15 +958,16 @@ export default function RepairsScreen() {
                 { n: statusGridCounts.choLinhKien, label: "Chờ linh kiện" },
                 { n: statusGridCounts.choTraMay, label: "Chờ trả máy" },
               ] as const
-            ).map((cell) => (
-              <View key={cell.label} style={[styles.demoStatusCell, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
-                <Text style={styles.demoStatusNum}>{cell.n}</Text>
+            ).map((cell, ci) => (
+              <StaggerRise active={staggerActive} key={cell.label} index={1 + ci} testID={`stagger-repairs-status-${ci}`} style={[styles.demoStatusCell, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
+                <CountUp value={cell.n} format={(n) => String(n)} style={styles.demoStatusNum} />
                 <Text style={[styles.demoStatusLabel, { color: DEMO.muted }]}>{cell.label}</Text>
-              </View>
+              </StaggerRise>
             ))}
           </View>
         ) : null}
 
+        <StaggerRise active={staggerActive} index={4} enabled={isPhone} testID="stagger-repairs-4">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           <Pressable
             onPress={() => setStatusFilter("all")}
@@ -1023,11 +1031,12 @@ export default function RepairsScreen() {
             );
           })}
         </ScrollView>
+        </StaggerRise>
 
-        {isPhone ? searchBoxEl : null}
+        {isPhone ? <StaggerRise active={staggerActive} index={5} testID="stagger-repairs-5">{searchBoxEl}</StaggerRise> : null}
 
         <View style={styles.list}>
-          {tickets.map((t) => {
+          {tickets.map((t, ti) => {
             const sum = summarizeTicketPayment(t, dataset?.orders ?? [], dataset?.cash ?? [], linkMap);
             const { linkedOrder, linkedOrderIsTicketOnly, hasDirectTicketCash } = ticketDeleteInfo(t);
             // Quyền cũ DELETE /api/tickets/:id (server.js:3461 + hàm :2039):
@@ -1088,8 +1097,11 @@ export default function RepairsScreen() {
                   : 0;
 
             return (
-              <View
+              <StaggerRise active={staggerActive}
                 key={t.id}
+                index={6 + Math.min(ti, 8)}
+                enabled={isPhone}
+                testID={`stagger-repairs-ticket-${ti}`}
                 style={[
                   styles.card,
                   isWide && styles.cardWide,
@@ -1511,7 +1523,7 @@ export default function RepairsScreen() {
                     </Pressable>
                   ) : null}
                 </View>
-              </View>
+              </StaggerRise>
             );
           })}
         </View>

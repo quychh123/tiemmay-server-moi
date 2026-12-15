@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from "react";
-import { GlassPressable as Pressable, GlassSegmented } from "@/components/liquid-glass";
-import { Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
-import { useRouter } from "expo-router";
+import React, { useCallback, useMemo, useState } from "react";
+import { GlassPressable as Pressable, GlassSegmented, StaggerRise } from "@/components/liquid-glass";
+import { CountUp } from "@/components/dashboard-android";
+import { Animated, Easing, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
@@ -90,17 +91,24 @@ const AVATAR_TONES = {
 // gradient (luật OTA 14/12) nên vẽ 16 đoạn màu nội suy, cắt theo % thật.
 function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
   const clamped = Math.max(0, Math.min(100, pct));
+  // Demo .progress i: width 1s cubic-bezier(.22,1,.36,1) delay .25s.
+  const anim = React.useRef(new Animated.Value(0)).current;
+  React.useEffect(() => {
+    const t = Animated.timing(anim, { toValue: clamped, duration: 1000, delay: 250, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: false });
+    t.start();
+    return () => t.stop();
+  }, [anim, clamped]);
   const from = [245, 197, 24];
   const to = [110, 231, 183];
   return (
     <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.13)", overflow: "hidden" }}>
-      <View style={{ width: `${clamped}%`, height, flexDirection: "row" }}>
+      <Animated.View style={{ width: anim.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"] }), height, flexDirection: "row" }}>
         {Array.from({ length: 16 }, (_, i) => {
           const t = i / 15;
           const c = from.map((v, k) => Math.round(v + (to[k] - v) * t));
           return <View key={i} style={{ flex: 1, backgroundColor: `rgb(${c[0]},${c[1]},${c[2]})` }} />;
         })}
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -156,6 +164,12 @@ function TransactionsCashButton() {
 }
 
 function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook: boolean; phone?: boolean }) {
+  // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
+  const [staggerActive, setStaggerActive] = useState(false);
+  useFocusEffect(useCallback(() => {
+    setStaggerActive(true);
+    return () => setStaggerActive(false);
+  }, []));
   const baseColors = useColors();
   const { width } = useWindowDimensions();
   const isWide = !phone && width >= 860;
@@ -228,6 +242,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
         : 0;
     return (
       <>
+        <StaggerRise active={staggerActive} index={1} testID="stagger-transactions-1">
         <GlassSegmented
           testID="transactions-segmented"
           value="orders"
@@ -237,29 +252,26 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
             ...(showCashbook ? [{ key: "cashbook", label: `Sổ quỹ (${hub?.cashCount ?? 0})`, testID: "transactions-seg-cashbook" }] : []),
           ]}
         />
+        </StaggerRise>
 
         {showCashbook && cashSummary ? (
           <>
-            <View style={styles.demoSummaryRow}>
+            <StaggerRise active={staggerActive} index={2} testID="stagger-transactions-2" style={styles.demoSummaryRow}>
               <View style={[styles.demoSummaryCard, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
                 <Text style={[styles.demoSummaryLabel, { color: DEMO.muted }]}>Tổng thu thật</Text>
-                <Text testID="transactions-cash-thu" style={[styles.demoSummaryVal, { color: DEMO.green }]} numberOfLines={1} adjustsFontSizeToFit>
-                  {formatVnd(cashSummary.thu)}
-                </Text>
+                <CountUp testID="transactions-cash-thu" value={cashSummary.thu} format={formatVnd} style={[styles.demoSummaryVal, { color: DEMO.green }]} />
                 <Text style={[styles.demoSummarySub, { color: DEMO.muted }]}>Theo kỳ đang chọn</Text>
               </View>
               <View style={[styles.demoSummaryCard, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
                 <Text style={[styles.demoSummaryLabel, { color: DEMO.muted }]}>Tổng chi</Text>
-                <Text testID="transactions-cash-chi" style={[styles.demoSummaryVal, { color: DEMO.red }]} numberOfLines={1} adjustsFontSizeToFit>
-                  {formatVnd(cashSummary.chiCash)}
-                </Text>
+                <CountUp testID="transactions-cash-chi" value={cashSummary.chiCash} format={formatVnd} style={[styles.demoSummaryVal, { color: DEMO.red }]} />
                 <Text style={[styles.demoSummarySub, { color: DEMO.muted }]}>
                   Chi lẻ {formatVnd(cashSummary.chiTienLe)}
                 </Text>
               </View>
-            </View>
+            </StaggerRise>
 
-            <View style={[styles.demoBalanceCard, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
+            <StaggerRise active={staggerActive} index={3} testID="stagger-transactions-3" style={[styles.demoBalanceCard, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
               <View style={styles.hubTop}>
                 <View>
                   <Text style={{ color: DEMO.text, fontSize: 17, fontWeight: "800" }}>Số dư quỹ</Text>
@@ -276,20 +288,18 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                   {cashSummary.reconciled ? "Khớp quỹ" : "Kiểm tra quỹ"}
                 </Text>
               </View>
-              <Text testID="transactions-cash-end" style={styles.demoBalanceVal} numberOfLines={1} adjustsFontSizeToFit>
-                {formatVnd(cashSummary.endBalance)}
-              </Text>
+              <CountUp testID="transactions-cash-end" value={cashSummary.endBalance} format={formatVnd} style={styles.demoBalanceVal} />
               <GradientBar pct={balancePct} />
-            </View>
+            </StaggerRise>
 
-            <View style={styles.kpiRowPhone}>
+            <StaggerRise active={staggerActive} index={4} testID="stagger-transactions-4" style={styles.kpiRowPhone}>
               {kpiCard("Tổng đơn", formatVnd(kpi.total), DEMO.text, "transactions-kpi-total")}
               {kpiCard("Đã thu", formatVnd(kpi.paid), DEMO.green, "transactions-kpi-paid")}
               {kpiCard("Còn nợ", formatVnd(kpi.debt), DEMO.red, "transactions-kpi-debt")}
-            </View>
+            </StaggerRise>
           </>
         ) : (
-          <View style={styles.demoSummaryRow}>
+          <StaggerRise active={staggerActive} index={2} testID="stagger-transactions-2" style={styles.demoSummaryRow}>
             <View style={[styles.demoSummaryCard, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
               <Text style={[styles.demoSummaryLabel, { color: DEMO.muted }]}>Đã thu</Text>
               <Text testID="transactions-kpi-paid" style={[styles.demoSummaryVal, { color: DEMO.green }]} numberOfLines={1} adjustsFontSizeToFit>
@@ -304,10 +314,10 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
               </Text>
               <Text style={[styles.demoSummarySub, { color: DEMO.muted }]}>Đơn chưa thu đủ</Text>
             </View>
-          </View>
+          </StaggerRise>
         )}
 
-        <View style={[styles.searchCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21, padding: 12 }]}>
+        <StaggerRise active={staggerActive} index={5} testID="stagger-transactions-5" style={[styles.searchCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21, padding: 12 }]}>
           <TextInput
             testID="transactions-search"
             value={search}
@@ -344,9 +354,9 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
               );
             })}
           </View>
-        </View>
+        </StaggerRise>
 
-        <View style={styles.demoGroupTitle}>
+        <StaggerRise active={staggerActive} index={6} testID="stagger-transactions-6" style={styles.demoGroupTitle}>
           <Text style={{ color: DEMO.text, fontSize: 17, fontWeight: "800" }}>Giao dịch gần đây</Text>
           {showCashbook && cashSummary ? (
             <Text style={{ color: DEMO.muted, fontSize: 12 }}>{rows.length} đơn</Text>
@@ -355,12 +365,12 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
               Tổng đơn {formatVnd(kpi.total)}
             </Text>
           )}
-        </View>
+        </StaggerRise>
 
         {rows.length === 0 ? (
           <Text style={[styles.empty, { color: DEMO.muted }]}>Chưa có đơn nào trong kỳ này.</Text>
         ) : (
-          rows.map((r) => {
+          rows.map((r, ri) => {
             const tone =
               r.debt > 0
                 ? AVATAR_TONES.red
@@ -371,7 +381,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                     : AVATAR_TONES.green;
             const glyph = r.debt > 0 ? "!" : r.status === "cancelled" ? "✕" : r.status === "refunded" ? "↩" : "✓";
             return (
-              <View key={r.key} style={[styles.orderCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21, padding: 14 }]}>
+              <StaggerRise active={staggerActive} key={r.key} index={7 + Math.min(ri, 8)} testID={`stagger-transactions-order-${ri}`} style={[styles.orderCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21, padding: 14 }]}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                   <View style={[styles.demoAvatar, { backgroundColor: tone.bg }]}>
                     <Text style={{ color: tone.fg, fontSize: 16, fontWeight: "900" }}>{glyph}</Text>
@@ -415,7 +425,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                     <Text style={{ color: DEMO.muted, fontSize: 12 }}>Hoàn tất</Text>
                   )}
                 </View>
-              </View>
+              </StaggerRise>
             );
           })
         )}
@@ -539,6 +549,12 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
 }
 
 export default function TransactionsScreen() {
+  // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
+  const [staggerActive, setStaggerActive] = useState(false);
+  useFocusEffect(useCallback(() => {
+    setStaggerActive(true);
+    return () => setStaggerActive(false);
+  }, []));
   const baseColors = useColors();
   const bottomInset = useBottomInset();
   const router = useRouter();
@@ -589,10 +605,10 @@ export default function TransactionsScreen() {
           ) : null}
         </View>
         ) : (
-          <View>
+          <StaggerRise active={staggerActive} index={0} testID="stagger-transactions-0">
             <Text style={styles.demoEyebrow}>Giao dịch</Text>
             <Text style={styles.demoH1}>Đơn hàng & sổ quỹ</Text>
-          </View>
+          </StaggerRise>
         )}
 
         {isWindows ? (

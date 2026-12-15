@@ -1,11 +1,11 @@
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liquid-glass";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
-import { formatVnd } from "@/shared/money-engine";
+import { buildDebtTaskRows, formatVnd } from "@/shared/money-engine";
 
 /** Tìm kiếm toàn cục + Việc cần làm (demo Android 5.0 / Vitrea bổ sung
  * 15/12): dữ liệu thật từ dataset, bấm kết quả đi đúng màn thật. */
@@ -18,18 +18,21 @@ export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
 
   const tasks = useMemo(() => {
     if (!dataset) return [];
-    const paidByTicket = new Map<string, number>();
-    for (const c of dataset.cash) {
-      if (c.ticketId && c.kind === "thu") paidByTicket.set(c.ticketId, (paidByTicket.get(c.ticketId) ?? 0) + c.amount);
-    }
     const out: Array<{ id: string; title: string; sub: string; route: string }> = [];
+    // Chờ lấy máy chưa phải nợ (luật 11/12) — chỉ là việc cần làm.
     for (const t of dataset.tickets) {
       if (t.status === "sua_xong") out.push({ id: `w-${t.id}`, title: `${t.customerName} · ${t.model}`, sub: "Sửa xong, chờ khách lấy máy", route: "/(tabs)/repairs" });
-      const owed = t.price - (paidByTicket.get(t.id) ?? 0);
-      if (t.status === "da_tra" && owed > 0) out.push({ id: `d-${t.id}`, title: `${t.customerName} · còn nợ ${formatVnd(owed)}`, sub: `Phiếu ${t.model}`, route: "/customers" });
     }
-    for (const o of dataset.orders) {
-      if (o.status === "partial") out.push({ id: `o-${o.id}`, title: `${o.customerName || o.ref} · đơn còn nợ`, sub: o.ref, route: "/(tabs)/transactions" });
+    // Nợ thật: logic chung money-engine (cùng Dashboard/Sổ quỹ/Khách nợ) —
+    // không tự tính price − cash ở đây (lỗi nợ giả ảnh 15/12: phiếu thu đủ
+    // ở đơn link / data cũ đã thu vẫn hiện nợ đủ giá, trùng phiếu↔đơn).
+    for (const r of buildDebtTaskRows(dataset.orders, dataset.tickets, dataset.cash)) {
+      out.push({
+        id: r.id,
+        title: `${r.customerName} · còn nợ ${formatVnd(r.amount)}`,
+        sub: r.kind === "ticket" ? r.sub : `Đơn ${r.sub}`,
+        route: r.kind === "ticket" ? "/customers" : "/(tabs)/transactions",
+      });
     }
     return out.slice(0, 20);
   }, [dataset]);
@@ -73,7 +76,7 @@ export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
       </Pressable>
       <Modal visible={mode !== null} transparent animationType="fade" onRequestClose={() => setMode(null)}>
         <View style={styles.backdrop}>
-          <View testID={mode === "tasks" ? "tasks-sheet" : "global-search-sheet"}
+          <GlassMaterialize testID={mode === "tasks" ? "tasks-sheet" : "global-search-sheet"}
             style={[styles.sheet, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <View style={styles.head}>
               <Text style={[styles.title, { color: colors.foreground }]}>{mode === "tasks" ? "Việc cần làm" : "Tìm kiếm toàn cục"}</Text>
@@ -98,7 +101,7 @@ export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
                 </Pressable>
               ))}
             </ScrollView>
-          </View>
+          </GlassMaterialize>
         </View>
       </Modal>
     </>

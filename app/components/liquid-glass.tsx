@@ -14,7 +14,7 @@ const StyleSheet: any = "StyleSheet" in RN ? (RN as any).StyleSheet : { create: 
 function ViewFallback(props: any) { return props.children ?? null; }
 // Test mock react-native không có Animated: fallback tĩnh để import không vỡ.
 const Animated: any = ("Animated" in RN ? (RN as any).Animated : undefined) ?? {
-  Value: class { constructor(_v: number) {} interpolate() { return 0; } },
+  Value: class { constructor(_v: number) {} setValue(_v: number) {} interpolate() { return 0; } },
   View,
   createAnimatedComponent: (c: any) => c,
   spring: () => ({ start: (cb?: any) => cb?.() }),
@@ -22,6 +22,8 @@ const Animated: any = ("Animated" in RN ? (RN as any).Animated : undefined) ?? {
   parallel: (a: any[]) => ({ start: (cb?: any) => { a.forEach((x) => x.start?.()); cb?.(); } }),
 };
 import { useColors } from "@/hooks/use-colors";
+import { useThemeContextOptional } from "@/lib/theme-context";
+import { DEMO_MOTION } from "@/lib/motion";
 
 /**
  * Liquid Glass kiểu SwiftUI giả lập bằng JS/RN sẵn có (anh chốt 15/12):
@@ -51,11 +53,13 @@ export function GlassPressable({
     if (!liquid || disabled) return;
     if (pressed) setShowShine(true);
     Animated.parallel([
-      Animated.spring(scale, {
+      Animated.timing(scale, {
         toValue: pressed ? 0.965 : 1,
+        duration: pressed ? DEMO_MOTION.pressMs : 220,
+        easing: pressed
+          ? (RN as any).Easing?.bezier(...DEMO_MOTION.easeOut)
+          : (RN as any).Easing?.bezier(...DEMO_MOTION.easeIcon),
         useNativeDriver: true,
-        speed: 42,
-        bounciness: pressed ? 0 : 7,
       }),
       Animated.timing(shine, {
         toValue: pressed ? 1 : 0,
@@ -209,29 +213,102 @@ export function GlassMaterialize({
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
-  const progress = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
+  const progress = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
   useEffect(() => {
-    Animated.spring(progress, {
+    if (reducedMotion) { progress.setValue(1); return; }
+    // Demo sheet: .5s cubic-bezier(.22,1.15,.36,1), opacity .6->1,
+    // scale .98->1, trượt lên (cartbar 18px; sheet đầy đủ 105% không
+    // áp cho modal giữa màn/cart pill để không bay khỏi khung).
+    const anim = Animated.timing(progress, {
       toValue: 1,
+      duration: DEMO_MOTION.sheetMs,
+      easing: (RN as any).Easing?.bezier(...DEMO_MOTION.easeSheet),
       useNativeDriver: true,
-      speed: 24,
-      bounciness: 4,
-    }).start();
-  }, [progress]);
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [progress, reducedMotion]);
   return (
     <Animated.View
       testID={testID}
       style={[
         style,
         {
-          opacity: progress,
+          opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }),
           transform: [
             {
-              scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }),
+              scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1] }),
             },
             {
-              translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }),
+              translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [DEMO_MOTION.cartShiftPx, 0] }),
             },
+          ],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/**
+ * Stagger rise demo Android 5.0 (.screen.active .stagger): rise .58s
+ * delay i*55ms, translateY 16 scale .985 opacity 0->1. Màn truyền
+ * active theo focus (tab lazy:false mount ẩn từ đầu, mount-only sẽ
+ * chạy xong trước khi anh nhìn thấy; liquid-glass không import
+ * expo-router vì kéo expo-modules-core vỡ vitest). Một implementation
+ * cho Tổng quan + Bán nhanh/Sửa chữa/Giao dịch/Kho; enabled=false
+ * (Windows rộng) chỉ giữ wrapper layout, không animate.
+ * Transform/opacity không chiếm chỗ Yoga nên không phá layout.
+ */
+export function StaggerRise({
+  index,
+  reducedMotion,
+  enabled = true,
+  active = true,
+  style,
+  testID,
+  children,
+}: {
+  index: number;
+  reducedMotion?: boolean;
+  enabled?: boolean;
+  active?: boolean;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+  children: React.ReactNode;
+}) {
+  const themeReduced = useThemeContextOptional()?.reducedMotion ?? false;
+  const reduced = reducedMotion ?? themeReduced;
+  const v = useRef(new Animated.Value(reduced || !enabled ? 1 : 0)).current;
+  useEffect(() => {
+    if (!active) return;
+    if (reduced || !enabled) {
+      v.setValue(1);
+      return;
+    }
+    v.setValue(0);
+    const anim = Animated.timing(v, {
+      toValue: 1,
+      duration: DEMO_MOTION.staggerMs,
+      delay: index * DEMO_MOTION.staggerStepMs,
+      easing: (RN as any).Easing?.bezier(...DEMO_MOTION.easeOut),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [active, enabled, index, reduced, v]);
+  return (
+    <Animated.View
+      testID={testID}
+      style={[
+        style,
+        {
+          opacity: v,
+          transform: [
+            { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
+            { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }) },
           ],
         },
       ]}
@@ -278,11 +355,11 @@ export function GlassSegmented({
   const lensX = useRef(new Animated.Value(0)).current;
   const segmentWidth = width > 0 ? (width - 6) / Math.max(options.length, 1) : 0;
   useEffect(() => {
-    Animated.spring(lensX, {
+    Animated.timing(lensX, {
       toValue: index * segmentWidth,
+      duration: DEMO_MOTION.segLensMs,
+      easing: (RN as any).Easing?.bezier(...DEMO_MOTION.easeOut),
       useNativeDriver: true,
-      speed: 30,
-      bounciness: 5,
     }).start();
   }, [index, segmentWidth, lensX]);
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);

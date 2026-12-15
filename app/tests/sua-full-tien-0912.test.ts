@@ -34,6 +34,7 @@ import {
   type Order,
   type PaymentEvent,
   type Product,
+  type ProductKind,
   type RefundEvent,
   type RepairTicket,
   type StoreDataset,
@@ -157,8 +158,8 @@ async function prodQty(id: string) {
 }
 
 /** Đơn đã thu đủ qua checkout thật: 1 món phu_kien quản tồn. */
-async function makeFullOrder(total: number, qty = 1) {
-  const { product: prod } = await upsertProduct({ name: "Cáp SF", kind: "phu_kien", cost: Math.round(total / 4), price: total, qty: 10 });
+async function makeFullOrder(total: number, qty = 1, kind: ProductKind = "phu_kien") {
+  const { product: prod } = await upsertProduct({ name: "Cáp SF", kind, cost: Math.round(total / 4), price: total, qty: 10 });
   const { order } = await checkoutOrder({
     items: [{ productId: prod.id, qty, price: total, cost: prod.cost }],
     method: "tien_mat",
@@ -185,7 +186,7 @@ async function makePartialOrder(total: number, paid: number) {
 // ================================================================ N1
 describe("N1 — returnOrderItems phải set status theo debtAmount", () => {
   it("trả 1 phần giá trị → partial; thu thêm đủ nợ → paid; nợ thấy ở computeDebtSummary", async () => {
-    const { prod, order } = await makeFullOrder(4_500_000);
+    const { prod, order } = await makeFullOrder(4_500_000, 1, "may_iphone");
     expect(order.status).toBe("paid");
     const after = await returnOrderItems({
       orderId: order.id,

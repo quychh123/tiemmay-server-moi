@@ -64,6 +64,56 @@ export function shouldShowModesEqualNote(
   return period.month !== "all" && cashbookModeSummariesEqual(a, b);
 }
 
+// Đối soát kỳ (mockup Manus, anh chốt 15/12): thẻ chính gọn Số dư hiện
+// tại/Thu/Chi/Lời/Còn nợ; Đầu kỳ/Cuối kỳ chỉ hiện trong sheet Đối soát
+// kỳ. Mọi số lấy từ computeCashbookSummary sẵn có của kỳ + chế độ đang
+// xem, không tính tiền riêng ở màn. Chi ở thẻ chính + sheet là chi KHÔNG
+// gồm hoàn (Hoàn tách riêng như mockup) nên chi + hoan = summary.chiCash
+// và Cuối kỳ = Đầu kỳ + Thu − Chi − Hoàn, không trừ đôi khoản hoàn.
+export interface CashbookReconcile {
+  /** Số dư hiện tại toàn thời gian (= allTimeBalance, khớp Dashboard). */
+  currentBalance: number;
+  openingBalance: number;
+  thu: number;
+  /** Chi trong kỳ không gồm hoàn tiền. */
+  chi: number;
+  /** Hoàn tiền trong kỳ (dòng order_refund/ticket_refund, như chip Hoàn). */
+  hoan: number;
+  /** Phát sinh trong kỳ = thu − chi − hoan. */
+  phatSinh: number;
+  endBalance: number;
+  profitNet: number;
+  /** Còn nợ toàn thời gian (không lọc kỳ). */
+  debtTotal: number;
+}
+
+export function cashbookReconcile(summary: CashbookSummary): CashbookReconcile {
+  const hoan = summary.entries
+    .filter((e) => e.sourceType === "order_refund" || e.sourceType === "ticket_refund")
+    .reduce((s, e) => s + e.chi, 0);
+  const chi = summary.chiCash - hoan;
+  return {
+    currentBalance: summary.allTimeBalance,
+    openingBalance: summary.openingBalance,
+    thu: summary.thu,
+    chi,
+    hoan,
+    phatSinh: summary.thu - chi - hoan,
+    endBalance: summary.endBalance,
+    profitNet: summary.profitNet,
+    debtTotal: summary.debtTotal,
+  };
+}
+
+/** Nhãn kỳ đang xem cho đầu sheet Đối soát kỳ. */
+export function cashbookPeriodLabel(period: PeriodFilter): string {
+  if (period.month === "all") return `Cả năm ${period.year}`;
+  if (period.mode === "week" && period.weekStart && period.weekEnd) {
+    return `${formatDisplayDate(period.weekStart)} – ${formatDisplayDate(period.weekEnd)}`;
+  }
+  return `Tháng ${period.month}/${period.year}`;
+}
+
 // Demo Android 5.0 (15/12, anh chốt): màn phụ của Giao dịch đổi áo cùng
 // tông kính tối + vàng trên điện thoại/màn hẹp; Windows giữ Sáng Coban.
 const DEMO = {
@@ -130,25 +180,6 @@ const AVATAR_TONES = {
   orange: { bg: "rgba(251,146,60,0.17)", fg: "#fdba74" },
 } as const;
 
-// Thanh Số dư quỹ gradient demo (gold -> green), vẽ đoạn nội suy thay
-// native module gradient (luật OTA 14/12).
-function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
-  const clamped = Math.max(0, Math.min(100, pct));
-  const from = [245, 197, 24];
-  const to = [110, 231, 183];
-  return (
-    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.13)", overflow: "hidden" }}>
-      <View style={{ width: `${clamped}%`, height, flexDirection: "row" }}>
-        {Array.from({ length: 16 }, (_, i) => {
-          const t = i / 15;
-          const c = from.map((v, k) => Math.round(v + (to[k] - v) * t));
-          return <View key={i} style={{ flex: 1, backgroundColor: `rgb(${c[0]},${c[1]},${c[2]})` }} />;
-        })}
-      </View>
-    </View>
-  );
-}
-
 export default function CashbookScreen() {
   const baseColors = useColors();
   const bottomInset = useBottomInset();
@@ -193,6 +224,8 @@ export default function CashbookScreen() {
   // Đợt v2.0 (Giai đoạn 4): lọc Thu/Chi + modal chi tiết giao dịch.
   const [txFilter, setTxFilter] = useState<"all" | "thu" | "chi" | "hoan">("all");
   const [txDetail, setTxDetail] = useState<JournalEntry | null>(null);
+  // Sheet Đối soát kỳ (mockup 15/12): chỉ xem, không chốt/khóa kỳ.
+  const [reconcileOpen, setReconcileOpen] = useState(false);
 
   // Sổ quỹ tính trên TOÀN BỘ dòng tiền (dataset.cash) — cùng 1 đầu vào với
   // Dashboard (index.tsx) và settings.tsx, để 1 luật = 1 implementation
@@ -393,107 +426,113 @@ export default function CashbookScreen() {
 
         {summary ? (
           <>
-            {/* Bảng tổng hợp 6 chỉ số khớp 100% */}
-            <View
-              style={[
-                styles.heroPanel,
-                isWide && styles.heroPanelWide,
-                isPhone
-                  ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21 }
-                  : { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <View style={styles.heroRow}>
-                <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>ĐẦU KỲ</Text>
-                  <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.text : colors.foreground }]}>{formatVnd(summary.openingBalance)}</Text>
-                </View>
-                <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>TỔNG THU</Text>
-                  <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.green : colors.success }]}>+{formatVnd(summary.thu)}</Text>
-                </View>
-                <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>CHI TIỀN / CK</Text>
-                  <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.red : colors.error }]}>
-                    {summary.chiCash > 0 ? `−${formatVnd(summary.chiCash)}` : formatVnd(0)}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={[styles.divider, { backgroundColor: isPhone ? DEMO.line : colors.border }]} />
-
-              <View style={styles.heroRow}>
-                <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>CUỐI KỲ (THỰC KÉT)</Text>
-                  <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.text : colors.foreground }]}>{formatVnd(summary.endBalance)}</Text>
-                </View>
-                {showCost ? (
-                  <View style={styles.heroCell}>
-                    <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>VỐN HÀNG BÁN</Text>
-                    <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.text : colors.foreground }]}>{formatVnd(summary.vonBan)}</Text>
-                  </View>
-                ) : null}
-                {showCost ? (
-                  <View style={styles.heroCell}>
-                    <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>LỜI RÒNG</Text>
+            {/* Thẻ chính gọn theo mockup Đối soát kỳ (15/12): 5 số hằng
+                ngày; số đối chiếu đầu/cuối kỳ nằm trong sheet, bấm nút
+                dưới thẻ mới mở. Số từ cashbookReconcile(summary) — cùng
+                summary của kỳ + chế độ đang xem. */}
+            {(() => {
+              const rec = cashbookReconcile(summary);
+              const fg = isPhone ? DEMO.text : colors.foreground;
+              const muted = isPhone ? DEMO.muted : colors.muted;
+              const green = isPhone ? DEMO.green : colors.success;
+              const red = isPhone ? DEMO.red : colors.error;
+              return (
+                <View
+                  testID="cashbook-main-card"
+                  style={[
+                    styles.heroPanel,
+                    isWide && styles.heroPanelWide,
+                    isPhone
+                      ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21 }
+                      : { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  <View style={styles.heroTopRow}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={[styles.heroLbl, { color: muted }]}>SỐ DƯ HIỆN TẠI</Text>
+                      <Text
+                        testID="cashbook-current-balance"
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        style={[styles.currentBalance, isWide && styles.currentBalanceWide, { color: fg }]}
+                      >
+                        {formatVnd(rec.currentBalance)}
+                      </Text>
+                    </View>
                     <Text
+                      style={[
+                        styles.balancePill,
+                        summary.reconciled
+                          ? { color: green, borderColor: green }
+                          : { color: red, borderColor: red },
+                      ]}
+                    >
+                      {summary.reconciled ? "Khớp quỹ" : "Kiểm tra quỹ"}
+                    </Text>
+                  </View>
+
+                  <View style={[styles.divider, { backgroundColor: isPhone ? DEMO.line : colors.border }]} />
+
+                  <View style={styles.heroRow}>
+                    <View style={styles.heroCell}>
+                      <Text style={[styles.heroLbl, { color: muted }]}>THU TRONG KỲ</Text>
+                      <Text testID="cashbook-thu" style={[styles.heroVal, isWide && styles.heroValWide, { color: green }]}>
+                        +{formatVnd(rec.thu)}
+                      </Text>
+                    </View>
+                    <View style={styles.heroCell}>
+                      <Text style={[styles.heroLbl, { color: muted }]}>CHI TRONG KỲ</Text>
+                      <Text testID="cashbook-chi" style={[styles.heroVal, isWide && styles.heroValWide, { color: red }]}>
+                        {rec.chi > 0 ? `−${formatVnd(rec.chi)}` : formatVnd(0)}
+                      </Text>
+                      {rec.hoan > 0 ? (
+                        <Text style={[styles.heroSub, { color: muted }]}>chưa gồm hoàn {formatVnd(rec.hoan)}</Text>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  <View style={styles.heroRow}>
+                    {showCost ? (
+                      <View style={styles.heroCell}>
+                        <Text style={[styles.heroLbl, { color: muted }]}>LỜI RÒNG</Text>
+                        <Text
+                          testID="cashbook-profit"
+                          style={[
+                            styles.heroVal,
+                            isWide && styles.heroValWide,
+                            { color: rec.profitNet >= 0 ? green : red },
+                          ]}
+                        >
+                          {formatVnd(rec.profitNet)}
+                        </Text>
+                      </View>
+                    ) : null}
+                    <View style={styles.heroCell}>
+                      <Text style={[styles.heroLbl, { color: muted }]}>CÒN NỢ</Text>
+                      <Text testID="cashbook-debt" style={[styles.heroVal, isWide && styles.heroValWide, { color: red }]}>
+                        {formatVnd(rec.debtTotal)}
+                      </Text>
+                      <Text style={[styles.heroSub, { color: muted }]}>toàn thời gian</Text>
+                    </View>
+                  </View>
+
+                  <Pressable
+                    testID="cashbook-reconcile-open"
+                    onPress={() => setReconcileOpen(true)}
                     style={[
-                      styles.heroVal, isWide && styles.heroValWide,
+                      styles.reconcileBtn,
                       {
-                        color:
-                          summary.profitNet >= 0
-                            ? isPhone
-                              ? DEMO.green
-                              : colors.success
-                            : isPhone
-                              ? DEMO.red
-                              : colors.error,
+                        borderColor: isPhone ? DEMO.line : colors.border,
+                        backgroundColor: isPhone ? "rgba(255,255,255,0.05)" : colors.background,
                       },
                     ]}
                   >
-                      {formatVnd(summary.profitNet)}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-
-              <View style={[styles.divider, { backgroundColor: isPhone ? DEMO.line : colors.border }]} />
-
-              <View style={styles.heroRow}>
-                <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>THU TIỀN MẶT</Text>
-                  <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.green : colors.success }]}>+{formatVnd(summary.thuCash)}</Text>
+                    <Text style={[styles.reconcileBtnText, { color: fg }]}>Đối soát kỳ</Text>
+                    <Text style={{ color: isPhone ? DEMO.gold : colors.primary, fontSize: 16, fontWeight: "800" }}>›</Text>
+                  </Pressable>
                 </View>
-                <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>THU CHUYỂN KHOẢN</Text>
-                  <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.green : colors.success }]}>+{formatVnd(summary.thuTransfer)}</Text>
-                </View>
-                <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>CHI TIỀN LẺ</Text>
-                  <Text testID="cashbook-chi-tien-le" style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.red : colors.error }]}>
-                    {summary.chiTienLe > 0 ? `−${formatVnd(summary.chiTienLe)}` : formatVnd(0)}
-                  </Text>
-                </View>
-              </View>
-
-              {isPhone ? (
-                <GradientBar
-                  pct={
-                    summary.openingBalance + summary.thu > 0
-                      ? (summary.endBalance / (summary.openingBalance + summary.thu)) * 100
-                      : 0
-                  }
-                />
-              ) : null}
-              <Text style={[styles.formulaNote, { color: isPhone ? DEMO.muted : colors.muted }]}>
-                {/* F2 (đợt doi-chieu 09/12): nhãn cũ "Nợ kỳ này" là SAI CHỮ —
-                    debtTotal là TỔNG NỢ TOÀN THỜI GIAN (luật V7 07/12: nợ hiện
-                    đủ mọi tháng, computeDebtSummary không lọc theo kỳ) nên
-                    T11 và T12 hiện cùng 1 số. Số không đổi, chỉ sửa nhãn cho
-                    đúng (khớp "Toàn thời gian" ở Dashboard). */}
-                {summary.reconciled ? "✓ Khớp tuyệt đối:" : "⚠ Kiểm tra:"} Cuối kỳ ({formatVnd(summary.endBalance)}) = Đầu kỳ ({formatVnd(summary.openingBalance)}) + Thu ({formatVnd(summary.thu)}) − Chi ({formatVnd(summary.chiCash)}) · Nợ toàn thời gian: {formatVnd(summary.debtTotal)}
-              </Text>
-            </View>
+              );
+            })()}
 
             {/* Danh sách dòng sổ quỹ */}
             <View
@@ -880,6 +919,151 @@ export default function CashbookScreen() {
           </View>
         </View>
       </Modal>
+      {/* Sheet Đối soát kỳ (mockup Manus 15/12): Đầu kỳ + phát sinh
+          Thu/Chi/Hoàn + Cuối kỳ của kỳ + chế độ đang xem, công thức tự
+          tính từ summary thật. Chỉ xem — không chốt/khóa kỳ, không tạo
+          giao dịch. Chi tiết Thu tiền mặt/chuyển khoản, Chi tiền lẻ,
+          Vốn hàng bán dọn từ thẻ chính xuống đây, không mất số nào. */}
+      <Modal
+        visible={reconcileOpen && summary !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setReconcileOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            testID="cashbook-reconcile-sheet"
+            style={[
+              styles.modalCard,
+              styles.reconcileCard,
+              {
+                backgroundColor: isPhone ? "#141a26" : colors.modalSurface,
+                borderColor: isPhone ? DEMO.line : colors.border,
+              },
+            ]}
+          >
+            {summary
+              ? (() => {
+                  const rec = cashbookReconcile(summary);
+                  const fg = isPhone ? DEMO.text : colors.foreground;
+                  const muted = isPhone ? DEMO.muted : colors.muted;
+                  const line = isPhone ? DEMO.line : colors.border;
+                  const green = isPhone ? DEMO.green : colors.success;
+                  const red = isPhone ? DEMO.red : colors.error;
+                  const orange = isPhone ? AVATAR_TONES.orange.fg : colors.warning;
+                  const badgeBg = isPhone ? DEMO.gold : colors.primary;
+                  const badgeFg = isPhone ? DEMO.dark : "#FFFFFF";
+                  const rowBg = isPhone ? "rgba(255,255,255,0.05)" : colors.background;
+                  const signed = (v: number) =>
+                    v > 0 ? `+${formatVnd(v)}` : v < 0 ? `−${formatVnd(-v)}` : formatVnd(0);
+                  const neg = (v: number) => (v > 0 ? `−${formatVnd(v)}` : formatVnd(0));
+                  const stepRow = (
+                    num: string,
+                    title: string,
+                    value: string,
+                    testID: string,
+                    valueColor: string,
+                    pill = false,
+                  ) => (
+                    <View style={[styles.reconcileRow, { backgroundColor: rowBg, borderColor: line }]}>
+                      <View style={[styles.reconcileBadge, { backgroundColor: badgeBg }]}>
+                        <Text style={{ color: badgeFg, fontSize: 14, fontWeight: "900" }}>{num}</Text>
+                      </View>
+                      <Text style={[styles.reconcileRowTitle, { color: fg }]}>{title}</Text>
+                      <Text
+                        testID={testID}
+                        style={[
+                          styles.reconcileRowVal,
+                          pill && {
+                            backgroundColor: isPhone ? "rgba(110,231,183,0.18)" : colors.successSoft,
+                            borderRadius: 999,
+                            paddingHorizontal: 10,
+                            paddingVertical: 4,
+                            overflow: "hidden",
+                          },
+                          { color: valueColor },
+                        ]}
+                      >
+                        {value}
+                      </Text>
+                    </View>
+                  );
+                  const detailRow = (label: string, value: string, color: string, testID?: string) => (
+                    <View style={styles.reconcileDetailRow}>
+                      <Text style={[styles.heroLbl, { color: muted }]}>{label}</Text>
+                      <Text testID={testID} style={[styles.reconcileDetailVal, { color }]}>
+                        {value}
+                      </Text>
+                    </View>
+                  );
+                  return (
+                    <>
+                      <ScrollView style={styles.reconcileScroll} contentContainerStyle={{ gap: 10 }}>
+                        <View style={styles.heroTopRow}>
+                          <Text style={[styles.modalTitle, { color: fg }]}>Đối soát kỳ</Text>
+                          <Text style={[styles.balancePill, { color: muted, borderColor: line }]}>
+                            {cashbookPeriodLabel(period)}
+                          </Text>
+                        </View>
+                        <Text style={{ color: muted, fontSize: 12 }}>
+                          {cashbookMode === "collect" ? "Theo ngày thu tiền thật" : "Theo ngày đơn / phiếu gốc"}
+                        </Text>
+
+                        {stepRow("1", "Số dư đầu kỳ", formatVnd(rec.openingBalance), "cashbook-reconcile-opening", fg)}
+
+                        <View style={[styles.reconcileRowCol, { backgroundColor: rowBg, borderColor: line }]}>
+                          <View style={styles.reconcileRowInner}>
+                            <View style={[styles.reconcileBadge, { backgroundColor: badgeBg }]}>
+                              <Text style={{ color: badgeFg, fontSize: 14, fontWeight: "900" }}>2</Text>
+                            </View>
+                            <Text style={[styles.reconcileRowTitle, { color: fg }]}>Phát sinh trong kỳ</Text>
+                            <Text
+                              testID="cashbook-reconcile-phatsinh"
+                              style={[styles.reconcileRowVal, { color: rec.phatSinh >= 0 ? green : red }]}
+                            >
+                              {signed(rec.phatSinh)}
+                            </Text>
+                          </View>
+                          <View style={[styles.divider, { backgroundColor: line }]} />
+                          {detailRow("THU", `+${formatVnd(rec.thu)}`, green, "cashbook-reconcile-thu")}
+                          {detailRow("CHI", neg(rec.chi), red, "cashbook-reconcile-chi")}
+                          {detailRow("HOÀN", neg(rec.hoan), orange, "cashbook-reconcile-hoan")}
+                        </View>
+
+                        {stepRow("3", "Số dư cuối kỳ", formatVnd(rec.endBalance), "cashbook-reconcile-ending", green, true)}
+
+                        <View style={[styles.reconcileFormula, { borderColor: line }]}>
+                          <Text style={{ color: fg, fontSize: 13, fontWeight: "800" }}>
+                            Cuối kỳ = Đầu kỳ + Thu − Chi − Hoàn
+                          </Text>
+                          <Text testID="cashbook-reconcile-formula" style={{ color: muted, fontSize: 12, marginTop: 4 }}>
+                            {formatVnd(rec.endBalance)} = {formatVnd(rec.openingBalance)} + {formatVnd(rec.thu)} −{" "}
+                            {formatVnd(rec.chi)} − {formatVnd(rec.hoan)}
+                            {summary.reconciled ? " · ✓ Khớp tuyệt đối" : " · ⚠ Kiểm tra"}
+                          </Text>
+                        </View>
+
+                        {detailRow("THU TIỀN MẶT", `+${formatVnd(summary.thuCash)}`, green)}
+                        {detailRow("THU CHUYỂN KHOẢN", `+${formatVnd(summary.thuTransfer)}`, green)}
+                        {detailRow("CHI TIỀN LẺ", neg(summary.chiTienLe), red, "cashbook-chi-tien-le")}
+                        {showCost ? detailRow("VỐN HÀNG BÁN", formatVnd(summary.vonBan), fg) : null}
+                      </ScrollView>
+                      <View style={styles.modalActions}>
+                        <Pressable
+                          testID="cashbook-reconcile-close"
+                          onPress={() => setReconcileOpen(false)}
+                          style={[styles.mBtn, { borderColor: line }]}
+                        >
+                          <Text style={{ color: fg, fontWeight: "700" }}>Đóng</Text>
+                        </Pressable>
+                      </View>
+                    </>
+                  );
+                })()
+              : null}
+          </View>
+        </View>
+      </Modal>
     </ScreenContainer>
     </AdminOnlyGate>
   );
@@ -916,6 +1100,25 @@ const styles = StyleSheet.create({
   heroVal: { fontSize: 15, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
   divider: { height: 1 },
   formulaNote: { fontSize: 11, lineHeight: 16 },
+  // Thẻ chính gọn + sheet Đối soát kỳ (mockup 15/12).
+  heroTopRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  currentBalance: { fontSize: 28, lineHeight: 34, fontWeight: "900", letterSpacing: -0.5, marginTop: 4, fontVariant: ["tabular-nums"] },
+  currentBalanceWide: { fontSize: 34, lineHeight: 40 },
+  balancePill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontSize: 11, fontWeight: "700", overflow: "hidden" },
+  heroSub: { fontSize: 11, marginTop: 2 },
+  reconcileBtn: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13 },
+  reconcileBtnText: { fontSize: 14, fontWeight: "700" },
+  reconcileCard: { maxWidth: 520, maxHeight: "92%" },
+  reconcileScroll: { flexGrow: 0 },
+  reconcileRow: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderRadius: 16, padding: 14 },
+  reconcileRowCol: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
+  reconcileRowInner: { flexDirection: "row", alignItems: "center", gap: 12 },
+  reconcileBadge: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  reconcileRowTitle: { flex: 1, fontSize: 15, fontWeight: "800" },
+  reconcileRowVal: { fontSize: 15, fontWeight: "900", fontVariant: ["tabular-nums"] },
+  reconcileDetailRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 2 },
+  reconcileDetailVal: { fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  reconcileFormula: { borderWidth: 1, borderStyle: "dashed", borderRadius: 16, padding: 14 },
   panel: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 },
   sectionTitle: { fontSize: 15, fontWeight: "700" },
   entryRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 10 },

@@ -1,5 +1,6 @@
 import React, { useRef } from "react";
-import { Animated } from "react-native";
+import { Animated, Easing } from "react-native";
+import { DEMO_MOTION } from "@/lib/motion";
 import type { BottomTabBarButtonProps } from "expo-router/js-tabs";
 import { PlatformPressable } from "expo-router/react-navigation";
 import * as Haptics from "expo-haptics";
@@ -11,7 +12,7 @@ import * as Haptics from "expo-haptics";
 export function HapticTab(props: BottomTabBarButtonProps) {
   const scale = useRef(new Animated.Value(1)).current;
   const animate = (pressed: boolean) =>
-    Animated.spring(scale, { toValue: pressed ? 0.92 : 1, useNativeDriver: true, speed: 42, bounciness: pressed ? 0 : 8 }).start();
+    Animated.timing(scale, { toValue: pressed ? DEMO_MOTION.navPressScale : 1, duration: pressed ? DEMO_MOTION.navPressMs : 220, easing: pressed ? Easing.bezier(...DEMO_MOTION.easeOut) : Easing.bezier(...DEMO_MOTION.easeIcon), useNativeDriver: true }).start();
   const { children, style, onPressIn, onPressOut, ...rest } = props as any;
   return (
     <PlatformPressable

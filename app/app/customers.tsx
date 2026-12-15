@@ -24,6 +24,7 @@ import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { newIdemKey, useStore } from "@/lib/store-provider";
 import {
   buildTicketOrderLinks,
+  classifyOrderGroup,
   computeDebtSummary,
   customerKeyOf,
   formatDisplayDate,
@@ -108,6 +109,8 @@ export default function CustomersScreen() {
       map.set(customerKey, list);
     };
     for (const o of dataset.orders) {
+      // Đơn Nhóm 1 phụ kiện/dịch vụ không nợ (15/12) — khớp groupCustomers.
+      if (classifyOrderGroup(o) === 1) continue;
       const sum = summarizeOrderPayment(o, dataset.cash);
       if (sum.balanceDue > 0) {
         push(customerKeyOf(o.customerPhone, o.customerName), {

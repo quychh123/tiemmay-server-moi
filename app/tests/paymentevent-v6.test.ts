@@ -46,7 +46,7 @@ function mkOrder(over: Partial<Order> = {}): Order {
     createdAt: 1765248000000,
     customerName: "Nguyễn Văn Minh",
     customerPhone: "0900000001",
-    items: [{ productId: null, sku: "DV", name: "iPhone 12 • Thay màn hình", kind: "dich_vu", price: 4_500_000, cost: 0, qty: 1, imei: "", color: "" }],
+    items: [{ productId: null, sku: "IP12", name: "iPhone 12", kind: "may_iphone", price: 4_500_000, cost: 0, qty: 1, imei: "", color: "" }], // may_iphone: dịch vụ không bán nợ (10/12)
     total: 4_500_000,
     method: "tien_mat",
     note: "",

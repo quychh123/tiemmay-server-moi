@@ -1,6 +1,6 @@
 import { Tabs, usePathname } from "expo-router";
 import React, { useEffect, useRef } from "react";
-import { Animated, Platform, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, Platform, useWindowDimensions, View } from "react-native";
 import { ScrollEdgeFade } from "@/components/liquid-glass";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HapticTab } from "@/components/haptic-tab";
@@ -11,6 +11,8 @@ import { WindowsShell, type WindowsShellActive } from "@/components/windows-main
 import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { FLOATING_NAV_BOTTOM_GAP, FLOATING_NAV_HEIGHT, floatingNavTopOffset } from "@/lib/floating-nav";
+import { DEMO_MOTION, tabDirection } from "@/lib/motion";
+import { useThemeContextOptional } from "@/lib/theme-context";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -118,9 +120,49 @@ export default function TabLayout() {
   const navIndex = Math.max(0, navKeys.indexOf(navKey));
   const navLensWidth = Math.max(0, (width - navSide * 2 - 14) / navKeys.length);
   const navLensX = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
   useEffect(() => {
-    Animated.spring(navLensX, { toValue: navIndex * navLensWidth, useNativeDriver: true, speed: 24, bounciness: 8 }).start();
-  }, [navIndex, navLensWidth, navLensX]);
+    if (reducedMotion) { navLensX.setValue(navIndex * navLensWidth); return; }
+    // Demo navlens: transform .5s cubic-bezier(.22,1.25,.36,1).
+    const anim = Animated.timing(navLensX, {
+      toValue: navIndex * navLensWidth,
+      duration: DEMO_MOTION.navLensMs,
+      easing: Easing.bezier(...DEMO_MOTION.easeLens),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [navIndex, navLensWidth, navLensX, reducedMotion]);
+  // Chuyển tab theo hướng như demo go(): màn mới vào từ ±26px
+  // scale .992, opacity .38s + transform .46s cubic-bezier(.22,1,.36,1).
+  // Chỉ bọc Tabs (header/kỳ/nav đứng yên như demo); Windows rộng đã có
+  // enter riêng trong WindowsShell nên không chạy chồng ở đây.
+  const screenEnter = useRef(new Animated.Value(1)).current;
+  const screenOpacity = useRef(new Animated.Value(1)).current;
+  const prevNavIndex = useRef(navIndex);
+  const enterDir = useRef<1 | -1>(1);
+  // Hướng phải chốt ngay trong render khi navIndex đổi: effect chạy sau
+  // render nên nếu chỉ set trong effect, interpolate vẫn dùng hướng cũ
+  // (probe frame 16/12: quay về Tổng quan vẫn trượt từ +26 như đi tới).
+  if (navIndex !== prevNavIndex.current) {
+    enterDir.current = tabDirection(prevNavIndex.current, navIndex);
+  }
+  useEffect(() => {
+    const dir = tabDirection(prevNavIndex.current, navIndex);
+    const changed = prevNavIndex.current !== navIndex;
+    prevNavIndex.current = navIndex;
+    if (!changed || windowsAdmin || reducedMotion) {
+      screenEnter.setValue(1); screenOpacity.setValue(1); return;
+    }
+    screenEnter.setValue(0); screenOpacity.setValue(0);
+    const a = Animated.parallel([
+      Animated.timing(screenEnter, { toValue: 1, duration: DEMO_MOTION.screenMs, easing: Easing.bezier(...DEMO_MOTION.easeOut), useNativeDriver: true }),
+      Animated.timing(screenOpacity, { toValue: 1, duration: DEMO_MOTION.screenOpacityMs, easing: Easing.bezier(...DEMO_MOTION.easeCss), useNativeDriver: true }),
+    ]);
+    a.start();
+    return () => a.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navIndex, windowsAdmin, reducedMotion]);
 
   return (
       <WindowsShell active={shellActive} showPeriod={!pathname.includes("sales")}>
@@ -130,6 +172,16 @@ export default function TabLayout() {
           có thêm chiều cao như demo; state kỳ vẫn giữ trong store cho các màn khác. */}
       {pathname.includes("sales") ? null : <AndroidPeriodBar />}
       {liquid ? <ScrollEdgeFade edge="top" /> : null}
+      <Animated.View
+        testID="screen-enter"
+        style={{
+          flex: 1, minHeight: 0, opacity: screenOpacity,
+          transform: [
+            { translateX: screenEnter.interpolate({ inputRange: [0, 1], outputRange: [enterDir.current * DEMO_MOTION.screenShiftPx, 0] }) },
+            { scale: screenEnter.interpolate({ inputRange: [0, 1], outputRange: [DEMO_MOTION.screenScaleFrom, 1] }) },
+          ],
+        }}
+      >
       <Tabs
         screenOptions={{
         tabBarActiveTintColor: liquid || windowsSales ? "#FACC15" : colors.primary,
@@ -235,6 +287,7 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+      </Animated.View>
       {liquid ? (
         <>
           <Animated.View

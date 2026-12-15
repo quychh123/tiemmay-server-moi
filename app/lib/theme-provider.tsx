@@ -1,23 +1,17 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Appearance, Platform, useWindowDimensions, View } from "react-native";
 import { colorScheme as nativewindColorScheme, vars } from "nativewind";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Colors, SchemeColors, type ColorScheme, type ThemeColorPalette } from "@/constants/theme";
+import { ThemeContext, type GlassDensity } from "@/lib/theme-context";
 
-export type GlassDensity = "clear" | "regular";
 export const GLASS_DENSITY_KEY = "tiemmay-liquid-glass-density";
-type ThemeContextValue = {
-  colorScheme: ColorScheme;
-  setColorScheme: (scheme: ColorScheme) => void;
-  glassDensity: GlassDensity;
-  setGlassDensity: (density: GlassDensity) => void;
-  reducedMotion: boolean;
-  setReducedMotion: (v: boolean) => void;
-  colors: ThemeColorPalette;
-};
-
-const ThemeContext = createContext<ThemeContextValue | null>(null);
+// Context + hook đọc nằm ở theme-context nhẹ (không kéo nativewind vào
+// chuỗi import của liquid-glass/use-colors — checker NO-GO 16/12).
+// Re-export để import cũ từ theme-provider vẫn chạy.
+export { useThemeContext, useThemeContextOptional } from "@/lib/theme-context";
+export type { GlassDensity, ThemeContextValue } from "@/lib/theme-context";
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // App chỉ có 1 theme duy nhất (Sáng Coban): luôn dùng scheme "light",
@@ -177,17 +171,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       </View>
     </ThemeContext.Provider>
   );
-}
-
-export function useThemeContext(): ThemeContextValue {
-  const ctx = useContext(ThemeContext);
-  if (!ctx) {
-    throw new Error("useThemeContext must be used within ThemeProvider");
-  }
-  return ctx;
-}
-export function useThemeContextOptional() {
-  return useContext(ThemeContext);
 }
 
 // Backdrop trang trí bọc kín màn + overflow hidden (checker N1): đốm/vòng

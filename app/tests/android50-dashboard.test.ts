@@ -82,7 +82,10 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
   });
 
   it("stagger rise i*55 + reducedMotion hook sẵn; số dài không tràn 360/393/412", () => {
-    expect(DASH).toContain("index * 55");
+    // Rise dùng chung StaggerRise (liquid-glass): delay index*55ms qua
+    // DEMO_MOTION.staggerStepMs, chạy khi màn active.
+    expect(DASH).toContain("StaggerRise as Rise");
+    expect(DASH).toContain("active={staggerActive}");
     expect(DASH).toContain("useThemeContextOptional");
     expect(DASH).toContain("reducedMotion");
     expect(DASH).toContain("adjustsFontSizeToFit");

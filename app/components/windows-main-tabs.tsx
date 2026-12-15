@@ -1,9 +1,10 @@
 import { useRouter } from "expo-router";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { WIN_MOTION } from "@/lib/motion";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
-import { useThemeContextOptional } from "@/lib/theme-provider";
+import { useThemeContextOptional } from "@/lib/theme-context";
 import { GlobalSearchTasks } from "@/components/global-search-tasks";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
@@ -206,6 +207,9 @@ export function WindowsShell({
   const lensW = useRef(new Animated.Value(0)).current;
   const railY = useRef(new Animated.Value(0)).current;
   const enter = useRef(new Animated.Value(0)).current;
+  // Blur enter demo Vitrea 7px: chỉ web (RN native không có filter,
+  // cấm native module mới) — giá trị riêng vì filter không native-driver.
+  const enterBlur = useRef(new Animated.Value(0)).current;
   const prevIndex = useRef(0);
   const activeIndex = Math.max(0, NAV_ITEMS.findIndex((i) => i.key === active));
   const direction = activeIndex >= prevIndex.current ? 1 : -1;
@@ -214,14 +218,14 @@ export function WindowsShell({
     const item = NAV_ITEMS[activeIndex];
     const box = item ? layouts.current[item.key] : undefined;
     if (!box) return;
-    const cfg = { useNativeDriver: false, speed: 22, bounciness: 6 } as const;
+    const cfg = { useNativeDriver: false, duration: WIN_MOTION.lensMs, easing: Easing.bezier(...WIN_MOTION.easeLens) } as const;
     if (systemReducedMotion() || theme?.reducedMotion) {
       lensX.setValue(box.x); lensW.setValue(box.w); railY.setValue(activeIndex * 42);
       return;
     }
-    Animated.spring(lensX, { toValue: box.x, ...cfg }).start();
-    Animated.spring(lensW, { toValue: box.w, ...cfg }).start();
-    Animated.spring(railY, { toValue: activeIndex * 42, useNativeDriver: true, speed: 22, bounciness: 6 }).start();
+    Animated.timing(lensX, { toValue: box.x, ...cfg }).start();
+    Animated.timing(lensW, { toValue: box.w, ...cfg }).start();
+    Animated.timing(railY, { toValue: activeIndex * 42, useNativeDriver: true, duration: WIN_MOTION.lensMs, easing: Easing.bezier(...WIN_MOTION.easeLens) }).start();
   }, [activeIndex, lensW, lensX, railY]);
 
   useEffect(() => { moveLens(); }, [moveLens, width]);
@@ -231,12 +235,21 @@ export function WindowsShell({
     // cũ. Nay KHÔNG remount, KHÔNG fade opacity: chỉ trượt nhẹ màn mới
     // 18px trên shell đặc #05070C nên không bao giờ
     // thấy màn cũ phía sau.
-    enter.setValue(systemReducedMotion() || theme?.reducedMotion ? 1 : 0);
-    if (!systemReducedMotion() && !theme?.reducedMotion) {
-      Animated.timing(enter, { toValue: 1, duration: 240, useNativeDriver: true }).start();
+    const reduced = systemReducedMotion() || theme?.reducedMotion;
+    enter.setValue(reduced ? 1 : 0);
+    enterBlur.setValue(reduced ? 1 : 0);
+    if (!reduced) {
+      // Demo Vitrea enterR/L: .58s cubic-bezier(.22,1,.32,1) từ ±64px
+      // scale .985 opacity 0 blur 7px (web-only). Không remount nên
+      // không chồng màn cũ; nền shell đặc #05070C phía sau, fade
+      // không lộ màn trước.
+      Animated.timing(enter, { toValue: 1, duration: WIN_MOTION.enterMs, easing: Easing.bezier(...WIN_MOTION.easeOut), useNativeDriver: true }).start();
+      if (Platform.OS === "web") {
+        Animated.timing(enterBlur, { toValue: 1, duration: WIN_MOTION.enterMs, easing: Easing.bezier(...WIN_MOTION.easeOut), useNativeDriver: false }).start();
+      }
     }
     prevIndex.current = activeIndex;
-  }, [active, activeIndex, enter]);
+  }, [active, activeIndex, enter, enterBlur]);
 
   useEffect(() => {
     // Effect chạy trước early-return native bên dưới. Hermes có global
@@ -386,9 +399,17 @@ export function WindowsShell({
             </View>
           ) : null}
           <Animated.View
+            testID="windows-screen-enter"
             style={{
-              flex: 1, minHeight: 0,
-              transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [direction * 18, 0] }) }],
+              flex: 1, minHeight: 0, opacity: enter,
+              // filter blur web-only (shell này chỉ render web rộng ADMIN)
+              ...(Platform.OS === "web"
+                ? { filter: enterBlur.interpolate({ inputRange: [0, 1], outputRange: [`blur(${WIN_MOTION.enterBlurPx}px)`, "blur(0px)"] }) }
+                : null),
+              transform: [
+                { translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [direction * WIN_MOTION.enterShiftPx, 0] }) },
+                { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [WIN_MOTION.enterScaleFrom, 1] }) },
+              ],
             }}
           >
             {children}

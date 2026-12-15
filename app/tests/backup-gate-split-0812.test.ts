@@ -60,7 +60,7 @@ describe("BACKUP-GATE-SPLIT 08/12 — SALES xem trước được, khôi phục 
   });
 
   it("UI-6: màn Bán hàng (SALES thấy được) có nút dẫn tới /backup", () => {
-    expect(salesSrc).toContain('import { useRouter } from "expo-router"');
+    expect(salesSrc).toContain("useRouter"); expect(salesSrc).toContain('from "expo-router"');
     expect(salesSrc).toContain('router.push("/backup")');
     expect(salesSrc).toContain("Sao lưu");
   });

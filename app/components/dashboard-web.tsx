@@ -7,7 +7,8 @@ import { ToastBanner } from "@/components/period-bar";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useShowCost } from "@/lib/counter-mode";
-import { useThemeContextOptional } from "@/lib/theme-provider";
+import { useThemeContextOptional } from "@/lib/theme-context";
+import { WIN_MOTION } from "@/lib/motion";
 import { formatVnd, type DashboardSummary } from "@/shared/money-engine";
 
 export interface DashboardWebProps {
@@ -64,20 +65,31 @@ function RevenueChart({ chart, reducedMotion }: { chart: DashboardSummary["chart
     ),
   );
   const [offset, setOffset] = useState(reducedMotion ? 0 : length);
+  const [areaOpacity, setAreaOpacity] = useState(reducedMotion ? 1 : 0);
+  const areaAnim = useRef(new Animated.Value(0)).current;
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (reducedMotion) {
       setOffset(0);
+      setAreaOpacity(1);
       return;
     }
     setOffset(length);
+    setAreaOpacity(0);
+    areaAnim.setValue(0);
+    const areaId = areaAnim.addListener(({ value: t }) => setAreaOpacity(t));
+    const areaTiming = Animated.timing(areaAnim, {
+      toValue: 1, duration: 800, delay: 450,
+      easing: Easing.bezier(0.25, 0.1, 0.25, 1), useNativeDriver: false,
+    });
+    areaTiming.start();
     anim.setValue(0);
     const id = anim.addListener(({ value: t }) => setOffset(length * (1 - t)));
     const timing = Animated.timing(anim, {
       toValue: 1,
       duration: 1050,
       delay: 120,
-      easing: Easing.out(Easing.cubic),
+      easing: Easing.bezier(0.4, 0, 0.2, 1),
       useNativeDriver: false,
     });
     timing.start(({ finished }) => {
@@ -86,8 +98,10 @@ function RevenueChart({ chart, reducedMotion }: { chart: DashboardSummary["chart
     return () => {
       timing.stop();
       anim.removeListener(id);
+      areaTiming.stop();
+      areaAnim.removeListener(areaId);
     };
-  }, [anim, length, reducedMotion]);
+  }, [anim, areaAnim, length, reducedMotion]);
   const peak = pts.length ? pts.reduce((a, p) => (p.y < a.y ? p : a), pts[0]) : null;
   const labelStep = chart.length <= 12 ? 1 : Math.ceil(chart.length / 12);
   return (
@@ -106,7 +120,7 @@ function RevenueChart({ chart, reducedMotion }: { chart: DashboardSummary["chart
         {[0.25, 0.5, 0.75].map((f) => (
           <Line key={f} x1={0} x2={W} y1={H * f} y2={H * f} stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
         ))}
-        {area ? <Path d={area} fill="url(#vitrea-area)" opacity={offset === 0 ? 1 : 0.3} /> : null}
+        {area ? <Path d={area} fill="url(#vitrea-area)" opacity={areaOpacity} /> : null}
         <Path
           d={line}
           fill="none"
@@ -145,6 +159,145 @@ function Sparkline({ chart }: { chart: DashboardSummary["chart"] }) {
   );
 }
 
+/** KPI đếm lên 780ms easeOutCubic như demo Vitrea countUp. */
+function WinCount({ value, format, reducedMotion, testID, style }: {
+  value: number; format: (n: number) => string; reducedMotion: boolean;
+  testID?: string; style?: React.ComponentProps<typeof Text>["style"];
+}) {
+  const [shown, setShown] = useState(reducedMotion ? value : 0);
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reducedMotion) { setShown(value); return; }
+    anim.setValue(0);
+    const id = anim.addListener(({ value: t }) => setShown(Math.round(value * t)));
+    const timing = Animated.timing(anim, { toValue: 1, duration: 780, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    timing.start(({ finished }) => { if (finished) setShown(value); });
+    return () => { timing.stop(); anim.removeListener(id); };
+  }, [anim, reducedMotion, value]);
+  return <Text testID={testID} style={style}>{format(shown)}</Text>;
+}
+
+/** Bar fill .85s delay .18s cubic-bezier(.22,1,.32,1) như demo Vitrea. */
+function WinBar({ ratio, color, reducedMotion }: { ratio: number; color: string; reducedMotion: boolean }) {
+  const anim = useRef(new Animated.Value(reducedMotion ? ratio : 0)).current;
+  useEffect(() => {
+    if (reducedMotion) { anim.setValue(ratio); return; }
+    const timing = Animated.timing(anim, { toValue: ratio, duration: 850, delay: 180, easing: Easing.bezier(0.22, 1, 0.32, 1), useNativeDriver: false });
+    timing.start();
+    return () => timing.stop();
+  }, [anim, ratio, reducedMotion]);
+  return <Animated.View style={[styles.barFill, { backgroundColor: color, width: anim.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] }) }]} />;
+}
+
+/** Rise .62s / qcard cardIn .62s overshoot như demo Vitrea. */
+function WinRise({ delay, card, reducedMotion, style, children }: {
+  delay: number; card?: boolean; reducedMotion: boolean;
+  style?: React.ComponentProps<typeof View>["style"]; children: React.ReactNode;
+}) {
+  const v = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
+  useEffect(() => {
+    if (reducedMotion) { v.setValue(1); return; }
+    const anim = Animated.timing(v, {
+      toValue: 1, duration: 620, delay,
+      easing: card ? Easing.bezier(0.22, 1.3, 0.32, 1) : Easing.bezier(0.22, 1, 0.32, 1),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [card, delay, reducedMotion, v]);
+  return (
+    <Animated.View style={[style, {
+      opacity: v,
+      transform: [
+        { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [card ? 26 : 18, 0] }) },
+        ...(card ? [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] : []),
+      ],
+    }]}>{children}</Animated.View>
+  );
+}
+
+type QuickItem = {
+  label: string; sub: string; route: string; icon: IconSymbolName;
+  bg: string; tag: string; value: string; valueSub: string; valueTestID?: string;
+};
+
+/**
+ * Thẻ Đi nhanh (qcard demo Vitrea): hover lift -3px + specular radial
+ * theo chuột (--mx/--my của demo). RN Web Pressable cho trạng thái
+ * hovered; transform không chiếm chỗ Yoga nên không phá layout hàng.
+ * Specular là overlay pointerEvents none, backgroundImage web-only.
+ */
+function QuickCard({ q, chart, onPress }: { q: QuickItem; chart: DashboardSummary["chart"]; onPress: () => void }) {
+  const [pos, setPos] = useState({ x: 120, y: 40 });
+  return (
+    <Pressable
+      testID={`dashboard-quick-${q.label}`}
+      accessibilityRole="button"
+      accessibilityLabel={q.label}
+      onPress={onPress}
+      onPointerMove={(e: any) => {
+        const ne = e?.nativeEvent;
+        const rect = e?.currentTarget?.getBoundingClientRect?.();
+        if (ne && rect && typeof ne.clientX === "number") {
+          setPos({ x: Math.round(ne.clientX - rect.left), y: Math.round(ne.clientY - rect.top) });
+        }
+      }}
+      style={({ hovered }: any) => [
+        styles.quickItem,
+        {
+          backgroundColor: q.bg,
+          minWidth: undefined,
+          transform: hovered ? [{ translateY: WIN_MOTION.hoverLiftPx }] : undefined,
+          borderColor: hovered ? "rgba(255,255,255,0.42)" : "rgba(255,255,255,0.16)",
+          // transition web-only cho lift/specular mượt như demo
+          transitionProperty: "transform, border-color",
+          transitionDuration: `${WIN_MOTION.hoverMs}ms`,
+        } as any,
+      ]}
+    >
+      {({ hovered }: any) => (
+        <>
+          <View
+            pointerEvents="none"
+            testID={`dashboard-quick-specular-${q.label}`}
+            style={{
+              // inner của GlassPressable nằm trong padding 16 của thẻ:
+              // nới -16 để specular phủ hết mặt thẻ như demo :before.
+              position: "absolute", top: -16, left: -16, right: -16, bottom: -16,
+              borderRadius: 20, overflow: "hidden",
+              opacity: hovered ? 1 : 0,
+              transitionProperty: "opacity",
+              transitionDuration: `${WIN_MOTION.hoverMs}ms`,
+              backgroundImage: `radial-gradient(240px circle at ${pos.x}px ${pos.y}px, rgba(255,255,255,0.28), rgba(255,255,255,0) 65%)`,
+            } as any}
+          />
+          <View style={styles.quickTop}>
+            <View style={styles.quickIcon}>
+              <IconSymbol name={q.icon} size={16} color="#1F2937" />
+            </View>
+            <Text style={styles.quickTag}>{q.tag}</Text>
+          </View>
+          <Text style={styles.quickLabel}>{q.label}</Text>
+          <Text numberOfLines={1} style={styles.quickSub}>
+            {q.sub}
+          </Text>
+          <View style={styles.quickFoot}>
+            <View style={{ flexShrink: 1 }}>
+              <Text testID={q.valueTestID} numberOfLines={1} style={styles.quickValue}>
+                {q.value}
+              </Text>
+              <Text numberOfLines={1} style={styles.quickValueSub}>
+                {q.valueSub}
+              </Text>
+            </View>
+            <Sparkline chart={chart} />
+          </View>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
 /**
  * Dashboard Windows Vitrea (anh chốt demo 15/12, redo W1): tiêu đề lớn
  * 2 dòng + KPI phải icon tròn/số/badge, chart card lớn bo 24 đường SVG
@@ -174,6 +327,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
     testID: string;
     icon: IconSymbolName;
     value: string;
+    raw: number | null;
     label: string;
     badge: string | null;
     badgeBg: string;
@@ -183,6 +337,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       testID: "dashboard-cash-collected",
       icon: "banknote.fill",
       value: money(dash?.cashCollectedNet),
+      raw: dash?.cashCollectedNet ?? 0,
       label: "Đã thu trong kỳ",
       badge: collectedLabel,
       badgeBg: "rgba(74,222,128,0.85)",
@@ -192,6 +347,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       testID: "dashboard-net-profit",
       icon: "chart.bar.fill",
       value: showCost ? money(dash?.netProfit) : "—",
+      raw: showCost ? (dash?.netProfit ?? 0) : null,
       label: "Lãi ròng sau giá vốn",
       badge: showCost ? `${marginPct}%` : null,
       badgeBg: marginPct >= 0 ? "rgba(74,222,128,0.85)" : "rgba(251,113,133,0.8)",
@@ -201,6 +357,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       testID: "dashboard-debt",
       icon: "creditcard.fill",
       value: money(dash?.debtTotal),
+      raw: dash?.debtTotal ?? 0,
       label: "Công nợ chưa thu",
       badge: debt > 0 ? "chưa thu" : "đã thu đủ",
       badgeBg: debt > 0 ? "rgba(251,113,133,0.8)" : "rgba(74,222,128,0.85)",
@@ -218,17 +375,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
   ];
   const barMax = Math.max(1, ...bars.map((b) => b.value));
 
-  const quick: Array<{
-    label: string;
-    sub: string;
-    route: string;
-    icon: IconSymbolName;
-    bg: string;
-    tag: string;
-    value: string;
-    valueSub: string;
-    valueTestID?: string;
-  }> = [
+  const quick: QuickItem[] = [
     {
       label: "Bán nhanh",
       sub: "Phụ kiện · cường lực · SIM",
@@ -300,7 +447,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       <View pointerEvents="none" style={styles.rootOrbInner} />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       <ToastBanner />
-      <View style={styles.headerRow}>
+      <WinRise delay={0} reducedMotion={!!theme?.reducedMotion} style={styles.headerRow}>
         <View>
           <Text style={styles.title}>Dashboard{"\n"}tài chính</Text>
           <Text style={styles.sub}>Trung tâm tài chính · số thật từ máy chủ cửa hàng</Text>
@@ -313,9 +460,11 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
               </View>
               <View>
                 <View style={styles.kpiValueRow}>
-                  <Text testID={k.testID} style={styles.kpiTop}>
-                    {k.value}
-                  </Text>
+                  {k.raw === null ? (
+                    <Text testID={k.testID} style={styles.kpiTop}>{k.value}</Text>
+                  ) : (
+                    <WinCount testID={k.testID} value={k.raw} format={money} reducedMotion={!!theme?.reducedMotion} style={styles.kpiTop} />
+                  )}
                   {k.badge ? (
                     <Text style={[styles.badge, { backgroundColor: k.badgeBg, color: k.badgeColor }]}>{k.badge}</Text>
                   ) : null}
@@ -333,7 +482,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
             <Text style={styles.iceBtnText}>Mở Giao dịch &amp; Sổ quỹ</Text>
           </Pressable>
         </View>
-      </View>
+      </WinRise>
 
       {loading && !dash ? (
         <View style={styles.loading}>
@@ -342,7 +491,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
         </View>
       ) : (
         <View style={{ gap: 16 }}>
-          <View style={styles.gridMain}>
+          <WinRise delay={70} reducedMotion={!!theme?.reducedMotion} style={styles.gridMain}>
             <View style={[styles.card, styles.chartCard]}>
               <View style={styles.cardHead}>
                 <Text style={styles.cardTitle}>Doanh thu thực hiện</Text>
@@ -352,9 +501,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                 </View>
               </View>
               <View style={styles.bigMoneyRow}>
-                <Text testID="dashboard-realized-revenue" style={styles.bigMoney}>
-                  {money(dash?.realizedRevenue)}
-                </Text>
+                <WinCount testID="dashboard-realized-revenue" value={dash?.realizedRevenue ?? 0} format={money} reducedMotion={!!theme?.reducedMotion} style={styles.bigMoney} />
                 {best && best.revenue > 0 ? (
                   <Text style={styles.bigMoneySub}>kỳ tốt nhất: {best.label} · {money(best.revenue)}</Text>
                 ) : null}
@@ -393,12 +540,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                       {b.label}
                     </Text>
                     <View style={styles.barTrack}>
-                      <View
-                        style={[
-                          styles.barFill,
-                          { width: `${Math.min(100, Math.round((b.value / barMax) * 100))}%`, backgroundColor: b.color },
-                        ]}
-                      />
+                      <WinBar ratio={Math.min(1, b.value / barMax)} color={b.color} reducedMotion={!!theme?.reducedMotion} />
                     </View>
                     <Text testID={b.testID} numberOfLines={1} style={styles.barValue}>
                       {b.display}
@@ -410,48 +552,20 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                 {dash?.orderCount ?? 0} đơn · {dash?.repairCount ?? 0} phiếu trong kỳ
               </Text>
             </View>
-          </View>
-
-          <View style={[styles.card, styles.quickCard]}>
+          </WinRise>
+          <WinRise delay={140} reducedMotion={!!theme?.reducedMotion} style={[styles.card, styles.quickCard]}>
             <View style={styles.cardHead}>
               <Text style={styles.cardTitle}>Đi nhanh</Text>
               <Text style={styles.bigMoneySub}>Số thật trong kỳ</Text>
             </View>
             <View style={styles.quickRow}>
-              {quick.map((q) => (
-                <Pressable
-                  key={q.label}
-                  testID={`dashboard-quick-${q.label}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={q.label}
-                  onPress={() => router.push(q.route as never)}
-                  style={[styles.quickItem, { backgroundColor: q.bg }]}
-                >
-                  <View style={styles.quickTop}>
-                    <View style={styles.quickIcon}>
-                      <IconSymbol name={q.icon} size={16} color="#1F2937" />
-                    </View>
-                    <Text style={styles.quickTag}>{q.tag}</Text>
-                  </View>
-                  <Text style={styles.quickLabel}>{q.label}</Text>
-                  <Text numberOfLines={1} style={styles.quickSub}>
-                    {q.sub}
-                  </Text>
-                  <View style={styles.quickFoot}>
-                    <View style={{ flexShrink: 1 }}>
-                      <Text testID={q.valueTestID} numberOfLines={1} style={styles.quickValue}>
-                        {q.value}
-                      </Text>
-                      <Text numberOfLines={1} style={styles.quickValueSub}>
-                        {q.valueSub}
-                      </Text>
-                    </View>
-                    <Sparkline chart={chart} />
-                  </View>
-                </Pressable>
+              {quick.map((q, qi) => (
+                <WinRise key={q.label} card delay={180 + qi * 55} reducedMotion={!!theme?.reducedMotion} style={{ flex: 1, minWidth: 168 }}>
+                  <QuickCard q={q} chart={chart} onPress={() => router.push(q.route as never)} />
+                </WinRise>
               ))}
             </View>
-          </View>
+          </WinRise>
         </View>
       )}
       </ScrollView>
@@ -549,6 +663,7 @@ const styles = StyleSheet.create({
   quickCard: { paddingHorizontal: 18, paddingVertical: 14 },
   quickRow: { flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 14 },
   quickItem: {
+    position: "relative",
     flex: 1,
     minWidth: 168,
     borderWidth: 1,

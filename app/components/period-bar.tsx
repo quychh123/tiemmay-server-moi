@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { GlassPressable as Pressable, GlassSegmented } from "@/components/liquid-glass";
-import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
+import { DEMO_MOTION } from "@/lib/motion";
+import { useThemeContextOptional } from "@/lib/theme-context";
 import {
   availableFilterYears,
   currentWeekOfMonth,
@@ -332,6 +334,26 @@ export function PeriodBar({
 export function ToastBanner() {
   const colors = useColors();
   const { toast, clearToast } = useStore();
+  const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
+  // Demo toast: trượt translateY(-12px)->0 + opacity .35s. Toast nổi
+  // absolute nên transform không đẩy layout màn dưới (checker 16/12).
+  const progress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!toast) return;
+    if (reducedMotion) {
+      progress.setValue(1);
+      return;
+    }
+    progress.setValue(0);
+    const anim = Animated.timing(progress, {
+      toValue: 1,
+      duration: DEMO_MOTION.toastMs,
+      easing: Easing.bezier(...DEMO_MOTION.easeOut),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [toast, progress, reducedMotion]);
   if (!toast) return null;
 
   const bg =
@@ -342,9 +364,22 @@ export function ToastBanner() {
          : colors.primary;
 
   return (
-    <Pressable onPress={clearToast} style={[styles.toast, { backgroundColor: bg }]}>
-      <Text style={styles.toastText}>{toast.text}</Text>
-    </Pressable>
+    <Animated.View
+      testID="toast-banner"
+      style={[
+        styles.toastWrap,
+        {
+          opacity: progress,
+          transform: [
+            { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [DEMO_MOTION.toastShiftPx, 0] }) },
+          ],
+        },
+      ]}
+    >
+      <Pressable onPress={clearToast} style={[styles.toast, { backgroundColor: bg }]}>
+        <Text style={styles.toastText}>{toast.text}</Text>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -382,7 +417,7 @@ const styles = StyleSheet.create({
   },
   modeChipText: { fontSize: 11, fontWeight: "700" },
   modeHint: { fontSize: 11, marginLeft: 2 },
-  toast: {
+  toastWrap: {
     // Đợt 3 tab Windows 14/12: toast NỔI trên nội dung (không nằm đầu trang
     // ngoài tầm nhìn khi đang cuộn ở giỏ/modal như trước).
     position: "absolute",
@@ -391,6 +426,8 @@ const styles = StyleSheet.create({
     right: 16,
     zIndex: 9999,
     elevation: 12,
+  },
+  toast: {
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 10,

@@ -1,6 +1,7 @@
-import { useLocalSearchParams } from "expo-router";
-import { GlassPressable as Pressable } from "@/components/liquid-glass";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { GlassPressable as Pressable, StaggerRise } from "@/components/liquid-glass";
+import { CountUp } from "@/components/dashboard-android";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
   Platform,
@@ -125,6 +126,12 @@ function inventoryGroupKey(p: Product): InventoryGroupKey {
 }
 
 export default function InventoryScreen() {
+  // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
+  const [staggerActive, setStaggerActive] = useState(false);
+  useFocusEffect(useCallback(() => {
+    setStaggerActive(true);
+    return () => setStaggerActive(false);
+  }, []));
   const baseColors = useColors();
   const bottomInset = useBottomInset();
   const params = useLocalSearchParams<{ action?: string }>();
@@ -408,7 +415,7 @@ export default function InventoryScreen() {
           !isWide && { paddingBottom: contentBottomPadding(bottomInset) },
         ]}
       >
-        <View style={[styles.headerRow, phoneUi && styles.headerRow50]}>
+        <StaggerRise active={staggerActive} index={0} enabled={phoneUi} testID="stagger-inventory-0" style={[styles.headerRow, phoneUi && styles.headerRow50]}>
           <View style={{ flex: 1, minWidth: 0 }}>
             {phoneUi ? (
               <>
@@ -446,7 +453,7 @@ export default function InventoryScreen() {
               </Text>
             ) : null}
           </Pressable>
-        </View>
+        </StaggerRise>
 
         {isWindows ? (
           <View style={styles.kpiRow}>
@@ -465,16 +472,16 @@ export default function InventoryScreen() {
           </View>
         ) : phoneUi ? (
           <View style={styles.kpiRow50}>
-            <View style={styles.kpiCard50}>
+            <StaggerRise active={staggerActive} index={1} testID="stagger-inventory-1" style={styles.kpiCard50}>
               <Text style={styles.kpiLabel50}>Tổng mặt hàng</Text>
-              <Text style={styles.kpiVal50}>{phoneKpi.total} món</Text>
+              <CountUp value={phoneKpi.total} format={(n) => `${n} món`} style={styles.kpiVal50} />
               <Text style={styles.kpiSub50}>{phoneKpi.groupCount} nhóm hàng</Text>
-            </View>
-            <View style={styles.kpiCard50}>
+            </StaggerRise>
+            <StaggerRise active={staggerActive} index={2} testID="stagger-inventory-2" style={styles.kpiCard50}>
               <Text style={styles.kpiLabel50}>Sắp hết</Text>
-              <Text style={styles.kpiVal50}>{phoneKpi.low} món</Text>
+              <CountUp value={phoneKpi.low} format={(n) => `${n} món`} style={styles.kpiVal50} />
               <Text style={styles.kpiSub50}>Cần nhập thêm</Text>
-            </View>
+            </StaggerRise>
           </View>
         ) : (
           <View style={[styles.summaryBar, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}>
@@ -493,7 +500,10 @@ export default function InventoryScreen() {
           </View>
         )}
 
-        <View
+        <StaggerRise active={staggerActive}
+          index={3}
+          enabled={phoneUi}
+          testID="stagger-inventory-3"
           style={[
             styles.searchBox,
             phoneUi && styles.searchBox50,
@@ -516,8 +526,9 @@ export default function InventoryScreen() {
               { color: phoneUi ? "#f8fafc" : colors.foreground, backgroundColor: isWide ? "transparent" : undefined },
             ]}
           />
-        </View>
+        </StaggerRise>
 
+        <StaggerRise active={staggerActive} index={4} enabled={phoneUi} testID="stagger-inventory-4">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           <Pressable
             onPress={() => setKindFilter("all")}
@@ -612,14 +623,15 @@ export default function InventoryScreen() {
             );
           })}
         </ScrollView>
+        </StaggerRise>
 
         {phoneUi ? (
           <View style={styles.list50}>
             {phoneGroups.length === 0 ? (
               <Text style={styles.empty50}>Không có mặt hàng nào khớp tìm kiếm / danh mục.</Text>
             ) : (
-              phoneGroups.map((group) => (
-                <View key={group.key} style={styles.group50}>
+              phoneGroups.map((group, gi) => (
+                <StaggerRise active={staggerActive} key={group.key} index={5 + Math.min(gi, 8)} testID={`stagger-inventory-group-${gi}`} style={styles.group50}>
                   <View style={styles.groupTitle50}>
                     <Text style={styles.groupTitleText50}>{group.label}</Text>
                     <Text style={styles.groupCount50}>
@@ -692,7 +704,7 @@ export default function InventoryScreen() {
                       </Pressable>
                     );
                   })}
-                </View>
+                </StaggerRise>
               ))
             )}
           </View>

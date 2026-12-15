@@ -1,6 +1,6 @@
-import { useRouter } from "expo-router";
-import { GlassPressable as Pressable } from "@/components/liquid-glass";
-import React, { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { GlassPressable as Pressable, StaggerRise as Rise } from "@/components/liquid-glass";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -10,7 +10,6 @@ import {
   StyleSheet,
   Text,
   View,
-  type ViewStyle,
 } from "react-native";
 import Svg, {
   Circle,
@@ -26,7 +25,7 @@ import { contentBottomPadding } from "@/lib/floating-nav";
 import { useBottomInset } from "@/components/screen-container";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useShowCost } from "@/lib/counter-mode";
-import { useThemeContextOptional } from "@/lib/theme-provider";
+import { useThemeContextOptional } from "@/lib/theme-context";
 import type {
   CashbookSummary,
   DashboardSummary,
@@ -71,68 +70,26 @@ const glassShadow = {
   elevation: 10,
 } as const;
 
-/** Stagger rise khi mount như demo (.stagger --i, delay i*55ms, 580ms). */
-function Rise({
-  index,
-  reducedMotion,
-  style,
-  children,
-}: {
-  index: number;
-  reducedMotion: boolean;
-  style?: ViewStyle;
-  children: React.ReactNode;
-}) {
-  const v = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
-  useEffect(() => {
-    if (reducedMotion) {
-      v.setValue(1);
-      return;
-    }
-    const anim = Animated.timing(v, {
-      toValue: 1,
-      duration: 580,
-      delay: index * 55,
-      easing: Easing.bezier(0.22, 1, 0.36, 1),
-      useNativeDriver: true,
-    });
-    anim.start();
-    return () => anim.stop();
-  }, [index, reducedMotion, v]);
-  return (
-    <Animated.View
-      style={[
-        style,
-        {
-          opacity: v,
-          transform: [
-            { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
-            { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }) },
-          ],
-        },
-      ]}
-    >
-      {children}
-    </Animated.View>
-  );
-}
-
 /** Số đếm lên (demo data-count); reducedMotion thì hiện số thật ngay. */
-function CountUp({
+export function CountUp({
   value,
   format,
   reducedMotion,
   style,
+  testID,
 }: {
   value: number;
   format: (n: number) => string;
-  reducedMotion: boolean;
+  reducedMotion?: boolean;
   style?: React.ComponentProps<typeof Text>["style"];
+  testID?: string;
 }) {
-  const [shown, setShown] = useState(reducedMotion ? value : 0);
+  const themeReduced = useThemeContextOptional()?.reducedMotion ?? false;
+  const reduced = reducedMotion ?? themeReduced;
+  const [shown, setShown] = useState(reduced ? value : 0);
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (reducedMotion) {
+    if (reduced) {
       setShown(value);
       return;
     }
@@ -140,7 +97,7 @@ function CountUp({
     const id = anim.addListener(({ value: t }) => setShown(Math.round(value * t)));
     const timing = Animated.timing(anim, {
       toValue: 1,
-      duration: 950,
+      duration: 900,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     });
@@ -151,9 +108,9 @@ function CountUp({
       timing.stop();
       anim.removeListener(id);
     };
-  }, [anim, reducedMotion, value]);
+  }, [anim, reduced, value]);
   return (
-    <Text style={style} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
+    <Text testID={testID} style={style} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
       {format(shown)}
     </Text>
   );
@@ -206,20 +163,31 @@ function RevenueChart({
     ),
   );
   const [offset, setOffset] = useState(reducedMotion ? 0 : length);
+  const [areaOpacity, setAreaOpacity] = useState(reducedMotion ? 1 : 0);
+  const areaAnim = useRef(new Animated.Value(0)).current;
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (reducedMotion) {
       setOffset(0);
+      setAreaOpacity(1);
       return;
     }
     setOffset(length);
+    setAreaOpacity(0);
+    areaAnim.setValue(0);
+    const areaId = areaAnim.addListener(({ value: t }) => setAreaOpacity(t));
+    const areaTiming = Animated.timing(areaAnim, {
+      toValue: 1, duration: 800, delay: 750,
+      easing: Easing.bezier(0.25, 0.1, 0.25, 1), useNativeDriver: false,
+    });
+    areaTiming.start();
     anim.setValue(0);
     const id = anim.addListener(({ value: t }) => setOffset(length * (1 - t)));
     const timing = Animated.timing(anim, {
       toValue: 1,
       duration: 1150,
       delay: 200,
-      easing: Easing.out(Easing.cubic),
+      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
       useNativeDriver: false,
     });
     timing.start(({ finished }) => {
@@ -228,8 +196,10 @@ function RevenueChart({
     return () => {
       timing.stop();
       anim.removeListener(id);
+      areaTiming.stop();
+      areaAnim.removeListener(areaId);
     };
-  }, [anim, length, reducedMotion]);
+  }, [anim, areaAnim, length, reducedMotion]);
   const last = pts[pts.length - 1];
   // Nhãn ngày: ≤7 điểm hiện hết; kỳ tháng hiện thưa để không tràn 360.
   const labelStep = chart.length <= 7 ? 1 : Math.ceil(chart.length / 7);
@@ -247,7 +217,7 @@ function RevenueChart({
             <Stop offset="1" stopColor="#F5C518" stopOpacity={0} />
           </LinearGradient>
         </Defs>
-        {area ? <Path d={area} fill="url(#dash50-area)" opacity={offset === 0 ? 1 : 0.35} /> : null}
+        {area ? <Path d={area} fill="url(#dash50-area)" opacity={areaOpacity} /> : null}
         <Path
           d={line}
           fill="none"
@@ -298,6 +268,12 @@ export function DashboardAndroid({
   syncing,
   refreshState,
 }: DashboardAndroidProps) {
+  // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
+  const [staggerActive, setStaggerActive] = useState(false);
+  useFocusEffect(useCallback(() => {
+    setStaggerActive(true);
+    return () => setStaggerActive(false);
+  }, []));
   const router = useRouter();
   // Chế độ quầy: ô Lãi ròng gate bằng showCost, tắt thì Thu tiền mặt.
   const showCost = useShowCost();
@@ -419,7 +395,7 @@ export function DashboardAndroid({
         refreshControl={<RefreshControl refreshing={syncing} onRefresh={refreshState} tintColor={C.accent} />}
       >
         {/* Thẻ Kỳ dữ liệu chung ở khung Android (seg Tháng/Tuần lens). */}
-        <Rise index={0} reducedMotion={reducedMotion} style={styles.headRow}>
+        <Rise active={staggerActive} index={0} reducedMotion={reducedMotion} style={styles.headRow}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.eyebrow}>TỔNG QUAN</Text>
             <Text style={styles.h1}>{"Chào anh,\ntiệm hôm nay ổn."}</Text>
@@ -439,7 +415,7 @@ export function DashboardAndroid({
           <>
             {/* Hero kính vàng gradient bo24 padding16: doanh thu thực hiện
                 đếm lên + Đã thu/còn + progress vàng→xanh animate. */}
-            <Rise index={2} reducedMotion={reducedMotion}>
+            <Rise active={staggerActive} index={2} reducedMotion={reducedMotion}>
               <View
                 testID="liquid-hero"
                 style={styles.heroCard}
@@ -509,7 +485,7 @@ export function DashboardAndroid({
             {/* KPI 2x2 thẻ bo21 icon màu, số 19 đếm lên. */}
             <View style={styles.grid2}>
               {kpis.map((k, i) => (
-                <Rise key={k.label} index={3 + i} reducedMotion={reducedMotion} style={styles.kpiWrap}>
+                <Rise active={staggerActive} key={k.label} index={3 + i} reducedMotion={reducedMotion} style={styles.kpiWrap}>
                   <View style={styles.kpiCard}>
                     <View style={[styles.kpiIcon, { backgroundColor: k.iconBg }]}>
                       <IconSymbol name={k.icon} size={17} color={k.iconColor} />
@@ -533,7 +509,7 @@ export function DashboardAndroid({
 
             {/* Chart Doanh thu 7 ngày (kỳ tuần) / theo mốc kỳ, đường
                 gradient vẽ animate từ dash.chart thật + nhãn ngày. */}
-            <Rise index={7} reducedMotion={reducedMotion}>
+            <Rise active={staggerActive} index={7} reducedMotion={reducedMotion}>
               <View style={styles.card}>
                 <View style={styles.cardHeadRow}>
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -554,7 +530,7 @@ export function DashboardAndroid({
             {[actions.slice(0, 4), actions.slice(4, 8)].map((row, r) => (
               <View key={r} style={styles.actionsRow}>
                 {row.map((a, i) => (
-                  <Rise
+                  <Rise active={staggerActive}
                     key={a.label}
                     index={8 + r * 4 + i}
                     reducedMotion={reducedMotion}
@@ -588,7 +564,7 @@ export function DashboardAndroid({
             ))}
 
             {/* Hoạt động gần đây: thẻ item avatar. */}
-            <Rise index={16} reducedMotion={reducedMotion} style={styles.groupTitle}>
+            <Rise active={staggerActive} index={16} reducedMotion={reducedMotion} style={styles.groupTitle}>
               <Text style={styles.cardTitle}>Hoạt động gần đây</Text>
               <Pressable
                 accessibilityRole="button"
@@ -605,7 +581,7 @@ export function DashboardAndroid({
                 </View>
               ) : (
                 dash.recentTransactions.slice(0, 4).map((tx, i) => (
-                  <Rise key={tx.id} index={17 + i} reducedMotion={reducedMotion}>
+                  <Rise active={staggerActive} key={tx.id} index={17 + i} reducedMotion={reducedMotion}>
                     <View style={styles.itemCard}>
                       <View
                         style={[

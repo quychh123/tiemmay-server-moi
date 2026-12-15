@@ -1,4 +1,4 @@
-import { useThemeContext } from "@/lib/theme-provider";
+import { useThemeContext } from "@/lib/theme-context";
 
 export function useColorScheme() {
   return useThemeContext().colorScheme;

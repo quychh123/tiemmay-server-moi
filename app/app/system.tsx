@@ -16,7 +16,7 @@ import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { WindowsShell } from "@/components/windows-main-tabs";
 import { useColors } from "@/hooks/use-colors";
 import { GlassSegmented } from "@/components/liquid-glass";
-import { useThemeContext } from "@/lib/theme-provider";
+import { useThemeContext } from "@/lib/theme-context";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 
 /**

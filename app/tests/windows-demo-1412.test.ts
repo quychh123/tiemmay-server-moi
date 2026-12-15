@@ -27,7 +27,7 @@ function mkOrder(id: string, date: string, price: number, status: Order["status"
     createdAt: TS,
     customerName: "Khách mẫu",
     customerPhone: "0900000001",
-    items: [{ productId: `p_${id}`, sku: id, name: "Món mẫu", kind: "phu_kien", price, cost: price / 2, qty: 1, imei: "", color: "" }],
+    items: [{ productId: `p_${id}`, sku: id, name: "Món mẫu", kind: "may_iphone", price, cost: price / 2, qty: 1, imei: "", color: "" }], // may_iphone: phụ kiện không bán nợ (10/12)
     total: price,
     method: "tien_mat",
     note: "",

@@ -48,8 +48,10 @@ function mkOrder(over: Partial<Order> = {}): Order {
       {
         productId: null,
         sku: "DV",
-        name: "iPhone 12 • Thay màn hình",
-        kind: "dich_vu",
+        name: "iPhone 12",
+        // may_iphone: phụ kiện/dịch vụ không được bán nợ (luật 10/12,
+        // thống nhất mọi màn 15/12) nên đơn nợ mẫu phải là đơn máy.
+        kind: "may_iphone",
         price: 4_500_000,
         cost: 1_000_000,
         qty: 1,

@@ -3600,6 +3600,10 @@ export function computeDebtSummary(
     // V7 (09/12): nợ khách hiện đủ mọi tháng — KHÔNG lọc nợ theo tháng gốc
     // của đơn (nợ là khoản còn phải thu, không phải doanh thu của 1 kỳ).
     // Tham số period giữ lại cho tương thích chữ ký, không dùng để lọc.
+    // 15/12 (viec-can-lam-no-gia): đơn Nhóm 1 (chỉ phụ kiện/cường lực/SIM/
+    // dịch vụ) không có khái niệm nợ — luôn thu đủ 100% (luật 10/12), data
+    // cũ còn thiếu cũng không cộng vào tổng nợ mọi màn.
+    if (classifyOrderGroup(o) === 1) continue;
     if (orderDisplayStatus(o, cash) !== "partial") continue;
     orderDebt += summarizeOrderPayment(o, cash).balanceDue;
   }
@@ -3623,7 +3627,9 @@ export function computeDebtSummary(
     const linkedOrderId = linkMap.get(t.id);
     if (linkedOrderId && tSum.balanceDue > 0) {
       const o = orders.find((x) => x.id === linkedOrderId);
-      if (o && orderDisplayStatus(o, cash) === "partial") {
+      // Chỉ trừ trùng khi nợ đơn thật sự được cộng ở trên (Nhóm 2 partial);
+      // đơn Nhóm 1 không cộng nợ đơn nên không trừ overlap của phiếu.
+      if (o && classifyOrderGroup(o) === 2 && orderDisplayStatus(o, cash) === "partial") {
         const tLines = (o.items ?? []).filter((it) => it.ticketId === t.id);
         const lineTotal = tLines.length
           ? tLines.reduce((s, it) => s + toIntVnd(it.paidTicketPrice ?? it.price), 0)
@@ -3643,6 +3649,82 @@ export function computeDebtSummary(
     overlap,
     totalDebt: Math.max(0, orderDebt + ticketDebt - overlap),
   };
+}
+
+/** 1 dòng nợ thật cho màn Việc cần làm (15/12, viec-can-lam-no-gia). */
+export interface DebtTaskRow {
+  id: string;
+  kind: "ticket" | "order";
+  customerName: string;
+  /** Số còn nợ thật (đã trừ mọi khoản thu: PaymentEvent đơn link, trả
+   *  trước/thu nợ phiếu, data cũ da_tra đã thu không dòng cash riêng). */
+  amount: number;
+  sub: string;
+  dueDate: string | null;
+}
+
+/**
+ * Danh sách nợ thật từng khoản — CÙNG logic với computeDebtSummary
+ * (Dashboard/Sổ quỹ/Khách nợ), không tự tính riêng ở component.
+ * Lỗi cũ (ảnh 15/12): Việc cần làm tính owed = price − Σ cash(ticketId)
+ * nên phiếu thu đủ ở đơn link (dòng cash gắn orderId, PaymentEvent của
+ * đơn) và phiếu data cũ da_tra đã thu đều hiện nợ giả đủ giá; đồng thời
+ * liệt kê cả phiếu lẫn đơn partial (trùng phiếu↔đơn).
+ *
+ * Luật áp ở đây, dùng lại code sẵn:
+ * - Phiếu: chỉ da_tra mới là nợ (chờ lấy máy chưa nợ — 11/12);
+ *   summarizeTicketPayment đã gồm tiền ở đơn link + legacy đã trả.
+ * - Phiếu link đơn sống Nhóm 2: đơn đại diện 1 dòng duy nhất (trừ trùng);
+ *   đơn thu đủ thì không dòng nào.
+ * - Đơn: orderDisplayStatus theo PaymentEvent (không đọc status thô),
+ *   Nhóm 1 phụ kiện/dịch vụ không nợ.
+ * Σ amount = computeDebtSummary(...).totalDebt trên data thường.
+ */
+export function buildDebtTaskRows(
+  orders: readonly Order[],
+  tickets: readonly RepairTicket[],
+  cash: readonly CashEntry[],
+): DebtTaskRow[] {
+  const linkMap = buildTicketOrderLinks(orders, tickets);
+  const orderById = new Map(orders.map((o) => [o.id, o]));
+  const rows: DebtTaskRow[] = [];
+
+  for (const t of tickets) {
+    if (t.status !== "da_tra") continue;
+    const linkedOrderId = linkMap.get(t.id);
+    const linkedOrder = linkedOrderId ? orderById.get(linkedOrderId) : undefined;
+    // Đơn link Nhóm 2 đại diện khoản nợ này ở vòng đơn bên dưới.
+    if (linkedOrder && classifyOrderGroup(linkedOrder) === 2) continue;
+    const amount = summarizeTicketPayment(t, orders, cash, linkMap).balanceDue;
+    if (amount > 0) {
+      rows.push({
+        id: `d-${t.id}`,
+        kind: "ticket",
+        customerName: t.customerName,
+        amount,
+        sub: `Phiếu ${t.model}`,
+        dueDate: t.dueDate ?? null,
+      });
+    }
+  }
+
+  for (const o of orders) {
+    if (classifyOrderGroup(o) === 1) continue;
+    if (orderDisplayStatus(o, cash) !== "partial") continue;
+    const amount = summarizeOrderPayment(o, cash).balanceDue;
+    if (amount > 0) {
+      rows.push({
+        id: `o-${o.id}`,
+        kind: "order",
+        customerName: o.customerName || o.ref,
+        amount,
+        sub: o.ref,
+        dueDate: o.dueDate ?? null,
+      });
+    }
+  }
+
+  return rows;
 }
 
 // ============================================================================
@@ -3793,7 +3875,9 @@ export function summarizeTransactionsHub(
         originYmd: orderOriginYmd(o),
         total: st.adjustedTotal,
         paid: st.cardPaidAmount,
-        debt: st.debtAmount,
+        // Đơn Nhóm 1 phụ kiện/dịch vụ không nợ (15/12) — không hiện nợ
+        // ở Giao dịch, khớp computeDebtSummary/buildDebtTaskRows.
+        debt: classifyOrderGroup(o) === 1 ? 0 : st.debtAmount,
         status: orderDisplayStatus(o, cash),
       };
     }),
@@ -4351,7 +4435,10 @@ export function groupCustomers(
       });
       g.totalPaid += sum.paidTotal;
     }
-    if (sum.balanceDue > 0) {
+    // 15/12 (viec-can-lam-no-gia): đơn Nhóm 1 phụ kiện/dịch vụ không nợ —
+    // cùng guard với computeDebtSummary/buildDebtTaskRows, Σ Khách nợ
+    // phải khớp tổng nợ Dashboard/Sổ quỹ/Việc cần làm.
+    if (sum.balanceDue > 0 && classifyOrderGroup(o) === 2) {
       g.debt += sum.balanceDue;
     }
   }

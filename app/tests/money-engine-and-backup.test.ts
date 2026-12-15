@@ -332,7 +332,8 @@ describe("Tiệm Máy — Lõi tính tiền mới (Single Source of Truth)", () 
         createdAt: 100,
         customerName: "Lan",
         customerPhone: "0987654321",
-        items: [{ productId: null, sku: "DV", name: "Thay kính", kind: "dich_vu", price: 1_000_000, cost: 300_000, qty: 1, imei: "", color: "" }],
+        items: [{ productId: null, sku: "IP12", name: "iPhone 12", kind: "may_iphone", // may_iphone: dịch vụ không bán nợ (10/12)
+           price: 1_000_000, cost: 300_000, qty: 1, imei: "", color: "" }],
         total: 1_000_000,
         method: "tien_mat",
         note: "",
@@ -394,7 +395,8 @@ describe("Tiệm Máy — Lõi tính tiền mới (Single Source of Truth)", () 
         createdAt: 100,
         customerName: "Khách Test",
         customerPhone: "0900000002",
-        items: [{ productId: null, sku: "DV", name: "Thay kính", kind: "dich_vu", price: 1_000_000, cost: 300_000, qty: 1, imei: "", color: "" }],
+        items: [{ productId: null, sku: "IP12", name: "iPhone 12", kind: "may_iphone", // may_iphone: dịch vụ không bán nợ (10/12)
+           price: 1_000_000, cost: 300_000, qty: 1, imei: "", color: "" }],
         total: 1_000_000,
         method: "tien_mat",
         note: "",
@@ -410,7 +412,8 @@ describe("Tiệm Máy — Lõi tính tiền mới (Single Source of Truth)", () 
         createdAt: 200,
         customerName: "Khách Test",
         customerPhone: "0900000003",
-        items: [{ productId: null, sku: "DV", name: "Thay kính", kind: "dich_vu", price: 500_000, cost: 150_000, qty: 1, imei: "", color: "" }],
+        items: [{ productId: null, sku: "IP12", name: "iPhone 12", kind: "may_iphone", // may_iphone: dịch vụ không bán nợ (10/12)
+           price: 500_000, cost: 150_000, qty: 1, imei: "", color: "" }],
         total: 500_000,
         method: "tien_mat",
         note: "",

@@ -34,8 +34,9 @@ describe("Liquid Glass SwiftUI toàn app Android", () => {
     expect(SYSTEM).toContain('testID="glass-density-segmented"');
   });
 
-  it("interactive press một implementation: spring scale + specular", () => {
-    expect(GLASS).toContain("Animated.spring(scale");
+  it("interactive press một implementation: timing demo 180ms scale + specular", () => {
+    expect(GLASS).toContain("Animated.timing(scale");
+    expect(GLASS).toContain("DEMO_MOTION.pressMs");
     expect(GLASS).toContain('testID="glass-specular"');
     expect(GLASS).toContain("glassVariant");
     for (const src of [SALES, PERIOD, TRANS, SYSTEM, CONFIRM]) {
@@ -52,9 +53,9 @@ describe("Liquid Glass SwiftUI toàn app Android", () => {
 
   it("morphing nav lens + giỏ/sheet/modal materialize", () => {
     expect(LAYOUT).toContain('testID="glass-nav-lens"');
-    expect(LAYOUT).toContain("Animated.spring(navLensX");
+    expect(LAYOUT).toContain("duration: DEMO_MOTION.navLensMs");
     expect(SALES).toContain("GlassMaterialize");
-    expect(SALES).toContain("key={`cart-${cartQtyCount}`}");
+    expect(SALES).not.toContain("key={`cart-${cartQtyCount}`}"); // demo cartbar không remount theo số món
     expect(CONFIRM).toContain("<GlassMaterialize");
   });
 
