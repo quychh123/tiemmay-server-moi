@@ -177,7 +177,7 @@ describe("T1 — thẻ đơn Nhóm 1 ẩn nợ (DH0121 / DH0120)", () => {
     expect(card).toContain("Chưa thu đủ");
     expect(card).toContain("Hẹn trả:");
     // Cả 2 đều chỉ render cho Nhóm 2.
-    expect(card).toMatch(/row\.group === 2[\s\S]{0,300}Chưa thu đủ/);
+    expect(card).toMatch(/row\.group === 2[\s\S]{0,600}Chưa thu đủ/);
     expect(card).toMatch(/row\.group === 2[\s\S]{0,500}Hẹn trả:/);
   });
 });

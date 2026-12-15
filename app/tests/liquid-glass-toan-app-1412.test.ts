@@ -58,8 +58,8 @@ describe("Liquid Glass toàn app Android/màn hẹp", () => {
   });
 
   it("Dashboard thu gọn vừa máy", () => {
-    expect(DASH).toContain("fontSize: 26");
-    expect(DASH).toContain("padding: 11");
+    expect(DASH).toContain("fontSize: 35"); // hero demo 5.0
+    expect(DASH).toContain("padding: 16");
     expect(DASH).not.toContain("fontSize: 32");
   });
 
@@ -91,10 +91,10 @@ describe("Sửa NO-GO checker: modal đặc + hydration + backdrop", () => {
   it("V1: mọi modal/sheet/form dùng modalSurface, không colors.surface trong suốt", () => {
     for (const f of modalFiles) {
       const src = read(f);
-      expect(src, f).toContain("colors.modalSurface");
+      expect(src, f).toMatch(/colors\.modalSurface|SHEET_BG/); // demo 5.0 sheet gần đặc
       expect(src, f).not.toMatch(/styles\.modalCard[^\n]*colors\.surface[,}]/);
     }
-    expect(read("components/repairs-form-native.tsx")).toContain("backgroundColor: colors.modalSurface");
+    expect(read("components/repairs-form-native.tsx")).toContain("SHEET_BG"); // sheet kính gần đặc demo 5.0
     for (const f of ["components/confirm-modal.tsx", "components/vietqr-modal.tsx"]) {
       expect(read(f), f).not.toContain("styles.card, { backgroundColor: colors.surface");
     }

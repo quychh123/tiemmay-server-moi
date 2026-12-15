@@ -14,7 +14,8 @@ describe("Áp Windows Vitrea (anh chốt demo 15/12)", () => {
   });
   it("top pill nav 7 mục lens trượt + rail lens + chuyển cảnh", () => {
     for (const id of ["windows-top-nav","windows-nav-lens","windows-rail","windows-rail-lens","global-search-open","windows-create-order","windows-glass-density"]) expect(SHELL).toContain(id);
-    for (const label of ["Dashboard tài chính","Giao dịch (Đơn & Quỹ)","Kho hàng","Khách hàng & Công nợ","Sửa chữa & Phiếu","Sao lưu & Khôi phục","Tài khoản & Phân quyền"]) expect(SHELL).toContain(label);
+    // Checker 15/12: nhãn top pill đầy đủ như demo Vitrea.
+    for (const label of ['label: "Dashboard"','label: "Giao dịch"','label: "Kho hàng"','label: "Khách & Công nợ"','label: "Sửa chữa"','label: "Sao lưu"','label: "Tài khoản"']) expect(SHELL).toContain(label);
     expect(SHELL).toContain("prefers-reduced-motion");
     expect(SHELL).toContain('router.push(route as never)');
     expect(SHELL).toContain("WindowsPeriodFilter");

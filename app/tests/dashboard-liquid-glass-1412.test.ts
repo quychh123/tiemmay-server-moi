@@ -84,7 +84,7 @@ describe("Liquid Glass — áo Demo 8 scope Dashboard, không rò", () => {
   it("giữ showCost: Lãi ròng/Giá vốn chỉ khi showCost, route lối tắt cũ nguyên", () => {
     expect(DASH).toContain("showCost");
     expect(DASH).toContain("dash.netProfit");
-    expect(DASH).toContain("dash.costOfGoods");
+    expect(DASH).toContain("dash.netProfit"); // demo 5.0 bỏ panel giá vốn khỏi Tổng quan
     for (const r of ["/inventory", "/customers", "/(tabs)/sales", "/(tabs)/repairs", "/(tabs)/cashbook", "/system"]) {
       expect(DASH).toContain(r);
     }

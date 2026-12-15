@@ -233,11 +233,99 @@ export function countRowsByGroup(
   };
 }
 
+// Demo Android 5.0 (15/12, anh chốt): màn phụ của Giao dịch đổi áo cùng
+// tông kính tối + vàng trên điện thoại/màn hẹp; Windows giữ Sáng Coban.
+const DEMO = {
+  gold: "#f5c518",
+  gold2: "#ffdf6b",
+  text: "#f8fafc",
+  muted: "#aeb8c8",
+  card: "rgba(255,255,255,0.09)",
+  cardSoft: "rgba(255,255,255,0.055)",
+  line: "rgba(255,255,255,0.16)",
+  dark: "#1b1403",
+  green: "#6ee7b7",
+  red: "#fda4af",
+};
+
+// Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
+// (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
+// .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
+// vitreaColors trả base khi không wide, style *Wide chỉ gắn khi isWide.
+const VITREA = {
+  ink: "#f4f6f8",
+  muted: "rgba(235,240,245,0.62)",
+  card: "rgba(255,255,255,0.055)",
+  card2: "rgba(255,255,255,0.09)",
+  inset: "rgba(255,255,255,0.045)",
+  line: "rgba(255,255,255,0.14)",
+  lens: "rgba(255,255,255,0.15)",
+  blue: "#5aa9f5",
+  green: "#4ade80",
+  yellow: "#facc15",
+  red: "#fb7185",
+  dark: "#1b1403",
+} as const;
+function vitreaColors<T extends object>(base: T, wide: boolean): T {
+  if (!wide) return base;
+  return {
+    ...base,
+    primary: VITREA.blue,
+    background: VITREA.inset,
+    surface: VITREA.card,
+    surface2: VITREA.card2,
+    modalSurface: "rgba(23,26,31,0.96)",
+    foreground: VITREA.ink,
+    muted: VITREA.muted,
+    border: VITREA.line,
+    success: VITREA.green,
+    warning: VITREA.yellow,
+    error: VITREA.red,
+    info: VITREA.blue,
+    primarySoft: "rgba(124,196,255,0.16)",
+    selectedBg: VITREA.lens,
+    selectedBorder: "rgba(255,255,255,0.22)",
+    successSoft: "rgba(74,222,128,0.16)",
+    errorSoft: "rgba(251,113,133,0.16)",
+    warningSoft: "rgba(250,204,21,0.16)",
+    infoSoft: "rgba(124,196,255,0.16)",
+    glassRegular: VITREA.card2,
+    glassClear: VITREA.card,
+    glassProminent: VITREA.yellow,
+  } as T;
+}
+const BADGE_TONES = {
+  green: { bg: "rgba(52,211,153,0.16)", fg: "#6ee7b7" },
+  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fdba74" },
+  red: { bg: "rgba(251,113,133,0.16)", fg: "#fda4af" },
+  violet: { bg: "rgba(167,139,250,0.18)", fg: "#c4b5fd" },
+} as const;
+
+// Thanh tiến độ gradient demo (blue -> gold), vẽ đoạn nội suy thay native
+// module gradient (luật OTA 14/12).
+function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const from = [96, 165, 250];
+  const to = [245, 197, 24];
+  return (
+    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
+      <View style={{ width: `${clamped}%`, height, flexDirection: "row" }}>
+        {Array.from({ length: 16 }, (_, i) => {
+          const t = i / 15;
+          const c = from.map((v, k) => Math.round(v + (to[k] - v) * t));
+          return <View key={i} style={{ flex: 1, backgroundColor: `rgb(${c[0]},${c[1]},${c[2]})` }} />;
+        })}
+      </View>
+    </View>
+  );
+}
+
 export default function OrdersScreen() {
-  const colors = useColors();
+  const baseColors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
   const isPhone = useIsPhoneFrame();
+  const colors = vitreaColors(baseColors, isWide && !isPhone);
   const { dataset, period, syncing, notify, refreshState, addOrderPayment, addTicketPayment, cancelOrder, deleteOrder, refundOrder, returnOrderItems, unrefundOrder } = useStore();
   const { isAdmin } = useIsAdmin();
   // Đợt v2.0 (chế độ quầy): dòng "Lãi lần thu này · Lãi lũy kế" gate bằng showCost.
@@ -517,6 +605,13 @@ export default function OrdersScreen() {
     { key: "refunded", label: `Đã hoàn đủ (${counts.refunded})` },
   ];
 
+  function statusTone(st: OrderStatus) {
+    if (st === "paid") return BADGE_TONES.green;
+    if (st === "partial") return BADGE_TONES.red;
+    if (st === "refunded") return BADGE_TONES.violet;
+    return BADGE_TONES.orange;
+  }
+
   function statusColor(st: OrderStatus) {
     if (st === "paid") return colors.success;
     if (st === "partial") return colors.warning;
@@ -545,20 +640,26 @@ export default function OrdersScreen() {
     return (
       <View
         testID={cfg.testID}
-        style={[styles.sumSection, { backgroundColor: colors.surface, borderColor: colors.primary }]}
+        style={[
+          styles.sumSection,
+          isWide && styles.sumSectionWide,
+          isPhone
+            ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21 }
+            : { backgroundColor: colors.surface, borderColor: isWide ? VITREA.line : colors.primary },
+        ]}
       >
         <View style={styles.sumHead}>
-          <View style={[styles.sumNum, { backgroundColor: colors.primary }]}>
-            <Text style={styles.sumNumText}>{cfg.num}</Text>
+          <View style={[styles.sumNum, isWide && styles.sumNumWide, { backgroundColor: isPhone ? DEMO.gold : isWide ? VITREA.yellow : colors.primary }]}>
+            <Text style={[styles.sumNumText, (isPhone || isWide) && { color: DEMO.dark }]}>{cfg.num}</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.sumTitle, { color: colors.foreground }]}>{cfg.title}</Text>
-            <Text style={[styles.sumSub, { color: colors.muted }]}>{cfg.sub}</Text>
+            <Text style={[styles.sumTitle, { color: isPhone ? DEMO.text : colors.foreground }]}>{cfg.title}</Text>
+            <Text style={[styles.sumSub, { color: isPhone ? DEMO.muted : colors.muted }]}>{cfg.sub}</Text>
           </View>
         </View>
 
         <View style={styles.sumPillRow}>
-          <Text style={[styles.sumPillLabel, { color: colors.foreground }]}>Thanh toán:</Text>
+          <Text style={[styles.sumPillLabel, { color: isPhone ? DEMO.text : colors.foreground }]}>Thanh toán:</Text>
           {cfg.pills.map((p) => (
             <Pressable
               key={p.key}
@@ -566,32 +667,65 @@ export default function OrdersScreen() {
               onPress={() => setStatusFilter(p.target)}
               style={[
                 styles.sumPill,
-                {
-                  backgroundColor: p.active ? colors.selectedBg : colors.background,
-                  borderColor: p.active ? colors.selectedBorder : colors.border,
-                },
+                isWide && styles.chipWide,
+                isPhone
+                  ? p.active
+                    ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
+                    : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line }
+                  : {
+                      backgroundColor: p.active ? colors.selectedBg : colors.background,
+                      borderColor: p.active ? colors.selectedBorder : colors.border,
+                    },
               ]}
             >
-              <Text style={[styles.sumPillText, { color: p.active ? colors.primary : colors.foreground }]}>
+              <Text
+                style={[
+                  styles.sumPillText,
+                  { color: isPhone ? (p.active ? DEMO.dark : DEMO.muted) : p.active ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
+                ]}
+              >
                 {p.label}
               </Text>
             </Pressable>
           ))}
         </View>
 
-        <View style={[styles.sumBox, { backgroundColor: colors.background, borderColor: colors.primary }]}>
+        <View
+          style={[
+            styles.sumBox,
+            isWide && styles.sumBoxWide,
+            isPhone
+              ? { backgroundColor: DEMO.cardSoft, borderColor: DEMO.line, borderRadius: 16 }
+              : { backgroundColor: colors.background, borderColor: isWide ? VITREA.line : colors.primary },
+          ]}
+        >
           <View style={styles.sumMetrics}>
             {cfg.metrics.map((m, idx) => (
               <View
                 key={m.label}
                 style={[
                   styles.sumMetric,
-                  idx < cfg.metrics.length - 1 && { borderRightWidth: 1, borderRightColor: colors.border },
+                  idx < cfg.metrics.length - 1 && {
+                    borderRightWidth: 1,
+                    borderRightColor: isPhone ? DEMO.line : colors.border,
+                  },
                 ]}
               >
-                <Text style={[styles.sumMetricLabel, { color: colors.muted }]}>{m.label}</Text>
+                <Text style={[styles.sumMetricLabel, { color: isPhone ? DEMO.muted : colors.muted }]}>{m.label}</Text>
                 <Text
-                  style={[styles.sumMetricValue, { color: m.color ?? colors.foreground, fontSize: isWide ? 19 : 14 }]}
+                  style={[
+                    styles.sumMetricValue,
+                    {
+                      color: isPhone
+                        ? m.color
+                          ? DEMO.red
+                          : m.label.includes("Đã thu")
+                            ? DEMO.green
+                            : DEMO.text
+                        : (m.color ?? colors.foreground),
+                      fontSize: isWide ? 24 : 14,
+                    },
+                  ]}
                   numberOfLines={1}
                   adjustsFontSizeToFit
                 >
@@ -601,27 +735,33 @@ export default function OrdersScreen() {
                 {/* Màn hẹp: % xuống dòng riêng — "1.500.000đ (13%)" không vừa
                     1 dòng trong ô metric 3 cột ở 390px (bị cắt "1.500.000..."). */}
                 {m.pct && !isWide ? (
-                  <Text style={{ color: m.color ?? colors.primary, fontSize: 12, fontWeight: "800" }}>{m.pct}</Text>
+                  <Text style={{ color: isPhone ? DEMO.gold2 : (m.color ?? colors.primary), fontSize: 12, fontWeight: "800" }}>
+                    {m.pct}
+                  </Text>
                 ) : null}
               </View>
             ))}
           </View>
-          <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-            <View
-              style={[
-                styles.progressFill,
-                { width: `${cfg.paidPct}%`, backgroundColor: colors.primary },
-              ]}
-            />
-          </View>
+          {isPhone ? (
+            <GradientBar pct={cfg.paidPct} />
+          ) : (
+            <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${cfg.paidPct}%`, backgroundColor: colors.primary },
+                ]}
+              />
+            </View>
+          )}
           <View style={styles.percentRow}>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>
+            <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 12 }}>
               Đã thu đạt{" "}
-              <Text style={{ color: colors.primary, fontWeight: "800" }}>{cfg.paidPct}%</Text>
+              <Text style={{ color: isPhone ? DEMO.gold2 : colors.primary, fontWeight: "800" }}>{cfg.paidPct}%</Text>
             </Text>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>
+            <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 12 }}>
               {cfg.ratioRightLabel}{" "}
-              <Text style={{ color: colors.primary, fontWeight: "800" }}>{cfg.ratioRightValue}</Text>
+              <Text style={{ color: isPhone ? DEMO.gold2 : colors.primary, fontWeight: "800" }}>{cfg.ratioRightValue}</Text>
             </Text>
           </View>
         </View>
@@ -630,22 +770,24 @@ export default function OrdersScreen() {
           {cfg.tiles.map((t) => (
             <View
               key={t.label}
-              style={[
+                style={[
                 styles.sumTile,
                 {
-                  backgroundColor: colors.background,
-                  borderColor: colors.border,
+                  backgroundColor: isPhone ? DEMO.cardSoft : colors.background,
+                  borderColor: isPhone ? DEMO.line : colors.border,
+                  borderRadius: isPhone ? 16 : isWide ? 18 : 12,
+                  padding: isWide ? 16 : undefined,
                   flexBasis: isWide ? "23%" : "47%",
                 },
               ]}
             >
-              <Text style={[styles.sumTileLabel, { color: colors.foreground }]}>{t.label}</Text>
-              <Text style={[styles.sumTileValue, { color: colors.primary }]}>{t.value}</Text>
+              <Text style={[styles.sumTileLabel, { color: isPhone ? DEMO.muted : colors.foreground }]}>{t.label}</Text>
+              <Text style={[styles.sumTileValue, { color: isPhone ? DEMO.text : colors.primary }]}>{t.value}</Text>
             </View>
           ))}
         </View>
         {cfg.note ? (
-          <Text style={[styles.sumNote, { color: colors.muted }]}>{cfg.note}</Text>
+          <Text style={[styles.sumNote, { color: isPhone ? DEMO.muted : colors.muted }]}>{cfg.note}</Text>
         ) : null}
       </View>
     );
@@ -654,14 +796,21 @@ export default function OrdersScreen() {
   return (
     <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
-      <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
+      <ScrollView
+        style={isWide && !isPhone ? styles.scrollWide : undefined}
+        contentContainerStyle={[
+          styles.container,
+          isWide && styles.containerWide,
+          isPhone && { paddingHorizontal: 16, paddingTop: 4 },
+        ]}
+      >
         {/* Dọn sót cũ Android 14/12: điện thoại Đơn hàng là pane trong
             Giao dịch demo — bỏ tiêu đề cũ + Nhân viên quầy + Cập nhật
             (gom vào Hệ thống), thẻ kỳ dùng thẻ chung. Windows giữ cũ. */}
         {!isPhone ? (
           <>
             <View style={styles.headerRow}>
-              <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1 }]}>Đơn hàng</Text>
+              <Text style={[styles.pageTitle, isWide && styles.pageTitleWide, { color: colors.foreground, flex: 1 }]}>Đơn hàng</Text>
               <CounterModeToggle />
               <RefreshLatestButton
                 color={colors.foreground}
@@ -673,20 +822,33 @@ export default function OrdersScreen() {
             </View>
             <PeriodBar />
           </>
-        ) : null}
+        ) : (
+          <View>
+            <Text style={styles.demoEyebrow}>Giao dịch</Text>
+            <Text style={styles.demoH1}>Đơn hàng</Text>
+          </View>
+        )}
 
-        <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <IconSymbol name="magnifyingglass" size={18} color={colors.muted} />
+        <View
+          style={[
+            styles.searchBox,
+            isWide && styles.searchBoxWide,
+            isPhone
+              ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 17, height: 50, paddingHorizontal: 14 }
+              : { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <IconSymbol name="magnifyingglass" size={18} color={isPhone ? DEMO.muted : colors.muted} />
           <TextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Tìm mã đơn, tên khách, SĐT, sản phẩm..."
-            placeholderTextColor={colors.muted}
-            style={[styles.searchInput, { color: colors.foreground }]}
+            placeholderTextColor={isPhone ? "#8f9bb0" : colors.muted}
+            style={[styles.searchInput, { color: isPhone ? DEMO.text : colors.foreground, backgroundColor: isWide ? "transparent" : undefined }]}
           />
         </View>
 
-        <Text style={[styles.groupLabel, { color: colors.muted }]}>THANH TOÁN</Text>
+        <Text style={[styles.groupLabel, { color: isPhone ? DEMO.muted : colors.muted }]}>THANH TOÁN</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           {paymentChips.map((c) => {
             const active = statusFilter === c.key;
@@ -696,13 +858,25 @@ export default function OrdersScreen() {
                 onPress={() => setStatusFilter(c.key)}
                 style={[
                   styles.chip,
-                  {
-                    backgroundColor: active ? colors.selectedBg : colors.surface,
-                    borderColor: active ? colors.selectedBorder : colors.border,
-                  },
+                  isPhone && styles.demoChip,
+                  isWide && styles.chipWide,
+                  isPhone
+                    ? active
+                      ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
+                      : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line }
+                    : {
+                        backgroundColor: active ? colors.selectedBg : colors.surface,
+                        borderColor: active ? colors.selectedBorder : colors.border,
+                      },
                 ]}
               >
-                <Text style={[styles.chipText, { color: active ? colors.primary : colors.foreground }]}>
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: isPhone ? (active ? DEMO.dark : DEMO.muted) : active ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
+                    isPhone && { fontWeight: "700" },
+                  ]}
+                >
                   {c.label}
                 </Text>
               </Pressable>
@@ -710,7 +884,7 @@ export default function OrdersScreen() {
           })}
         </ScrollView>
 
-        <Text style={[styles.groupLabel, { color: colors.muted }]}>HOÀN / HỦY ĐƠN</Text>
+        <Text style={[styles.groupLabel, { color: isPhone ? DEMO.muted : colors.muted }]}>HOÀN / HỦY ĐƠN</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           {refundChips.map((c) => {
             const active = statusFilter === c.key;
@@ -720,13 +894,25 @@ export default function OrdersScreen() {
                 onPress={() => setStatusFilter(c.key)}
                 style={[
                   styles.chip,
-                  {
-                    backgroundColor: active ? colors.selectedBg : colors.surface,
-                    borderColor: active ? colors.selectedBorder : colors.border,
-                  },
+                  isPhone && styles.demoChip,
+                  isWide && styles.chipWide,
+                  isPhone
+                    ? active
+                      ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
+                      : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line }
+                    : {
+                        backgroundColor: active ? colors.selectedBg : colors.surface,
+                        borderColor: active ? colors.selectedBorder : colors.border,
+                      },
                 ]}
               >
-                <Text style={[styles.chipText, { color: active ? colors.primary : colors.foreground }]}>
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: isPhone ? (active ? DEMO.dark : DEMO.muted) : active ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
+                    isPhone && { fontWeight: "700" },
+                  ]}
+                >
                   {c.label}
                 </Text>
               </Pressable>
@@ -739,11 +925,11 @@ export default function OrdersScreen() {
             đang hiển thị nên tổng 2 nhóm = tổng đơn đang hiển thị. Nhóm 1
             KHÔNG BAO GIỜ hiện nợ — nợ chỉ ở nhóm 2. */}
         <View style={styles.periodLine}>
-          <Text style={[styles.periodLineText, { color: colors.muted }]}>
+          <Text style={[styles.periodLineText, { color: isPhone ? DEMO.muted : colors.muted }]}>
             Thời gian:{" "}
-            <Text style={{ color: colors.foreground, fontWeight: "800" }}>Toàn thời gian</Text>
+            <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontWeight: "800" }}>Toàn thời gian</Text>
           </Text>
-          <Text style={[styles.periodLineText, { color: colors.muted }]}>
+          <Text style={[styles.periodLineText, { color: isPhone ? DEMO.muted : colors.muted }]}>
             Tổng 2 nhóm = tổng đơn đang hiển thị
           </Text>
         </View>
@@ -764,13 +950,25 @@ export default function OrdersScreen() {
                 onPress={() => setGroupTab(g)}
                 style={[
                   styles.groupTabBtn,
-                  {
-                    backgroundColor: active ? colors.selectedBg : colors.surface,
-                    borderColor: active ? colors.selectedBorder : colors.border,
-                  },
+                  isWide && styles.groupTabBtnWide,
+                  isPhone
+                    ? active
+                      ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold, borderRadius: 999 }
+                      : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line, borderRadius: 999 }
+                    : {
+                        backgroundColor: active ? colors.selectedBg : colors.surface,
+                        borderColor: active ? colors.selectedBorder : colors.border,
+                      },
                 ]}
               >
-                <Text style={[styles.groupTabText, { color: active ? colors.primary : colors.foreground }]}>
+                <Text
+                  numberOfLines={isPhone ? 1 : undefined}
+                  adjustsFontSizeToFit={isPhone}
+                  style={[
+                    styles.groupTabText,
+                    { color: isPhone ? (active ? DEMO.dark : DEMO.muted) : active ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
+                  ]}
+                >
                   {g === 1 ? `Phụ kiện & dịch vụ (${n})` : `Điện thoại & phiếu (${n})`}
                 </Text>
               </Pressable>
@@ -828,8 +1026,18 @@ export default function OrdersScreen() {
         })}
 
         {rows.length === 0 ? (
-          <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={{ color: colors.muted, fontSize: 14 }}>Không có đơn hàng nào trong nhóm này khớp bộ lọc.</Text>
+          <View
+            style={[
+              styles.emptyCard,
+              isWide && styles.emptyCardWide,
+              isPhone
+                ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21 }
+                : { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 14 }}>
+              Không có đơn hàng nào trong nhóm này khớp bộ lọc.
+            </Text>
           </View>
         ) : (
           <View style={styles.list}>
@@ -850,28 +1058,51 @@ export default function OrdersScreen() {
               return (
                 <View
                   key={row.key}
-                  style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+                  style={[
+                    styles.card,
+                    isWide && styles.cardWide,
+                    isPhone
+                      ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21, padding: 14 }
+                      : { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
                 >
                   {/* v6: thẻ đơn theo ảnh mẫu — tên khách, tổng lớn, thanh tiến độ, ô Đã thu (+ ô nợ ở Nhóm 2) */}
                   <View style={styles.cardTop}>
                     <View style={{ flex: 1 }}>
                       <View style={styles.refRow}>
-                        <Text style={[styles.custName, { color: colors.foreground }]} numberOfLines={1}>
+                        <Text style={[styles.custName, { color: isPhone ? DEMO.text : colors.foreground }]} numberOfLines={1}>
                           {row.customerName || "Khách lẻ"}
                         </Text>
-                        <Text style={[styles.refTextSmall, { color: colors.primary }]}>{formatShortOrderCode(row.ref)}</Text>
+                        <Text style={[styles.refTextSmall, { color: isPhone ? DEMO.gold2 : colors.primary }]}>
+                          {formatShortOrderCode(row.ref)}
+                        </Text>
                       </View>
-                      <Text style={[styles.subLine, { color: colors.muted }]} numberOfLines={1}>
+                      <Text style={[styles.subLine, { color: isPhone ? DEMO.muted : colors.muted }]} numberOfLines={1}>
                         {row.items.map((i) => i.name).join(", ")}
                         {row.customerPhone ? ` · ${row.customerPhone}` : ""} · {formatDisplayDate(row.originYmd)}
                       </Text>
                       {row.ticketRow ? (
-                        <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "700" }}>Thu tiền phiếu</Text>
+                        <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 11, fontWeight: "700" }}>
+                          Thu tiền phiếu
+                        </Text>
                       ) : null}
                     </View>
                     <View style={{ alignItems: "flex-end", gap: 4 }}>
-                      <View style={[styles.badge, { backgroundColor: badgeColor + "20", borderColor: badgeColor }]}>
-                        <Text style={[styles.badgeText, { color: badgeColor }]}>
+                      <View
+                        style={[
+                          styles.badge, isWide && styles.badgeWide,
+                          isPhone
+                            ? [styles.demoBadge, { backgroundColor: statusTone(row.status).bg, borderColor: "transparent" }]
+                            : { backgroundColor: badgeColor + "20", borderColor: badgeColor },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.badgeText,
+                            isPhone && styles.demoBadgeText,
+                            { color: isPhone ? statusTone(row.status).fg : badgeColor },
+                          ]}
+                        >
                           {ORDER_STATUS_LABELS[row.status]}
                         </Text>
                       </View>
@@ -884,14 +1115,22 @@ export default function OrdersScreen() {
                       {lifecycleTag ? (
                         <View
                           style={[
-                            styles.badge,
-                            {
-                              backgroundColor: statusColor(lifecycleTag) + "20",
-                              borderColor: statusColor(lifecycleTag),
-                            },
+                            styles.badge, isWide && styles.badgeWide,
+                            isPhone
+                              ? [styles.demoBadge, { backgroundColor: statusTone(lifecycleTag).bg, borderColor: "transparent" }]
+                              : {
+                                  backgroundColor: statusColor(lifecycleTag) + "20",
+                                  borderColor: statusColor(lifecycleTag),
+                                },
                           ]}
                         >
-                          <Text style={[styles.badgeText, { color: statusColor(lifecycleTag) }]}>
+                          <Text
+                            style={[
+                              styles.badgeText,
+                              isPhone && styles.demoBadgeText,
+                              { color: isPhone ? statusTone(lifecycleTag).fg : statusColor(lifecycleTag) },
+                            ]}
+                          >
                             {ORDER_STATUS_LABELS[lifecycleTag]}
                           </Text>
                         </View>
@@ -900,8 +1139,10 @@ export default function OrdersScreen() {
                   </View>
 
                   <View>
-                    <Text style={[styles.totalTextBig, { color: colors.foreground }]}>{formatVnd(row.total)}</Text>
-                    <Text style={[styles.totalLabel, { color: colors.muted }]}>
+                    <Text style={[styles.totalTextBig, { color: isPhone ? DEMO.text : colors.foreground }]}>
+                      {formatVnd(row.total)}
+                    </Text>
+                    <Text style={[styles.totalLabel, { color: isPhone ? DEMO.muted : colors.muted }]}>
                       Tổng đơn hàng
                       {row.returnedItemAmount > 0
                         ? ` · Đã trừ trả hàng ${formatVnd(row.returnedItemAmount)}`
@@ -909,39 +1150,68 @@ export default function OrdersScreen() {
                     </Text>
                   </View>
 
-                  <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        { width: `${row.paidPercent}%`, backgroundColor: colors.primary },
-                      ]}
-                    />
-                  </View>
+                  {isPhone ? (
+                    <GradientBar pct={row.paidPercent} />
+                  ) : (
+                    <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+                      <View
+                        style={[
+                          styles.progressFill,
+                          { width: `${row.paidPercent}%`, backgroundColor: colors.primary },
+                        ]}
+                      />
+                    </View>
+                  )}
                   <View style={styles.percentRow}>
-                    <Text style={{ color: colors.muted, fontSize: 12 }}>
+                    <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 12 }}>
                       Đã thanh toán{" "}
-                      <Text style={{ color: colors.primary, fontWeight: "800" }}>{row.paidPercent}%</Text>
+                      <Text style={{ color: isPhone ? DEMO.gold2 : colors.primary, fontWeight: "800" }}>
+                        {row.paidPercent}%
+                      </Text>
                     </Text>
                     {/* 11/12 (an-no-phu-kien): đơn Nhóm 1 KHÔNG có khái niệm
                         nợ — vế % phải chỉ hiện cho Nhóm 2. */}
                     {row.group === 2 ? (
-                      <Text style={{ color: colors.muted, fontSize: 12 }}>
-                        Còn nợ <Text style={{ color: colors.warning, fontWeight: "800" }}>{row.debtPercent}%</Text>
+                      <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 12 }}>
+                        Còn nợ{" "}
+                        <Text style={{ color: isPhone ? DEMO.red : colors.warning, fontWeight: "800" }}>
+                          {row.debtPercent}%
+                        </Text>
                       </Text>
                     ) : null}
                   </View>
 
                   <View style={styles.moneyBoxes}>
-                    <View style={[styles.moneyBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
-                      <Text style={[styles.moneyBoxLabel, { color: colors.muted }]}>Đã thu</Text>
-                      <Text style={[styles.moneyBoxVal, { color: colors.primary }]}>{formatVnd(row.paidTotal)}</Text>
+                    <View
+                      style={[
+                        styles.moneyBox,
+                        isWide && styles.moneyBoxWide,
+                        isPhone
+                          ? { backgroundColor: DEMO.cardSoft, borderColor: DEMO.line, borderRadius: 16 }
+                          : { backgroundColor: colors.background, borderColor: colors.border },
+                      ]}
+                    >
+                      <Text style={[styles.moneyBoxLabel, { color: isPhone ? DEMO.muted : colors.muted }]}>Đã thu</Text>
+                      <Text style={[styles.moneyBoxVal, { color: isPhone ? DEMO.green : colors.primary }]}>
+                        {formatVnd(row.paidTotal)}
+                      </Text>
                     </View>
                     {/* 11/12 (an-no-phu-kien): ô nợ chỉ hiện cho Nhóm 2;
                         Nhóm 1 chỉ còn ô "Đã thu" (flex: 1 nên tự rộng full). */}
                     {row.group === 2 ? (
-                      <View style={[styles.moneyBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
-                        <Text style={[styles.moneyBoxLabel, { color: colors.muted }]}>Còn nợ</Text>
-                        <Text style={[styles.moneyBoxVal, { color: colors.warning }]}>{formatVnd(row.balanceDue)}</Text>
+                      <View
+                        style={[
+                          styles.moneyBox,
+                          isWide && styles.moneyBoxWide,
+                          isPhone
+                            ? { backgroundColor: DEMO.cardSoft, borderColor: DEMO.line, borderRadius: 16 }
+                            : { backgroundColor: colors.background, borderColor: colors.border },
+                        ]}
+                      >
+                        <Text style={[styles.moneyBoxLabel, { color: isPhone ? DEMO.muted : colors.muted }]}>Còn nợ</Text>
+                        <Text style={[styles.moneyBoxVal, { color: isPhone ? DEMO.red : colors.warning }]}>
+                          {formatVnd(row.balanceDue)}
+                        </Text>
                       </View>
                     ) : null}
                   </View>
@@ -1003,7 +1273,7 @@ export default function OrdersScreen() {
                       chỉ Nhóm 2 mới hiện; nhánh "Đã hoàn" sau đó giữ nguyên. */}
                   {row.status === "partial" && row.group === 2 ? (
                     <View style={{ flexDirection: "row" }}>
-                      <View style={[styles.badge, { backgroundColor: colors.warning + "20", borderColor: colors.warning }]}>
+                      <View style={[styles.badge, isWide && styles.badgeWide, { backgroundColor: colors.warning + "20", borderColor: colors.warning }]}>
                         <Text style={[styles.badgeText, { color: colors.warning }]}>• Chưa thu đủ</Text>
                       </View>
                     </View>
@@ -1027,14 +1297,21 @@ export default function OrdersScreen() {
                   ) : null}
 
                   {/* Chi tiết dòng hàng */}
-                  <View style={[styles.itemsBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                  <View
+                    style={[
+                      styles.itemsBox,
+                      isPhone
+                        ? { backgroundColor: DEMO.cardSoft, borderColor: DEMO.line, borderRadius: 16 }
+                        : { backgroundColor: colors.background, borderColor: colors.border },
+                    ]}
+                  >
                     {row.items.map((it, idx) => (
                       <View key={`${row.key}-${idx}`} style={styles.itemLine}>
-                        <Text style={[styles.itemName, { color: colors.foreground }]}>
+                        <Text style={[styles.itemName, { color: isPhone ? DEMO.text : colors.foreground }]}>
                           {it.qty}× {it.name}
                           {it.warrantyMonths ? ` (BH ${it.warrantyMonths}T)` : ""}
                         </Text>
-                        <Text style={[styles.itemPrice, { color: colors.muted }]}>
+                        <Text style={[styles.itemPrice, { color: isPhone ? DEMO.muted : colors.muted }]}>
                           {formatVnd(it.price * it.qty)}
                         </Text>
                       </View>
@@ -1050,9 +1327,16 @@ export default function OrdersScreen() {
                   <View style={styles.actionRow}>
                     <Pressable
                       onPress={() => setInvoiceRow(row)}
-                      style={[styles.actBtnOutline, { borderColor: colors.border }]}
+                      style={[
+                        styles.actBtnOutline,
+                        isPhone
+                          ? { borderColor: DEMO.line, backgroundColor: "rgba(255,255,255,0.07)", borderRadius: 999 }
+                          : { borderColor: colors.border },
+                      ]}
                     >
-                      <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "700" }}>Xem hóa đơn</Text>
+                      <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontSize: 12, fontWeight: "700" }}>
+                        Xem hóa đơn
+                      </Text>
                     </Pressable>
                     {row.status === "partial" && order ? (
                       <Pressable
@@ -1062,9 +1346,14 @@ export default function OrdersScreen() {
                           setPayMethod("tien_mat");
                           setPayAdjustmentNote("");
                         }}
-                        style={[styles.actBtnFull, { backgroundColor: colors.primary }]}
+                        style={[
+                          styles.actBtnFull,
+                          isPhone
+                            ? { backgroundColor: DEMO.gold, borderRadius: 999 }
+                            : { backgroundColor: colors.primary },
+                        ]}
                       >
-                        <Text style={styles.actBtnTextWhite}>+ Thu thêm tiền</Text>
+                        <Text style={[styles.actBtnTextWhite, isPhone && { color: DEMO.dark }]}>+ Thu thêm tiền</Text>
                       </Pressable>
                     ) : null}
 
@@ -1076,9 +1365,14 @@ export default function OrdersScreen() {
                           setPayMethod("tien_mat");
                           setPayAdjustmentNote("");
                         }}
-                        style={[styles.actBtnFull, { backgroundColor: colors.primary }]}
+                        style={[
+                          styles.actBtnFull,
+                          isPhone
+                            ? { backgroundColor: DEMO.gold, borderRadius: 999 }
+                            : { backgroundColor: colors.primary },
+                        ]}
                       >
-                        <Text style={styles.actBtnTextWhite}>+ Thu thêm tiền</Text>
+                        <Text style={[styles.actBtnTextWhite, isPhone && { color: DEMO.dark }]}>+ Thu thêm tiền</Text>
                       </Pressable>
                     ) : null}
 
@@ -1095,9 +1389,16 @@ export default function OrdersScreen() {
                           setReturnReason("");
                           setReturnItems({});
                         }}
-                        style={[styles.actBtnOutline, { borderColor: colors.warning }]}
+                        style={[
+                          styles.actBtnOutline,
+                          isPhone
+                            ? { borderColor: DEMO.line, backgroundColor: BADGE_TONES.orange.bg, borderRadius: 999 }
+                            : { borderColor: colors.warning },
+                        ]}
                       >
-                        <Text style={{ color: colors.warning, fontSize: 12, fontWeight: "700" }}>Trả hàng</Text>
+                        <Text style={{ color: isPhone ? BADGE_TONES.orange.fg : colors.warning, fontSize: 12, fontWeight: "700" }}>
+                          Trả hàng
+                        </Text>
                       </Pressable>
                     ) : null}
 
@@ -1117,9 +1418,16 @@ export default function OrdersScreen() {
                           setCancelTarget(order);
                           setCancelReason("");
                         }}
-                        style={[styles.actBtnOutline, { borderColor: colors.error }]}
+                        style={[
+                          styles.actBtnOutline,
+                          isPhone
+                            ? { borderColor: DEMO.line, backgroundColor: BADGE_TONES.red.bg, borderRadius: 999 }
+                            : { borderColor: colors.error },
+                        ]}
                       >
-                        <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>Hủy đơn</Text>
+                        <Text style={{ color: isPhone ? BADGE_TONES.red.fg : colors.error, fontSize: 12, fontWeight: "700" }}>
+                          Hủy đơn
+                        </Text>
                       </Pressable>
                     ) : null}
 
@@ -1134,9 +1442,16 @@ export default function OrdersScreen() {
                     {order && !hasOrderMoneyTransaction(order, dataset?.cash ?? []) ? (
                       <Pressable
                         onPress={() => setDeleteTarget(order)}
-                        style={[styles.actBtnOutline, { borderColor: colors.error }]}
+                        style={[
+                          styles.actBtnOutline,
+                          isPhone
+                            ? { borderColor: DEMO.line, backgroundColor: BADGE_TONES.red.bg, borderRadius: 999 }
+                            : { borderColor: colors.error },
+                        ]}
                       >
-                        <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>Xóa hẳn</Text>
+                        <Text style={{ color: isPhone ? BADGE_TONES.red.fg : colors.error, fontSize: 12, fontWeight: "700" }}>
+                          Xóa hẳn
+                        </Text>
                       </Pressable>
                     ) : null}
 
@@ -1207,9 +1522,16 @@ export default function OrdersScreen() {
         )}
 
         {/* Hộp quy tắc hiển thị (ảnh mẫu) */}
-        <View style={[styles.ruleBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.ruleTitle, { color: colors.foreground }]}>Quy tắc hiển thị</Text>
-          <Text style={[styles.ruleText, { color: colors.muted }]}>
+        <View
+          style={[
+            styles.ruleBox,
+            isPhone
+              ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21 }
+              : { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.ruleTitle, { color: isPhone ? DEMO.text : colors.foreground }]}>Quy tắc hiển thị</Text>
+          <Text style={[styles.ruleText, { color: isPhone ? DEMO.muted : colors.muted }]}>
             "Còn nợ" là tiền khách chưa thanh toán. "Hoàn 1 phần" là khách đã trả lại một phần hàng hoặc đã
             được hoàn một phần tiền. Chỉ "Còn nợ" với "Hoàn 1 phần" là không dùng chung — đơn đang còn nợ chỉ
             hiện ở "Còn nợ"; đơn đã thu đủ hoặc đã hủy mà hoàn 1 phần thì hiện ở cả 2 nhóm.
@@ -1217,18 +1539,18 @@ export default function OrdersScreen() {
         </View>
 
         <View style={{ gap: 2 }}>
-          <Text style={[styles.footLine, { color: colors.foreground }]}>
-            Đã thu đủ = <Text style={{ color: colors.muted }}>đã thu 100% tổng đơn.</Text>
+          <Text style={[styles.footLine, { color: isPhone ? DEMO.text : colors.foreground }]}>
+            Đã thu đủ = <Text style={{ color: isPhone ? DEMO.muted : colors.muted }}>đã thu 100% tổng đơn.</Text>
           </Text>
           {/* 11/12 (an-no-phu-kien): dòng định nghĩa "Còn nợ" chỉ hiện ở tab
               Nhóm 2 — tab Nhóm 1 không có khái niệm nợ. */}
           {groupTab === 2 ? (
-            <Text style={[styles.footLine, { color: colors.foreground }]}>
-              Còn nợ = <Text style={{ color: colors.muted }}>nợ đã xác nhận lúc trả tiền — trả thiếu hoặc chưa trả đồng nào lúc xác nhận thì phần thiếu thành nợ, còn số dư phải thu.</Text>
+            <Text style={[styles.footLine, { color: isPhone ? DEMO.text : colors.foreground }]}>
+              Còn nợ = <Text style={{ color: isPhone ? DEMO.muted : colors.muted }}>nợ đã xác nhận lúc trả tiền — trả thiếu hoặc chưa trả đồng nào lúc xác nhận thì phần thiếu thành nợ, còn số dư phải thu.</Text>
             </Text>
           ) : null}
-          <Text style={[styles.footLine, { color: colors.foreground }]}>
-            Hoàn 1 phần = <Text style={{ color: colors.muted }}>phát sinh trả hàng hoặc hoàn tiền sau bán.</Text>
+          <Text style={[styles.footLine, { color: isPhone ? DEMO.text : colors.foreground }]}>
+            Hoàn 1 phần = <Text style={{ color: isPhone ? DEMO.muted : colors.muted }}>phát sinh trả hàng hoặc hoàn tiền sau bán.</Text>
           </Text>
         </View>
       </ScrollView>
@@ -1695,7 +2017,22 @@ export default function OrdersScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 12, paddingBottom: 128, gap: 10 },
-  containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
+  containerWide: { width: "100%", paddingHorizontal: 26, paddingTop: 18, paddingBottom: 48, gap: 16 },
+  // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
+  scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },
+  pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
+  chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
+  chipTextWide: { fontSize: 13, fontWeight: "700" },
+  searchBoxWide: { height: 48, borderRadius: 999, paddingHorizontal: 16 },
+  cardWide: { borderRadius: 22, padding: 20 },
+  badgeWide: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  primaryBtnWide: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, flexShrink: 0 },
+  groupTabBtnWide: { borderRadius: 999, paddingVertical: 12 },
+  sumSectionWide: { borderRadius: 22, padding: 20 },
+  sumNumWide: { borderRadius: 999 },
+  sumBoxWide: { borderRadius: 18, padding: 16 },
+  emptyCardWide: { borderRadius: 22, padding: 32 },
+  moneyBoxWide: { borderRadius: 18, padding: 16 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10, minWidth: 0 },
   pageTitle: { fontSize: 22, fontWeight: "800" },
   searchBox: {
@@ -1819,4 +2156,10 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   qtyBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  // Demo Android 5.0 điện thoại (15/12).
+  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#ffdf6b", fontWeight: "800", textTransform: "uppercase" },
+  demoH1: { color: "#f8fafc", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
+  demoChip: { paddingHorizontal: 13, paddingVertical: 8 },
+  demoBadge: { borderRadius: 999, borderWidth: 0, paddingHorizontal: 8, paddingVertical: 5 },
+  demoBadgeText: { fontSize: 10, fontWeight: "800" },
 });

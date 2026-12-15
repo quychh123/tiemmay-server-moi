@@ -19,12 +19,14 @@ import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { useColors } from "@/hooks/use-colors";
+import { useIsPhoneFrame } from "@/components/phone-frame";
 import { SchemeColors } from "@/constants/theme";
 import { useStore } from "@/lib/store-provider";
 import {
   formatVnd,
   generateUniqueShortSku,
   isStockCounted,
+  lowStockCount,
   matchesSearch,
   PRODUCT_KIND_LABELS,
   productUnitCost,
@@ -36,12 +38,101 @@ import {
 // Cường lực được quản lý như hàng/dịch vụ bán nhanh, không hiển thị trong Kho hàng.
 const INVENTORY_KINDS = (Object.keys(PRODUCT_KIND_LABELS) as ProductKind[]).filter((k) => k !== "cuong_luc");
 
+// Demo Android 5.0 Kho hàng (15/12, anh chốt): kính tối + vàng, chỉ
+// phone/narrow. Cường lực vẫn ẩn khỏi Kho theo luật live; SIM xếp nhóm
+// Dịch vụ, pin xếp Linh kiện, máy giữ nhóm Điện thoại riêng.
+const DEMO50 = {
+  gold: "#f5c518",
+  gold2: "#ffdf6b",
+  goldText: "#1b1403",
+  muted: "#aeb8c8",
+  line: "rgba(255,255,255,0.16)",
+  glass: "rgba(255,255,255,0.10)",
+  glassSoft: "rgba(255,255,255,0.07)",
+} as const;
+
+// Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
+// (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
+// .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
+// vitreaColors trả base khi không wide, style *Wide chỉ gắn khi isWide.
+const VITREA = {
+  ink: "#f4f6f8",
+  muted: "rgba(235,240,245,0.62)",
+  card: "rgba(255,255,255,0.055)",
+  card2: "rgba(255,255,255,0.09)",
+  inset: "rgba(255,255,255,0.045)",
+  line: "rgba(255,255,255,0.14)",
+  lens: "rgba(255,255,255,0.15)",
+  blue: "#5aa9f5",
+  green: "#4ade80",
+  yellow: "#facc15",
+  red: "#fb7185",
+  dark: "#1b1403",
+} as const;
+function vitreaColors<T extends object>(base: T, wide: boolean): T {
+  if (!wide) return base;
+  return {
+    ...base,
+    primary: VITREA.blue,
+    background: VITREA.inset,
+    surface: VITREA.card,
+    surface2: VITREA.card2,
+    modalSurface: "rgba(23,26,31,0.96)",
+    foreground: VITREA.ink,
+    muted: VITREA.muted,
+    border: VITREA.line,
+    success: VITREA.green,
+    warning: VITREA.yellow,
+    error: VITREA.red,
+    info: VITREA.blue,
+    primarySoft: "rgba(124,196,255,0.16)",
+    selectedBg: VITREA.lens,
+    selectedBorder: "rgba(255,255,255,0.22)",
+    successSoft: "rgba(74,222,128,0.16)",
+    errorSoft: "rgba(251,113,133,0.16)",
+    warningSoft: "rgba(250,204,21,0.16)",
+    infoSoft: "rgba(124,196,255,0.16)",
+    glassRegular: VITREA.card2,
+    glassClear: VITREA.card,
+    glassProminent: VITREA.yellow,
+  } as T;
+}
+
+const DEMO50_THUMB: Record<string, { bg: string; color: string; label: string }> = {
+  may_iphone: { bg: "rgba(96,165,250,0.17)", color: "#93c5fd", label: "MÁY" },
+  may_android: { bg: "rgba(96,165,250,0.17)", color: "#93c5fd", label: "MÁY" },
+  phu_kien: { bg: "rgba(245,197,24,0.18)", color: "#ffdf6b", label: "PK" },
+  sim: { bg: "rgba(251,146,60,0.17)", color: "#fdba74", label: "SIM" },
+  dich_vu: { bg: "rgba(167,139,250,0.18)", color: "#c4b5fd", label: "DV" },
+  linh_kien: { bg: "rgba(52,211,153,0.16)", color: "#6ee7b7", label: "LK" },
+  pin: { bg: "rgba(52,211,153,0.16)", color: "#6ee7b7", label: "PIN" },
+};
+
+type InventoryGroupKey = "may" | "phu_kien" | "dich_vu" | "linh_kien";
+const INVENTORY_GROUPS: Array<{ key: InventoryGroupKey; label: string }> = [
+  { key: "may", label: "Điện thoại" },
+  { key: "phu_kien", label: "Phụ kiện" },
+  { key: "dich_vu", label: "Dịch vụ" },
+  { key: "linh_kien", label: "Linh kiện" },
+];
+
+function inventoryGroupKey(p: Product): InventoryGroupKey {
+  if (p.kind === "may_iphone" || p.kind === "may_android") return "may";
+  if (p.kind === "phu_kien") return "phu_kien";
+  if (p.kind === "sim" || p.kind === "dich_vu") return "dich_vu";
+  return "linh_kien";
+}
+
 export default function InventoryScreen() {
-  const colors = useColors();
+  const baseColors = useColors();
   const params = useLocalSearchParams<{ action?: string }>();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
   const isWindows = Platform.OS === "web" && width >= 700;
+  // Demo Android 5.0 chỉ áp phone/narrow (<700); Windows rộng giữ nguyên.
+  const isPhoneFrame = useIsPhoneFrame();
+  const phoneUi = isPhoneFrame && width < 700;
+  const colors = vitreaColors(baseColors, isWide);
   const { dataset, syncing, upsertProduct, deleteProduct, notify } = useStore();
 
   const [query, setQuery] = useState("");
@@ -138,6 +229,37 @@ export default function InventoryScreen() {
       stockRetail: counted.reduce((s, p) => s + p.price * p.qty, 0),
     };
   }, [dataset?.products]);
+
+  // KPI demo 5.0 (chỉ hiển thị phone): tổng mặt hàng + sắp hết theo
+  // định nghĩa lowStockCount sẵn có; nhóm giữ nguyên thứ tự products.
+  const phoneKpi = useMemo(() => {
+    const all = (dataset?.products ?? []).filter((p) => p.kind !== "cuong_luc");
+    return {
+      total: all.length,
+      low: lowStockCount(all),
+      groupCount: INVENTORY_GROUPS.filter((g) => all.some((p) => inventoryGroupKey(p) === g.key)).length,
+    };
+  }, [dataset?.products]);
+
+  const phoneGroups = useMemo(
+    () =>
+      INVENTORY_GROUPS.map((g) => ({
+        ...g,
+        items: products.filter((p) => inventoryGroupKey(p) === g.key),
+      })).filter((g) => g.items.length > 0),
+    [products],
+  );
+
+  // Sheet nhập demo 5.0: tồn sau nhập + tiền nhập dự kiến chỉ là số
+  // hiển thị suy từ state sẵn có, không đổi handler lưu/nhập kho.
+  const restockCurrentQty =
+    editorMode === "restock" && editId
+      ? (dataset?.products.find((x) => x.id === editId)?.qty ?? 0)
+      : 0;
+  const restockQtyNum = (() => {
+    const n = Number(qtyText);
+    return Number.isInteger(n) && n > 0 ? n : 0;
+  })();
 
   function openNew() {
     setEditorMode("new");
@@ -274,33 +396,80 @@ export default function InventoryScreen() {
     <AdminOnlyGate>
     <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
-      <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
-        <View style={styles.headerRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={[isWindows ? styles.pageTitleWindows : styles.pageTitle, { color: colors.foreground }]}>Kho hàng</Text>
-            <Text style={[styles.pageSub, { color: colors.muted }]}>
-              {isWindows ? "Quản lý tồn kho, SKU tự điền và nhập hàng" : "Bấm vào ô SKU tự điền mã theo danh mục"}
-            </Text>
+      <ScrollView
+        style={isWide ? styles.scrollWide : undefined}
+        contentContainerStyle={[
+          styles.container,
+          phoneUi && styles.container50,
+          isWide && styles.containerWide,
+        ]}
+      >
+        <View style={[styles.headerRow, phoneUi && styles.headerRow50]}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            {phoneUi ? (
+              <>
+                <Text style={styles.eyebrow50}>Kho hàng</Text>
+                <Text style={styles.h1_50}>Tồn kho rõ ràng</Text>
+                <Text style={styles.pageSub50}>Phụ kiện · Dịch vụ · Linh kiện</Text>
+              </>
+            ) : (
+              <>
+                <Text style={[isWindows ? styles.pageTitleWindows : styles.pageTitle, isWide && styles.pageTitleWide, { color: colors.foreground }]}>Kho hàng</Text>
+                <Text style={[styles.pageSub, isWide && styles.pageSubWide, { color: colors.muted }]}>
+                  {isWindows ? "Quản lý tồn kho, SKU tự điền và nhập hàng" : "Bấm vào ô SKU tự điền mã theo danh mục"}
+                </Text>
+              </>
+            )}
           </View>
-          <Pressable onPress={openNew} style={[styles.primaryBtn, { backgroundColor: colors.primary }]}>
-            <IconSymbol name="plus" size={16} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>{isWindows ? "+ Nhập hàng (Tự điền SKU)" : "+ Nhập hàng"}</Text>
+          <Pressable
+            onPress={openNew}
+            accessibilityLabel="Nhập hàng"
+            style={[
+              styles.primaryBtn,
+              phoneUi && styles.primaryBtn50,
+              isWide && styles.primaryBtnWide,
+              { backgroundColor: phoneUi ? DEMO50.gold : isWide ? VITREA.yellow : colors.primary },
+            ]}
+          >
+            <IconSymbol
+              name="plus"
+              size={phoneUi ? 20 : 16}
+              color={phoneUi ? DEMO50.goldText : isWide ? VITREA.dark : "#FFFFFF"}
+            />
+            {!phoneUi ? (
+              <Text numberOfLines={1} style={[styles.primaryBtnText, isWide && { color: VITREA.dark, flexShrink: 0 }]}>
+                {isWindows ? "+ Nhập hàng (Tự điền SKU)" : "+ Nhập hàng"}
+              </Text>
+            ) : null}
           </Pressable>
         </View>
 
         {isWindows ? (
           <View style={styles.kpiRow}>
-            <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={[styles.kpiCard, isWide && styles.kpiCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text style={[styles.kpiLabel, { color: colors.muted }]}>Tổng vốn tồn kho</Text>
-              <Text testID="inventory-stock-cost" style={[styles.kpiVal, { color: colors.foreground }]}>{formatVnd(totals.stockCost)}</Text>
+              <Text testID="inventory-stock-cost" style={[styles.kpiVal, isWide && styles.kpiValWide, { color: colors.foreground }]}>{formatVnd(totals.stockCost)}</Text>
             </View>
-            <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={[styles.kpiCard, isWide && styles.kpiCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text style={[styles.kpiLabel, { color: colors.muted }]}>Giá trị bán dự kiến</Text>
-              <Text testID="inventory-stock-retail" style={[styles.kpiVal, { color: colors.primary }]}>{formatVnd(totals.stockRetail)}</Text>
+              <Text testID="inventory-stock-retail" style={[styles.kpiVal, isWide && styles.kpiValWide, { color: colors.primary }]}>{formatVnd(totals.stockRetail)}</Text>
             </View>
-            <View style={[styles.kpiCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={[styles.kpiCard, isWide && styles.kpiCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text style={[styles.kpiLabel, { color: colors.muted }]}>Mặt hàng hiển thị</Text>
-              <Text testID="inventory-visible-count" style={[styles.kpiVal, { color: colors.foreground }]}>{products.length}</Text>
+              <Text testID="inventory-visible-count" style={[styles.kpiVal, isWide && styles.kpiValWide, { color: colors.foreground }]}>{products.length}</Text>
+            </View>
+          </View>
+        ) : phoneUi ? (
+          <View style={styles.kpiRow50}>
+            <View style={styles.kpiCard50}>
+              <Text style={styles.kpiLabel50}>Tổng mặt hàng</Text>
+              <Text style={styles.kpiVal50}>{phoneKpi.total} món</Text>
+              <Text style={styles.kpiSub50}>{phoneKpi.groupCount} nhóm hàng</Text>
+            </View>
+            <View style={styles.kpiCard50}>
+              <Text style={styles.kpiLabel50}>Sắp hết</Text>
+              <Text style={styles.kpiVal50}>{phoneKpi.low} món</Text>
+              <Text style={styles.kpiSub50}>Cần nhập thêm</Text>
             </View>
           </View>
         ) : (
@@ -320,14 +489,28 @@ export default function InventoryScreen() {
           </View>
         )}
 
-        <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <IconSymbol name="magnifyingglass" size={18} color={colors.muted} />
+        <View
+          style={[
+            styles.searchBox,
+            phoneUi && styles.searchBox50,
+            isWide && styles.searchBoxWide,
+            {
+              backgroundColor: phoneUi ? "rgba(255,255,255,0.09)" : colors.surface,
+              borderColor: phoneUi ? DEMO50.line : colors.border,
+            },
+          ]}
+        >
+          <IconSymbol name="magnifyingglass" size={18} color={phoneUi ? DEMO50.muted : colors.muted} />
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Tìm tên, SKU, IMEI, đời máy..."
-            placeholderTextColor={colors.muted}
-            style={[styles.searchInput, { color: colors.foreground }]}
+            placeholder={phoneUi ? "Tìm tên hàng hoặc SKU…" : "Tìm tên, SKU, IMEI, đời máy..."}
+            placeholderTextColor={phoneUi ? "#8f9bb0" : colors.muted}
+            style={[
+              styles.searchInput,
+              phoneUi && styles.searchInput50,
+              { color: phoneUi ? "#f8fafc" : colors.foreground, backgroundColor: isWide ? "transparent" : undefined },
+            ]}
           />
         </View>
 
@@ -336,13 +519,42 @@ export default function InventoryScreen() {
             onPress={() => setKindFilter("all")}
             style={[
               styles.chip,
+              phoneUi && styles.chip50,
+              isWide && styles.chipWide,
               {
-                backgroundColor: kindFilter === "all" ? colors.selectedBg : colors.surface,
-                borderColor: kindFilter === "all" ? colors.selectedBorder : colors.border,
+                backgroundColor: phoneUi
+                  ? kindFilter === "all"
+                    ? DEMO50.gold
+                    : DEMO50.glassSoft
+                  : kindFilter === "all"
+                    ? colors.selectedBg
+                    : colors.surface,
+                borderColor: phoneUi
+                  ? kindFilter === "all"
+                    ? DEMO50.gold
+                    : DEMO50.line
+                  : kindFilter === "all"
+                    ? colors.selectedBorder
+                    : colors.border,
               },
             ]}
           >
-            <Text style={[styles.chipText, { color: kindFilter === "all" ? colors.primary : colors.foreground }]}>
+            <Text
+              style={[
+                styles.chipText,
+                phoneUi && styles.chipText50,
+                isWide && styles.chipTextWide,
+                {
+                  color: phoneUi
+                    ? kindFilter === "all"
+                      ? DEMO50.goldText
+                      : DEMO50.muted
+                    : kindFilter === "all"
+                      ? isWide ? "#FFFFFF" : colors.primary
+                      : colors.foreground,
+                },
+              ]}
+            >
               Tất cả ({dataset?.products.filter((p) => p.kind !== "cuong_luc").length ?? 0})
             </Text>
           </Pressable>
@@ -354,13 +566,42 @@ export default function InventoryScreen() {
                 onPress={() => setKindFilter(k)}
                 style={[
                   styles.chip,
+                  phoneUi && styles.chip50,
+                  isWide && styles.chipWide,
                   {
-                    backgroundColor: active ? colors.selectedBg : colors.surface,
-                    borderColor: active ? colors.selectedBorder : colors.border,
+                    backgroundColor: phoneUi
+                      ? active
+                        ? DEMO50.gold
+                        : DEMO50.glassSoft
+                      : active
+                        ? colors.selectedBg
+                        : colors.surface,
+                    borderColor: phoneUi
+                      ? active
+                        ? DEMO50.gold
+                        : DEMO50.line
+                      : active
+                        ? colors.selectedBorder
+                        : colors.border,
                   },
                 ]}
               >
-                <Text style={[styles.chipText, { color: active ? colors.primary : colors.foreground }]}>
+                <Text
+                  style={[
+                    styles.chipText,
+                    phoneUi && styles.chipText50,
+                    isWide && styles.chipTextWide,
+                    {
+                      color: phoneUi
+                        ? active
+                          ? DEMO50.goldText
+                          : DEMO50.muted
+                        : active
+                          ? isWide ? "#FFFFFF" : colors.primary
+                          : colors.foreground,
+                    },
+                  ]}
+                >
                   {PRODUCT_KIND_LABELS[k]}
                 </Text>
               </Pressable>
@@ -368,17 +609,100 @@ export default function InventoryScreen() {
           })}
         </ScrollView>
 
-        {isWide ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: "100%" }} contentContainerStyle={{ flexGrow: 1 }}>
-            <View style={[styles.tableCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <View style={[styles.tableHead, { backgroundColor: colors.surface2 }]}>
-                <Text style={[styles.th, styles.colProduct, { color: colors.muted }]}>SẢN PHẨM / MÃ</Text>
-                <Text style={[styles.th, styles.colKind, { color: colors.muted }]}>DANH MỤC</Text>
-                <Text style={[styles.th, styles.colMoney, { color: colors.muted }]}>GIÁ GỐC</Text>
-                <Text style={[styles.th, styles.colMoney, { color: colors.muted }]}>GIÁ BÁN</Text>
-                <Text style={[styles.th, styles.colMoney, { color: colors.muted }]}>LÃI DỰ KIẾN</Text>
-                <Text style={[styles.th, styles.colStock, { color: colors.muted }]}>TỒN KHO</Text>
-                <Text style={[styles.th, styles.colAction, { color: colors.muted }]}>THAO TÁC</Text>
+        {phoneUi ? (
+          <View style={styles.list50}>
+            {phoneGroups.length === 0 ? (
+              <Text style={styles.empty50}>Không có mặt hàng nào khớp tìm kiếm / danh mục.</Text>
+            ) : (
+              phoneGroups.map((group) => (
+                <View key={group.key} style={styles.group50}>
+                  <View style={styles.groupTitle50}>
+                    <Text style={styles.groupTitleText50}>{group.label}</Text>
+                    <Text style={styles.groupCount50}>
+                      {group.key === "dich_vu" ? "Không quản tồn" : `${group.items.length} món`}
+                    </Text>
+                  </View>
+                  {group.items.map((p) => {
+                    const uCost = productUnitCost(p);
+                    const margin = p.price - uCost;
+                    const thumb = DEMO50_THUMB[p.kind] ?? DEMO50_THUMB.dich_vu;
+                    const stockColor =
+                      p.status === "da_ban"
+                        ? DEMO50.muted
+                        : p.qty > 5
+                          ? "#6ee7b7"
+                          : "#fda4af";
+                    return (
+                      <Pressable
+                        key={p.id}
+                        onPress={() => openEdit(p)}
+                        style={[styles.card, styles.card50]}
+                      >
+                        <View style={[styles.thumb50, { backgroundColor: thumb.bg }]}>
+                          <Text style={[styles.thumbText50, { color: thumb.color }]}>
+                            {thumb.label}
+                          </Text>
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                          <Text style={styles.prodName50} numberOfLines={1}>
+                            {p.name}
+                          </Text>
+                          <Text style={styles.sku50} numberOfLines={1}>
+                            {p.sku}
+                            {p.model || p.imei ? (
+                              <Text style={styles.prodMeta50}>
+                                {p.model ? ` · ${p.model}` : ""}
+                                {p.imei ? ` · IMEI ${p.imei}` : ""}
+                              </Text>
+                            ) : null}
+                          </Text>
+                          <Text style={styles.prodMeta50} numberOfLines={1}>
+                            Vốn: {formatVnd(uCost)} · Lời dự kiến:{" "}
+                            <Text
+                              style={{
+                                color: margin >= 0 ? "#6ee7b7" : "#fda4af",
+                                fontWeight: "700",
+                              }}
+                            >
+                              {formatVnd(margin)}
+                            </Text>
+                          </Text>
+                        </View>
+                        <View style={{ alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
+                          <Text style={styles.priceText50}>{formatVnd(p.price)}</Text>
+                          <Text style={[styles.stockText50, { color: stockColor }]}>
+                            {p.status === "da_ban"
+                              ? "Đã bán"
+                              : group.key === "dich_vu"
+                                ? "Không quản tồn"
+                                : `Tồn ${p.qty}`}
+                          </Text>
+                          <Pressable
+                            testID={`restock-${p.id}`}
+                            onPress={() => openRestock(p)}
+                            style={[styles.restockBtn, styles.restockBtn50]}
+                          >
+                            <Text style={styles.restockBtnText50}>+ Nhập thêm</Text>
+                          </Pressable>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))
+            )}
+          </View>
+        ) : isWide ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: "100%" }} contentContainerStyle={{ flexGrow: 1, width: "100%" }}>
+            <View style={[styles.tableCard, styles.tableCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={[styles.tableHead, styles.tableHeadWide, { backgroundColor: colors.surface2 }]}>
+                <Text style={[styles.th, styles.thWide, styles.colProduct, { color: colors.muted }]}>SẢN PHẨM / MÃ</Text>
+                <Text style={[styles.th, styles.thWide, styles.colKind, { color: colors.muted }]}>DANH MỤC</Text>
+                <Text style={[styles.th, styles.thWide, styles.colMoney, { color: colors.muted }]}>GIÁ GỐC</Text>
+                <Text style={[styles.th, styles.thWide, styles.colMoney, { color: colors.muted }]}>GIÁ BÁN</Text>
+                <Text style={[styles.th, styles.thWide, styles.colMoney, { color: colors.muted }]}>LÃI DỰ KIẾN</Text>
+                <Text style={[styles.th, styles.thWide, styles.colStock, { color: colors.muted }]}>TỒN KHO</Text>
+                <Text style={[styles.th, styles.thWide, styles.colAction, { color: colors.muted }]}>THAO TÁC</Text>
               </View>
               {products.length === 0 ? (
                 <Text style={[styles.empty, { color: colors.muted }]}>Không có mặt hàng nào khớp tìm kiếm / danh mục.</Text>
@@ -387,20 +711,20 @@ export default function InventoryScreen() {
                   const uCost = productUnitCost(p);
                   const margin = p.price - uCost;
                   return (
-                    <Pressable key={p.id} onPress={() => openEdit(p)} style={[styles.tableRow, { borderTopColor: colors.border }]}>
+                    <Pressable key={p.id} onPress={() => openEdit(p)} style={[styles.tableRow, styles.tableRowWide, { borderTopColor: colors.border }]}>
                       <View style={styles.colProduct}>
-                        <Text style={[styles.cellStrong, { color: colors.foreground }]}>{p.name}</Text>
+                        <Text style={[styles.cellStrong, styles.cellWide, { color: colors.foreground }]}>{p.name}</Text>
                         <Text numberOfLines={2} style={[styles.cellSub, { color: colors.muted }]}>{p.sku}{p.model ? ` · ${p.model}` : ""}{p.imei ? ` · IMEI ${p.imei}` : ""}</Text>
                       </View>
                       <Text style={[styles.cell, styles.colKind, { color: colors.foreground }]}>{PRODUCT_KIND_LABELS[p.kind]}</Text>
-                      <Text style={[styles.cellMoney, styles.colMoney, { color: colors.foreground }]}>{formatVnd(uCost)}</Text>
-                      <Text style={[styles.cellMoney, styles.colMoney, { color: colors.primary }]}>{formatVnd(p.price)}</Text>
-                      <Text style={[styles.cellMoney, styles.colMoney, { color: margin >= 0 ? colors.success : colors.error }]}>{formatVnd(margin)}</Text>
-                      <Text style={[styles.cellMoney, styles.colStock, { color: p.status === "da_ban" ? colors.muted : p.qty > 0 ? colors.success : colors.error }]}>
+                      <Text style={[styles.cellMoney, styles.cellWide, styles.colMoney, { color: colors.foreground }]}>{formatVnd(uCost)}</Text>
+                      <Text style={[styles.cellMoney, styles.cellWide, styles.colMoney, { color: colors.primary }]}>{formatVnd(p.price)}</Text>
+                      <Text style={[styles.cellMoney, styles.cellWide, styles.colMoney, { color: margin >= 0 ? colors.success : colors.error }]}>{formatVnd(margin)}</Text>
+                      <Text style={[styles.cellMoney, styles.cellWide, styles.colStock, { color: p.status === "da_ban" ? colors.muted : p.qty > 0 ? colors.success : colors.error }]}>
                         {p.status === "da_ban" ? "Đã bán" : p.qty}
                       </Text>
                       <View style={styles.colAction}>
-                        <Pressable testID={`restock-${p.id}`} onPress={() => openRestock(p)} style={[styles.restockBtn, { borderColor: colors.selectedBorder, backgroundColor: colors.selectedBg }]}>
+                        <Pressable testID={`restock-${p.id}`} onPress={() => openRestock(p)} style={[styles.restockBtn, styles.restockBtnWide, { borderColor: colors.selectedBorder, backgroundColor: colors.selectedBg }]}>
                           <Text style={{ color: colors.primary, fontSize: 11, fontWeight: "700" }}>+ Nhập thêm</Text>
                         </Pressable>
                       </View>
@@ -483,10 +807,25 @@ export default function InventoryScreen() {
       </ScrollView>
 
       <Modal visible={editorOpen} transparent animationType="fade" onRequestClose={() => setEditorOpen(false)}>
-        <View style={styles.modalBackdrop}>
+        <View style={[styles.modalBackdrop, phoneUi && styles.modalBackdrop50]}>
           <ScrollView contentContainerStyle={styles.modalScroll}>
-            <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-              <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+            <View
+              style={[
+                styles.modalCard,
+                phoneUi && styles.modalCard50,
+                {
+                  backgroundColor: phoneUi ? "rgba(24,31,46,0.96)" : colors.modalSurface,
+                  borderColor: phoneUi ? DEMO50.line : colors.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.modalTitle,
+                  phoneUi && styles.modalTitle50,
+                  { color: phoneUi ? "#f8fafc" : colors.foreground },
+                ]}
+              >
                 {editorMode === "restock"
                   ? `Nhập hàng — ${name}`
                   : editorMode === "edit"
@@ -499,17 +838,25 @@ export default function InventoryScreen() {
                 </View>
               ) : null}
               <View style={{ gap: 4 }}>
-                <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Tên sản phẩm / dòng máy *</Text>
+                <Text style={[styles.fieldLabel, phoneUi && styles.fieldLabel50, { color: phoneUi ? DEMO50.muted : colors.foreground }]}>Tên sản phẩm / dòng máy *</Text>
                 <TextInput
                   value={name}
                   onChangeText={changeName}
                   placeholder="Tên sản phẩm *"
                   placeholderTextColor={colors.muted}
-                  style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                  style={[
+                    styles.textInput,
+                    phoneUi && styles.textInput50,
+                    {
+                      color: phoneUi ? "#f8fafc" : colors.foreground,
+                      borderColor: phoneUi ? DEMO50.line : colors.border,
+                      backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
+                    },
+                  ]}
                 />
               </View>
               <View style={{ gap: 4 }}>
-                <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Danh mục</Text>
+                <Text style={[styles.fieldLabel, phoneUi && styles.fieldLabel50, { color: phoneUi ? DEMO50.muted : colors.foreground }]}>Danh mục</Text>
                 <View style={styles.catGrid}>
                   {INVENTORY_KINDS.map((k) => (
                     <Pressable
@@ -517,13 +864,38 @@ export default function InventoryScreen() {
                       onPress={() => changeKind(k)}
                       style={[
                         styles.catChip,
+                        phoneUi && styles.catChip50,
                         {
-                          backgroundColor: kind === k ? colors.selectedBg : colors.background,
-                          borderColor: kind === k ? colors.selectedBorder : colors.border,
+                          backgroundColor: phoneUi
+                            ? kind === k
+                              ? DEMO50.gold
+                              : DEMO50.glassSoft
+                            : kind === k
+                              ? colors.selectedBg
+                              : colors.background,
+                          borderColor: phoneUi
+                            ? kind === k
+                              ? DEMO50.gold
+                              : DEMO50.line
+                            : kind === k
+                              ? colors.selectedBorder
+                              : colors.border,
                         },
                       ]}
                     >
-                      <Text style={{ color: kind === k ? colors.primary : colors.foreground, fontSize: 12, fontWeight: "600" }}>
+                      <Text
+                        style={{
+                          color: phoneUi
+                            ? kind === k
+                              ? DEMO50.goldText
+                              : DEMO50.muted
+                            : kind === k
+                              ? colors.primary
+                              : colors.foreground,
+                          fontSize: 12,
+                          fontWeight: "600",
+                        }}
+                      >
                         {PRODUCT_KIND_LABELS[k]}
                       </Text>
                     </Pressable>
@@ -533,14 +905,29 @@ export default function InventoryScreen() {
               <View style={styles.twoCol}>
                 <View style={{ flex: 1, gap: 4 }}>
                   <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Mã SKU (tự điền)</Text>
+                    <Text style={[styles.fieldLabel, phoneUi && styles.fieldLabel50, { color: phoneUi ? DEMO50.muted : colors.foreground }]}>Mã SKU (tự điền)</Text>
                     {editorMode === "new" ? (
                       <Pressable
                         testID="regen-sku"
                         onPress={regenSku}
-                        style={[styles.regenBtn, { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder }]}
+                        style={[
+                          styles.regenBtn,
+                          phoneUi && styles.regenBtn50,
+                          {
+                            backgroundColor: phoneUi ? "rgba(245,197,24,0.14)" : colors.selectedBg,
+                            borderColor: phoneUi ? "rgba(245,197,24,0.45)" : colors.selectedBorder,
+                          },
+                        ]}
                       >
-                        <Text style={{ color: colors.primary, fontSize: 11, fontWeight: "700" }}>Tự điền lại SKU</Text>
+                        <Text
+                          style={{
+                            color: phoneUi ? DEMO50.gold2 : colors.primary,
+                            fontSize: 11,
+                            fontWeight: "700",
+                          }}
+                        >
+                          Tự điền lại SKU
+                        </Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -559,11 +946,19 @@ export default function InventoryScreen() {
                     }}
                     placeholder="Bấm vào để tự điền SKU..."
                     placeholderTextColor={colors.muted}
-                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                    style={[
+                    styles.textInput,
+                    phoneUi && styles.textInput50,
+                    {
+                      color: phoneUi ? "#f8fafc" : colors.foreground,
+                      borderColor: phoneUi ? DEMO50.line : colors.border,
+                      backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
+                    },
+                  ]}
                   />
                 </View>
                 <View style={{ width: 110, gap: 4 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.foreground }]}>
+                  <Text style={[styles.fieldLabel, phoneUi && styles.fieldLabel50, { color: phoneUi ? DEMO50.muted : colors.foreground }]}>
                     {editorMode === "restock" ? "Số lượng nhập" : "SL tồn"}
                   </Text>
                   <TextInput
@@ -573,29 +968,53 @@ export default function InventoryScreen() {
                     keyboardType="numeric"
                     placeholder={editorMode === "restock" ? "SL nhập thêm" : "SL tồn"}
                     placeholderTextColor={colors.muted}
-                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                    style={[
+                    styles.textInput,
+                    phoneUi && styles.textInput50,
+                    {
+                      color: phoneUi ? "#f8fafc" : colors.foreground,
+                      borderColor: phoneUi ? DEMO50.line : colors.border,
+                      backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
+                    },
+                  ]}
                   />
                 </View>
               </View>
               <View style={styles.twoCol}>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Đời máy</Text>
+                  <Text style={[styles.fieldLabel, phoneUi && styles.fieldLabel50, { color: phoneUi ? DEMO50.muted : colors.foreground }]}>Đời máy</Text>
                   <TextInput
                     value={model}
                     onChangeText={changeModel}
                     placeholder="Đời máy"
                     placeholderTextColor={colors.muted}
-                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                    style={[
+                    styles.textInput,
+                    phoneUi && styles.textInput50,
+                    {
+                      color: phoneUi ? "#f8fafc" : colors.foreground,
+                      borderColor: phoneUi ? DEMO50.line : colors.border,
+                      backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
+                    },
+                  ]}
                   />
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.foreground }]}>IMEI (nếu là máy)</Text>
+                  <Text style={[styles.fieldLabel, phoneUi && styles.fieldLabel50, { color: phoneUi ? DEMO50.muted : colors.foreground }]}>IMEI (nếu là máy)</Text>
                   <TextInput
                     value={imei}
                     onChangeText={setImei}
                     placeholder="IMEI (nếu là máy)"
                     placeholderTextColor={colors.muted}
-                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                    style={[
+                    styles.textInput,
+                    phoneUi && styles.textInput50,
+                    {
+                      color: phoneUi ? "#f8fafc" : colors.foreground,
+                      borderColor: phoneUi ? DEMO50.line : colors.border,
+                      backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
+                    },
+                  ]}
                   />
                 </View>
               </View>
@@ -608,15 +1027,39 @@ export default function InventoryScreen() {
                 </View>
               </View>
               <View style={{ gap: 4 }}>
-                <Text style={[styles.fieldLabel, { color: colors.foreground }]}>Ghi chú</Text>
+                <Text style={[styles.fieldLabel, phoneUi && styles.fieldLabel50, { color: phoneUi ? DEMO50.muted : colors.foreground }]}>Ghi chú</Text>
                 <TextInput
                   value={note}
                   onChangeText={setNote}
                   placeholder="Ghi chú món hàng (tùy chọn)"
                   placeholderTextColor={colors.muted}
-                  style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+                  style={[
+                    styles.textInput,
+                    phoneUi && styles.textInput50,
+                    {
+                      color: phoneUi ? "#f8fafc" : colors.foreground,
+                      borderColor: phoneUi ? DEMO50.line : colors.border,
+                      backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
+                    },
+                  ]}
                 />
               </View>
+              {phoneUi && editorMode === "restock" ? (
+                <View style={styles.restockSummary50}>
+                  <View style={styles.restockSummaryRow50}>
+                    <Text style={styles.restockSummaryLabel50}>Tồn sau nhập</Text>
+                    <Text style={styles.restockSummaryVal50}>
+                      {restockCurrentQty} → {restockCurrentQty + restockQtyNum}
+                    </Text>
+                  </View>
+                  <View style={styles.restockSummaryRow50}>
+                    <Text style={styles.restockSummaryLabel50}>Tiền nhập dự kiến</Text>
+                    <Text style={styles.restockSummaryVal50}>
+                      {formatVnd(cost * restockQtyNum)}
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
               <View style={styles.modalActions}>
                 {editorMode === "edit" ? (
                   <Pressable
@@ -625,20 +1068,44 @@ export default function InventoryScreen() {
                       setEditorOpen(false);
                       setDeleteTarget(target);
                     }}
-                    style={[styles.mBtn, { borderColor: colors.error, marginRight: "auto" }]}
+                    style={[
+                      styles.mBtn,
+                      phoneUi && styles.mBtn50,
+                      { borderColor: phoneUi ? "rgba(251,113,133,0.45)" : colors.error, marginRight: "auto" },
+                    ]}
                   >
-                    <Text style={{ color: colors.error, fontWeight: "700" }}>Xóa món</Text>
+                    <Text style={{ color: phoneUi ? "#fda4af" : colors.error, fontWeight: "700" }}>
+                      Xóa món
+                    </Text>
                   </Pressable>
                 ) : null}
-                <Pressable onPress={() => setEditorOpen(false)} style={[styles.mBtn, { borderColor: colors.border }]}>
-                  <Text style={{ color: colors.foreground, fontWeight: "600" }}>Hủy</Text>
+                <Pressable
+                  onPress={() => setEditorOpen(false)}
+                  style={[
+                    styles.mBtn,
+                    phoneUi && styles.mBtn50,
+                    { borderColor: phoneUi ? DEMO50.line : colors.border },
+                  ]}
+                >
+                  <Text style={{ color: phoneUi ? "#f8fafc" : colors.foreground, fontWeight: "600" }}>
+                    Hủy
+                  </Text>
                 </Pressable>
                 <Pressable
                   disabled={syncing}
                   onPress={handleSave}
-                  style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                  style={[
+                    styles.mBtn,
+                    phoneUi && styles.mBtnSave50,
+                    {
+                      backgroundColor: phoneUi ? DEMO50.gold : colors.primary,
+                      borderColor: phoneUi ? DEMO50.gold : colors.primary,
+                    },
+                  ]}
                 >
-                  <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>{editorMode === "restock" ? "Lưu nhập kho" : "Lưu sản phẩm"}</Text>
+                  <Text style={{ color: phoneUi ? DEMO50.goldText : "#FFFFFF", fontWeight: "800" }}>
+                    {editorMode === "restock" ? "Lưu nhập kho" : "Lưu sản phẩm"}
+                  </Text>
                 </Pressable>
               </View>
             </View>
@@ -667,7 +1134,25 @@ export default function InventoryScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 12, paddingBottom: 128, gap: 10 },
-  containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
+  containerWide: { width: "100%", paddingHorizontal: 26, paddingTop: 18, paddingBottom: 48, gap: 16 },
+  // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
+  scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },
+  pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
+  chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
+  chipTextWide: { fontSize: 13, fontWeight: "700" },
+  searchBoxWide: { height: 48, borderRadius: 999, paddingHorizontal: 16 },
+  cardWide: { borderRadius: 22, padding: 20 },
+  badgeWide: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  primaryBtnWide: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, flexShrink: 0 },
+  pageSubWide: { fontSize: 13, marginTop: 6 },
+  kpiCardWide: { borderRadius: 22, paddingHorizontal: 20, paddingVertical: 18 },
+  kpiValWide: { fontSize: 26, marginTop: 6 },
+  tableCardWide: { borderRadius: 22, minWidth: 0, width: "100%" },
+  tableHeadWide: { paddingHorizontal: 20, paddingVertical: 14 },
+  tableRowWide: { paddingHorizontal: 20, paddingVertical: 15 },
+  thWide: { letterSpacing: 0.6 },
+  cellWide: { fontSize: 14 },
+  restockBtnWide: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 15, fontWeight: "800" },
@@ -721,4 +1206,146 @@ const styles = StyleSheet.create({
   restockBtn: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  // ===== Demo Android 5.0 Kho hàng (15/12) — chỉ phone/narrow <700 =====
+  // Thẻ kính rgba(255,255,255,.07-.10), viền .16, muted #aeb8c8,
+  // vàng #f5c518 chữ đen. Row thẻ không flexGrow/width% (luật inner
+  // measured width của GlassPressable giữ nguyên).
+  container50: { paddingHorizontal: 16, paddingTop: 4, gap: 12 },
+  headerRow50: { alignItems: "flex-start", gap: 12 },
+  eyebrow50: {
+    color: "#ffdf6b",
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 1.8,
+    textTransform: "uppercase",
+  },
+  h1_50: {
+    color: "#f8fafc",
+    fontSize: 27,
+    lineHeight: 30,
+    fontWeight: "800",
+    letterSpacing: -0.8,
+    marginTop: 5,
+  },
+  pageSub50: { color: "#aeb8c8", fontSize: 13, lineHeight: 17, marginTop: 4 },
+  primaryBtn50: {
+    width: 38,
+    height: 38,
+    borderRadius: 14,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 20,
+  },
+  kpiRow50: { flexDirection: "row", gap: 11 },
+  kpiCard50: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: "rgba(255,255,255,0.10)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.16)",
+    borderRadius: 21,
+    padding: 13,
+  },
+  kpiLabel50: {
+    color: "#aeb8c8",
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+  },
+  kpiVal50: {
+    color: "#f8fafc",
+    fontSize: 19,
+    fontWeight: "800",
+    letterSpacing: -0.5,
+    marginTop: 3,
+    fontVariant: ["tabular-nums"],
+  },
+  kpiSub50: { color: "#aeb8c8", fontSize: 11, marginTop: 2 },
+  searchBox50: {
+    height: 50,
+    borderRadius: 17,
+    paddingHorizontal: 14,
+    gap: 9,
+  },
+  searchInput50: { fontSize: 14, fontWeight: "600" },
+  chip50: { paddingHorizontal: 13, paddingVertical: 8 },
+  chipText50: { fontWeight: "700" },
+  list50: { gap: 18 },
+  group50: { gap: 10 },
+  groupTitle50: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 2,
+    marginTop: 2,
+  },
+  groupTitleText50: { color: "#f8fafc", fontSize: 17, fontWeight: "800", letterSpacing: -0.2 },
+  groupCount50: { color: "#aeb8c8", fontSize: 12 },
+  empty50: { color: "#aeb8c8", fontSize: 13, paddingVertical: 14 },
+  card50: {
+    backgroundColor: "rgba(255,255,255,0.10)",
+    borderColor: "rgba(255,255,255,0.16)",
+    borderRadius: 21,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  thumb50: {
+    width: 52,
+    height: 52,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  thumbText50: { fontSize: 12, fontWeight: "900", letterSpacing: 0.5 },
+  prodName50: { color: "#f8fafc", fontSize: 14, lineHeight: 17, fontWeight: "800" },
+  sku50: { color: "#93c5fd", fontSize: 11, lineHeight: 14, fontFamily: "monospace" },
+  prodMeta50: { color: "#aeb8c8", fontSize: 12, lineHeight: 15 },
+  priceText50: {
+    color: "#f8fafc",
+    fontSize: 14,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
+  stockText50: { fontSize: 11, fontWeight: "800" },
+  restockBtn50: {
+    backgroundColor: "#f5c518",
+    borderColor: "#f5c518",
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  restockBtnText50: { color: "#1b1403", fontSize: 11, fontWeight: "800" },
+  modalBackdrop50: { backgroundColor: "rgba(2,6,14,0.58)", padding: 14 },
+  modalCard50: { borderRadius: 30, padding: 20, gap: 12 },
+  modalTitle50: { fontSize: 18 },
+  fieldLabel50: { fontSize: 11, letterSpacing: 0.8, textTransform: "uppercase" },
+  textInput50: { borderRadius: 14, height: 48, paddingHorizontal: 14 },
+  catChip50: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999 },
+  regenBtn50: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
+  restockSummary50: {
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.16)",
+    paddingTop: 10,
+    gap: 6,
+  },
+  restockSummaryRow50: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+  },
+  restockSummaryLabel50: { color: "#aeb8c8", fontSize: 12 },
+  restockSummaryVal50: {
+    color: "#f8fafc",
+    fontSize: 13,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
+  mBtn50: { borderRadius: 14, paddingVertical: 11 },
+  mBtnSave50: { borderRadius: 14, paddingVertical: 11, paddingHorizontal: 18 },
 });

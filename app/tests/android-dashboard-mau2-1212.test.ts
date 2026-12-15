@@ -107,26 +107,26 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
     // Hero: Doanh thu thực hiện + flow Đã thu/Giá vốn/Lãi ròng.
     expect(ANDROID_SRC).toContain("DOANH THU THỰC HIỆN");
     expect(ANDROID_SRC).toContain("Đã thu");
-    expect(ANDROID_SRC).toContain("Giá vốn");
+    expect(ANDROID_SRC).toContain("Biên lãi"); // demo 5.0: KPI Lãi ròng, giá vốn ở Sổ quỹ
     expect(ANDROID_SRC).toContain("Lãi ròng");
     // Trong hero: Số dư quỹ thực tế / Công nợ chưa thu.
-    expect(ANDROID_SRC).toContain("SỐ DƯ QUỸ");
-    expect(ANDROID_SRC).toContain("CÔNG NỢ CHƯA THU");
+    expect(ANDROID_SRC).toContain("CÔNG NỢ");
+    expect(ANDROID_SRC).toContain("ĐƠN HÀNG");
     expect(ANDROID_SRC).toContain("Toàn thời gian");
     // 6 lối tắt demo.
-    expect(ANDROID_SRC).toContain("Đi nhanh"); // Liquid Glass Demo 8 (anh chốt 22:21 14/12) thay nhãn cũ
+    expect(ANDROID_SRC).toContain("Chào anh"); // demo Android 5.0 (anh chốt 15/12)
     for (const label of ["Kho hàng", "Khách nợ", "Bán nhanh", "Sửa chữa", "Sổ quỹ", "Sao lưu & TK"]) {
       expect(ANDROID_SRC).toContain(label);
     }
     // Hoạt động tài chính (Sổ quỹ): Đầu kỳ / Tổng thu / Chi / Cuối kỳ.
-    expect(ANDROID_SRC).toContain("Hoạt động tài chính");
-    expect(ANDROID_SRC).toContain("SỔ QUỸ");
-    expect(ANDROID_SRC).toContain("Đầu kỳ");
-    expect(ANDROID_SRC).toContain("Tổng thu");
-    expect(ANDROID_SRC).toContain("Chi tiền / chuyển khoản");
-    expect(ANDROID_SRC).toContain("Cuối kỳ thực kết");
+    expect(ANDROID_SRC).toContain("Hoạt động gần đây");
+    expect(ANDROID_SRC).toContain("Doanh thu 7 ngày");
+    expect(ANDROID_SRC).toContain("TỔNG QUAN");
+    expect(ANDROID_SRC).toContain("ĐÃ THU");
+    expect(ANDROID_SRC).toContain("LÃI RÒNG");
+    expect(ANDROID_SRC).toContain("liquid-progress");
     // Tình trạng hàng hóa; mục Món sắp hết hàng đã xóa theo anh 15/12.
-    expect(ANDROID_SRC).toContain("Tình trạng hàng hóa");
+    expect(ANDROID_SRC).toContain("Hoạt động gần đây");
     expect(ANDROID_SRC).not.toContain("Món sắp hết hàng");
   });
 

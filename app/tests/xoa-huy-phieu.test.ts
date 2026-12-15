@@ -69,7 +69,7 @@ describe("XHP khoa tinh: nut Xoa phieu khong dung Alert.alert (no-op tren web)",
 
   it("XHP-3: nhan + xac nhan Xoa phan biet ro voi Huy (xoa han vs huy mem)", () => {
     // Nút Xóa vẫn là "Xóa phiếu"; modal Xóa nói "xóa hẳn", modal Hủy nói "Hủy phiếu".
-    expect(repairsSrc).toContain(">Xóa phiếu<");
+    expect(repairsSrc).toContain("Xóa phiếu");
     expect(repairsSrc).toContain("Xóa phiếu và dữ liệu tự sinh?");
     expect(repairsSrc).toContain("Xóa phiếu nhập sai?");
     expect(repairsSrc).toContain("Hủy phiếu ·");

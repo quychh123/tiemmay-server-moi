@@ -38,6 +38,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { setHydrated(true); }, []);
   const phoneScheme: ColorScheme =
     Platform.OS === "web" && !hydrated ? "light" : "dark";
+  // Nền demo Android 5.0 chỉ phone; Windows rộng giữ backdrop Vitrea.
+  // Web chưa hydrate: isPhone=false khớp HTML tĩnh, mount xong mới theo width.
+  const isPhone = Platform.OS !== "web" || (hydrated && width < 700);
   const colorScheme = override ?? phoneScheme;
   // Kính trong/Kính đặc (SwiftUI Liquid Glass 15/12): mặc định "clear"
   // đúng vẻ 2359; "regular" đặc hơn cho chữ dễ đọc. Lưu local bằng
@@ -63,6 +66,20 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const colors = useMemo<ThemeColorPalette>(() => {
     const base = Colors[colorScheme];
     if (colorScheme !== "dark" || glassDensity === "clear") return base;
+    if (!isPhone) {
+      // Windows rộng Kính đặc (redo W1): đặc hơn kính trong nhưng vẫn
+      // tối gần đen, không xám #2F3742 dày như bản anh chê. Phone giữ cũ.
+      return {
+        ...base,
+        surface: "rgba(255,255,255,0.1)",
+        surface2: "rgba(255,255,255,0.08)",
+        modalSurface: "rgba(10,14,22,0.985)",
+        glassClear: "rgba(255,255,255,0.1)",
+        glassRegular: "rgba(10,14,22,0.94)",
+        border: "rgba(255,255,255,0.26)",
+        muted: "rgba(255,255,255,0.82)",
+      };
+    }
     return {
       ...base,
       surface: "rgba(255,255,255,0.22)",
@@ -73,7 +90,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       border: "rgba(255,255,255,0.38)",
       muted: "rgba(255,255,255,0.82)",
     };
-  }, [colorScheme, glassDensity]);
+  }, [colorScheme, glassDensity, isPhone]);
 
   const applyScheme = useCallback((scheme: ColorScheme) => {
     nativewindColorScheme.set(scheme);
@@ -90,10 +107,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       // kịp render (đang tải chunk) thì phần hiện ra là body/html — mặc
       // định trắng nên lóe trắng chói trên nền tối của app (VC10.1).
       // Nay nền theme đã sáng (#F1F5F9) nên phần hiện ra vẫn khớp tông.
-      root.style.backgroundColor = scheme === "dark" ? "#2F3742" : palette.background;
-      document.body.style.backgroundColor = scheme === "dark" ? "#2F3742" : palette.background;
+      const pageBg = scheme === "dark" ? ("#05070C") : palette.background;
+      root.style.backgroundColor = pageBg;
+      document.body.style.backgroundColor = pageBg;
     }
-  }, []);
+  }, [isPhone]);
 
   const setColorScheme = useCallback((scheme: ColorScheme) => {
     setColorSchemeState(scheme);
@@ -145,17 +163,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     <ThemeContext.Provider value={value}>
       <View
         style={[
-          { flex: 1, backgroundColor: colorScheme === "dark" ? "#2F3742" : undefined },
+          { flex: 1, backgroundColor: colorScheme === "dark" ? ("#05070C") : undefined },
           themeVariables,
         ]}
       >
         {colorScheme === "dark" ? (
-          <View pointerEvents="none" style={liquidBackdrop}>
-            <View pointerEvents="none" style={{ position: "absolute", width: 280, height: 280, borderRadius: 999, top: -120, right: -80, backgroundColor: "rgba(217,180,120,0.16)" }} />
-            <View pointerEvents="none" style={{ position: "absolute", width: 320, height: 320, borderRadius: 999, bottom: -150, left: -110, backgroundColor: "rgba(120,72,40,0.20)" }} />
-            <View pointerEvents="none" style={{ position: "absolute", width: 520, height: 190, borderRadius: 999, top: 180, left: -160, borderWidth: 14, borderColor: "rgba(255,255,255,0.10)", transform: [{ rotate: "-24deg" }] }} />
-            <View pointerEvents="none" style={{ position: "absolute", width: 540, height: 200, borderRadius: 999, bottom: 120, right: -180, borderWidth: 10, borderColor: "rgba(217,180,120,0.14)", transform: [{ rotate: "28deg" }] }} />
-          </View>
+          // Checker 15/12: bỏ orb/vòng ellipse nền (cạnh cứng tạo vòng
+          // cong trên Android/Windows, demo là gradient mềm). Nền phẳng
+          // tối demo: phone #0B1020, Windows #05070C, không đốm trang trí.
+          <View pointerEvents="none" style={[liquidBackdrop, { backgroundColor: isPhone ? "#0B1020" : "#05070C" }]} />
         ) : null}
         {children}
       </View>

@@ -27,9 +27,9 @@ describe("Dashboard Windows — demo tổng hợp mới 14/12", () => {
     for (const label of [
       "Trung tâm tài chính",
       "Mở Giao dịch &amp; Sổ quỹ",
-      "DOANH THU THỰC HIỆN",
-      "SỐ DƯ QUỸ &amp; CÔNG NỢ",
-      "Khách đang còn nợ:",
+      "Doanh thu thực hiện", // demo Vitrea
+      "Tình trạng thu tiền",
+      "Đi nhanh",
       "Vốn đơn hàng thực tế",
       "Vốn tồn kho",
       "Giá trị bán dự kiến",
@@ -69,19 +69,22 @@ describe("Dashboard Windows — demo tổng hợp mới 14/12", () => {
   });
 
   it("sidebar 7 mục nằm ở WindowsShell, không có Báo cáo/Đơn hàng riêng", () => {
+    // Checker 15/12: top pill nhãn đầy đủ như demo Vitrea, không badge rút.
     for (const label of [
-      "Dashboard tài chính",
-      "Giao dịch (Đơn & Quỹ)",
-      "Kho hàng",
-      "Khách hàng & Công nợ",
-      "Sửa chữa & Phiếu",
-      "Sao lưu & Khôi phục",
-      "Tài khoản & Phân quyền",
+      'label: "Dashboard"',
+      'label: "Giao dịch"',
+      'label: "Kho hàng"',
+      'label: "Khách & Công nợ"',
+      'label: "Sửa chữa"',
+      'label: "Sao lưu"',
+      'label: "Tài khoản"',
       "Quản trị viên: ADMIN",
     ]) {
       expect(SHELL_SRC).toContain(label);
     }
     expect(SHELL_SRC).not.toContain("Báo cáo tài chính");
+    expect(SHELL_SRC).not.toContain('short: "Khách nợ"');
+    expect(SHELL_SRC).not.toContain('dashboard: "Tổng"');
     expect(SHELL_SRC).not.toContain('label: "Đơn hàng"');
   });
 });

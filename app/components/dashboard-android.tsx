@@ -1,87 +1,274 @@
 import { useRouter } from "expo-router";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  type ViewStyle,
 } from "react-native";
-import Svg, { Circle, Ellipse } from "react-native-svg";
+import Svg, {
+  Circle,
+  Defs,
+  LinearGradient,
+  Path,
+  Rect,
+  Stop,
+} from "react-native-svg";
 import { ToastBanner } from "@/components/period-bar";
-import {
-  chartBarHeights,
-  collectedProgress,
-  ringFraction,
-} from "@/lib/dashboard-liquid-glass";
+import { collectedProgress } from "@/lib/dashboard-liquid-glass";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useShowCost } from "@/lib/counter-mode";
+import { useThemeContextOptional } from "@/lib/theme-provider";
 import type {
   CashbookSummary,
   DashboardSummary,
   OperatingFlowSummary,
 } from "@/shared/money-engine";
-import {
-  formatDisplayDate,
-  formatVnd,
-  LOW_STOCK_THRESHOLD,
-  percentFromAmount,
-} from "@/shared/money-engine";
+import { formatDisplayDate, formatVnd } from "@/shared/money-engine";
 
-// Dashboard Android Liquid Glass đầy đủ (Demo 8 anh chốt 22:21 14/12):
-// nền tối mờ slate/xám/nâu, thẻ kính trong chữ trắng, viền sáng mỏng,
-// bóng nhiều lớp, nhấn vàng, specular theo chạm. Chỉ đổi áo + nối số
-// thật sẵn có (dash.chart, revenue/realizedRevenue); không đổi công
-// thức tiền, quyền, route. Windows màn rộng giữ DashboardWeb.
+// Tổng quan Android 5.0 (anh chốt demo 15/12, frame f002 video demo):
+// eyebrow vàng + h1 + pill Đang mở; hero kính vàng gradient số đếm lên,
+// Đã thu/còn + progress vàng→xanh; KPI 2x2 icon màu số đếm; chart đường
+// SVG gradient vẽ animate từ dash.chart thật; actions 4+4 thẻ màu;
+// Hoạt động gần đây thẻ item avatar. Áo cũ đã xóa khỏi Tổng quan: panel
+// tài chính dài, cảnh báo vòng, doanh thu theo mảng, tình trạng hàng,
+// badge khớp sổ — số vẫn ở Sổ quỹ / Kho / Giao dịch. Chỉ đổi áo + nối số
+// thật sẵn có; không đổi công thức
+// tiền, quyền (showCost gate lãi), route. Seg Tháng/Tuần lens nằm ở khung
+// Android (period-bar), không dựng trùng trong màn này.
 const C = {
   bg: "#2F3742",
-  panel: "rgba(255,255,255,0.13)",
-  panel2: "rgba(255,255,255,0.09)",
-  line: "rgba(255,255,255,0.34)",
-  text: "#FFFFFF",
-  muted: "rgba(255,255,255,0.72)",
+  panel: "rgba(255,255,255,0.09)",
+  panel2: "rgba(255,255,255,0.055)",
+  line: "rgba(255,255,255,0.16)",
+  text: "#F8FAFC",
+  muted: "#AEB8C8",
   accent: "#FACC15",
-  accent2: "#93C5FD",
-  good: "#4ADE80",
-  warn: "#FACC15",
-  danger: "#FDA4AF",
-  teal: "#5EEAD4",
-  heroBg: "rgba(255,255,255,0.15)",
-  heroBorder: "rgba(255,255,255,0.40)",
+  gold2: "#FFDF6B",
+  good: "#34D399",
+  goodText: "#6EE7B7",
+  danger: "#FB7185",
+  dangerText: "#FDA4AF",
+  blue: "#60A5FA",
+  blueText: "#93C5FD",
+  violet: "#A78BFA",
+  violetText: "#C4B5FD",
 };
 
 const glassShadow = {
   shadowColor: "#000000",
-  shadowOffset: { width: 0, height: 14 },
-  shadowOpacity: 0.34,
-  shadowRadius: 24,
+  shadowOffset: { width: 0, height: 18 },
+  shadowOpacity: 0.28,
+  shadowRadius: 42,
   elevation: 10,
 } as const;
 
-/** Vòng cảnh báo vàng: tỉ lệ từ mẫu số thật, không mẫu số thì vòng trống. */
-function AlertRing({ count, total }: { count: number; total: number }) {
-  const r = 15;
-  const circumference = 2 * Math.PI * r;
-  const fraction = ringFraction(count, total);
+/** Stagger rise khi mount như demo (.stagger --i, delay i*55ms, 580ms). */
+function Rise({
+  index,
+  reducedMotion,
+  style,
+  children,
+}: {
+  index: number;
+  reducedMotion: boolean;
+  style?: ViewStyle;
+  children: React.ReactNode;
+}) {
+  const v = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
+  useEffect(() => {
+    if (reducedMotion) {
+      v.setValue(1);
+      return;
+    }
+    const anim = Animated.timing(v, {
+      toValue: 1,
+      duration: 580,
+      delay: index * 55,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [index, reducedMotion, v]);
   return (
-    <View style={styles.ringWrap}>
-      <Svg width={38} height={38} viewBox="0 0 38 38">
-        <Circle cx={19} cy={19} r={r} stroke="rgba(255,255,255,0.20)" strokeWidth={4} fill="none" />
-        <Circle
-          cx={19}
-          cy={19}
-          r={r}
-          stroke="#FACC15"
-          strokeWidth={4}
+    <Animated.View
+      style={[
+        style,
+        {
+          opacity: v,
+          transform: [
+            { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
+            { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }) },
+          ],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Số đếm lên (demo data-count); reducedMotion thì hiện số thật ngay. */
+function CountUp({
+  value,
+  format,
+  reducedMotion,
+  style,
+}: {
+  value: number;
+  format: (n: number) => string;
+  reducedMotion: boolean;
+  style?: React.ComponentProps<typeof Text>["style"];
+}) {
+  const [shown, setShown] = useState(reducedMotion ? value : 0);
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reducedMotion) {
+      setShown(value);
+      return;
+    }
+    anim.setValue(0);
+    const id = anim.addListener(({ value: t }) => setShown(Math.round(value * t)));
+    const timing = Animated.timing(anim, {
+      toValue: 1,
+      duration: 950,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    });
+    timing.start(({ finished }) => {
+      if (finished) setShown(value);
+    });
+    return () => {
+      timing.stop();
+      anim.removeListener(id);
+    };
+  }, [anim, reducedMotion, value]);
+  return (
+    <Text style={style} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
+      {format(shown)}
+    </Text>
+  );
+}
+
+/** Đường cong mượt qua các điểm thật (Catmull-Rom → Bezier như demo). */
+function smoothPath(pts: Array<{ x: number; y: number }>): string {
+  if (pts.length === 0) return "";
+  if (pts.length === 1) return `M${pts[0].x} ${pts[0].y}`;
+  let d = `M${pts[0].x} ${pts[0].y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${p2.x} ${p2.y}`;
+  }
+  return d;
+}
+
+/** Chart đường SVG gradient vẽ animate (strokeDashoffset) từ dash.chart. */
+function RevenueChart({
+  chart,
+  reducedMotion,
+}: {
+  chart: DashboardSummary["chart"];
+  reducedMotion: boolean;
+}) {
+  const W = 340;
+  const H = 118;
+  const max = chart.reduce((m, b) => Math.max(m, b.revenue), 0);
+  const pts = chart.map((b, i) => ({
+    x: chart.length > 1 ? 4 + (i * (W - 8)) / (chart.length - 1) : W / 2,
+    y: max > 0 && b.revenue > 0 ? 12 + (1 - b.revenue / max) * (H - 28) : H - 16,
+  }));
+  const line = smoothPath(pts);
+  const area = pts.length > 1 ? `${line} L${pts[pts.length - 1].x} ${H} L${pts[0].x} ${H} Z` : "";
+  // Độ dài gần đúng của đường để dashoffset vẽ hết trong 1 nhịp.
+  const length = Math.max(
+    1,
+    Math.round(
+      pts.reduce(
+        (s, p, i) => (i === 0 ? s : s + Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y)),
+        0,
+      ) * 1.15,
+    ),
+  );
+  const [offset, setOffset] = useState(reducedMotion ? 0 : length);
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reducedMotion) {
+      setOffset(0);
+      return;
+    }
+    setOffset(length);
+    anim.setValue(0);
+    const id = anim.addListener(({ value: t }) => setOffset(length * (1 - t)));
+    const timing = Animated.timing(anim, {
+      toValue: 1,
+      duration: 1150,
+      delay: 200,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    });
+    timing.start(({ finished }) => {
+      if (finished) setOffset(0);
+    });
+    return () => {
+      timing.stop();
+      anim.removeListener(id);
+    };
+  }, [anim, length, reducedMotion]);
+  const last = pts[pts.length - 1];
+  // Nhãn ngày: ≤7 điểm hiện hết; kỳ tháng hiện thưa để không tràn 360.
+  const labelStep = chart.length <= 7 ? 1 : Math.ceil(chart.length / 7);
+  return (
+    <View testID="liquid-chart">
+      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id="dash50-line" x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor={C.blue} />
+            <Stop offset="0.55" stopColor="#F5C518" />
+            <Stop offset="1" stopColor={C.good} />
+          </LinearGradient>
+          <LinearGradient id="dash50-area" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#F5C518" stopOpacity={0.34} />
+            <Stop offset="1" stopColor="#F5C518" stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        {area ? <Path d={area} fill="url(#dash50-area)" opacity={offset === 0 ? 1 : 0.35} /> : null}
+        <Path
+          d={line}
           fill="none"
+          stroke="url(#dash50-line)"
+          strokeWidth={3.5}
           strokeLinecap="round"
-          strokeDasharray={`${circumference * fraction} ${circumference}`}
-          transform="rotate(-90 19 19)"
+          strokeLinejoin="round"
+          strokeDasharray={`${length}`}
+          strokeDashoffset={offset}
         />
+        {last && max > 0 ? (
+          <Circle cx={last.x} cy={last.y} r={5} fill={C.good} stroke="#FFFFFF" strokeWidth={2} />
+        ) : null}
       </Svg>
-      <Text style={styles.ringNum}>{count}</Text>
+      <View style={styles.daysRow}>
+        {chart.map((b, i) =>
+          i % labelStep === 0 || i === chart.length - 1 ? (
+            <Text key={`${b.label}-${i}`} style={styles.dayLabel}>
+              {b.label}
+            </Text>
+          ) : null,
+        )}
+      </View>
     </View>
   );
 }
@@ -90,7 +277,7 @@ export interface DashboardAndroidProps {
   dash: DashboardSummary | null;
   cashbook: CashbookSummary | null;
   totals: OperatingFlowSummary["totals"] | null;
-  /** Phiếu đã sửa xong chờ trả máy (status sua_xong) + tổng phiếu chưa hủy — mẫu số vòng cảnh báo. */
+  /** Phiếu đã sửa xong chờ trả máy (status sua_xong) — badge nút Sửa chữa. */
   waitingTicketCount: number;
   totalTicketCount: number;
   storeName: string;
@@ -104,362 +291,351 @@ export interface DashboardAndroidProps {
 export function DashboardAndroid({
   dash,
   cashbook,
-  totals,
   waitingTicketCount,
-  totalTicketCount,
   loading,
   syncing,
   refreshState,
 }: DashboardAndroidProps) {
   const router = useRouter();
-  // Chế độ quầy: ô Giá vốn/Lãi ròng gate bằng showCost.
+  // Chế độ quầy: ô Lãi ròng gate bằng showCost, tắt thì Thu tiền mặt.
   const showCost = useShowCost();
+  const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
   const ready = !loading && dash && cashbook;
-  // Specular highlight chạy theo chạm trên hero (Demo 8), JS/RN sẵn có.
+  // Specular highlight chạy theo chạm trên hero (Liquid Glass), JS/RN sẵn có.
   const [specular, setSpecular] = useState({ x: 60, y: 0 });
   const progress = dash ? collectedProgress(dash.revenue, dash.realizedRevenue) : null;
-  const bars = dash ? chartBarHeights(dash.chart) : [];
   const progressPct = progress
     ? `${progress.percent % 1 === 0 ? progress.percent.toFixed(0) : progress.percent.toFixed(1).replace(".", ",")}%`
     : "0%";
 
-  // Demo Android 14/12: lưới 6 lối tắt (thêm Sổ quỹ + Sao lưu & TK).
-  const shortcuts: Array<{
+  // Progress hero: width animate 0 → tỉ lệ đã thu thật (demo .progress i).
+  const progressAnim = useRef(new Animated.Value(0)).current;
+  const fillRatio = progress?.fillRatio ?? 0;
+  useEffect(() => {
+    if (reducedMotion) {
+      progressAnim.setValue(fillRatio);
+      return;
+    }
+    const timing = Animated.timing(progressAnim, {
+      toValue: fillRatio,
+      duration: 1000,
+      delay: 250,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
+      useNativeDriver: false,
+    });
+    timing.start();
+    return () => timing.stop();
+  }, [fillRatio, progressAnim, reducedMotion]);
+
+  // Actions 4+4 thẻ màu như demo; nhãn/route thật của app (Việc cần làm +
+  // Tìm toàn cục đã có ở header khung Android nên không dựng trùng).
+  const actions: Array<{
     label: string;
     icon: IconSymbolName;
     iconColor: string;
     iconBg: string;
-    route: "/inventory" | "/customers" | "/(tabs)/sales" | "/(tabs)/repairs" | "/(tabs)/cashbook" | "/system";
+    cardBg: string;
+    route: string;
+    badge?: number;
   }> = [
-    { label: "Kho hàng", icon: "shippingbox.fill", iconColor: "#FACC15", iconBg: "rgba(255,255,255,0.14)", route: "/inventory" },
-    { label: "Khách nợ", icon: "person.2.fill", iconColor: "#FACC15", iconBg: "rgba(255,255,255,0.14)", route: "/customers" },
-    { label: "Bán nhanh", icon: "cart.fill", iconColor: "#FACC15", iconBg: "rgba(255,255,255,0.14)", route: "/(tabs)/sales" },
-    { label: "Sửa chữa", icon: "wrench.and.screwdriver.fill", iconColor: "#FACC15", iconBg: "rgba(255,255,255,0.14)", route: "/(tabs)/repairs" },
-    { label: "Sổ quỹ", icon: "banknote.fill", iconColor: "#FACC15", iconBg: "rgba(255,255,255,0.14)", route: "/(tabs)/cashbook" },
-    { label: "Sao lưu & TK", icon: "externaldrive.fill", iconColor: "#FACC15", iconBg: "rgba(255,255,255,0.14)", route: "/system" },
+    { label: "Bán nhanh", icon: "plus", iconColor: C.gold2, iconBg: "rgba(245,197,24,0.18)", cardBg: "rgba(245,197,24,0.16)", route: "/(tabs)/sales" },
+    { label: "Sửa chữa", icon: "wrench.and.screwdriver.fill", iconColor: C.blueText, iconBg: "rgba(96,165,250,0.17)", cardBg: "rgba(96,165,250,0.15)", route: "/(tabs)/repairs", badge: waitingTicketCount },
+    { label: "Kho hàng", icon: "shippingbox.fill", iconColor: C.violetText, iconBg: "rgba(167,139,250,0.18)", cardBg: "rgba(167,139,250,0.15)", route: "/inventory" },
+    { label: "Sổ quỹ", icon: "banknote.fill", iconColor: C.goodText, iconBg: "rgba(52,211,153,0.16)", cardBg: "rgba(52,211,153,0.14)", route: "/(tabs)/cashbook" },
+    { label: "Khách nợ", icon: "person.2.fill", iconColor: C.violetText, iconBg: "rgba(167,139,250,0.18)", cardBg: "rgba(167,139,250,0.15)", route: "/customers" },
+    { label: "Đơn hàng", icon: "doc.text.fill", iconColor: C.blueText, iconBg: "rgba(96,165,250,0.17)", cardBg: "rgba(96,165,250,0.15)", route: "/(tabs)/transactions" },
+    { label: "Sao lưu & TK", icon: "externaldrive.fill", iconColor: C.goodText, iconBg: "rgba(52,211,153,0.16)", cardBg: "rgba(52,211,153,0.14)", route: "/backup" },
+    { label: "Hệ thống", icon: "gearshape.fill", iconColor: C.gold2, iconBg: "rgba(245,197,24,0.18)", cardBg: "rgba(245,197,24,0.16)", route: "/system" },
   ];
+
+  const kpis = dash
+    ? [
+        {
+          label: "ĐÃ THU",
+          icon: "banknote.fill" as IconSymbolName,
+          iconColor: C.goodText,
+          iconBg: "rgba(52,211,153,0.16)",
+          value: dash.revenue,
+          format: formatVnd,
+          sub: "Tiền thu thật trong kỳ",
+        },
+        showCost
+          ? {
+              label: "LÃI RÒNG",
+              icon: "chart.bar.fill" as IconSymbolName,
+              iconColor: C.gold2,
+              iconBg: "rgba(245,197,24,0.18)",
+              value: dash.netProfit,
+              format: formatVnd,
+              sub:
+                dash.realizedRevenue > 0
+                  ? `Biên lãi ${Math.round((dash.netProfit / dash.realizedRevenue) * 100)}%`
+                  : "Sau giá vốn",
+            }
+          : {
+              label: "THU TIỀN MẶT",
+              icon: "chart.bar.fill" as IconSymbolName,
+              iconColor: C.gold2,
+              iconBg: "rgba(245,197,24,0.18)",
+              value: dash.thuCash,
+              format: formatVnd,
+              sub: "Tiền mặt trong kỳ",
+            },
+        {
+          label: "CÔNG NỢ",
+          icon: "creditcard.fill" as IconSymbolName,
+          iconColor: C.dangerText,
+          iconBg: "rgba(251,113,133,0.16)",
+          value: dash.debtTotal,
+          format: formatVnd,
+          sub: "Toàn thời gian",
+        },
+        {
+          label: "ĐƠN HÀNG",
+          icon: "cart.fill" as IconSymbolName,
+          iconColor: C.blueText,
+          iconBg: "rgba(96,165,250,0.17)",
+          value: dash.orderCount,
+          format: (n: number) => `${n} đơn`,
+          sub: `${dash.repairCount} phiếu sửa chữa`,
+        },
+      ]
+    : [];
+
+  const chartTotal = dash ? dash.chart.reduce((s, b) => s + b.revenue, 0) : 0;
 
   return (
     <View style={styles.root}>
-      {/* Nền tối mờ + đốm sáng/vòng cong mờ như ảnh mẫu Liquid Glass. */}
-      <Svg style={styles.backdrop} viewBox="0 0 393 873" preserveAspectRatio="xMidYMid slice" pointerEvents="none">
-        <Ellipse cx={40} cy={90} rx={230} ry={86} stroke="rgba(255,255,255,0.20)" strokeWidth={14} fill="none" transform="rotate(-24 40 90)" />
-        <Ellipse cx={360} cy={360} rx={250} ry={96} stroke="rgba(217,180,120,0.20)" strokeWidth={10} fill="none" transform="rotate(28 360 360)" />
-        <Ellipse cx={20} cy={680} rx={260} ry={106} stroke="rgba(255,255,255,0.14)" strokeWidth={16} fill="none" transform="rotate(-18 20 680)" />
-        <Ellipse cx={370} cy={840} rx={230} ry={88} stroke="rgba(120,72,40,0.30)" strokeWidth={12} fill="none" transform="rotate(24 370 840)" />
-      </Svg>
-      <View style={[styles.orb, styles.orbTop]} pointerEvents="none" />
-      <View style={[styles.orb, styles.orbBottom]} pointerEvents="none" />
+      {/* Checker 15/12: không orb/vòng ellipse nền trên Tổng quan. */}
       <ToastBanner />
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.container}
         refreshControl={<RefreshControl refreshing={syncing} onRefresh={refreshState} tintColor={C.accent} />}
       >
-        {/* Thẻ Kỳ dữ liệu chung ở khung Android (dọn sót cũ 14/12). */}
+        {/* Thẻ Kỳ dữ liệu chung ở khung Android (seg Tháng/Tuần lens). */}
+        <Rise index={0} reducedMotion={reducedMotion} style={styles.headRow}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.eyebrow}>TỔNG QUAN</Text>
+            <Text style={styles.h1}>{"Chào anh,\ntiệm hôm nay ổn."}</Text>
+          </View>
+          <View style={styles.openPill}>
+            <View style={styles.openDot} />
+            <Text style={styles.openPillText}>Đang mở</Text>
+          </View>
+        </Rise>
 
         {!ready ? (
           <View style={styles.centerBox}>
-            <ActivityIndicator size="large" color={C.accent2} />
+            <ActivityIndicator size="large" color={C.blueText} />
             <Text style={styles.loadingText}>Đang tính toán sổ cái...</Text>
           </View>
         ) : (
           <>
-            {/* Hero Liquid Glass: doanh thu thực hiện + cột vàng tiền thu
-                từng mốc (dash.chart thật) + pill đã thu/còn lại + 4 KPI. */}
-            <View
-              testID="liquid-hero"
-              style={styles.heroCard}
-              onTouchMove={(e) =>
-                setSpecular({ x: e.nativeEvent.locationX, y: e.nativeEvent.locationY })
-              }
-            >
+            {/* Hero kính vàng gradient bo24 padding16: doanh thu thực hiện
+                đếm lên + Đã thu/còn + progress vàng→xanh animate. */}
+            <Rise index={2} reducedMotion={reducedMotion}>
               <View
-                pointerEvents="none"
-                style={[styles.specular, { left: specular.x - 80, top: specular.y - 80 }]}
-              />
-              <View style={styles.heroHeadRow}>
-                <Text style={styles.heroLabel}>DOANH THU THỰC HIỆN</Text>
-                <Text style={styles.heroBadge}>
-                  {dash.orderCount} đơn · {dash.repairCount} phiếu
-                </Text>
-              </View>
-              <Text style={styles.heroValue}>{formatVnd(dash.realizedRevenue)}</Text>
-              <View testID="liquid-chart" style={styles.chartRow}>
-                {bars.map((b, i) => (
-                  <View
-                    key={`${b.label}-${i}`}
-                    style={[styles.chartBar, { height: b.height, opacity: b.revenue > 0 ? 1 : 0.35 }]}
-                  />
-                ))}
-              </View>
-              <Text style={styles.chartCaption}>Cột vàng: tiền thu từng mốc trong kỳ</Text>
-              <View testID="liquid-progress" style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${(progress?.fillRatio ?? 0) * 100}%` }]} />
-                <Text style={styles.progressText}>
-                  {dash.realizedRevenue > 0 ? `Đã thu ${progressPct}` : "Chưa có doanh thu thực hiện trong kỳ"}
-                </Text>
-                <Text style={styles.progressText}>Còn {formatVnd(progress?.remaining ?? 0)}</Text>
-              </View>
-              <View style={styles.grid2}>
-                <View style={styles.heroTile}>
-                  <View style={styles.kpiHead}>
-                    <Text style={styles.flowLabel}>ĐÃ THU</Text>
-                    <Text style={styles.kpiArrow}>↗</Text>
-                  </View>
-                  <Text style={[styles.heroTileVal, { color: C.good }]}>{formatVnd(dash.revenue)}</Text>
-                  <Text style={styles.heroSub}>Tiền thu thật trong kỳ</Text>
-                </View>
-                <View style={styles.heroTile}>
-                  <View style={styles.kpiHead}>
-                    <Text style={styles.flowLabel}>{showCost ? "LÃI RÒNG" : "THU TIỀN MẶT"}</Text>
-                    <Text style={styles.kpiArrow}>↗</Text>
-                  </View>
-                  <Text style={[styles.heroTileVal, { color: C.teal }]}>
-                    {formatVnd(showCost ? dash.netProfit : dash.thuCash)}
-                  </Text>
-                  <Text style={styles.heroSub}>{showCost ? "Sau giá vốn" : "Tiền mặt trong kỳ"}</Text>
-                </View>
-                <View style={styles.heroTile}>
-                  <View style={styles.kpiHead}>
-                    <Text style={styles.flowLabel}>SỐ DƯ QUỸ</Text>
-                    <Text style={styles.kpiArrow}>↗</Text>
-                  </View>
-                  <Text style={[styles.heroTileVal, { color: C.accent2 }]}>{formatVnd(dash.cashBalance)}</Text>
-                  <Text style={styles.heroSub}>Đầu kỳ {formatVnd(cashbook.openingBalance)}</Text>
-                </View>
-                <View style={styles.heroTile}>
-                  <View style={styles.kpiHead}>
-                    <Text style={styles.flowLabel}>CÔNG NỢ CHƯA THU</Text>
-                    <Text style={styles.kpiArrow}>↗</Text>
-                  </View>
-                  <Text style={[styles.heroTileVal, { color: dash.debtTotal > 0 ? C.danger : C.text }]}>
-                    {formatVnd(dash.debtTotal)}
-                  </Text>
-                  <Text style={styles.heroSub}>Toàn thời gian</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Đi đến nghiệp vụ */}
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Đi nhanh</Text>
-              <Text style={styles.sectionTag}>Chạm 1 lần</Text>
-            </View>
-            <View style={styles.hubGrid}>
-              {shortcuts.map((s) => (
-                <Pressable
-                  key={s.label}
-                  testID={`dashboard-shortcut-${s.label}`}
-                  onPress={() => router.push(s.route)}
-                  style={({ pressed }) => [styles.hubBtn, { opacity: pressed ? 0.82 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] }]}
-                >
-                  <View style={[styles.hubIco, { backgroundColor: s.iconBg }]}>
-                    <IconSymbol name={s.icon} size={18} color={s.iconColor} />
-                  </View>
-                  <Text style={styles.hubLbl} numberOfLines={1}>{s.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-
-            {/* Hoạt động tài chính (Sổ quỹ, chế độ thu thật — cùng nguồn
-                cashbook đã tính sẵn, không đổi chế độ). */}
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Hoạt động tài chính</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                {cashbook.reconciled ? (
-                  <Text testID="recon-badge" style={{ color: C.good, fontSize: 10.5, fontWeight: "800" }}>
-                    ✓ Khớp sổ cái
-                  </Text>
-                ) : null}
-                <Text style={styles.sectionTag}>SỔ QUỸ</Text>
-              </View>
-            </View>
-            <View style={styles.panel}>
-              <View style={styles.finRow}>
-                <View>
-                  <Text style={styles.finLabel}>Đầu kỳ</Text>
-                  <Text style={styles.finSub}>Số dư đầu kỳ</Text>
-                </View>
-                <Text style={styles.finValue}>{formatVnd(cashbook.openingBalance)}</Text>
-              </View>
-              <View style={styles.finRow}>
-                <View>
-                  <Text style={styles.finLabel}>Tổng thu</Text>
-                  <Text style={styles.finSub}>Tiền đã ghi nhận</Text>
-                </View>
-                <Text style={[styles.finValue, { color: C.good }]}>+{formatVnd(cashbook.thu)}</Text>
-              </View>
-              <View style={styles.finRow}>
-                <View>
-                  <Text style={styles.finLabel}>Thu tiền mặt</Text>
-                  <Text style={styles.finSub}>Tiền mặt trong kỳ</Text>
-                </View>
-                <Text style={[styles.finValue, { color: C.good }]}>+{formatVnd(cashbook.thuCash)}</Text>
-              </View>
-              <View style={styles.finRow}>
-                <View>
-                  <Text style={styles.finLabel}>Thu chuyển khoản</Text>
-                  <Text style={styles.finSub}>Chuyển khoản trong kỳ</Text>
-                </View>
-                <Text style={[styles.finValue, { color: C.good }]}>+{formatVnd(cashbook.thuTransfer)}</Text>
-              </View>
-              <View style={styles.finRow}>
-                <View>
-                  <Text style={styles.finLabel}>Chi tiền / chuyển khoản</Text>
-                  <Text style={styles.finSub}>Trong kỳ</Text>
-                </View>
-                <Text style={styles.finValue}>{formatVnd(cashbook.chiCash)}</Text>
-              </View>
-              <View style={[styles.finRow, styles.finRowLast]}>
-                <View>
-                  <Text style={styles.finLabel}>Cuối kỳ thực kết</Text>
-                  <Text style={styles.finSub}>Đối soát số dư</Text>
-                </View>
-                <Text style={[styles.finValue, { color: C.good }]}>{formatVnd(cashbook.endBalance)}</Text>
-              </View>
-              {showCost ? (
-                <View style={styles.finRow}>
-                  <View>
-                    <Text style={styles.finLabel}>Giá vốn</Text>
-                    <Text style={styles.finSub}>Vốn hàng đã bán / sửa trong kỳ</Text>
-                  </View>
-                  <Text style={styles.finValue}>{formatVnd(dash.costOfGoods)}</Text>
-                </View>
-              ) : null}
-              <View style={[styles.finRow, styles.finRowLast, { borderTopWidth: 1, borderTopColor: C.line, paddingTop: 8 }]}>
-                <View>
-                  <Text style={styles.finLabel}>Đầu kỳ + Thu − Chi = Cuối kỳ</Text>
-                  <Text style={styles.finSub}>Công thức đối soát</Text>
-                </View>
-                {showCost ? (
-                  <Text style={[styles.finValue, { color: C.good }]}>Lãi ròng {formatVnd(cashbook.profitNet)}</Text>
-                ) : null}
-              </View>
-            </View>
-
-            {/* Cảnh báo Liquid Glass: vòng vàng theo mẫu số thật. */}
-            <View style={styles.grid2}>
-              <Pressable
-                testID="liquid-alert-waiting"
-                onPress={() => router.push("/(tabs)/repairs")}
-                style={({ pressed }) => [styles.alertCard, { opacity: pressed ? 0.82 : 1 }]}
+                testID="liquid-hero"
+                style={styles.heroCard}
+                onTouchMove={(e) =>
+                  setSpecular({ x: e.nativeEvent.locationX, y: e.nativeEvent.locationY })
+                }
               >
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.alertTitle}>Phiếu chờ trả</Text>
-                  <Text style={styles.alertSub}>Đã sửa xong · cần xử lý</Text>
-                </View>
-                <AlertRing count={waitingTicketCount} total={totalTicketCount} />
-              </Pressable>
-              <Pressable
-                testID="liquid-alert-lowstock"
-                onPress={() => router.push("/inventory")}
-                style={({ pressed }) => [styles.alertCard, { opacity: pressed ? 0.82 : 1 }]}
-              >
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.alertTitle}>Món sắp hết</Text>
-                  <Text style={styles.alertSub}>Kiểm tra kho</Text>
-                </View>
-                <AlertRing count={totals?.lowStockCount ?? 0} total={dash.itemCount} />
-              </Pressable>
-            </View>
-
-            {/* Doanh thu theo mảng kinh doanh (đợt v2.0, demo): tỉ lệ %
-                doanh thu thực hiện theo nhóm Sửa chữa/Phụ kiện/Bán máy. */}
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Doanh thu theo mảng kinh doanh</Text>
-              <Text style={styles.sectionTag}>DOANH THU THỰC HIỆN</Text>
-            </View>
-            <View style={styles.panel}>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                <Text style={styles.finLabel}>Doanh thu thực hiện</Text>
-                <Text style={styles.finValue}>{formatVnd(dash.revenueBreakdown.total)}</Text>
-              </View>
-              <View style={styles.segBar}>
-                {dash.revenueBreakdown.total > 0 ? (
-                  <>
-                    <View style={{ flex: dash.revenueBreakdown.repair, backgroundColor: C.accent }} />
-                    <View style={{ flex: dash.revenueBreakdown.accessory, backgroundColor: C.good }} />
-                    <View style={{ flex: dash.revenueBreakdown.device, backgroundColor: C.accent2 }} />
-                  </>
-                ) : (
-                  <View style={{ flex: 1, backgroundColor: C.line }} />
-                )}
-              </View>
-              {[
-                { label: "Sửa chữa", color: C.accent, value: dash.revenueBreakdown.repair },
-                { label: "Phụ kiện", color: C.good, value: dash.revenueBreakdown.accessory },
-                { label: "Bán máy", color: C.accent2, value: dash.revenueBreakdown.device },
-              ].map((g, idx) => (
-                <View key={g.label} style={[styles.finRow, styles.segRow, idx === 2 && styles.finRowLast]}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <View style={[styles.segDot, { backgroundColor: g.color }]} />
-                    <Text style={styles.finLabel}>{g.label}</Text>
-                  </View>
-                  <Text style={styles.finValue}>
-                    {percentFromAmount(g.value, dash.revenueBreakdown.total)}% · {formatVnd(g.value)}
+                <Svg style={styles.heroGradient} viewBox="0 0 100 100" preserveAspectRatio="none" pointerEvents="none">
+                  <Defs>
+                    <LinearGradient id="dash50-hero" x1="0" y1="0" x2="1" y2="1">
+                      <Stop offset="0" stopColor="#F5C518" stopOpacity={0.24} />
+                      <Stop offset="0.48" stopColor="#FFFFFF" stopOpacity={0.08} />
+                      <Stop offset="1" stopColor={C.blue} stopOpacity={0.13} />
+                    </LinearGradient>
+                  </Defs>
+                  <Rect x={0} y={0} width={100} height={100} fill="url(#dash50-hero)" />
+                </Svg>
+                <View
+                  pointerEvents="none"
+                  style={[styles.specular, { left: specular.x - 80, top: specular.y - 80 }]}
+                />
+                <View style={styles.heroHeadRow}>
+                  <Text style={styles.heroLabel} numberOfLines={1}>
+                    DOANH THU THỰC HIỆN
+                  </Text>
+                  <Text style={styles.heroBadge} numberOfLines={1}>
+                    ↗ Đã thu {progressPct}
                   </Text>
                 </View>
-              ))}
-            </View>
+                <CountUp
+                  value={dash.realizedRevenue}
+                  format={formatVnd}
+                  reducedMotion={reducedMotion}
+                  style={styles.heroValue}
+                />
+                <Text style={styles.heroSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                  Đã thu <Text style={styles.heroSubStrong}>{formatVnd(dash.revenue)}</Text>
+                  {" · còn "}
+                  {formatVnd(progress?.remaining ?? 0)}
+                </Text>
+                <View testID="liquid-progress" style={styles.progressTrack}>
+                  <Animated.View
+                    style={[
+                      styles.progressFill,
+                      {
+                        width: progressAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: ["0%", "100%"],
+                        }),
+                      },
+                    ]}
+                  >
+                    <Svg width="100%" height="100%" viewBox="0 0 100 8" preserveAspectRatio="none">
+                      <Defs>
+                        <LinearGradient id="dash50-progress" x1="0" y1="0" x2="1" y2="0">
+                          <Stop offset="0" stopColor="#F5C518" />
+                          <Stop offset="1" stopColor={C.goodText} />
+                        </LinearGradient>
+                      </Defs>
+                      <Rect x={0} y={0} width={100} height={8} fill="url(#dash50-progress)" />
+                    </Svg>
+                  </Animated.View>
+                </View>
+              </View>
+            </Rise>
 
-            {/* Tình trạng hàng hóa */}
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Tình trạng hàng hóa</Text>
-              <Text style={styles.sectionTag}>THỐNG KÊ KHO</Text>
-            </View>
+            {/* KPI 2x2 thẻ bo21 icon màu, số 19 đếm lên. */}
             <View style={styles.grid2}>
-              <View style={styles.metricCard}>
-                <Text style={styles.metricLabel}>MÃ HÀNG QUẢN TỒN</Text>
-                <Text style={styles.metricValue}>{dash.itemCount} mã</Text>
-                <Text style={styles.metricSub}>Trong danh mục đang quản lý</Text>
-              </View>
-              <View style={styles.metricCard}>
-                <Text style={styles.metricLabel}>MÃ HẾT TỒN</Text>
-                <Text style={[styles.metricValue, { color: dash.outOfStockCount > 0 ? C.warn : C.text }]}>
-                  {dash.outOfStockCount} mã
-                </Text>
-                <Text style={styles.metricSub}>Cần kiểm tra nhập hàng</Text>
-              </View>
-              <View style={styles.metricCard}>
-                <Text style={styles.metricLabel}>SẮP HẾT HÀNG (≤{LOW_STOCK_THRESHOLD})</Text>
-                <Text style={[styles.metricValue, { color: (totals?.lowStockCount ?? 0) > 0 ? C.warn : C.text }]}>
-                  {totals?.lowStockCount ?? 0} mã
-                </Text>
-                <Text style={styles.metricSub}>Cần theo dõi</Text>
-              </View>
-              <View style={styles.metricCard}>
-                <Text style={styles.metricLabel}>TIỀN HOÀN KỲ NÀY</Text>
-                <Text style={styles.metricValue}>{formatVnd(totals?.refundedTotal ?? 0)}</Text>
-                <Text style={styles.metricSub}>
-                  {(totals?.refundedTotal ?? 0) > 0 ? "Phát sinh hoàn tiền" : "Không phát sinh"}
-                </Text>
-              </View>
-            </View>
-
-            {/* Hoạt động gần đây */}
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Hoạt động gần đây</Text>
-              <Pressable onPress={() => router.push("/(tabs)/transactions")}>
-                <Text style={styles.sectionTag}>MỞ SỔ QUỸ ›</Text>
-              </Pressable>
-            </View>
-            <View style={styles.panel}>
-              {dash.recentTransactions.length === 0 ? (
-                <Text style={styles.emptyText}>Chưa có giao dịch nào trong kỳ.</Text>
-              ) : (
-                dash.recentTransactions.slice(0, 4).map((tx, idx, arr) => (
-                  <View key={tx.id} style={[styles.txRow, idx === arr.length - 1 && styles.txRowLast]}>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.txTitle} numberOfLines={1}>{tx.title}</Text>
-                      <Text style={styles.txSub}>
-                        {tx.person} · {formatDisplayDate(tx.dateYmd)} · {tx.statusLabel}
-                      </Text>
+              {kpis.map((k, i) => (
+                <Rise key={k.label} index={3 + i} reducedMotion={reducedMotion} style={styles.kpiWrap}>
+                  <View style={styles.kpiCard}>
+                    <View style={[styles.kpiIcon, { backgroundColor: k.iconBg }]}>
+                      <IconSymbol name={k.icon} size={17} color={k.iconColor} />
                     </View>
-                    <Text style={[styles.txAmt, { color: tx.amount > 0 ? C.good : C.muted }]}>
-                      {tx.amount > 0 ? "+" : ""}{formatVnd(tx.amount)}
+                    <Text style={styles.kpiLabel} numberOfLines={1}>
+                      {k.label}
+                    </Text>
+                    <CountUp
+                      value={k.value}
+                      format={k.format}
+                      reducedMotion={reducedMotion}
+                      style={styles.kpiValue}
+                    />
+                    <Text style={styles.kpiSub} numberOfLines={1}>
+                      {k.sub}
                     </Text>
                   </View>
+                </Rise>
+              ))}
+            </View>
+
+            {/* Chart Doanh thu 7 ngày (kỳ tuần) / theo mốc kỳ, đường
+                gradient vẽ animate từ dash.chart thật + nhãn ngày. */}
+            <Rise index={7} reducedMotion={reducedMotion}>
+              <View style={styles.card}>
+                <View style={styles.cardHeadRow}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.cardTitle} numberOfLines={1}>
+                      {dash.chart.length === 7 ? "Doanh thu 7 ngày" : "Doanh thu trong kỳ"}
+                    </Text>
+                    <Text style={styles.cardSub}>Thu thật theo ngày</Text>
+                  </View>
+                  <Text style={styles.heroBadge} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                    {formatVnd(chartTotal)}
+                  </Text>
+                </View>
+                <RevenueChart chart={dash.chart} reducedMotion={reducedMotion} />
+              </View>
+            </Rise>
+
+            {/* Actions 4+4 thẻ màu. */}
+            {[actions.slice(0, 4), actions.slice(4, 8)].map((row, r) => (
+              <View key={r} style={styles.actionsRow}>
+                {row.map((a, i) => (
+                  <Rise
+                    key={a.label}
+                    index={8 + r * 4 + i}
+                    reducedMotion={reducedMotion}
+                    style={styles.actionWrap}
+                  >
+                    <Pressable
+                      testID={`dashboard-shortcut-${a.label}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={a.label}
+                      onPress={() => router.push(a.route as never)}
+                      style={({ pressed }) => [
+                        styles.actionCard,
+                        { backgroundColor: a.cardBg, opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.94 : 1 }] },
+                      ]}
+                    >
+                      <View style={[styles.actionIcon, { backgroundColor: a.iconBg }]}>
+                        <IconSymbol name={a.icon} size={19} color={a.iconColor} />
+                        {a.badge && a.badge > 0 ? (
+                          <View style={styles.actionBadge}>
+                            <Text style={styles.actionBadgeText}>{a.badge}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <Text style={styles.actionLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                        {a.label}
+                      </Text>
+                    </Pressable>
+                  </Rise>
+                ))}
+              </View>
+            ))}
+
+            {/* Hoạt động gần đây: thẻ item avatar. */}
+            <Rise index={16} reducedMotion={reducedMotion} style={styles.groupTitle}>
+              <Text style={styles.cardTitle}>Hoạt động gần đây</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Xem tất cả hoạt động"
+                onPress={() => router.push("/(tabs)/transactions")}
+              >
+                <Text style={styles.groupLink}>Xem tất cả</Text>
+              </Pressable>
+            </Rise>
+            <View style={styles.list}>
+              {dash.recentTransactions.length === 0 ? (
+                <View style={styles.itemCard}>
+                  <Text style={styles.emptyText}>Chưa có giao dịch nào trong kỳ.</Text>
+                </View>
+              ) : (
+                dash.recentTransactions.slice(0, 4).map((tx, i) => (
+                  <Rise key={tx.id} index={17 + i} reducedMotion={reducedMotion}>
+                    <View style={styles.itemCard}>
+                      <View
+                        style={[
+                          styles.avatar,
+                          {
+                            backgroundColor:
+                              tx.kind === "repair" ? "rgba(52,211,153,0.16)" : "rgba(245,197,24,0.18)",
+                          },
+                        ]}
+                      >
+                        <IconSymbol
+                          name={tx.kind === "repair" ? "wrench.and.screwdriver.fill" : "cart.fill"}
+                          size={19}
+                          color={tx.kind === "repair" ? C.goodText : C.gold2}
+                        />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.txTitle} numberOfLines={1}>
+                          {tx.title}
+                        </Text>
+                        <Text style={styles.txSub} numberOfLines={1}>
+                          {tx.person} · {formatDisplayDate(tx.dateYmd)} · {tx.statusLabel}
+                        </Text>
+                      </View>
+                      <Text
+                        style={[styles.txAmt, { color: tx.amount > 0 ? C.goodText : C.muted }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.75}
+                      >
+                        {tx.amount > 0 ? "+" : ""}
+                        {formatVnd(tx.amount)}
+                      </Text>
+                    </View>
+                  </Rise>
                 ))
               )}
             </View>
@@ -473,23 +649,30 @@ export function DashboardAndroid({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "transparent" },
   backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
-  orb: { position: "absolute", borderRadius: 999 },
-  orbTop: { width: 260, height: 260, top: -110, right: -70, backgroundColor: "rgba(217,180,120,0.16)" },
-  orbBottom: { width: 300, height: 300, bottom: -140, left: -100, backgroundColor: "rgba(120,72,40,0.20)" },
   scroll: { flex: 1, backgroundColor: "transparent" },
-  container: { padding: 10, paddingBottom: 132, gap: 7, maxWidth: 520, width: "100%", alignSelf: "center" },
+  container: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 132, gap: 11, maxWidth: 520, width: "100%", alignSelf: "center" },
   centerBox: { paddingVertical: 60, alignItems: "center", gap: 10 },
   loadingText: { color: C.muted, fontSize: 14 },
+  headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },
+  eyebrow: { color: C.gold2, fontSize: 11, fontWeight: "800", letterSpacing: 1.8 },
+  h1: { color: C.text, fontSize: 27, lineHeight: 30, fontWeight: "800", letterSpacing: -0.8, marginTop: 5 },
+  openPill: {
+    flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4,
+    backgroundColor: "rgba(52,211,153,0.16)", borderWidth: 1, borderColor: "rgba(52,211,153,0.25)",
+    borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5,
+  },
+  openDot: { width: 7, height: 7, borderRadius: 999, backgroundColor: C.good },
+  openPillText: { color: C.goodText, fontSize: 11, fontWeight: "800" },
   heroCard: {
-    backgroundColor: C.heroBg,
+    backgroundColor: C.panel2,
     borderWidth: 1,
-    borderColor: C.heroBorder,
-    borderRadius: 20,
-    padding: 11,
-    gap: 3,
+    borderColor: C.line,
+    borderRadius: 24,
+    padding: 16,
     overflow: "hidden",
     ...glassShadow,
   },
+  heroGradient: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   specular: {
     position: "absolute",
     width: 160,
@@ -497,106 +680,93 @@ const styles = StyleSheet.create({
     borderRadius: 80,
     backgroundColor: "rgba(255,255,255,0.14)",
   },
-  heroLabel: { color: C.muted, fontSize: 10, fontWeight: "800", letterSpacing: 0.8, flexShrink: 1 },
-  heroValue: { color: C.text, fontSize: 26, fontWeight: "900", letterSpacing: -0.7, fontVariant: ["tabular-nums"], marginVertical: 3 },
-  heroSub: { color: C.muted, fontSize: 10 },
-  chartRow: { flexDirection: "row", alignItems: "flex-end", gap: 3, height: 22, marginTop: 1 },
-  chartBar: { flex: 1, maxWidth: 7, alignSelf: "flex-end", borderRadius: 999, backgroundColor: "#F59E0B" },
-  chartCaption: { color: C.muted, fontSize: 9, marginBottom: 4 },
-  progressTrack: {
-    height: 22,
-    borderRadius: 999,
-    overflow: "hidden",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 11,
-    backgroundColor: "rgba(255,255,255,0.10)",
-    borderWidth: 1,
-    borderColor: C.line,
-    marginBottom: 6,
-  },
-  progressFill: { position: "absolute", left: 0, top: 0, bottom: 0, backgroundColor: "rgba(34,197,94,0.55)", borderRadius: 999 },
-  progressText: { color: C.text, fontSize: 10.5, fontWeight: "700" },
-  kpiHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  kpiArrow: { color: C.accent, fontSize: 12, fontWeight: "900" },
-  flowLabel: { color: C.muted, fontSize: 9, fontWeight: "800", letterSpacing: 0.5 },
-  grid2: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  metricCard: {
-    flexGrow: 1, flexBasis: "45%", flexShrink: 1, minWidth: 0,
-    backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
-    borderRadius: 17, padding: 10, gap: 3, minHeight: 76, ...glassShadow,
-  },
-  metricLabel: { color: C.muted, fontSize: 9, fontWeight: "800", letterSpacing: 0.7 },
-  metricValue: { color: C.text, fontSize: 18, fontWeight: "900", letterSpacing: -0.7, fontVariant: ["tabular-nums"] },
-  metricSub: { color: C.muted, fontSize: 9.5 },
-  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 3 },
-  sectionTitle: { color: C.text, fontSize: 13, fontWeight: "800" },
-  sectionTag: { color: C.accent, fontSize: 9.5, fontWeight: "800", letterSpacing: 0.4 },
-  hubGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  hubBtn: {
-    flexGrow: 1, flexBasis: "30%",
-    backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
-    borderRadius: 16, paddingVertical: 7, paddingHorizontal: 5,
-    alignItems: "center", gap: 4, ...glassShadow,
-  },
-  hubIco: {
-    width: 28, height: 28, borderRadius: 10, alignItems: "center", justifyContent: "center",
-    borderWidth: 1, borderColor: C.line,
-  },
-  hubLbl: { color: C.text, fontSize: 11, fontWeight: "800", textAlign: "center" },
   heroHeadRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  heroLabel: { color: "#FDE68A", fontSize: 12, fontWeight: "800", letterSpacing: 1.4, flexShrink: 1 },
   heroBadge: {
-    color: "#86EFAC",
-    backgroundColor: "rgba(34,197,94,0.20)",
+    color: C.goodText,
+    backgroundColor: "rgba(52,211,153,0.16)",
     borderWidth: 1,
-    borderColor: "rgba(134,239,172,0.48)",
+    borderColor: "rgba(52,211,153,0.25)",
     borderRadius: 999,
     paddingHorizontal: 9,
-    paddingVertical: 3,
-    fontSize: 10.5,
+    paddingVertical: 4,
+    fontSize: 11,
     fontWeight: "800",
     overflow: "hidden",
+    flexShrink: 1,
   },
-  heroTile: {
-    flexGrow: 1, flexBasis: "45%",
-    backgroundColor: C.panel2, borderWidth: 1, borderColor: C.line,
-    borderRadius: 14, padding: 7, gap: 1,
+  heroValue: {
+    color: C.text, fontSize: 35, fontWeight: "900", letterSpacing: -1.4,
+    fontVariant: ["tabular-nums"], marginTop: 7, marginBottom: 3,
   },
-  heroTileVal: { fontSize: 14.5, fontWeight: "900", fontVariant: ["tabular-nums"] },
-  panel: {
+  heroSub: { color: C.muted, fontSize: 13 },
+  heroSubStrong: { color: C.text, fontWeight: "800" },
+  progressTrack: {
+    height: 8,
+    borderRadius: 999,
+    overflow: "hidden",
+    backgroundColor: "rgba(255,255,255,0.13)",
+    marginTop: 15,
+  },
+  progressFill: { height: "100%", borderRadius: 999, overflow: "hidden" },
+  grid2: { flexDirection: "row", flexWrap: "wrap", gap: 11 },
+  kpiWrap: { flexGrow: 1, flexBasis: "45%", minWidth: 0 },
+  kpiCard: {
     backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
-    borderRadius: 18, padding: 11, ...glassShadow,
+    borderRadius: 21, padding: 13, ...glassShadow,
   },
-  alertCard: {
-    flexGrow: 1, flexBasis: "45%", flexShrink: 1, minWidth: 0,
-    flexDirection: "row", alignItems: "center", gap: 8,
+  kpiIcon: {
+    width: 31, height: 31, borderRadius: 12, alignItems: "center", justifyContent: "center",
+    marginBottom: 7,
+  },
+  kpiLabel: { color: C.muted, fontSize: 11, fontWeight: "700", letterSpacing: 0.7 },
+  kpiValue: {
+    color: C.text, fontSize: 19, fontWeight: "900", letterSpacing: -0.5,
+    fontVariant: ["tabular-nums"], marginTop: 3,
+  },
+  kpiSub: { color: C.muted, fontSize: 11, marginTop: 1 },
+  card: {
     backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
-    borderRadius: 17, padding: 9, ...glassShadow,
+    borderRadius: 24, padding: 16, ...glassShadow,
   },
-  alertTitle: { color: C.text, fontSize: 12.5, fontWeight: "800" },
-  alertSub: { color: C.muted, fontSize: 10, marginTop: 2 },
-  ringWrap: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
-  ringNum: { position: "absolute", color: C.accent, fontSize: 14, fontWeight: "900" },
-  finRow: {
-    flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10,
-    paddingVertical: 7,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "rgba(255,255,255,0.20)",
+  cardHeadRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
+  cardTitle: { color: C.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.2 },
+  cardSub: { color: C.muted, fontSize: 13, marginTop: 2, marginBottom: 4 },
+  daysRow: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2, marginTop: 2 },
+  dayLabel: { color: C.muted, fontSize: 10 },
+  actionsRow: { flexDirection: "row", gap: 10 },
+  actionWrap: { flex: 1, minWidth: 0 },
+  actionCard: {
+    borderWidth: 1, borderColor: C.line, borderRadius: 20,
+    paddingVertical: 13, paddingHorizontal: 4, alignItems: "center", gap: 7,
+    ...glassShadow,
   },
-  finRowLast: { borderBottomWidth: 0, paddingBottom: 0 },
-  finLabel: { color: C.text, fontSize: 12, fontWeight: "700" },
-  finSub: { color: C.muted, fontSize: 10, marginTop: 2 },
-  finValue: { color: C.text, fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  segBar: { flexDirection: "row", height: 10, borderRadius: 999, overflow: "hidden", marginTop: 10, backgroundColor: "rgba(255,255,255,0.16)" },
-  segRow: { paddingTop: 8, paddingBottom: 8 },
-  segDot: { width: 8, height: 8, borderRadius: 999 },
-  emptyText: { color: C.muted, fontSize: 13, paddingVertical: 8 },
-  txRow: {
-    flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "rgba(255,255,255,0.20)",
+  actionIcon: {
+    width: 38, height: 38, borderRadius: 14, alignItems: "center", justifyContent: "center",
   },
-  txRowLast: { borderBottomWidth: 0, paddingBottom: 0 },
-  txTitle: { color: C.text, fontSize: 12, fontWeight: "700" },
-  txSub: { color: C.muted, fontSize: 10, marginTop: 2 },
-  txAmt: { fontSize: 12.5, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  actionBadge: {
+    position: "absolute", top: -5, right: -5, minWidth: 17, height: 17, borderRadius: 999,
+    backgroundColor: C.danger, alignItems: "center", justifyContent: "center", paddingHorizontal: 4,
+  },
+  actionBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },
+  actionLabel: { color: C.text, fontSize: 11, fontWeight: "700", textAlign: "center" },
+  groupTitle: {
+    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
+    marginTop: 6, marginHorizontal: 2,
+  },
+  groupLink: { color: C.muted, fontSize: 12, fontWeight: "700" },
+  list: { gap: 10 },
+  itemCard: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
+    borderRadius: 21, padding: 14, ...glassShadow,
+  },
+  avatar: {
+    width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center",
+    flexShrink: 0,
+  },
+  emptyText: { color: C.muted, fontSize: 13 },
+  txTitle: { color: C.text, fontSize: 14, fontWeight: "800" },
+  txSub: { color: C.muted, fontSize: 12, marginTop: 2 },
+  txAmt: { fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"], flexShrink: 1, textAlign: "right" },
 });

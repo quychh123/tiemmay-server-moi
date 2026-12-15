@@ -1,11 +1,13 @@
 import { useRouter } from "expo-router";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
-import React, { useEffect, useRef } from "react";
-import { ActivityIndicator, Animated, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Animated, Easing, ScrollView, StyleSheet, Text, View } from "react-native";
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 import { ToastBanner } from "@/components/period-bar";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useShowCost } from "@/lib/counter-mode";
+import { useThemeContextOptional } from "@/lib/theme-provider";
 import { formatVnd, type DashboardSummary } from "@/shared/money-engine";
 
 export interface DashboardWebProps {
@@ -13,65 +15,320 @@ export interface DashboardWebProps {
   loading: boolean;
 }
 
-const QUICK: Array<{ label: string; sub: string; route: string; icon: IconSymbolName; bg: string }> = [
-  { label: "Bán nhanh", sub: "Phụ kiện · cường lực · SIM", route: "/(tabs)/sales", icon: "cart.fill", bg: "rgba(37,84,140,0.55)" },
-  { label: "Sửa chữa", sub: "Phiếu tiếp nhận · trả máy", route: "/(tabs)/repairs", icon: "wrench.and.screwdriver.fill", bg: "rgba(20,92,64,0.55)" },
-  { label: "Kho hàng", sub: "Phụ kiện · dịch vụ · linh kiện", route: "/inventory", icon: "shippingbox.fill", bg: "rgba(122,84,20,0.55)" },
-  { label: "Khách & Công nợ", sub: "Lịch sử mua · thu nợ", route: "/customers", icon: "person.2.fill", bg: "rgba(122,44,44,0.55)" },
-  { label: "Giao dịch", sub: "Đơn hàng & sổ quỹ", route: "/(tabs)/transactions", icon: "doc.text.fill", bg: "rgba(18,92,72,0.55)" },
-  { label: "Sao lưu", sub: "Xuất file · khôi phục", route: "/backup", icon: "externaldrive.fill", bg: "rgba(71,85,105,0.55)" },
-];
+// Vitrea redo W1 (anh chê xám dày/không giống demo 15/12): kính mỏng
+// rgba trắng .045–.075 trên nền gần đen #05070C, viền sáng .14, bo 24;
+// KHÔNG dùng colors.surface (trắng .13 trên shell xám #2F3742 = dày xám).
+const GLASS = "rgba(255,255,255,0.05)";
+const GLASS_BORDER = "rgba(255,255,255,0.14)";
+const INK = "#F4F6F8";
+const MUTED = "rgba(235,240,245,0.62)";
+const FAINT = "rgba(235,240,245,0.42)";
+const BLUE = "#7CC4FF";
+const GREEN = "#4ADE80";
+const YELLOW = "#FACC15";
+const RED = "#FB7185";
+
+function smoothPath(pts: Array<{ x: number; y: number }>) {
+  if (pts.length === 0) return "";
+  if (pts.length === 1) return `M${pts[0].x} ${pts[0].y}`;
+  let d = `M${pts[0].x} ${pts[0].y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${p2.x} ${p2.y}`;
+  }
+  return d;
+}
+
+/** Chart đường SVG gradient vẽ animate (strokeDashoffset) từ dash.chart thật — cùng mẫu dashboard-android. */
+function RevenueChart({ chart, reducedMotion }: { chart: DashboardSummary["chart"]; reducedMotion: boolean }) {
+  const W = 720;
+  const H = 152;
+  const max = chart.reduce((m, b) => Math.max(m, b.revenue), 0);
+  const pts = chart.map((b, i) => ({
+    x: chart.length > 1 ? 10 + (i * (W - 20)) / (chart.length - 1) : W / 2,
+    y: max > 0 && b.revenue > 0 ? 16 + (1 - b.revenue / max) * (H - 40) : H - 24,
+  }));
+  const line = smoothPath(pts);
+  const area = pts.length > 1 ? `${line} L${pts[pts.length - 1].x} ${H} L${pts[0].x} ${H} Z` : "";
+  const length = Math.max(
+    1,
+    Math.round(
+      pts.reduce((s, p, i) => (i === 0 ? s : s + Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y)), 0) * 1.15,
+    ),
+  );
+  const [offset, setOffset] = useState(reducedMotion ? 0 : length);
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (reducedMotion) {
+      setOffset(0);
+      return;
+    }
+    setOffset(length);
+    anim.setValue(0);
+    const id = anim.addListener(({ value: t }) => setOffset(length * (1 - t)));
+    const timing = Animated.timing(anim, {
+      toValue: 1,
+      duration: 1050,
+      delay: 120,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    });
+    timing.start(({ finished }) => {
+      if (finished) setOffset(0);
+    });
+    return () => {
+      timing.stop();
+      anim.removeListener(id);
+    };
+  }, [anim, length, reducedMotion]);
+  const peak = pts.length ? pts.reduce((a, p) => (p.y < a.y ? p : a), pts[0]) : null;
+  const labelStep = chart.length <= 12 ? 1 : Math.ceil(chart.length / 12);
+  return (
+    <View testID="dashboard-chart">
+      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id="vitrea-line" x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor="#5AA9F5" />
+            <Stop offset="1" stopColor={BLUE} />
+          </LinearGradient>
+          <LinearGradient id="vitrea-area" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={BLUE} stopOpacity={0.3} />
+            <Stop offset="1" stopColor={BLUE} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        {[0.25, 0.5, 0.75].map((f) => (
+          <Line key={f} x1={0} x2={W} y1={H * f} y2={H * f} stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
+        ))}
+        {area ? <Path d={area} fill="url(#vitrea-area)" opacity={offset === 0 ? 1 : 0.3} /> : null}
+        <Path
+          d={line}
+          fill="none"
+          stroke="url(#vitrea-line)"
+          strokeWidth={2.6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={`${length}`}
+          strokeDashoffset={offset}
+        />
+        {peak && max > 0 ? <Circle cx={peak.x} cy={peak.y} r={4.5} fill="#0B1220" stroke={BLUE} strokeWidth={2.4} /> : null}
+      </Svg>
+      <View style={styles.monthsRow}>
+        {chart.map((b, i) =>
+          i % labelStep === 0 || i === chart.length - 1 ? (
+            <Text key={`${b.label}-${i}`} style={styles.monthLabel}>
+              {b.label}
+            </Text>
+          ) : null,
+        )}
+      </View>
+    </View>
+  );
+}
+
+function Sparkline({ chart }: { chart: DashboardSummary["chart"] }) {
+  const max = Math.max(1, ...chart.map((c) => c.revenue));
+  const pts = chart
+    .map((c, i) => `${chart.length > 1 ? (i * 54) / (chart.length - 1) : 27},${17 - (c.revenue / max) * 14}`)
+    .join(" ");
+  if (chart.length < 2) return <View style={{ width: 54, height: 20 }} />;
+  return (
+    <Svg width={54} height={20} viewBox="0 0 54 20">
+      <Polyline points={pts} fill="none" stroke="rgba(255,255,255,0.85)" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
 
 /**
- * Dashboard Windows Vitrea (anh chốt demo 15/12): tiêu đề lớn + KPI,
- * thẻ biểu đồ kính từ dash.chart thật, thẻ tình trạng thu tiền, hàng
- * thẻ màu Đi nhanh. Số thật từ DashboardSummary, không số mẫu.
+ * Dashboard Windows Vitrea (anh chốt demo 15/12, redo W1): tiêu đề lớn
+ * 2 dòng + KPI phải icon tròn/số/badge, chart card lớn bo 24 đường SVG
+ * gradient, thẻ Tình trạng thu tiền, hàng 6 thẻ màu Đi nhanh bo 20.
+ * Số thật từ DashboardSummary, không số mẫu. Không animation opacity
+ * toàn màn (gây chồng ma khi chuyển tab).
  */
 export function DashboardWeb({ dash, loading }: DashboardWebProps) {
   const colors = useColors();
   const router = useRouter();
   const showCost = useShowCost();
+  const theme = useThemeContextOptional();
   const money = (v: number | undefined) => formatVnd(v ?? 0);
   const costMoney = (v: number | undefined) => (showCost ? money(v) : "—");
-  const rise = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    rise.setValue(0);
-    Animated.timing(rise, { toValue: 1, duration: 560, useNativeDriver: true }).start();
-  }, [rise]);
   const chart = dash?.chart ?? [];
-  const maxChart = Math.max(1, ...chart.map((c) => c.revenue));
   const collectedPct = dash && dash.realizedRevenue > 0
     ? Math.min(100, Math.round((dash.revenue / dash.realizedRevenue) * 1000) / 10)
     : 0;
+  const collectedLabel = `${String(collectedPct).replace(".", ",")}%`;
+  const marginPct = dash && dash.realizedRevenue > 0 ? Math.round((dash.netProfit / dash.realizedRevenue) * 100) : 0;
+  const best = chart.length ? chart.reduce((a, c) => (c.revenue > a.revenue ? c : a), chart[0]) : null;
+  const debt = dash?.debtTotal ?? 0;
+
+  const kpis: Array<{
+    testID: string;
+    icon: IconSymbolName;
+    value: string;
+    label: string;
+    badge: string | null;
+    badgeBg: string;
+    badgeColor: string;
+  }> = [
+    {
+      testID: "dashboard-cash-collected",
+      icon: "banknote.fill",
+      value: money(dash?.revenue),
+      label: "Đã thu trong kỳ",
+      badge: collectedLabel,
+      badgeBg: "rgba(74,222,128,0.85)",
+      badgeColor: "#052E16",
+    },
+    {
+      testID: "dashboard-net-profit",
+      icon: "chart.bar.fill",
+      value: showCost ? money(dash?.netProfit) : "—",
+      label: "Lãi ròng sau giá vốn",
+      badge: showCost ? `${marginPct}%` : null,
+      badgeBg: marginPct >= 0 ? "rgba(74,222,128,0.85)" : "rgba(251,113,133,0.8)",
+      badgeColor: marginPct >= 0 ? "#052E16" : "#FFFFFF",
+    },
+    {
+      testID: "dashboard-debt",
+      icon: "creditcard.fill",
+      value: money(dash?.debtTotal),
+      label: "Công nợ chưa thu",
+      badge: debt > 0 ? "chưa thu" : "đã thu đủ",
+      badgeBg: debt > 0 ? "rgba(251,113,133,0.8)" : "rgba(74,222,128,0.85)",
+      badgeColor: debt > 0 ? "#FFFFFF" : "#052E16",
+    },
+  ];
+
+  const bars: Array<{ label: string; value: number; display: string; color: string; testID?: string }> = [
+    { label: "Đã thu trong kỳ", value: dash?.revenue ?? 0, display: money(dash?.revenue), color: BLUE },
+    ...(showCost
+      ? [{ label: "Lãi ròng", value: Math.max(0, dash?.netProfit ?? 0), display: money(dash?.netProfit), color: YELLOW }]
+      : []),
+    { label: "Còn nợ", value: debt, display: money(dash?.debtTotal), color: RED },
+    { label: "Số dư quỹ", value: Math.max(0, dash?.cashBalance ?? 0), display: money(dash?.cashBalance), color: GREEN, testID: "dashboard-cash-balance" },
+  ];
+  const barMax = Math.max(1, ...bars.map((b) => b.value));
+
+  const quick: Array<{
+    label: string;
+    sub: string;
+    route: string;
+    icon: IconSymbolName;
+    bg: string;
+    tag: string;
+    value: string;
+    valueSub: string;
+    valueTestID?: string;
+  }> = [
+    {
+      label: "Bán nhanh",
+      sub: "Phụ kiện · cường lực · SIM",
+      route: "/(tabs)/sales",
+      icon: "cart.fill",
+      bg: "#2C4A68",
+      tag: `${dash?.orderCount ?? 0} đơn`,
+      value: money((dash?.revenueBreakdown.accessory ?? 0) + (dash?.revenueBreakdown.device ?? 0)),
+      valueSub: "Doanh thu bán hàng kỳ",
+    },
+    {
+      label: "Sửa chữa",
+      sub: "Phiếu tiếp nhận · trả máy",
+      route: "/(tabs)/repairs",
+      icon: "wrench.and.screwdriver.fill",
+      bg: "#2E5C46",
+      tag: `${dash?.repairCount ?? 0} phiếu`,
+      value: money(dash?.revenueBreakdown.repair),
+      valueSub: "Doanh thu sửa chữa kỳ",
+    },
+    {
+      label: "Kho hàng",
+      sub: "Phụ kiện · dịch vụ · linh kiện",
+      route: "/inventory",
+      icon: "shippingbox.fill",
+      bg: "#6E5633",
+      tag: `${dash?.itemCount ?? 0} món`,
+      value: costMoney(dash?.stockValue),
+      valueSub: "Vốn tồn kho",
+      valueTestID: "dashboard-stock-value",
+    },
+    {
+      label: "Khách & Công nợ",
+      sub: "Lịch sử mua · thu nợ",
+      route: "/customers",
+      icon: "person.2.fill",
+      bg: "#6E3A3A",
+      tag: debt > 0 ? "còn nợ" : "đã thu đủ",
+      value: money(dash?.debtTotal),
+      valueSub: "Còn phải thu",
+    },
+    {
+      label: "Giao dịch",
+      sub: "Đơn hàng & sổ quỹ",
+      route: "/(tabs)/transactions",
+      icon: "doc.text.fill",
+      bg: "#2C5C4A",
+      tag: `${dash?.orderCount ?? 0} đơn`,
+      value: money(dash?.cashBalance),
+      valueSub: "Số dư quỹ hiện tại",
+    },
+    {
+      label: "Sao lưu",
+      sub: "Xuất file · khôi phục",
+      route: "/backup",
+      icon: "externaldrive.fill",
+      bg: "#4B5563",
+      tag: ".hqbak",
+      value: "Xuất file",
+      valueSub: "Khôi phục khi cần",
+    },
+  ];
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <View style={styles.root}>
+      {/* Nền scene Tabs là surface trắng .13 -> panel xám sau Dashboard;
+          root đặc gần đen phẳng che hẳn, khớp shell/demo. */}
+      <View pointerEvents="none" style={styles.rootOrb} />
+      <View pointerEvents="none" style={styles.rootOrbInner} />
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       <ToastBanner />
       <View style={styles.headerRow}>
         <View>
-          <Text style={[styles.title, { color: colors.foreground }]}>Dashboard{"\n"}tài chính</Text>
-          <Text style={[styles.sub, { color: colors.muted }]}>Trung tâm tài chính · số thật từ máy chủ cửa hàng</Text>
+          <Text style={styles.title}>Dashboard{"\n"}tài chính</Text>
+          <Text style={styles.sub}>Trung tâm tài chính · số thật từ máy chủ cửa hàng</Text>
         </View>
         <View style={styles.kpiRow}>
-          <View>
-            <Text testID="dashboard-cash-collected" style={[styles.kpiTop, { color: colors.foreground }]}>{money(dash?.revenue)}</Text>
-            <Text style={[styles.sub, { color: colors.muted }]}>Đã thu trong kỳ</Text>
-          </View>
-          <View>
-            <Text testID="dashboard-net-profit" style={[styles.kpiTop, { color: colors.foreground }]}>{showCost ? money(dash?.netProfit) : "—"}</Text>
-            <Text style={[styles.sub, { color: colors.muted }]}>Lãi ròng sau giá vốn</Text>
-          </View>
-          <View>
-            <Text testID="dashboard-debt" style={[styles.kpiTop, { color: colors.error }]}>{money(dash?.debtTotal)}</Text>
-            <Text style={[styles.sub, { color: colors.muted }]}>Công nợ chưa thu</Text>
-          </View>
+          {kpis.map((k) => (
+            <View key={k.testID} style={styles.kpi}>
+              <View style={styles.kpiIcon}>
+                <IconSymbol name={k.icon} size={16} color={MUTED} />
+              </View>
+              <View>
+                <View style={styles.kpiValueRow}>
+                  <Text testID={k.testID} style={styles.kpiTop}>
+                    {k.value}
+                  </Text>
+                  {k.badge ? (
+                    <Text style={[styles.badge, { backgroundColor: k.badgeBg, color: k.badgeColor }]}>{k.badge}</Text>
+                  ) : null}
+                </View>
+                <Text style={styles.kpiLabel}>{k.label}</Text>
+              </View>
+            </View>
+          ))}
           <Pressable
             testID="dashboard-open-transactions"
             accessibilityRole="button"
             onPress={() => router.push("/(tabs)/transactions" as never)}
-            style={[styles.iceBtn, { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder }]}
+            style={styles.iceBtn}
           >
-            <Text style={[styles.iceBtnText, { color: colors.foreground }]}>Mở Giao dịch &amp; Sổ quỹ</Text>
+            <Text style={styles.iceBtnText}>Mở Giao dịch &amp; Sổ quỹ</Text>
           </Pressable>
         </View>
       </View>
@@ -79,113 +336,251 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       {loading && !dash ? (
         <View style={styles.loading}>
           <ActivityIndicator color={colors.primary} />
-          <Text style={{ color: colors.muted, fontSize: 13 }}>Đang tải dữ liệu...</Text>
+          <Text style={{ color: MUTED, fontSize: 13 }}>Đang tải dữ liệu...</Text>
         </View>
       ) : (
-        <Animated.View style={{ gap: 12, opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }}>
+        <View style={{ gap: 16 }}>
           <View style={styles.gridMain}>
-            <View style={[styles.card, styles.chartCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.kpiLabel, { color: colors.muted }]}>DOANH THU THỰC HIỆN</Text>
-              <Text testID="dashboard-realized-revenue" style={[styles.kpiVal, { color: colors.foreground }]}>
-                {money(dash?.realizedRevenue)}
-              </Text>
-              <Text style={[styles.sub, { color: colors.muted }]}>Tổng thu thực tế từ đơn hàng &amp; phiếu sửa chữa</Text>
-              {chart.length === 0 ? (
-                <Text style={[styles.empty, { color: colors.muted }]}>Chưa có dữ liệu biểu đồ trong kỳ.</Text>
-              ) : (
-                <View testID="dashboard-chart" style={styles.chart}>
-                  {chart.map((c, i) => (
-                    <View key={`${c.label}-${i}`} style={styles.chartCol}>
-                      <View style={[styles.chartBar, { height: Math.max(4, Math.round((c.revenue / maxChart) * 120)), backgroundColor: colors.info }]} />
-                      <Text numberOfLines={1} style={[styles.chartLabel, { color: colors.muted }]}>{c.label}</Text>
-                    </View>
-                  ))}
+            <View style={[styles.card, styles.chartCard]}>
+              <View style={styles.cardHead}>
+                <Text style={styles.cardTitle}>Doanh thu thực hiện</Text>
+                <View style={styles.legend}>
+                  <View style={[styles.legendDot, { backgroundColor: BLUE }]} />
+                  <Text style={styles.legendText}>Doanh thu</Text>
                 </View>
-              )}
-            </View>
-            <View style={[styles.card, styles.sideCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.kpiLabel, { color: colors.muted }]}>SỐ DƯ QUỸ &amp; CÔNG NỢ</Text>
-              <Text testID="dashboard-cash-balance" style={[styles.kpiVal, { color: colors.success }]}>
-                {money(dash?.cashBalance)}
-              </Text>
-              <Text style={[styles.sub, { color: colors.muted }]}>
-                Khách đang còn nợ: {money(dash?.debtTotal)} · đã thu {String(collectedPct).replace(".", ",")}%
-              </Text>
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${collectedPct}%`, backgroundColor: colors.success }]} />
               </View>
-              <Text style={[styles.sub, { color: colors.muted }]}>
+              <View style={styles.bigMoneyRow}>
+                <Text testID="dashboard-realized-revenue" style={styles.bigMoney}>
+                  {money(dash?.realizedRevenue)}
+                </Text>
+                {best && best.revenue > 0 ? (
+                  <Text style={styles.bigMoneySub}>kỳ tốt nhất: {best.label} · {money(best.revenue)}</Text>
+                ) : null}
+              </View>
+              {chart.length === 0 ? (
+                <Text style={styles.empty}>Chưa có dữ liệu biểu đồ trong kỳ.</Text>
+              ) : (
+                <RevenueChart chart={chart} reducedMotion={!!theme?.reducedMotion} />
+              )}
+              <View style={styles.chartFoot}>
+                <View style={styles.footStat}>
+                  <Text style={styles.footLabel}>Vốn đơn hàng thực tế</Text>
+                  <Text testID="dashboard-order-cost" style={styles.footValue}>
+                    {costMoney(dash?.costOfGoods)}
+                  </Text>
+                </View>
+                <View style={styles.footStat}>
+                  <Text style={styles.footLabel}>Giá trị bán dự kiến</Text>
+                  <Text testID="dashboard-potential-value" style={[styles.footValue, { color: BLUE }]}>
+                    {costMoney(dash?.potentialValue)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={[styles.card, styles.sideCard]}>
+              <Text style={styles.cardTitle}>Tình trạng thu tiền</Text>
+              <View style={styles.bigMoneyRow}>
+                <Text style={styles.bigMoney}>{collectedLabel}</Text>
+                <Text style={styles.bigMoneySub}>đã thu trên doanh thu kỳ</Text>
+              </View>
+              <View style={styles.bars}>
+                {bars.map((b) => (
+                  <View key={b.label} style={styles.barRow}>
+                    <Text numberOfLines={1} style={styles.barLabel}>
+                      {b.label}
+                    </Text>
+                    <View style={styles.barTrack}>
+                      <View
+                        style={[
+                          styles.barFill,
+                          { width: `${Math.min(100, Math.round((b.value / barMax) * 100))}%`, backgroundColor: b.color },
+                        ]}
+                      />
+                    </View>
+                    <Text testID={b.testID} numberOfLines={1} style={styles.barValue}>
+                      {b.display}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              <Text style={styles.sideFoot}>
                 {dash?.orderCount ?? 0} đơn · {dash?.repairCount ?? 0} phiếu trong kỳ
               </Text>
             </View>
           </View>
 
-          <View style={styles.grid3}>
-            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.kpiLabel, { color: colors.muted }]}>Vốn đơn hàng thực tế</Text>
-              <Text testID="dashboard-order-cost" style={[styles.kpiValSmall, { color: colors.foreground }]}>{costMoney(dash?.costOfGoods)}</Text>
+          <View style={[styles.card, styles.quickCard]}>
+            <View style={styles.cardHead}>
+              <Text style={styles.cardTitle}>Đi nhanh</Text>
+              <Text style={styles.bigMoneySub}>Số thật trong kỳ</Text>
             </View>
-            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.kpiLabel, { color: colors.muted }]}>Vốn tồn kho</Text>
-              <Text testID="dashboard-stock-value" style={[styles.kpiValSmall, { color: colors.foreground }]}>{costMoney(dash?.stockValue)}</Text>
-            </View>
-            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.kpiLabel, { color: colors.muted }]}>Giá trị bán dự kiến</Text>
-              <Text testID="dashboard-potential-value" style={[styles.kpiValSmall, { color: colors.info }]}>{costMoney(dash?.potentialValue)}</Text>
+            <View style={styles.quickRow}>
+              {quick.map((q) => (
+                <Pressable
+                  key={q.label}
+                  testID={`dashboard-quick-${q.label}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={q.label}
+                  onPress={() => router.push(q.route as never)}
+                  style={[styles.quickItem, { backgroundColor: q.bg }]}
+                >
+                  <View style={styles.quickTop}>
+                    <View style={styles.quickIcon}>
+                      <IconSymbol name={q.icon} size={16} color="#1F2937" />
+                    </View>
+                    <Text style={styles.quickTag}>{q.tag}</Text>
+                  </View>
+                  <Text style={styles.quickLabel}>{q.label}</Text>
+                  <Text numberOfLines={1} style={styles.quickSub}>
+                    {q.sub}
+                  </Text>
+                  <View style={styles.quickFoot}>
+                    <View style={{ flexShrink: 1 }}>
+                      <Text testID={q.valueTestID} numberOfLines={1} style={styles.quickValue}>
+                        {q.value}
+                      </Text>
+                      <Text numberOfLines={1} style={styles.quickValueSub}>
+                        {q.valueSub}
+                      </Text>
+                    </View>
+                    <Sparkline chart={chart} />
+                  </View>
+                </Pressable>
+              ))}
             </View>
           </View>
-
-          <Text style={[styles.quickTitle, { color: colors.foreground }]}>Đi nhanh</Text>
-          <View style={styles.quickRow}>
-            {QUICK.map((q) => (
-              <Pressable
-                key={q.label}
-                testID={`dashboard-quick-${q.label}`}
-                accessibilityRole="button"
-                accessibilityLabel={q.label}
-                onPress={() => router.push(q.route as never)}
-                style={[styles.quickCard, { backgroundColor: q.bg, borderColor: colors.border }]}
-              >
-                <IconSymbol name={q.icon} size={20} color="#FFFFFF" />
-                <Text style={styles.quickLabel}>{q.label}</Text>
-                <Text style={styles.quickSub}>{q.sub}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </Animated.View>
+        </View>
       )}
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { paddingHorizontal: 4, paddingTop: 10, paddingBottom: 48, gap: 12 },
-  headerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 16 },
-  title: { fontSize: 34, lineHeight: 38, fontWeight: "800" },
-  kpiRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: 28 },
-  kpiTop: { fontSize: 19, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  iceBtn: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
-  iceBtnText: { fontSize: 13, fontWeight: "700" },
+  root: { flex: 1, minHeight: 0, backgroundColor: "#05070C", overflow: "hidden" },
+  rootOrb: { position: "absolute", width: 640, height: 640, borderRadius: 999, top: -420, right: -160, backgroundColor: "rgba(124,196,255,0.06)" },
+  rootOrbInner: { position: "absolute", width: 400, height: 400, borderRadius: 999, top: -290, right: -40, backgroundColor: "rgba(124,196,255,0.045)" },
+  scroll: { flex: 1, minHeight: 0 },
+  container: { paddingHorizontal: 4, paddingTop: 4, paddingBottom: 24, gap: 12 },
+  headerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 20 },
+  title: { fontSize: 38, lineHeight: 40, fontWeight: "800", letterSpacing: -0.5, color: INK },
+  sub: { fontSize: 13, marginTop: 7, color: MUTED, fontWeight: "600" },
+  kpiRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: 30, marginLeft: "auto" },
+  kpi: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  kpiIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: GLASS_BORDER,
+    backgroundColor: GLASS,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  kpiValueRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  kpiTop: { fontSize: 20, fontWeight: "800", letterSpacing: -0.2, color: INK, fontVariant: ["tabular-nums"] },
+  badge: { fontSize: 11, fontWeight: "800", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, overflow: "hidden" },
+  kpiLabel: { fontSize: 12, marginTop: 3, color: MUTED },
+  iceBtn: {
+    borderWidth: 1,
+    borderColor: GLASS_BORDER,
+    backgroundColor: GLASS,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  iceBtnText: { fontSize: 13, fontWeight: "700", color: INK },
   loading: { alignItems: "center", gap: 10, paddingVertical: 40 },
-  gridMain: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  chartCard: { flex: 2, minWidth: 420 },
-  sideCard: { flex: 1, minWidth: 280 },
-  grid3: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  card: { flex: 1, minWidth: 220, borderWidth: 1, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 16 },
-  kpiLabel: { fontSize: 11.5, fontWeight: "700", letterSpacing: 0.4 },
-  kpiVal: { fontSize: 30, fontWeight: "800", marginTop: 6, fontVariant: ["tabular-nums"] },
-  kpiValSmall: { fontSize: 17, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
-  sub: { fontSize: 12, marginTop: 3 },
-  empty: { fontSize: 12.5, paddingVertical: 24 },
-  chart: { flexDirection: "row", alignItems: "flex-end", gap: 6, height: 150, marginTop: 14 },
-  chartCol: { flex: 1, alignItems: "center", justifyContent: "flex-end", gap: 5, minWidth: 0 },
-  chartBar: { width: "70%", borderRadius: 6, opacity: 0.85 },
-  chartLabel: { fontSize: 10 },
-  progressTrack: { height: 7, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.14)", marginTop: 14, overflow: "hidden" },
-  progressFill: { height: 7, borderRadius: 999 },
-  quickTitle: { fontSize: 15, fontWeight: "800", marginTop: 2 },
-  quickRow: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  quickCard: { flex: 1, minWidth: 170, borderWidth: 1, borderRadius: 18, padding: 16, gap: 6, minHeight: 118 },
-  quickLabel: { fontSize: 15, fontWeight: "800", color: "#FFFFFF", marginTop: 8 },
-  quickSub: { fontSize: 11.5, color: "rgba(255,255,255,0.72)" },
+  gridMain: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
+  card: {
+    borderWidth: 1,
+    borderColor: GLASS_BORDER,
+    borderRadius: 24,
+    backgroundColor: GLASS,
+    paddingHorizontal: 22,
+    paddingVertical: 16,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 22 },
+    shadowOpacity: 0.38,
+    shadowRadius: 48,
+  },
+  chartCard: { flex: 2.15, minWidth: 460 },
+  sideCard: { flex: 1, minWidth: 300 },
+  cardHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  cardTitle: { fontSize: 13, fontWeight: "700", color: MUTED },
+  legend: { flexDirection: "row", alignItems: "center", gap: 6 },
+  legendDot: { width: 8, height: 8, borderRadius: 999 },
+  legendText: { fontSize: 12, color: MUTED },
+  bigMoneyRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 12, marginTop: 12 },
+  bigMoney: { fontSize: 32, fontWeight: "800", letterSpacing: -0.4, color: INK, fontVariant: ["tabular-nums"] },
+  bigMoneySub: { fontSize: 12.5, fontWeight: "600", color: MUTED },
+  empty: { fontSize: 12.5, paddingVertical: 60, color: MUTED },
+  monthsRow: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2, paddingTop: 4 },
+  monthLabel: { fontSize: 11, color: FAINT },
+  chartFoot: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 28,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.07)",
+    paddingTop: 14,
+    marginTop: 10,
+  },
+  footStat: { gap: 2 },
+  footLabel: { fontSize: 11.5, color: MUTED },
+  footValue: { fontSize: 16, fontWeight: "800", color: INK, fontVariant: ["tabular-nums"] },
+  bars: { marginTop: 20, gap: 15 },
+  barRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  barLabel: { width: 104, fontSize: 12.5, color: MUTED },
+  barTrack: { flex: 1, height: 5, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.1)", overflow: "hidden" },
+  barFill: { height: 5, borderRadius: 999 },
+  barValue: { minWidth: 86, textAlign: "right", fontSize: 12.5, fontWeight: "700", color: INK, fontVariant: ["tabular-nums"] },
+  sideFoot: {
+    marginTop: "auto",
+    paddingTop: 16,
+    fontSize: 12.5,
+    color: MUTED,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.07)",
+  },
+  quickCard: { paddingHorizontal: 18, paddingVertical: 14 },
+  quickRow: { flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 14 },
+  quickItem: {
+    flex: 1,
+    minWidth: 168,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.16)",
+    borderRadius: 20,
+    padding: 16,
+    minHeight: 126,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.32,
+    shadowRadius: 34,
+  },
+  quickTop: { flexDirection: "row", alignItems: "center", gap: 8 },
+  quickIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: "rgba(255,255,255,0.88)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  quickTag: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: "rgba(255,255,255,0.92)",
+    backgroundColor: "rgba(0,0,0,0.28)",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    overflow: "hidden",
+  },
+  quickLabel: { fontSize: 16.5, fontWeight: "800", color: "#FFFFFF", marginTop: 14 },
+  quickSub: { fontSize: 12, color: "rgba(255,255,255,0.78)", marginTop: 2 },
+  quickFoot: { marginTop: "auto", paddingTop: 14, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 8 },
+  quickValue: { fontSize: 17, fontWeight: "800", color: "#FFFFFF", fontVariant: ["tabular-nums"] },
+  quickValueSub: { fontSize: 11, color: "rgba(255,255,255,0.8)", marginTop: 2 },
 });

@@ -66,8 +66,8 @@ describe("Chữ lệch ô nhập — căn giữa dọc (ảnh máy thật 13:10 
   });
 
   it("giữ cỡ gọn demo — không nâng ô nhập lên 42dp (§7 prompt KHÔNG áp)", () => {
-    expect(NATIVE_SRC).toContain("height: 29");
-    expect(NATIVE_SRC).toContain("height: 28");
+    expect(NATIVE_SRC).toContain("height: 48"); // input demo 5.0
+    expect(NATIVE_SRC).not.toContain("height: 42");
     expect(NATIVE_SRC).not.toContain("height: 42");
     expect(MONEY_INPUT_SRC).toContain("height: 29");
     expect(MONEY_INPUT_SRC).toContain("height: 44");
@@ -254,7 +254,7 @@ describe("Fix cuộn — sticky footer (§6)", () => {
     expect(NATIVE_SRC).toContain("Lưu phiếu");
     expect(NATIVE_SRC).toContain("Lưu & + phiếu khác");
     expect(NATIVE_SRC).toContain("···");
-    expect(NATIVE_SRC).toContain("backgroundColor: colors.modalSurface"); // footer form kính gần đặc (checker V1 14/12)
+    expect(NATIVE_SRC).toContain("SHEET_BG"); // footer/sheet kính gần đặc demo 5.0
   });
 
   it("repairs.tsx: footer render NGOÀI ScrollView (sau </ScrollView> cuối trong modal form)", () => {

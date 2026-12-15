@@ -61,7 +61,7 @@ describe("Liquid Glass SwiftUI toàn app Android", () => {
   it("scroll edge fade + prominent + disabled rõ", () => {
     expect(GLASS).toContain("ScrollEdgeFade");
     expect(LAYOUT).toContain('<ScrollEdgeFade edge="top" />');
-    expect(SALES).toContain('glassVariant="prominent"');
+    expect(SALES).toContain('glassVariant={demo50 ? undefined : "prominent"}'); // Windows giữ prominent, phone demo 5.0 vàng đặc
     expect(GLASS).toContain("disabled ? { opacity: 0.45 }");
   });
 

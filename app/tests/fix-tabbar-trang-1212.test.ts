@@ -95,6 +95,6 @@ describe("Fix tab bar trắng trên Android thật sau 1937", () => {
     // Không đổi: tint là option riêng, không nằm trong tabBarStyle nên
     // đã áp đúng từ 1937 (ảnh anh gửi: icon tím trên nền trắng).
     expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid || windowsSales ? "#FACC15" : colors.primary');
-    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid || windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? "#9AA7BB" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
   });
 });

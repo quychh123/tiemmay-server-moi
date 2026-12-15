@@ -14,6 +14,8 @@ const MAPPING = {
   "chevron.right": "chevron-right",
   "chevron.left": "chevron-left",
   "cart.fill": "point-of-sale",
+  "bolt.fill": "bolt",
+  "bell.fill": "notifications",
   "doc.text.fill": "receipt-long",
   "wrench.and.screwdriver.fill": "build",
   "banknote.fill": "account-balance-wallet",

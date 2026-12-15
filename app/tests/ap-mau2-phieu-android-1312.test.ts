@@ -175,7 +175,7 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
     expect(NATIVE_SRC).not.toContain("#6366f1");
     expect(NATIVE_SRC).not.toContain("#6366F1");
     // Input gọn 29px như demo (không phải 42px của form cũ).
-    expect(NATIVE_SRC).toContain("height: 29");
+    expect(NATIVE_SRC).toContain("height: 48"); // input demo 5.0
     // Không hardcode số mẫu demo.
     expect(NATIVE_SRC).not.toContain("STOCK_ITEMS");
   });

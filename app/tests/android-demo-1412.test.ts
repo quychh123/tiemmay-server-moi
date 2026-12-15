@@ -41,10 +41,10 @@ describe("khung Android demo 14/12", () => {
     for (const label of ["Kho hàng", "Khách nợ", "Bán nhanh", "Sửa chữa", "Sổ quỹ", "Sao lưu & TK"]) {
       expect(dash).toContain(`label: "${label}"`);
     }
-    expect(dash).toContain("Đi nhanh"); // Liquid Glass Demo 8 (anh chốt 22:21 14/12) thay nhãn cũ
+    expect(dash).toContain("Chào anh"); // demo Android 5.0
     expect(dash).not.toContain("Món sắp hết hàng"); // anh chốt xóa 15/12
-    expect(dash).toContain("SỐ DƯ QUỸ");
-    expect(dash).toContain("CÔNG NỢ CHƯA THU");
+    expect(dash).toContain("CÔNG NỢ");
+    expect(dash).toContain("ĐƠN HÀNG");
     const index = read("app/(tabs)/index.tsx");
     expect(index).toContain('Platform.OS === "web" && width >= 700');
   });
@@ -88,7 +88,7 @@ describe("khung Android demo 14/12", () => {
 describe("phiếu tiếp nhận demo Android 14/12", () => {
   it("danh sách thẻ đầu demo, lọc đủ 7 trạng thái thật", () => {
     const rep = read("app/(tabs)/repairs.tsx");
-    expect(rep).toContain("1 khách đem nhiều máy · Tách riêng từng máy");
+    expect(rep).toContain("Theo dõi máy nhận, sửa và trả khách."); // sub demo 5.0
     expect(rep).toContain('"+ Thêm phiếu"');
     expect(rep).toContain("TICKET_STATUS_LIST.map");
   });

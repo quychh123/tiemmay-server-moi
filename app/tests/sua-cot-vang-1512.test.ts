@@ -39,8 +39,8 @@ describe("Sửa cột vàng máy thật 15/12", () => {
 
   it("lens nav/segmented + scroll-edge bị clip và giới hạn chiều cao", () => {
     const navLens = block(LAYOUT, 'testID="glass-nav-lens"', 650);
-    expect(navLens).toContain("height: 50");
-    expect(navLens).toContain("maxHeight: 50");
+    expect(navLens).toContain("height: 58"); // lens nav demo 5.0
+    expect(navLens).toContain("maxHeight: 58");
     expect(navLens).toContain('overflow: "hidden"');
     // Segmented container clip lens; lens top/bottom cố định trong container.
     expect(GLASS).toContain('overflow: "hidden"');

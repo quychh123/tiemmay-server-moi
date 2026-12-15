@@ -62,12 +62,13 @@ export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
   return (
     <>
       <Pressable testID="global-search-open" accessibilityRole="button" accessibilityLabel="Tìm kiếm toàn cục"
-        onPress={() => setMode("search")} style={[styles.iconBtn, compact && { width: 30, height: 30 }, { backgroundColor: colors.glassClear, borderColor: colors.border }]}>
-        <IconSymbol name="magnifyingglass" size={compact ? 15 : 16} color={colors.foreground} />
+        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.07)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.16)" : colors.border }]}>
+        <IconSymbol name="magnifyingglass" size={compact ? 19 : 16} color={compact ? "#FFFFFF" : colors.foreground} />
       </Pressable>
       <Pressable testID="tasks-open" accessibilityRole="button" accessibilityLabel="Việc cần làm"
-        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && { width: 30, height: 30 }, { backgroundColor: colors.glassClear, borderColor: colors.border }]}>
-        <IconSymbol name="checkmark.circle.fill" size={compact ? 15 : 16} color={colors.foreground} />
+        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.07)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.16)" : colors.border }]}>
+        {/* Demo là chuông; icon-symbol chưa có bell (ngoài phạm vi file này) nên giữ checkmark việc cần làm. */}
+        <IconSymbol name="bell.fill" size={compact ? 19 : 16} color={compact ? "#FFFFFF" : colors.foreground} />
         {tasks.length > 0 ? <View style={styles.badge}><Text style={styles.badgeText}>{tasks.length}</Text></View> : null}
       </Pressable>
       <Modal visible={mode !== null} transparent animationType="fade" onRequestClose={() => setMode(null)}>
@@ -106,8 +107,11 @@ export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
 
 const styles = StyleSheet.create({
   iconBtn: { width: 34, height: 34, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  badge: { position: "absolute", top: -4, right: -4, minWidth: 16, height: 16, borderRadius: 999, backgroundColor: "#DC2626", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  badgeText: { color: "#FFFFFF", fontSize: 9, fontWeight: "800" },
+  // Demo Android 5.0 .iconbtn: kính 40 bo14 (màn 360 header vẫn vừa nhờ
+  // brand flex co; nút giữ 40 đúng demo ở 412/393/360).
+  iconBtnPhone: { width: 40, height: 40, borderRadius: 14 },
+  badge: { position: "absolute", top: -5, right: -5, minWidth: 17, height: 17, borderRadius: 999, backgroundColor: "#FB7185", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  badgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end", padding: 14 },
   sheet: { borderWidth: 1, borderRadius: 22, padding: 16, gap: 10, maxHeight: "82%", width: "100%", maxWidth: 560, alignSelf: "center" },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },

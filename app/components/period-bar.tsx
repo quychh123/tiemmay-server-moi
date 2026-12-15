@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { GlassPressable as Pressable, GlassSegmented } from "@/components/liquid-glass";
 import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
@@ -45,6 +45,7 @@ export function WeekModeRow({
   inactiveBorder,
   variant,
   compact,
+  weekChipsVisible = true,
 }: {
   activeColor?: string;
   inactiveBg?: string;
@@ -54,6 +55,8 @@ export function WeekModeRow({
   variant?: "liquid";
   /** Gọn trong hàng đầu thẻ kỳ (2 hàng chính), tuần hiện hàng chip dưới. */
   compact?: boolean;
+  /** PeriodBar thu gọn: chip tuần chỉ hiện khi mở Đổi kỳ (mặc định hiện). */
+  weekChipsVisible?: boolean;
 }) {
   const colors = useColors();
   const { period, setPeriod } = useStore();
@@ -80,14 +83,14 @@ export function WeekModeRow({
     <View style={[styles.modeWrap, compact && styles.modeWrapCompact]}>
       {liquid ? (
         <GlassSegmented
-          compact
-          style={{ width: 118 }}
+          glassLens
+          style={{ flex: 1, minHeight: 40 }}
           testID="period-mode-segmented"
           value={isWeek ? "week" : "month"}
           onChange={(key) => (key === "week" ? toWeek() : toMonth())}
           options={[
-            { key: "month", label: "Tháng", testID: "period-mode-month" },
-            { key: "week", label: "Tuần", disabled: monthIsAll, testID: "period-mode-week" },
+            { key: "month", label: "Tháng này", testID: "period-mode-month" },
+            { key: "week", label: "Tuần này", disabled: monthIsAll, testID: "period-mode-week" },
           ]}
         />
       ) : (
@@ -103,7 +106,7 @@ export function WeekModeRow({
         {isWeek && !monthIsAll && !compact ? (
           <Text style={[styles.modeHint, { color: liquid ? "rgba(255,255,255,0.72)" : colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
         ) : null}
-      {isWeek && !monthIsAll ? (
+      {isWeek && !monthIsAll && weekChipsVisible ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
           {weeks.map((w) => {
             const active = period.weekStart === w.start;
@@ -121,13 +124,14 @@ export function WeekModeRow({
                 }
                 style={[
                   styles.chip,
+                  liquid && styles.chipLiquid,
                   {
                     backgroundColor: active ? activeBg : inactiveBgColor,
                     borderColor: active ? activeBorder : inactiveBorderColor,
                   },
                 ]}
               >
-                <Text style={[styles.chipText, { color: active ? activeText : inactiveTextColor }]}>
+                <Text style={[styles.chipText, liquid && styles.chipTextLiquid, { color: active ? activeText : inactiveTextColor }]}>
                   {w.label}
                 </Text>
               </Pressable>
@@ -169,6 +173,18 @@ export function PeriodBar({
   const { dataset, period, setPeriod } = useStore();
   const years = availableFilterYears(dataset?.orders ?? [], dataset?.cash ?? []);
   const liquid = variant === "liquid";
+  // Checker 15/12: kỳ gọn như demo — mặc định 1 hàng (seg Tháng/Tuần +
+  // badge kỳ), hàng chips Năm/Cả năm/Thg thu trong badge, bấm badge mới
+  // mở để đổi năm/tháng. Không mất chức năng chọn kỳ.
+  const [expanded, setExpanded] = useState(false);
+  const chipsRef = useRef<any>(null);
+  useEffect(() => {
+    if (expanded && period.month !== "all") {
+      const x = Math.max(0, (period.month + 1) * 62 - 120);
+      const id = setTimeout(() => chipsRef.current?.scrollTo({ x, animated: false }), 50);
+      return () => clearTimeout(id);
+    }
+  }, [expanded, period.month]);
   const activeBg = liquid ? "#FACC15" : colors.selectedBg;
   const activeText = liquid ? "#1C1917" : colors.primary;
   const activeBorder = liquid ? "rgba(250,204,21,0.65)" : colors.selectedBorder;
@@ -197,25 +213,50 @@ export function PeriodBar({
       style={[
         styles.wrap,
         liquid
-          ? { backgroundColor: "rgba(255,255,255,0.13)", borderColor: "rgba(255,255,255,0.34)", borderRadius: 18 }
+          ? { backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0, paddingVertical: 0 }
           : { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
       <View style={[styles.periodHead, liquid && styles.liquidHeadRow]}>
-        <Text style={[styles.periodEyebrow, { color: liquid ? "rgba(255,255,255,0.72)" : colors.muted }]}>Kỳ dữ liệu</Text>
-        <Text
+        {liquid ? null : (
+          <Text style={[styles.periodEyebrow, { color: colors.muted }]}>Kỳ dữ liệu</Text>
+        )}
+        {liquid ? (
+          <WeekModeRow variant="liquid" compact weekChipsVisible={expanded} />
+        ) : (
+          <WeekModeRow
+            compact
+            weekChipsVisible={expanded}
+            variant={variant}
+            activeColor={activeColor}
+            inactiveBg={inactiveBg}
+            inactiveText={inactiveText}
+            inactiveBorder={inactiveBorder}
+          />
+        )}
+        <Pressable
+          testID="period-toggle"
+          accessibilityRole="button"
+          accessibilityLabel={`Kỳ đang chọn ${periodBadge}. Bấm để ${expanded ? "thu gọn" : "đổi năm tháng"}`}
+          accessibilityState={{ expanded }}
+          onPress={() => setExpanded((v) => !v)}
           style={[
             styles.periodBadge,
             liquid
-              ? { color: "#FACC15", backgroundColor: "rgba(250,204,21,0.16)", borderColor: "rgba(250,204,21,0.42)" }
-              : { color: colors.primary, backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder },
+              ? { backgroundColor: "rgba(250,204,21,0.16)", borderColor: "rgba(250,204,21,0.42)", flexShrink: 0, marginTop: 8 }
+              : { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder, flexShrink: 0 },
           ]}
         >
-          {periodBadge}
-        </Text>
-        {liquid ? <WeekModeRow variant="liquid" compact /> : null}
+          <Text
+            numberOfLines={1}
+            style={[styles.periodBadgeText, { color: liquid ? "#FACC15" : colors.primary }]}
+          >
+            {periodBadge} {expanded ? "▴" : "▾"}
+          </Text>
+        </Pressable>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+      {expanded ? (
+      <ScrollView ref={chipsRef} testID="period-chips" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {years.map((y) => {
           const active = period.year === y;
           return (
@@ -224,13 +265,14 @@ export function PeriodBar({
               onPress={() => changePeriod({ ...period, year: y })}
               style={[
                 styles.chip,
+                liquid && styles.chipLiquid,
                 {
                   backgroundColor: active ? activeBg : inactiveBgColor,
                   borderColor: active ? activeBorder : inactiveBorderColor,
                 },
               ]}
             >
-              <Text style={[styles.chipText, { color: active ? activeText : inactiveTextColor }]}>
+              <Text style={[styles.chipText, liquid && styles.chipTextLiquid, { color: active ? activeText : inactiveTextColor }]}>
                 Năm {y}
               </Text>
             </Pressable>
@@ -243,6 +285,7 @@ export function PeriodBar({
           onPress={() => changePeriod({ ...period, month: "all" })}
           style={[
             styles.chip,
+            liquid && styles.chipLiquid,
             {
               backgroundColor: period.month === "all" ? activeBg : inactiveBgColor,
               borderColor: period.month === "all" ? activeBorder : inactiveBorderColor,
@@ -252,6 +295,7 @@ export function PeriodBar({
           <Text
             style={[
               styles.chipText,
+              liquid && styles.chipTextLiquid,
               { color: period.month === "all" ? activeText : inactiveTextColor },
             ]}
           >
@@ -280,15 +324,7 @@ export function PeriodBar({
           );
         })}
       </ScrollView>
-      {liquid ? null : (
-        <WeekModeRow
-          variant={variant}
-          activeColor={activeColor}
-          inactiveBg={inactiveBg}
-          inactiveText={inactiveText}
-          inactiveBorder={inactiveBorder}
-        />
-      )}
+      ) : null}
     </View>
   );
 }
@@ -318,10 +354,11 @@ const styles = StyleSheet.create({
   // cac hang khac trong cung man.
   wrap: { marginVertical: 0, borderWidth: 1, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 7 },
   periodHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 5 },
-  liquidHeadRow: { marginBottom: 4 },
-  modeWrapCompact: { marginTop: 0, gap: 0 },
+  liquidHeadRow: { marginBottom: 6, alignItems: "flex-start" },
+  modeWrapCompact: { marginTop: 0, gap: 6, flex: 1, minWidth: 0 },
   periodEyebrow: { fontSize: 10, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.4 },
-  periodBadge: { fontSize: 10.5, fontWeight: "800", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1, overflow: "hidden" },
+  periodBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1, overflow: "hidden" },
+  periodBadgeText: { fontSize: 10.5, fontWeight: "800" },
   row: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2 },
   chip: {
     paddingHorizontal: 9,
@@ -330,6 +367,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   chipText: { fontSize: 11, fontWeight: "600" },
+  // Hàng năm/tháng/tuần gọn demo 5.0: chip thấp, không thẻ dày 2 hàng.
+  chipLiquid: { paddingHorizontal: 10, paddingVertical: 5 },
+  chipTextLiquid: { fontSize: 11, fontWeight: "700" },
   sep: { width: 1, height: 18, marginHorizontal: 4 },
   // Hàng toggle Tháng/Tuần (đợt v2.0).
   modeWrap: { marginTop: 6, gap: 5 },

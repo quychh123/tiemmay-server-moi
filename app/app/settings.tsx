@@ -11,8 +11,10 @@ import {
 import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
+import { WindowsShell } from "@/components/windows-main-tabs";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
+import { useIsPhoneFrame } from "@/components/phone-frame";
 import { useStore } from "@/lib/store-provider";
 import {
   computeCashbookSummary,
@@ -26,6 +28,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
+  const isPhone = useIsPhoneFrame();
   const {
     dataset,
     period,
@@ -48,17 +51,17 @@ export default function SettingsScreen() {
   // Đối chiếu chứa lời ròng/số dư nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
   return (
     <AdminOnlyGate>
+    <WindowsShell active={null} showPeriod={false}>
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
         <View style={styles.headerRow}>
           <Pressable
             onPress={() => router.back()}
-            style={[styles.backBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
-          >
+            style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.14)", backgroundColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.055)", ...(isPhone ? { borderRadius: 14 } : { width: 44, height: 44, borderRadius: 14 }) }]}>
             <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
           </Pressable>
-          <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1, fontSize: isWide ? 21 : 15 }]}>
+          <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1, fontSize: !isPhone ? 34 : isWide ? 21 : 22, letterSpacing: !isPhone ? -0.8 : 0, lineHeight: !isPhone ? 40 : undefined }]}>
             Đối chiếu số liệu
           </Text>
         </View>
@@ -70,8 +73,8 @@ export default function SettingsScreen() {
 
         {/* Bảng tự kiểm toán 5 bất biến toán học */}
         {audit ? (
-          <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+          <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.055)", borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.14)", ...(isPhone ? { borderRadius: 24, padding: 16 } : null) }]}>
+            <Text style={[styles.sectionTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
               Kiểm toán tự động lõi tính tiền mới
             </Text>
             {[
@@ -96,15 +99,17 @@ export default function SettingsScreen() {
                 detail: "Cùng 1 mã nguồn Expo React Native + Web responsive, cùng 1 lõi money-engine.ts",
               },
             ].map((row, idx) => (
-              <View key={idx} style={[styles.auditRow, { borderBottomColor: colors.border }]}>
-                <IconSymbol
-                  name={row.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}
-                  size={18}
-                  color={row.ok ? colors.success : colors.error}
-                />
+              <View key={idx} style={[styles.auditRow, { borderBottomColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.14)", ...(isPhone ? { paddingVertical: 11 } : null) }]}>
+                <View style={!isPhone ? { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: row.ok ? "rgba(74,222,128,0.12)" : "rgba(251,113,133,0.14)", borderWidth: 1, borderColor: row.ok ? "rgba(74,222,128,0.4)" : "rgba(251,113,133,0.45)" } : undefined}>
+                  <IconSymbol
+                    name={row.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}
+                    size={18}
+                    color={row.ok ? colors.success : colors.error}
+                  />
+                </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700" }}>{row.label}</Text>
-                  <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>{row.detail}</Text>
+                  <Text style={{ color: colors.foreground, fontSize: isPhone ? 13 : 14, fontWeight: "700" }}>{row.label}</Text>
+                  <Text style={{ color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)", fontSize: isPhone ? 12 : 12.5, marginTop: isPhone ? 2 : 4 }}>{row.detail}</Text>
                 </View>
               </View>
             ))}
@@ -112,17 +117,18 @@ export default function SettingsScreen() {
         ) : null}
       </ScrollView>
     </ScreenContainer>
+    </WindowsShell>
     </AdminOnlyGate>
   );
 }
 
 const styles = StyleSheet.create({
   container: { padding: 12, paddingBottom: 40, gap: 11 },
-  containerWide: { maxWidth: 960, width: "100%", alignSelf: "center", paddingHorizontal: 28 },
+  containerWide: { maxWidth: 1180, width: "100%", alignSelf: "center", paddingHorizontal: 28, paddingTop: 22, paddingBottom: 48, gap: 16 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 21, fontWeight: "800" },
-  panel: { borderWidth: 1, borderRadius: 14, padding: 15, gap: 12 },
+  panel: { borderWidth: 1, borderRadius: 22, padding: 22, gap: 12 },
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   sectionTitle: { fontSize: 15, fontWeight: "800" },
   textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },
@@ -130,5 +136,5 @@ const styles = StyleSheet.create({
   primaryBtn: { height: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 14 },
   primaryBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   outlineBtn: { height: 44, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  auditRow: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  auditRow: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
 });

@@ -67,6 +67,7 @@ export default function TabLayout() {
   // Liquid Glass toàn app Android (anh ra lệnh 23:05 14/12): nav pill
   // nổi lens vàng MỌI tab điện thoại; Windows rộng giữ sidebar Coban.
   const liquid = isPhone && !windowsAdmin;
+  const navSide = width <= 380 ? 10 : 14;
   const tabBarStyle = windowsAdmin
     ? { ...baseTabBarStyle, display: "none" as const }
     : windowsSales
@@ -91,32 +92,33 @@ export default function TabLayout() {
       : liquid
       ? {
           position: "absolute" as const,
-          left: 12,
-          right: 12,
-          bottom: insets.bottom + 8,
-          paddingTop: 5,
-          paddingBottom: 5,
-          height: 60,
-          borderRadius: 999,
-          backgroundColor: "rgba(47,55,66,0.92)",
+          left: navSide,
+          right: navSide,
+          bottom: insets.bottom + 12,
+          paddingTop: 7,
+          paddingBottom: 7,
+          paddingHorizontal: 7,
+          height: 72,
+          borderRadius: 27,
+          backgroundColor: "rgba(10,14,24,0.92)",
           borderTopWidth: 1,
           borderWidth: 1,
-          borderColor: "rgba(255,255,255,0.34)",
+          borderColor: "rgba(255,255,255,0.22)",
           shadowColor: "#000000",
-          shadowOffset: { width: 0, height: 14 },
-          shadowOpacity: 0.34,
-          shadowRadius: 24,
-          elevation: 12,
+          shadowOffset: { width: 0, height: 18 },
+          shadowOpacity: 0.48,
+          shadowRadius: 30,
+          elevation: 14,
         }
       : baseTabBarStyle;
 
   const navKeys = hideAdminTab ? ["sales", "repairs", "transactions"] : ["index", "sales", "repairs", "transactions", "inventory"];
   const navKey = pathname.includes("sales") ? "sales" : pathname.includes("repairs") ? "repairs" : pathname.includes("transactions") || pathname.includes("orders") || pathname.includes("cashbook") ? "transactions" : pathname.includes("inventory") ? "inventory" : "index";
   const navIndex = Math.max(0, navKeys.indexOf(navKey));
-  const navLensWidth = Math.max(0, (width - 24 - 6) / navKeys.length);
+  const navLensWidth = Math.max(0, (width - navSide * 2 - 14) / navKeys.length);
   const navLensX = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.spring(navLensX, { toValue: navIndex * navLensWidth, useNativeDriver: true, speed: 28, bounciness: 6 }).start();
+    Animated.spring(navLensX, { toValue: navIndex * navLensWidth, useNativeDriver: true, speed: 24, bounciness: 8 }).start();
   }, [navIndex, navLensWidth, navLensX]);
 
   return (
@@ -132,8 +134,8 @@ export default function TabLayout() {
         tabBarActiveTintColor: liquid || windowsSales ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
         tabBarActiveBackgroundColor: liquid || windowsSales ? "transparent" : colors.selectedBg,
-        tabBarItemStyle: { borderRadius: liquid || windowsSales ? 999 : 12, marginHorizontal: liquid || windowsSales ? 0 : 2 },
-        tabBarInactiveTintColor: liquid || windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
+        tabBarItemStyle: { borderRadius: liquid ? 21 : windowsSales ? 999 : 12, marginHorizontal: liquid || windowsSales ? 0 : 2 },
+        tabBarInactiveTintColor: liquid ? "#9AA7BB" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
         headerShown: false,
         // lazy: false — nạp sẵn cả 5 tab ngay khi vào app. Mặc định lazy
         // (chỉ mount tab khi bấm lần đầu) khiến lần bấm đầu phải tải chunk
@@ -144,7 +146,7 @@ export default function TabLayout() {
         lazy: false,
         tabBarButton: HapticTab,
         tabBarLabelStyle: {
-          fontSize: liquid ? 9.5 : windowsSales ? 10.5 : 11,
+          fontSize: liquid ? 10 : windowsSales ? 10.5 : 11,
           // lineHeight tường minh: thiếu nó nhãn nav pill bị cắt dọc
           // (đo thật h=8px, soi mắt chỉ thấy chấm dưới icon 15/12).
           lineHeight: liquid ? 12 : windowsSales ? 13 : 14,
@@ -167,7 +169,8 @@ export default function TabLayout() {
         name="sales"
         options={{
           title: "Bán nhanh",
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="cart.fill" color={color} />,
+          // Demo 5.0 icon tia sét; icon-symbol chưa có bolt (ngoài phạm vi file này) nên giữ cart.fill.
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="bolt.fill" color={color} />,
         }}
       />
       <Tabs.Screen
@@ -238,20 +241,20 @@ export default function TabLayout() {
             testID="glass-nav-lens"
             style={{
               position: "absolute",
-              left: 15,
-              bottom: insets.bottom + 13,
+              left: navSide + 7,
+              bottom: insets.bottom + 19,
               width: navLensWidth,
-              height: 50,
-              maxHeight: 50,
+              height: 58,
+              maxHeight: 58,
               overflow: "hidden",
-              borderRadius: 999,
-              backgroundColor: "rgba(250,204,21,0.20)",
+              borderRadius: 21,
+              backgroundColor: "rgba(245,197,24,0.34)",
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.50)",
+              borderColor: "rgba(255,223,107,0.34)",
               transform: [{ translateX: navLensX }],
             }}
           />
-          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 68 }}>
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 84 }}>
             <ScrollEdgeFade edge="bottom" />
           </View>
         </>

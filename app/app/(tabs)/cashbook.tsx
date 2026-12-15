@@ -63,11 +63,97 @@ export function shouldShowModesEqualNote(
   return period.month !== "all" && cashbookModeSummariesEqual(a, b);
 }
 
+// Demo Android 5.0 (15/12, anh chốt): màn phụ của Giao dịch đổi áo cùng
+// tông kính tối + vàng trên điện thoại/màn hẹp; Windows giữ Sáng Coban.
+const DEMO = {
+  gold: "#f5c518",
+  gold2: "#ffdf6b",
+  text: "#f8fafc",
+  muted: "#aeb8c8",
+  card: "rgba(255,255,255,0.09)",
+  line: "rgba(255,255,255,0.16)",
+  dark: "#1b1403",
+  green: "#6ee7b7",
+  red: "#fda4af",
+};
+
+// Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
+// (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
+// .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
+// vitreaColors trả base khi không wide, style *Wide chỉ gắn khi isWide.
+const VITREA = {
+  ink: "#f4f6f8",
+  muted: "rgba(235,240,245,0.62)",
+  card: "rgba(255,255,255,0.055)",
+  card2: "rgba(255,255,255,0.09)",
+  inset: "rgba(255,255,255,0.045)",
+  line: "rgba(255,255,255,0.14)",
+  lens: "rgba(255,255,255,0.15)",
+  blue: "#5aa9f5",
+  green: "#4ade80",
+  yellow: "#facc15",
+  red: "#fb7185",
+  dark: "#1b1403",
+} as const;
+function vitreaColors<T extends object>(base: T, wide: boolean): T {
+  if (!wide) return base;
+  return {
+    ...base,
+    primary: VITREA.blue,
+    background: VITREA.inset,
+    surface: VITREA.card,
+    surface2: VITREA.card2,
+    modalSurface: "rgba(23,26,31,0.96)",
+    foreground: VITREA.ink,
+    muted: VITREA.muted,
+    border: VITREA.line,
+    success: VITREA.green,
+    warning: VITREA.yellow,
+    error: VITREA.red,
+    info: VITREA.blue,
+    primarySoft: "rgba(124,196,255,0.16)",
+    selectedBg: VITREA.lens,
+    selectedBorder: "rgba(255,255,255,0.22)",
+    successSoft: "rgba(74,222,128,0.16)",
+    errorSoft: "rgba(251,113,133,0.16)",
+    warningSoft: "rgba(250,204,21,0.16)",
+    infoSoft: "rgba(124,196,255,0.16)",
+    glassRegular: VITREA.card2,
+    glassClear: VITREA.card,
+    glassProminent: VITREA.yellow,
+  } as T;
+}
+const AVATAR_TONES = {
+  green: { bg: "rgba(52,211,153,0.16)", fg: "#6ee7b7" },
+  red: { bg: "rgba(251,113,133,0.16)", fg: "#fda4af" },
+  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fdba74" },
+} as const;
+
+// Thanh Số dư quỹ gradient demo (gold -> green), vẽ đoạn nội suy thay
+// native module gradient (luật OTA 14/12).
+function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const from = [245, 197, 24];
+  const to = [110, 231, 183];
+  return (
+    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.13)", overflow: "hidden" }}>
+      <View style={{ width: `${clamped}%`, height, flexDirection: "row" }}>
+        {Array.from({ length: 16 }, (_, i) => {
+          const t = i / 15;
+          const c = from.map((v, k) => Math.round(v + (to[k] - v) * t));
+          return <View key={i} style={{ flex: 1, backgroundColor: `rgb(${c[0]},${c[1]},${c[2]})` }} />;
+        })}
+      </View>
+    </View>
+  );
+}
+
 export default function CashbookScreen() {
-  const colors = useColors();
+  const baseColors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
   const isPhone = useIsPhoneFrame();
+  const colors = vitreaColors(baseColors, isWide && !isPhone);
   const {
     dataset,
     period,
@@ -180,40 +266,81 @@ export default function CashbookScreen() {
     <AdminOnlyGate>
     <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
-      <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
-        <View style={styles.headerRow}>
+      <ScrollView
+        style={isWide && !isPhone ? styles.scrollWide : undefined}
+        contentContainerStyle={[
+          styles.container,
+          isWide && styles.containerWide,
+          isPhone && { paddingHorizontal: 16, paddingTop: 4 },
+        ]}
+      >
+        <View style={[styles.headerRow, isPhone && { alignItems: "flex-start", gap: 10 }]}>
           {!isPhone ? (
             <>
-              <Text style={[styles.pageTitle, { color: colors.foreground }]}>Sổ quỹ</Text>
+              <Text style={[styles.pageTitle, isWide && styles.pageTitleWide, { color: colors.foreground }]}>Sổ quỹ</Text>
               <CounterModeToggle />
             </>
           ) : (
-            <Text style={{ color: colors.foreground, fontSize: 13.5, fontWeight: "800", flex: 1 }}>Sổ quỹ thu / chi</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.demoEyebrow}>Giao dịch</Text>
+              <Text style={styles.demoH1}>Sổ quỹ thu / chi</Text>
+            </View>
           )}
           <Pressable
             onPress={() => { setCashDate(todayYmd()); setAddError(""); setAddOpen(true); }}
-            style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
+            style={[
+              styles.primaryBtn,
+              isWide && styles.primaryBtnWide,
+              isPhone
+                ? { backgroundColor: DEMO.gold, borderRadius: 14 }
+                : { backgroundColor: isWide ? VITREA.yellow : colors.primary },
+            ]}
           >
-            <IconSymbol name="plus" size={16} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>Ghi thu / chi</Text>
+            <IconSymbol name="plus" size={16} color={isPhone ? DEMO.dark : isWide ? VITREA.dark : "#FFFFFF"} />
+            <Text numberOfLines={1} style={[styles.primaryBtnText, (isPhone || isWide) && { color: DEMO.dark }]}>Ghi thu / chi</Text>
           </Pressable>
         </View>
 
         {!isPhone ? <PeriodBar /> : null}
 
         {/* Chuyển đổi 2 chế độ tháng: Tháng thu thật vs Tháng đơn gốc */}
-        <View style={[styles.modeBar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View
+          style={[
+            styles.modeBar,
+            isWide && styles.modeBarWide,
+            isPhone
+              ? { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line, borderRadius: 999 }
+              : { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           <Pressable
             onPress={() => setCashbookMode("collect")}
             style={[
               styles.modeBtn,
-              { backgroundColor: cashbookMode === "collect" ? colors.selectedBg : "transparent" },
+              (isPhone || isWide) && { borderRadius: 999 },
+              {
+                backgroundColor:
+                  cashbookMode === "collect"
+                    ? isPhone
+                      ? "rgba(255,255,255,0.22)"
+                      : colors.selectedBg
+                    : "transparent",
+              },
             ]}
           >
             <Text
               style={[
                 styles.modeBtnText,
-                { color: cashbookMode === "collect" ? colors.primary : colors.foreground },
+                {
+                  color:
+                    cashbookMode === "collect"
+                      ? isPhone
+                        ? DEMO.text
+                        : isWide ? "#FFFFFF" : colors.primary
+                      : isPhone
+                        ? DEMO.muted
+                        : colors.foreground,
+                },
               ]}
             >
               Theo ngày thu tiền thật
@@ -223,13 +350,30 @@ export default function CashbookScreen() {
             onPress={() => setCashbookMode("order")}
             style={[
               styles.modeBtn,
-              { backgroundColor: cashbookMode === "order" ? colors.selectedBg : "transparent" },
+              (isPhone || isWide) && { borderRadius: 999 },
+              {
+                backgroundColor:
+                  cashbookMode === "order"
+                    ? isPhone
+                      ? "rgba(255,255,255,0.22)"
+                      : colors.selectedBg
+                    : "transparent",
+              },
             ]}
           >
             <Text
               style={[
                 styles.modeBtnText,
-                { color: cashbookMode === "order" ? colors.primary : colors.foreground },
+                {
+                  color:
+                    cashbookMode === "order"
+                      ? isPhone
+                        ? DEMO.text
+                        : isWide ? "#FFFFFF" : colors.primary
+                      : isPhone
+                        ? DEMO.muted
+                        : colors.foreground,
+                },
               ]}
             >
               Theo ngày đơn / phiếu gốc
@@ -238,7 +382,7 @@ export default function CashbookScreen() {
         </View>
 
         {showModesEqualNote ? (
-          <Text testID="modes-equal-note" style={{ color: colors.muted, fontSize: 12 }}>
+          <Text testID="modes-equal-note" style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 12 }}>
             {MODES_EQUAL_NOTE}
           </Text>
         ) : null}
@@ -246,67 +390,98 @@ export default function CashbookScreen() {
         {summary ? (
           <>
             {/* Bảng tổng hợp 6 chỉ số khớp 100% */}
-            <View style={[styles.heroPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View
+              style={[
+                styles.heroPanel,
+                isWide && styles.heroPanelWide,
+                isPhone
+                  ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21 }
+                  : { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
               <View style={styles.heroRow}>
                 <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: colors.muted }]}>ĐẦU KỲ</Text>
-                  <Text style={[styles.heroVal, { color: colors.foreground }]}>{formatVnd(summary.openingBalance)}</Text>
+                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>ĐẦU KỲ</Text>
+                  <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.text : colors.foreground }]}>{formatVnd(summary.openingBalance)}</Text>
                 </View>
                 <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: colors.muted }]}>TỔNG THU</Text>
-                  <Text style={[styles.heroVal, { color: colors.success }]}>+{formatVnd(summary.thu)}</Text>
+                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>TỔNG THU</Text>
+                  <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.green : colors.success }]}>+{formatVnd(summary.thu)}</Text>
                 </View>
                 <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: colors.muted }]}>CHI TIỀN / CK</Text>
-                  <Text style={[styles.heroVal, { color: colors.error }]}>
+                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>CHI TIỀN / CK</Text>
+                  <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.red : colors.error }]}>
                     {summary.chiCash > 0 ? `−${formatVnd(summary.chiCash)}` : formatVnd(0)}
                   </Text>
                 </View>
               </View>
 
-              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <View style={[styles.divider, { backgroundColor: isPhone ? DEMO.line : colors.border }]} />
 
               <View style={styles.heroRow}>
                 <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: colors.muted }]}>CUỐI KỲ (THỰC KÉT)</Text>
-                  <Text style={[styles.heroVal, { color: colors.foreground }]}>{formatVnd(summary.endBalance)}</Text>
+                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>CUỐI KỲ (THỰC KÉT)</Text>
+                  <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.text : colors.foreground }]}>{formatVnd(summary.endBalance)}</Text>
                 </View>
                 {showCost ? (
                   <View style={styles.heroCell}>
-                    <Text style={[styles.heroLbl, { color: colors.muted }]}>VỐN HÀNG BÁN</Text>
-                    <Text style={[styles.heroVal, { color: colors.foreground }]}>{formatVnd(summary.vonBan)}</Text>
+                    <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>VỐN HÀNG BÁN</Text>
+                    <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.text : colors.foreground }]}>{formatVnd(summary.vonBan)}</Text>
                   </View>
                 ) : null}
                 {showCost ? (
                   <View style={styles.heroCell}>
-                    <Text style={[styles.heroLbl, { color: colors.muted }]}>LỜI RÒNG</Text>
-                    <Text style={[styles.heroVal, { color: summary.profitNet >= 0 ? colors.success : colors.error }]}>
+                    <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>LỜI RÒNG</Text>
+                    <Text
+                    style={[
+                      styles.heroVal, isWide && styles.heroValWide,
+                      {
+                        color:
+                          summary.profitNet >= 0
+                            ? isPhone
+                              ? DEMO.green
+                              : colors.success
+                            : isPhone
+                              ? DEMO.red
+                              : colors.error,
+                      },
+                    ]}
+                  >
                       {formatVnd(summary.profitNet)}
                     </Text>
                   </View>
                 ) : null}
               </View>
 
-              <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              <View style={[styles.divider, { backgroundColor: isPhone ? DEMO.line : colors.border }]} />
 
               <View style={styles.heroRow}>
                 <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: colors.muted }]}>THU TIỀN MẶT</Text>
-                  <Text style={[styles.heroVal, { color: colors.success }]}>+{formatVnd(summary.thuCash)}</Text>
+                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>THU TIỀN MẶT</Text>
+                  <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.green : colors.success }]}>+{formatVnd(summary.thuCash)}</Text>
                 </View>
                 <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: colors.muted }]}>THU CHUYỂN KHOẢN</Text>
-                  <Text style={[styles.heroVal, { color: colors.success }]}>+{formatVnd(summary.thuTransfer)}</Text>
+                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>THU CHUYỂN KHOẢN</Text>
+                  <Text style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.green : colors.success }]}>+{formatVnd(summary.thuTransfer)}</Text>
                 </View>
                 <View style={styles.heroCell}>
-                  <Text style={[styles.heroLbl, { color: colors.muted }]}>CHI TIỀN LẺ</Text>
-                  <Text testID="cashbook-chi-tien-le" style={[styles.heroVal, { color: colors.error }]}>
+                  <Text style={[styles.heroLbl, { color: isPhone ? DEMO.muted : colors.muted }]}>CHI TIỀN LẺ</Text>
+                  <Text testID="cashbook-chi-tien-le" style={[styles.heroVal, isWide && styles.heroValWide, { color: isPhone ? DEMO.red : colors.error }]}>
                     {summary.chiTienLe > 0 ? `−${formatVnd(summary.chiTienLe)}` : formatVnd(0)}
                   </Text>
                 </View>
               </View>
 
-              <Text style={[styles.formulaNote, { color: colors.muted }]}>
+              {isPhone ? (
+                <GradientBar
+                  pct={
+                    summary.openingBalance + summary.thu > 0
+                      ? (summary.endBalance / (summary.openingBalance + summary.thu)) * 100
+                      : 0
+                  }
+                />
+              ) : null}
+              <Text style={[styles.formulaNote, { color: isPhone ? DEMO.muted : colors.muted }]}>
                 {/* F2 (đợt doi-chieu 09/12): nhãn cũ "Nợ kỳ này" là SAI CHỮ —
                     debtTotal là TỔNG NỢ TOÀN THỜI GIAN (luật V7 07/12: nợ hiện
                     đủ mọi tháng, computeDebtSummary không lọc theo kỳ) nên
@@ -317,15 +492,23 @@ export default function CashbookScreen() {
             </View>
 
             {/* Danh sách dòng sổ quỹ */}
-            <View style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+            <View
+              style={[
+                styles.panel,
+                isWide && styles.panelWide,
+                isPhone
+                  ? { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0, padding: 0 }
+                  : { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.sectionTitle, { color: isPhone ? DEMO.text : colors.foreground }]}>
                 Chi tiết sổ cái ({summary.entries.length} dòng)
               </Text>
               {/* 10/12 (hien-lai-lan-thu-1012): "Lời" mỗi dòng = lãi của lần thu
                   đó (lần thu thật đầu ôm trọn vốn nên có thể âm) — không phải
                   lãi cuối đơn; lãi lũy kế cả đơn xem ở Đơn hàng. */}
               {showCost ? (
-                <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 8 }}>
+                <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 12, marginBottom: 8 }}>
                   Lời mỗi dòng = lãi của lần thu đó; lãi lũy kế cả đơn xem ở Đơn hàng.
                 </Text>
               ) : null}
@@ -343,15 +526,39 @@ export default function CashbookScreen() {
                       key={chip.key}
                       onPress={() => setTxFilter(chip.key)}
                       style={{
-                        paddingHorizontal: 11,
-                        paddingVertical: 6,
+                        paddingHorizontal: isPhone ? 13 : isWide ? 15 : 11,
+                        paddingVertical: isPhone ? 8 : isWide ? 8 : 6,
                         borderRadius: 999,
                         borderWidth: 1,
-                        borderColor: active ? colors.selectedBorder : colors.border,
-                        backgroundColor: active ? colors.selectedBg : colors.surface,
+                        borderColor: isPhone
+                          ? active
+                            ? DEMO.gold
+                            : DEMO.line
+                          : active
+                            ? colors.selectedBorder
+                            : colors.border,
+                        backgroundColor: isPhone
+                          ? active
+                            ? DEMO.gold
+                            : "rgba(255,255,255,0.07)"
+                          : active
+                            ? colors.selectedBg
+                            : colors.surface,
                       }}
                     >
-                      <Text style={{ color: active ? colors.primary : colors.foreground, fontSize: 12, fontWeight: "700" }}>
+                      <Text
+                        style={{
+                          color: isPhone
+                            ? active
+                              ? DEMO.dark
+                              : DEMO.muted
+                            : active
+                              ? isWide ? "#FFFFFF" : colors.primary
+                              : colors.foreground,
+                          fontSize: isWide ? 13 : 12,
+                          fontWeight: "700",
+                        }}
+                      >
                         {chip.label}
                       </Text>
                     </Pressable>
@@ -359,7 +566,7 @@ export default function CashbookScreen() {
                 })}
               </View>
               {filteredEntries.length === 0 ? (
-                <Text style={{ color: colors.muted, fontSize: 13, paddingVertical: 14 }}>
+                <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 13, paddingVertical: 14 }}>
                   {txFilter === "all"
                     ? "Chưa có dòng thu/chi nào trong kỳ này."
                     : txFilter === "hoan"
@@ -369,15 +576,43 @@ export default function CashbookScreen() {
               ) : (
                 filteredEntries.map((entry) => {
                   const displayYmd = cashbookMode === "order" ? entry.originYmd : entry.collectYmd;
+                  const isRefund =
+                    entry.sourceType === "order_refund" || entry.sourceType === "ticket_refund";
+                  const tone = isRefund
+                    ? AVATAR_TONES.orange
+                    : entry.thu > 0
+                      ? AVATAR_TONES.green
+                      : AVATAR_TONES.red;
+                  const glyph = isRefund ? "↩" : entry.thu > 0 ? "↙" : "↗";
                   return (
                     <Pressable
                       key={entry.id}
                       onPress={() => setTxDetail(entry)}
-                      style={[styles.entryRow, { borderBottomColor: colors.border }]}
+                      style={[
+                        styles.entryRow,
+                        isWide && styles.entryRowWide,
+                        isPhone
+                          ? {
+                              backgroundColor: DEMO.card,
+                              borderWidth: 1,
+                              borderColor: DEMO.line,
+                              borderRadius: 21,
+                              padding: 14,
+                              marginBottom: 10,
+                            }
+                          : { borderBottomColor: colors.border },
+                      ]}
                     >
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <Text style={[styles.entryNote, { color: colors.foreground }]}>{entry.note}</Text>
-                        <Text style={[styles.entryMeta, { color: colors.muted }]}>
+                      {isPhone ? (
+                        <View style={[styles.demoAvatar, { backgroundColor: tone.bg }]}>
+                          <Text style={{ color: tone.fg, fontSize: 16, fontWeight: "900" }}>{glyph}</Text>
+                        </View>
+                      ) : null}
+                      <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+                        <Text style={[styles.entryNote, { color: isPhone ? DEMO.text : colors.foreground }]}>
+                          {entry.note}
+                        </Text>
+                        <Text style={[styles.entryMeta, { color: isPhone ? DEMO.muted : colors.muted }]}>
                           {formatDisplayDate(displayYmd)} ·{" "}
                           {entry.method === "chuyen_khoan" ? "Chuyển khoản" : "Tiền mặt"}
                           {entry.category ? ` · ${CASH_CATEGORY_LABELS[entry.category]}` : ""}
@@ -399,13 +634,17 @@ export default function CashbookScreen() {
                       </View>
                       <View style={styles.numsCol}>
                         {entry.thu > 0 ? (
-                          <Text style={[styles.amtText, { color: colors.success }]}>+{formatVnd(entry.thu)}</Text>
+                          <Text style={[styles.amtText, { color: isPhone ? DEMO.green : colors.success }]}>
+                            +{formatVnd(entry.thu)}
+                          </Text>
                         ) : null}
                         {entry.chi > 0 ? (
-                          <Text style={[styles.amtText, { color: colors.error }]}>−{formatVnd(entry.chi)}</Text>
+                          <Text style={[styles.amtText, { color: isPhone ? DEMO.red : colors.error }]}>
+                            −{formatVnd(entry.chi)}
+                          </Text>
                         ) : null}
                         {showCost ? (
-                          <Text style={[styles.subNum, { color: colors.muted }]}>
+                          <Text style={[styles.subNum, { color: isPhone ? DEMO.muted : colors.muted }]}>
                             Gốc: {entry.cost === null ? "—" : formatVnd(entry.cost)} · Lời:{" "}
                             {entry.profit === null ? "—" : formatVnd(entry.profit)}
                           </Text>
@@ -414,9 +653,14 @@ export default function CashbookScreen() {
                       {entry.deletable && entry.cashEntryId ? (
                         <Pressable
                           onPress={() => setDeleteId(entry.cashEntryId!)}
-                          style={[styles.delBtn, { borderColor: colors.border }]}
+                          style={[
+                            styles.delBtn,
+                            isPhone
+                              ? { borderColor: DEMO.line, backgroundColor: AVATAR_TONES.red.bg, borderRadius: 12 }
+                              : { borderColor: colors.border },
+                          ]}
                         >
-                          <IconSymbol name="trash.fill" size={16} color={colors.error} />
+                          <IconSymbol name="trash.fill" size={16} color={isPhone ? DEMO.red : colors.error} />
                         </Pressable>
                       ) : null}
                     </Pressable>
@@ -639,7 +883,21 @@ export default function CashbookScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 12, paddingBottom: 128, gap: 10 },
-  containerWide: { width: "100%", paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48 },
+  containerWide: { width: "100%", paddingHorizontal: 26, paddingTop: 18, paddingBottom: 48, gap: 16 },
+  // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
+  scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },
+  pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
+  chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
+  chipTextWide: { fontSize: 13, fontWeight: "700" },
+  searchBoxWide: { height: 48, borderRadius: 999, paddingHorizontal: 16 },
+  cardWide: { borderRadius: 22, padding: 20 },
+  badgeWide: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  primaryBtnWide: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, flexShrink: 0 },
+  modeBarWide: { borderRadius: 999, padding: 5 },
+  heroPanelWide: { borderRadius: 22, padding: 20 },
+  heroValWide: { fontSize: 22 },
+  panelWide: { borderRadius: 22, padding: 20 },
+  entryRowWide: { paddingVertical: 14 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   pageTitle: { fontSize: 22, fontWeight: "800" },
   primaryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10 },
@@ -673,4 +931,8 @@ const styles = StyleSheet.create({
   textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  // Demo Android 5.0 điện thoại (15/12).
+  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#ffdf6b", fontWeight: "800", textTransform: "uppercase" },
+  demoH1: { color: "#f8fafc", fontSize: 23, lineHeight: 27, letterSpacing: -0.6, fontWeight: "800", marginTop: 5 },
+  demoAvatar: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },
 });

@@ -257,6 +257,7 @@ export function GlassSegmented({
   testID,
   compact,
   style,
+  glassLens,
 }: {
   options: GlassSegmentOption[];
   value: string;
@@ -264,6 +265,8 @@ export function GlassSegmented({
   testID?: string;
   compact?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** Demo 5.0 kỳ Tháng/Tuần: lens kính sáng thay vàng đặc. */
+  glassLens?: boolean;
 }) {
   const colors = useColors();
   const liquid = colors.background === "transparent";
@@ -305,7 +308,7 @@ export function GlassSegmented({
             styles.segmentLens,
             {
               width: segmentWidth,
-              backgroundColor: liquid ? colors.glassProminent : colors.selectedBg,
+              backgroundColor: liquid ? (glassLens ? "rgba(255,255,255,0.24)" : colors.glassProminent) : colors.selectedBg,
               borderColor: liquid ? "rgba(255,255,255,0.55)" : colors.selectedBorder,
               transform: [{ translateX: lensX }],
             },
@@ -330,7 +333,7 @@ export function GlassSegmented({
                 {
                   color: active
                     ? liquid
-                      ? "#1C1917"
+                      ? (glassLens ? "#FFFFFF" : "#1C1917")
                       : colors.primary
                     : liquid
                       ? "#FFFFFF"
