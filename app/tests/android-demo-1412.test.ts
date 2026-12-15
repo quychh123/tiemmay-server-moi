@@ -27,7 +27,7 @@ describe("khung Android demo 14/12", () => {
     expect(layout).toContain('name="inventory"');
     expect(layout).toContain('title: "Kho hàng"');
     expect(layout).toContain("hideAdminTab");
-    expect(layout).toContain('tabBarActiveBackgroundColor: liquid ? "rgba(250,204,21,0.18)" : colors.selectedBg'); // Liquid Glass toàn app Android 23:05 14/12
+    expect(layout).toContain('testID="glass-nav-lens"'); // lens morphing SwiftUI 15/12
     // Kho là tab thật, không còn route stack trùng.
     expect(existsSync(new URL("../app/(tabs)/inventory.tsx", import.meta.url))).toBe(true);
     expect(existsSync(new URL("../app/inventory.tsx", import.meta.url))).toBe(false);
@@ -59,8 +59,8 @@ describe("khung Android demo 14/12", () => {
   it("Giao dịch điện thoại: segment số đếm + KPI + lọc thu, Sổ quỹ ADMIN", () => {
     const tx = read("app/(tabs)/transactions.tsx");
     expect(tx).toContain("transactions-seg-cashbook");
-    expect(tx).toContain("Đơn hàng ({hub?.orderCount ?? 0})");
-    expect(tx).toContain("Sổ quỹ ({hub?.cashCount ?? 0})");
+    expect(tx).toContain("Đơn hàng (${hub?.orderCount ?? 0})");
+    expect(tx).toContain("Sổ quỹ (${hub?.cashCount ?? 0})");
     expect(tx).toContain("transactions-pay-");
     expect(tx).toContain("phone={!isWindows}");
   });

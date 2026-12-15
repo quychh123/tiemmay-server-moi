@@ -38,6 +38,12 @@ const cobalt = {
   errorSoft: "rgba(220, 38, 38, 0.11)",
   warningSoft: "rgba(180, 83, 9, 0.12)",
   infoSoft: "rgba(3, 105, 161, 0.11)",
+  glassRegular: "#FFFFFF",
+  glassClear: "rgba(255,255,255,0.72)",
+  glassIdentity: "#FFFFFF",
+  glassProminent: "#1D4ED8",
+  glassBorderDark: "#CBD5E1",
+  glassSpecular: "rgba(255,255,255,0.65)",
 };
 
 // Liquid Glass toàn app Android/màn hẹp (anh ra lệnh 23:05 14/12/2026:
@@ -65,6 +71,14 @@ const liquid = {
   errorSoft: "rgba(253,164,175,0.18)",
   warningSoft: "rgba(250,204,21,0.18)",
   infoSoft: "rgba(147,197,253,0.18)",
+  // SwiftUI Liquid Glass 15/12: Regular đặc cho chữ/số/form, Clear trong
+  // cho header/nav/nút nổi, Identity giữ nội dung đặc (QR), Prominent vàng.
+  glassRegular: "rgba(47,55,66,0.88)",
+  glassClear: "rgba(255,255,255,0.13)",
+  glassIdentity: "#FFFFFF",
+  glassProminent: "rgba(250,204,21,0.92)",
+  glassBorderDark: "rgba(0,0,0,0.42)",
+  glassSpecular: "rgba(255,255,255,0.78)",
 };
 
 const themeColors = {
@@ -87,6 +101,12 @@ const themeColors = {
   errorSoft: { light: cobalt.errorSoft, dark: liquid.errorSoft },
   warningSoft: { light: cobalt.warningSoft, dark: liquid.warningSoft },
   infoSoft: { light: cobalt.infoSoft, dark: liquid.infoSoft },
+  glassRegular: { light: cobalt.glassRegular, dark: liquid.glassRegular },
+  glassClear: { light: cobalt.glassClear, dark: liquid.glassClear },
+  glassIdentity: { light: cobalt.glassIdentity, dark: liquid.glassIdentity },
+  glassProminent: { light: cobalt.glassProminent, dark: liquid.glassProminent },
+  glassBorderDark: { light: cobalt.glassBorderDark, dark: liquid.glassBorderDark },
+  glassSpecular: { light: cobalt.glassSpecular, dark: liquid.glassSpecular },
 };
 
 module.exports = { themeColors };

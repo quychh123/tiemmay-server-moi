@@ -24,7 +24,8 @@
  * shared (ticketMachineTotals / ticketMachinesGrandTotals) như parent.
  */
 import React, { useMemo, type MutableRefObject } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 import { MoneyInput } from "@/components/money-input";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import type { ThemeColorPalette } from "@/constants/theme";

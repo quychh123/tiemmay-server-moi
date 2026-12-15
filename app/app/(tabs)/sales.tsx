@@ -1,11 +1,11 @@
 import { useRouter } from "expo-router";
+import { GlassMaterialize, GlassPressable as Pressable, GlassSegmented } from "@/components/liquid-glass";
 import { useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -1511,26 +1511,17 @@ export default function SalesScreen() {
             </Pressable>
           ) : null}
         </View>
-        <View style={styles.mobileTabs}>
-          {MOBILE_SALES_TABS.map((tab) => {
-            const active = mobileTab === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                testID={`mobile-sales-tab-${tab.key}`}
-                onPress={() => selectMobileTab(tab.key)}
-                style={[styles.mobileTab, active && styles.mobileTabActive]}
-              >
-                <Text style={[styles.mobileTabLabel, active && styles.mobileTabLabelActive]}>
-                  {tab.label}
-                </Text>
-                <Text style={[styles.mobileTabCount, active && styles.mobileTabCountActive]}>
-                  {mobileCatalog.tabCounts[tab.key]}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <GlassSegmented
+          testID="mobile-sales-tabs-segmented"
+          value={mobileTab}
+          onChange={(key) => selectMobileTab(key as MobileSalesTab)}
+          options={MOBILE_SALES_TABS.map((tab) => ({
+            key: tab.key,
+            label: tab.label,
+            count: mobileCatalog.tabCounts[tab.key],
+            testID: `mobile-sales-tab-${tab.key}`,
+          }))}
+        />
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -1606,7 +1597,7 @@ export default function SalesScreen() {
         )}
       </ScrollView>
 
-      <View testID="mobile-cart-bar" style={[styles.mobileCartBar, { bottom: bottomInset + 76 }]}>
+      <GlassMaterialize key={`cart-${cartQtyCount}`} testID="mobile-cart-bar" style={[styles.mobileCartBar, { bottom: bottomInset + 76 }]}>
         <Pressable
           testID="mobile-cart-open"
           onPress={() => {
@@ -1641,6 +1632,7 @@ export default function SalesScreen() {
           </Text>
         </Pressable>
         <Pressable
+          glassVariant="prominent"
           testID="mobile-cart-view"
           onPress={() => {
             setCheckoutError("");
@@ -1653,7 +1645,7 @@ export default function SalesScreen() {
             <Text style={styles.mobileCartCountText}>{cartQtyCount}</Text>
           </View>
         </Pressable>
-      </View>
+      </GlassMaterialize>
     </View>
   );
 
@@ -1779,7 +1771,7 @@ export default function SalesScreen() {
           onPress={() => setCartSheetOpen(false)}
           style={styles.mobileSheetBackdrop}
         />
-        <View testID="mobile-cart-sheet" style={styles.mobileSheet}>
+        <GlassMaterialize testID="mobile-cart-sheet" style={styles.mobileSheet}>
           <View style={styles.mobileSheetHeader}>
             <Text style={styles.mobileSheetTitle}>
               Chi tiết đơn tạm tính ({cartQtyCount} món)
@@ -1838,6 +1830,7 @@ export default function SalesScreen() {
               <Text style={styles.mobileSheetFooterAmount}>{formatVnd(effectivePaid)}</Text>
             </View>
             <Pressable
+              glassVariant="prominent"
               testID="mobile-checkout"
               disabled={syncing}
               onPress={handleCheckout}
@@ -1851,7 +1844,7 @@ export default function SalesScreen() {
               </Text>
             </Pressable>
           </View>
-        </View>
+        </GlassMaterialize>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -1872,7 +1865,7 @@ export default function SalesScreen() {
           onPress={() => setServiceOpen(false)}
           style={styles.mobileSheetBackdrop}
         />
-        <View testID="mobile-service-sheet" style={styles.mobileSheet}>
+        <GlassMaterialize testID="mobile-service-sheet" style={styles.mobileSheet}>
           <View style={styles.mobileSheetHeader}>
             <Text style={styles.mobileSheetTitle}>Dịch vụ nhanh</Text>
             <Pressable
@@ -1889,7 +1882,7 @@ export default function SalesScreen() {
           >
             {serviceFormBlock}
           </ScrollView>
-        </View>
+        </GlassMaterialize>
       </KeyboardAvoidingView>
     </Modal>
   );

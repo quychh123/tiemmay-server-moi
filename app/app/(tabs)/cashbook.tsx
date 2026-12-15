@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import {
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,

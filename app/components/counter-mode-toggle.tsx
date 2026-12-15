@@ -1,5 +1,6 @@
 import React from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { StyleSheet, Text } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useCounterMode } from "@/lib/counter-mode";

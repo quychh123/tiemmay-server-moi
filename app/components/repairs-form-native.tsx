@@ -43,7 +43,8 @@
  *   Không đổi công thức tiền, thời điểm trừ kho, API/schema, luồng trả máy.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { MoneyInput } from "@/components/money-input";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import type { ThemeColorPalette } from "@/constants/theme";

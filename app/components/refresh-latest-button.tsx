@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Alert, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { Alert, Linking, Platform, StyleSheet, Text, View } from "react-native";
 import { ConfirmModal } from "@/components/confirm-modal";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { toVietnameseErrorMessage } from "@/lib/error-message";

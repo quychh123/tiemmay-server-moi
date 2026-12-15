@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ToastBanner } from "@/components/period-bar";
 import { useColors } from "@/hooks/use-colors";
 import { useShowCost } from "@/lib/counter-mode";

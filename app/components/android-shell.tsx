@@ -1,6 +1,7 @@
 import { usePathname, useRouter } from "expo-router";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";

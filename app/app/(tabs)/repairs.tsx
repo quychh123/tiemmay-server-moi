@@ -1,9 +1,9 @@
 import { useRouter } from "expo-router";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React, { useMemo, useRef, useState } from "react";
 import {
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,

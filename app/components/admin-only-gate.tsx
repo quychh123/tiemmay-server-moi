@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";

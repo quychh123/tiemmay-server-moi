@@ -1,5 +1,7 @@
 import { Tabs, usePathname } from "expo-router";
-import { Platform, useWindowDimensions, View } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { Animated, Platform, useWindowDimensions, View } from "react-native";
+import { ScrollEdgeFade } from "@/components/liquid-glass";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol } from "@/components/ui/icon-symbol";
@@ -84,6 +86,15 @@ export default function TabLayout() {
         }
       : baseTabBarStyle;
 
+  const navKeys = hideAdminTab ? ["sales", "repairs", "transactions"] : ["index", "sales", "repairs", "transactions", "inventory"];
+  const navKey = pathname.includes("sales") ? "sales" : pathname.includes("repairs") ? "repairs" : pathname.includes("transactions") || pathname.includes("orders") || pathname.includes("cashbook") ? "transactions" : pathname.includes("inventory") ? "inventory" : "index";
+  const navIndex = Math.max(0, navKeys.indexOf(navKey));
+  const navLensWidth = Math.max(0, (width - 24 - 6) / navKeys.length);
+  const navLensX = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(navLensX, { toValue: navIndex * navLensWidth, useNativeDriver: true, speed: 28, bounciness: 6 }).start();
+  }, [navIndex, navLensWidth, navLensX]);
+
   return (
       <WindowsShell active={shellActive} showPeriod={!pathname.includes("sales")}>
       <View style={{ flex: 1, minHeight: 0, backgroundColor: liquid ? "transparent" : undefined }}>
@@ -91,11 +102,12 @@ export default function TabLayout() {
       {/* Bán nhanh/POS không dùng kỳ dữ liệu: ẩn thẻ kỳ ở màn hẹp để catalog
           có thêm chiều cao như demo; state kỳ vẫn giữ trong store cho các màn khác. */}
       {pathname.includes("sales") ? null : <AndroidPeriodBar />}
+      {liquid ? <ScrollEdgeFade edge="top" /> : null}
       <Tabs
         screenOptions={{
         tabBarActiveTintColor: liquid ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
-        tabBarActiveBackgroundColor: liquid ? "rgba(250,204,21,0.18)" : colors.selectedBg,
+        tabBarActiveBackgroundColor: liquid ? "transparent" : colors.selectedBg,
         tabBarItemStyle: { borderRadius: liquid ? 999 : 12, marginHorizontal: liquid ? 0 : 2 },
         tabBarInactiveTintColor: liquid ? "rgba(255,255,255,0.72)" : colors.muted,
         headerShown: false,
@@ -192,6 +204,29 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
+      {liquid ? (
+        <>
+          <Animated.View
+            pointerEvents="none"
+            testID="glass-nav-lens"
+            style={{
+              position: "absolute",
+              left: 15,
+              bottom: insets.bottom + 13,
+              width: navLensWidth,
+              height: 50,
+              borderRadius: 999,
+              backgroundColor: "rgba(250,204,21,0.20)",
+              borderWidth: 1,
+              borderColor: "rgba(255,255,255,0.50)",
+              transform: [{ translateX: navLensX }],
+            }}
+          />
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom + 68 }}>
+            <ScrollEdgeFade edge="bottom" />
+          </View>
+        </>
+      ) : null}
       </View>
       </WindowsShell>
   );

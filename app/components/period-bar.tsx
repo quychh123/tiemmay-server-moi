@@ -1,5 +1,6 @@
 import React from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { GlassPressable as Pressable, GlassSegmented } from "@/components/liquid-glass";
+import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
@@ -77,37 +78,31 @@ export function WeekModeRow({
 
   return (
     <View style={[styles.modeWrap, compact && styles.modeWrapCompact]}>
-      <View style={styles.modeRow}>
-        <Pressable
-          onPress={toMonth}
-          style={[
-            styles.modeChip,
-            {
-              backgroundColor: !isWeek ? activeBg : inactiveBgColor,
-              borderColor: !isWeek ? activeBorder : inactiveBorderColor,
-            },
+      {liquid ? (
+        <GlassSegmented
+          compact
+          style={{ width: 118 }}
+          testID="period-mode-segmented"
+          value={isWeek ? "week" : "month"}
+          onChange={(key) => (key === "week" ? toWeek() : toMonth())}
+          options={[
+            { key: "month", label: "Tháng", testID: "period-mode-month" },
+            { key: "week", label: "Tuần", disabled: monthIsAll, testID: "period-mode-week" },
           ]}
-        >
+        />
+      ) : (
+      <View style={styles.modeRow}>
+        <Pressable onPress={toMonth} style={[styles.modeChip, { backgroundColor: !isWeek ? activeBg : inactiveBgColor, borderColor: !isWeek ? activeBorder : inactiveBorderColor }]}>
           <Text style={[styles.modeChipText, { color: !isWeek ? activeText : inactiveTextColor }]}>Tháng</Text>
         </Pressable>
-        <Pressable
-          onPress={toWeek}
-          disabled={monthIsAll}
-          style={[
-            styles.modeChip,
-            {
-              backgroundColor: isWeek ? activeBg : inactiveBgColor,
-              borderColor: isWeek ? activeBorder : inactiveBorderColor,
-              opacity: monthIsAll ? 0.45 : 1,
-            },
-          ]}
-        >
+        <Pressable onPress={toWeek} disabled={monthIsAll} style={[styles.modeChip, { backgroundColor: isWeek ? activeBg : inactiveBgColor, borderColor: isWeek ? activeBorder : inactiveBorderColor, opacity: monthIsAll ? 0.45 : 1 }]}>
           <Text style={[styles.modeChipText, { color: isWeek ? activeText : inactiveTextColor }]}>Tuần</Text>
         </Pressable>
+      </View>
+      )}
         {isWeek && !monthIsAll && !compact ? (
           <Text style={[styles.modeHint, { color: liquid ? "rgba(255,255,255,0.72)" : colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
         ) : null}
-      </View>
       {isWeek && !monthIsAll ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
           {weeks.map((w) => {

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { GlassPressable as Pressable, GlassSegmented } from "@/components/liquid-glass";
+import { Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
@@ -114,22 +115,15 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
   if (phone) {
     return (
       <>
-        <View style={[styles.seg, { backgroundColor: colors.surface2 }]}>
-          <View style={[styles.segBtn, styles.segBtnActive, { backgroundColor: colors.surface }]}>
-            <Text style={[styles.segText, { color: colors.primary }]}>
-              Đơn hàng ({hub?.orderCount ?? 0})
-            </Text>
-          </View>
-          {showCashbook ? (
-            <Pressable
-              testID="transactions-seg-cashbook"
-              onPress={() => router.push("/(tabs)/cashbook")}
-              style={styles.segBtn}
-            >
-              <Text style={[styles.segText, { color: colors.muted }]}>Sổ quỹ ({hub?.cashCount ?? 0})</Text>
-            </Pressable>
-          ) : null}
-        </View>
+        <GlassSegmented
+          testID="transactions-segmented"
+          value="orders"
+          onChange={(key) => { if (key === "cashbook") router.push("/(tabs)/cashbook"); }}
+          options={[
+            { key: "orders", label: `Đơn hàng (${hub?.orderCount ?? 0})`, testID: "transactions-seg-orders" },
+            ...(showCashbook ? [{ key: "cashbook", label: `Sổ quỹ (${hub?.cashCount ?? 0})`, testID: "transactions-seg-cashbook" }] : []),
+          ]}
+        />
 
         <View style={styles.kpiRowPhone}>
           {kpiCard("Tổng đơn", formatVnd(kpi.total), colors.foreground, "transactions-kpi-total")}

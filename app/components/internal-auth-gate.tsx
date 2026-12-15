@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { ActivityIndicator, AppState, Platform, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { trpc } from "@/lib/trpc";
 import { getServerEntries, useServerSelect, type ServerId } from "@/lib/server-select";

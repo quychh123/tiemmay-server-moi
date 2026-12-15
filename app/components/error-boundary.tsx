@@ -1,5 +1,6 @@
 import React, { type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { StyleSheet, Text, View } from "react-native";
 import { SchemeColors } from "@/constants/theme";
 
 interface ErrorBoundaryProps {

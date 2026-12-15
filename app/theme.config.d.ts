@@ -18,6 +18,12 @@ export const themeColors: {
   errorSoft: { light: string; dark: string };
   warningSoft: { light: string; dark: string };
   infoSoft: { light: string; dark: string };
+  glassRegular: { light: string; dark: string };
+  glassClear: { light: string; dark: string };
+  glassIdentity: { light: string; dark: string };
+  glassProminent: { light: string; dark: string };
+  glassBorderDark: { light: string; dark: string };
+  glassSpecular: { light: string; dark: string };
 };
 
 declare const themeConfig: {

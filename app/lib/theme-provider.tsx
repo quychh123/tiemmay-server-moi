@@ -2,11 +2,17 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { Appearance, Platform, useWindowDimensions, View } from "react-native";
 import { colorScheme as nativewindColorScheme, vars } from "nativewind";
 
-import { SchemeColors, type ColorScheme } from "@/constants/theme";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Colors, SchemeColors, type ColorScheme, type ThemeColorPalette } from "@/constants/theme";
 
+export type GlassDensity = "clear" | "regular";
+export const GLASS_DENSITY_KEY = "tiemmay-liquid-glass-density";
 type ThemeContextValue = {
   colorScheme: ColorScheme;
   setColorScheme: (scheme: ColorScheme) => void;
+  glassDensity: GlassDensity;
+  setGlassDensity: (density: GlassDensity) => void;
+  colors: ThemeColorPalette;
 };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -32,6 +38,33 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const phoneScheme: ColorScheme =
     Platform.OS === "web" && !hydrated ? "light" : Platform.OS !== "web" || width < 700 ? "dark" : "light";
   const colorScheme = override ?? phoneScheme;
+  // Kính trong/Kính đặc (SwiftUI Liquid Glass 15/12): mặc định "clear"
+  // đúng vẻ 2359; "regular" đặc hơn cho chữ dễ đọc. Lưu local bằng
+  // AsyncStorage sẵn có trong APK VC19, không native module mới.
+  const [glassDensity, setGlassDensityState] = useState<GlassDensity>("clear");
+  useEffect(() => {
+    AsyncStorage.getItem(GLASS_DENSITY_KEY)
+      .then((v) => { if (v === "regular" || v === "clear") setGlassDensityState(v); })
+      .catch(() => {});
+  }, []);
+  const setGlassDensity = useCallback((density: GlassDensity) => {
+    setGlassDensityState(density);
+    AsyncStorage.setItem(GLASS_DENSITY_KEY, density).catch(() => {});
+  }, []);
+  const colors = useMemo<ThemeColorPalette>(() => {
+    const base = Colors[colorScheme];
+    if (colorScheme !== "dark" || glassDensity === "clear") return base;
+    return {
+      ...base,
+      surface: "rgba(255,255,255,0.22)",
+      surface2: "rgba(255,255,255,0.16)",
+      modalSurface: "rgba(47,55,66,0.985)",
+      glassClear: "rgba(255,255,255,0.22)",
+      glassRegular: "rgba(47,55,66,0.94)",
+      border: "rgba(255,255,255,0.38)",
+      muted: "rgba(255,255,255,0.82)",
+    };
+  }, [colorScheme, glassDensity]);
 
   const applyScheme = useCallback((scheme: ColorScheme) => {
     nativewindColorScheme.set(scheme);
@@ -65,33 +98,36 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const themeVariables = useMemo(
     () =>
       vars({
-        "color-primary": SchemeColors[colorScheme].primary,
-        "color-background": SchemeColors[colorScheme].background,
-        "color-surface": SchemeColors[colorScheme].surface,
-        "color-surface2": SchemeColors[colorScheme].surface2,
-        "color-modalSurface": SchemeColors[colorScheme].modalSurface,
-        "color-foreground": SchemeColors[colorScheme].foreground,
-        "color-muted": SchemeColors[colorScheme].muted,
-        "color-border": SchemeColors[colorScheme].border,
-        "color-success": SchemeColors[colorScheme].success,
-        "color-warning": SchemeColors[colorScheme].warning,
-        "color-error": SchemeColors[colorScheme].error,
-        "color-info": SchemeColors[colorScheme].info,
-        "color-primarySoft": SchemeColors[colorScheme].primarySoft,
-        "color-successSoft": SchemeColors[colorScheme].successSoft,
-        "color-errorSoft": SchemeColors[colorScheme].errorSoft,
-        "color-warningSoft": SchemeColors[colorScheme].warningSoft,
-        "color-infoSoft": SchemeColors[colorScheme].infoSoft,
+        "color-primary": colors.primary,
+        "color-background": colors.background,
+        "color-surface": colors.surface,
+        "color-surface2": colors.surface2,
+        "color-modalSurface": colors.modalSurface,
+        "color-foreground": colors.foreground,
+        "color-muted": colors.muted,
+        "color-border": colors.border,
+        "color-success": colors.success,
+        "color-warning": colors.warning,
+        "color-error": colors.error,
+        "color-info": colors.info,
+        "color-primarySoft": colors.primarySoft,
+        "color-successSoft": colors.successSoft,
+        "color-errorSoft": colors.errorSoft,
+        "color-warningSoft": colors.warningSoft,
+        "color-infoSoft": colors.infoSoft,
       }),
-    [colorScheme],
+    [colors],
   );
 
   const value = useMemo(
     () => ({
       colorScheme,
       setColorScheme,
+      glassDensity,
+      setGlassDensity,
+      colors,
     }),
-    [colorScheme, setColorScheme],
+    [colorScheme, setColorScheme, glassDensity, setGlassDensity, colors],
   );
 
   return (
@@ -122,6 +158,9 @@ export function useThemeContext(): ThemeContextValue {
     throw new Error("useThemeContext must be used within ThemeProvider");
   }
   return ctx;
+}
+export function useThemeContextOptional() {
+  return useContext(ThemeContext);
 }
 
 // Backdrop trang trí bọc kín màn + overflow hidden (checker N1): đốm/vòng

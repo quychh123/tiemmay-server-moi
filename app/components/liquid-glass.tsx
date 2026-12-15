@@ -1,0 +1,387 @@
+import React, { useEffect, useRef, useState } from "react";
+import * as RN from "react-native";
+import type {
+  LayoutChangeEvent,
+  PressableProps,
+  StyleProp,
+  ViewStyle,
+} from "react-native";
+
+const Pressable: any = "Pressable" in RN ? (RN as any).Pressable : ViewFallback;
+const Text: any = "Text" in RN ? (RN as any).Text : ViewFallback;
+const View: any = "View" in RN ? (RN as any).View : ViewFallback;
+const StyleSheet: any = "StyleSheet" in RN ? (RN as any).StyleSheet : { create: (x: any) => x, flatten: (x: any) => (Array.isArray(x) ? Object.assign({}, ...x.filter(Boolean)) : x) };
+function ViewFallback(props: any) { return props.children ?? null; }
+// Test mock react-native không có Animated: fallback tĩnh để import không vỡ.
+const Animated: any = ("Animated" in RN ? (RN as any).Animated : undefined) ?? {
+  Value: class { constructor(_v: number) {} interpolate() { return 0; } },
+  View,
+  createAnimatedComponent: (c: any) => c,
+  spring: () => ({ start: (cb?: any) => cb?.() }),
+  timing: () => ({ start: (cb?: any) => cb?.() }),
+  parallel: (a: any[]) => ({ start: (cb?: any) => { a.forEach((x) => x.start?.()); cb?.(); } }),
+};
+import { useColors } from "@/hooks/use-colors";
+
+/**
+ * Liquid Glass kiểu SwiftUI giả lập bằng JS/RN sẵn có (anh chốt 15/12):
+ * Regular/Clear/Identity/Prominent, interactive press, union segmented
+ * lens trượt, materialize modal/sheet, scroll-edge fade. Không blur thật,
+ * không native module mới; Windows sáng Coban giữ hành vi Pressable cũ.
+ */
+export type GlassVariant = "regular" | "clear" | "identity" | "prominent";
+
+export function GlassPressable({
+  style,
+  children,
+  disabled,
+  onPressIn,
+  onPressOut,
+  glassVariant,
+  ...props
+}: PressableProps & { glassVariant?: GlassVariant }) {
+  const colors = useColors();
+  const liquid = colors.background === "transparent";
+  const scale = useRef(new Animated.Value(1)).current;
+  const shine = useRef(new Animated.Value(0)).current;
+  const [showShine, setShowShine] = useState(false);
+  const animate = (pressed: boolean) => {
+    if (!liquid || disabled) return;
+    if (pressed) setShowShine(true);
+    Animated.parallel([
+      Animated.spring(scale, {
+        toValue: pressed ? 0.965 : 1,
+        useNativeDriver: true,
+        speed: 42,
+        bounciness: pressed ? 0 : 7,
+      }),
+      Animated.timing(shine, {
+        toValue: pressed ? 1 : 0,
+        duration: pressed ? 90 : 180,
+        useNativeDriver: true,
+      }),
+    ]).start(() => { if (!pressed) setShowShine(false); });
+  };
+  // NO-GO V1 15/12: Animated wrapper quanh Pressable + style
+  // function làm mất flex/width của caller trên web (nút segmented thành
+  // flex 0 0 auto, nhãn dồn trái chồng chữ, lens lệch). Kiến trúc đúng:
+  // Pressable THƯỜNG ở ngoài giữ nguyên style layout caller (flex/width/
+  // align/padding/nền), Animated.View ở trong chỉ scale nội dung và copy
+  // hướng trục/căn/gap của caller để row card/chip/stepper không vỡ.
+  const baseStyle = typeof style === "function" ? (style as any)({ pressed: false }) : style;
+  const flat = StyleSheet.flatten(baseStyle) ?? {};
+  const prominent =
+    liquid &&
+    (glassVariant === "prominent" ||
+      flat.backgroundColor === colors.primary ||
+      flat.backgroundColor === "#0F766E");
+  const outerStyle = (state: any) => {
+    const base = typeof style === "function" ? (style as any)(state) : style;
+    return [
+      base,
+      liquid
+        ? {
+            shadowColor: "#000000",
+            shadowOffset: { width: 0, height: prominent ? 8 : 4 },
+            shadowOpacity: prominent ? 0.32 : 0.18,
+            shadowRadius: prominent ? 16 : 10,
+            elevation: prominent ? 7 : 3,
+            ...(prominent
+              ? {
+                  backgroundColor: "rgba(250,204,21,0.30)",
+                  borderColor: "rgba(255,255,255,0.55)",
+                  borderWidth: 1,
+                }
+              : null),
+            ...(disabled ? { opacity: 0.45 } : null),
+          }
+        : null,
+    ];
+  };
+  return (
+    <Pressable
+      {...props}
+      disabled={disabled}
+      onPressIn={(e: any) => {
+        animate(true);
+        onPressIn?.(e);
+      }}
+      onPressOut={(e: any) => {
+        animate(false);
+        onPressOut?.(e);
+      }}
+      style={outerStyle}
+    >
+      {(state: any) => (
+        <>
+          <Animated.View
+            testID="glass-press-inner"
+            style={{
+              flexGrow: 1,
+              alignSelf: "stretch",
+              flexDirection: flat.flexDirection,
+              alignItems: flat.alignItems,
+              justifyContent: flat.justifyContent,
+              gap: flat.gap,
+              flexWrap: flat.flexWrap,
+              transform: liquid ? [{ scale }] : undefined,
+            }}
+          >
+            {typeof children === "function" ? children(state) : children}
+          </Animated.View>
+          {liquid && showShine ? (
+            <Animated.View
+              pointerEvents="none"
+              testID="glass-specular"
+              style={[
+                styles.specular,
+                {
+                  backgroundColor: colors.glassSpecular,
+                  opacity: shine.interpolate({ inputRange: [0, 1], outputRange: [0.16, 0.55] }),
+                  transform: [
+                    {
+                      translateX: shine.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [-18, 18],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            />
+          ) : null}
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+export function GlassMaterialize({
+  children,
+  style,
+  testID,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}) {
+  const progress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(progress, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 24,
+      bounciness: 4,
+    }).start();
+  }, [progress]);
+  return (
+    <Animated.View
+      testID={testID}
+      style={[
+        style,
+        {
+          opacity: progress,
+          transform: [
+            {
+              scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }),
+            },
+            {
+              translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }),
+            },
+          ],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+export type GlassSegmentOption = {
+  key: string;
+  label: string;
+  count?: number;
+  disabled?: boolean;
+  testID?: string;
+};
+
+/** Union segmented: một mảnh kính chung, lens vàng trượt/biến hình. */
+export function GlassSegmented({
+  options,
+  value,
+  onChange,
+  testID,
+  compact,
+  style,
+}: {
+  options: GlassSegmentOption[];
+  value: string;
+  onChange: (key: string) => void;
+  testID?: string;
+  compact?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const colors = useColors();
+  const liquid = colors.background === "transparent";
+  const [width, setWidth] = useState(0);
+  const index = Math.max(
+    0,
+    options.findIndex((o) => o.key === value),
+  );
+  const lensX = useRef(new Animated.Value(0)).current;
+  const segmentWidth = width > 0 ? (width - 6) / Math.max(options.length, 1) : 0;
+  useEffect(() => {
+    Animated.spring(lensX, {
+      toValue: index * segmentWidth,
+      useNativeDriver: true,
+      speed: 30,
+      bounciness: 5,
+    }).start();
+  }, [index, segmentWidth, lensX]);
+  const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
+  return (
+    <View
+      testID={testID}
+      onLayout={onLayout}
+      style={[
+        styles.segmented,
+        style,
+        {
+          backgroundColor: liquid ? colors.glassClear : colors.surface2,
+          borderColor: liquid ? "rgba(255,255,255,0.34)" : colors.border,
+          minHeight: compact ? 30 : 40,
+        },
+      ]}
+    >
+      {segmentWidth > 0 ? (
+        <Animated.View
+          pointerEvents="none"
+          testID="glass-segment-lens"
+          style={[
+            styles.segmentLens,
+            {
+              width: segmentWidth,
+              backgroundColor: liquid ? colors.glassProminent : colors.selectedBg,
+              borderColor: liquid ? "rgba(255,255,255,0.55)" : colors.selectedBorder,
+              transform: [{ translateX: lensX }],
+            },
+          ]}
+        />
+      ) : null}
+      {options.map((option) => {
+        const active = option.key === value;
+        return (
+          <GlassPressable
+            key={option.key}
+            testID={option.testID}
+            disabled={option.disabled}
+            onPress={() => onChange(option.key)}
+            style={styles.segmentButton}
+          >
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.segmentLabel,
+                compact && styles.segmentLabelCompact,
+                {
+                  color: active
+                    ? liquid
+                      ? "#1C1917"
+                      : colors.primary
+                    : liquid
+                      ? "#FFFFFF"
+                      : colors.muted,
+                },
+              ]}
+            >
+              {option.label}
+            </Text>
+            {option.count !== undefined ? (
+              <Text
+                style={[
+                  styles.segmentCount,
+                  { color: active && liquid ? "#44403C" : liquid ? "rgba(255,255,255,0.72)" : colors.muted },
+                ]}
+              >
+                {option.count}
+              </Text>
+            ) : null}
+          </GlassPressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Mép cuộn mờ dần dưới header/kỳ hoặc trên nav/giỏ. */
+export function ScrollEdgeFade({ edge }: { edge: "top" | "bottom" }) {
+  const colors = useColors();
+  if (colors.background !== "transparent") return null;
+  const strips = [0.34, 0.22, 0.12, 0.05];
+  const ordered = edge === "top" ? strips : [...strips].reverse();
+  return (
+    <View
+      pointerEvents="none"
+      testID={`scroll-edge-${edge}`}
+      style={[styles.scrollEdge, edge === "top" ? styles.scrollEdgeTop : styles.scrollEdgeBottom]}
+    >
+      {ordered.map((alpha, i) => (
+        <View
+          key={i}
+          style={{ height: 5, backgroundColor: `rgba(47,55,66,${alpha})` }}
+        />
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  specular: {
+    position: "absolute",
+    top: 1,
+    left: 10,
+    right: 10,
+    height: 2,
+    borderRadius: 999,
+  },
+  segmented: {
+    flexDirection: "row",
+    borderWidth: 1,
+    borderRadius: 999,
+    padding: 3,
+    position: "relative",
+    overflow: "hidden",
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    elevation: 5,
+  },
+  segmentLens: {
+    position: "absolute",
+    top: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  segmentButton: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    zIndex: 1,
+  },
+  segmentLabel: { fontSize: 12, lineHeight: 15, fontWeight: "800" },
+  segmentLabelCompact: { fontSize: 11, lineHeight: 14 },
+  segmentCount: { fontSize: 10, lineHeight: 12, fontWeight: "700" },
+  scrollEdge: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    zIndex: 20,
+  },
+  scrollEdgeTop: { top: 0 },
+  scrollEdgeBottom: { bottom: 0 },
+});

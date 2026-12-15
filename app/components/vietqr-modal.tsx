@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { Image, Linking, Modal, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { copyText } from "@/lib/clipboard";

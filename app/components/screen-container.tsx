@@ -2,6 +2,7 @@ import { View, type ViewProps } from "react-native";
 import { SafeAreaView, useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/use-colors";
+import { ScrollEdgeFade } from "@/components/liquid-glass";
 import { cn } from "@/lib/utils";
 
 export interface ScreenContainerProps extends ViewProps {
@@ -68,7 +69,7 @@ export function ScreenContainer({
         className={cn("flex-1", safeAreaClassName)}
         style={style}
       >
-        <View className={cn("flex-1", className)}>{children}</View>
+        <View className={cn("flex-1", className)}>{children}<ScrollEdgeFade edge="top" /><ScrollEdgeFade edge="bottom" /></View>
       </SafeAreaView>
     </View>
   );

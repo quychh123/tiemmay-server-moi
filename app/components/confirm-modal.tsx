@@ -1,5 +1,6 @@
 import React from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liquid-glass";
+import { Modal, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 
 interface ConfirmModalProps {
@@ -34,7 +35,7 @@ export function ConfirmModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.backdrop}>
-        <View style={[styles.card, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+        <GlassMaterialize style={[styles.card, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
           <Text style={[styles.title, { color: colors.foreground }]}>{title}</Text>
           <Text style={[styles.message, { color: colors.muted }]}>{message}</Text>
           <View style={styles.actions}>
@@ -55,6 +56,7 @@ export function ConfirmModal({
               </Pressable>
             )}
             <Pressable
+              glassVariant={destructive ? "regular" : "prominent"}
               disabled={busy}
               onPress={onConfirm}
               style={({ pressed }) => [
@@ -71,7 +73,7 @@ export function ConfirmModal({
               </Text>
             </Pressable>
           </View>
-        </View>
+        </GlassMaterialize>
       </View>
     </Modal>
   );

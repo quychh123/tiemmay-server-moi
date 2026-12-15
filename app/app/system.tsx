@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
+import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
 import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { useAuthSession } from "@/components/internal-auth-gate";
@@ -13,6 +14,9 @@ import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { WindowsShell } from "@/components/windows-main-tabs";
 import { useColors } from "@/hooks/use-colors";
+import { GlassSegmented } from "@/components/liquid-glass";
+import { useThemeContext } from "@/lib/theme-provider";
+import { useIsPhoneFrame } from "@/components/phone-frame";
 
 /**
  * Hệ thống (demo Android 14/12 + dọn sót cũ): hub dẫn vào Sao lưu mã hóa
@@ -24,6 +28,8 @@ import { useColors } from "@/hooks/use-colors";
  */
 export default function SystemScreen() {
   const colors = useColors();
+  const { glassDensity, setGlassDensity } = useThemeContext();
+  const isPhone = useIsPhoneFrame();
   const router = useRouter();
   const { isAdmin, roleLoaded } = useIsAdmin();
   const session = useAuthSession();
@@ -131,6 +137,22 @@ export default function SystemScreen() {
                   <Text style={[styles.cardSub, { color: colors.muted }]}>Ẩn vốn/lãi khi nhân viên xem máy</Text>
                 </View>
                 <CounterModeToggle />
+              </View>
+            ) : null}
+
+            {isPhone ? (
+              <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: "column", alignItems: "stretch" }]}>
+                <Text style={[styles.cardTitle, { color: colors.foreground }]}>Độ trong Liquid Glass</Text>
+                <Text style={[styles.cardSub, { color: colors.muted }]}>Kính trong như bản 2359 hoặc Kính đặc dễ đọc chữ hơn</Text>
+                <GlassSegmented
+                  testID="glass-density-segmented"
+                  value={glassDensity}
+                  onChange={(key) => setGlassDensity(key as "clear" | "regular")}
+                  options={[
+                    { key: "clear", label: "Kính trong", testID: "glass-density-clear" },
+                    { key: "regular", label: "Kính đặc", testID: "glass-density-regular" },
+                  ]}
+                />
               </View>
             ) : null}
 
