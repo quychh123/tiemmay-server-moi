@@ -68,6 +68,12 @@ export function GlassPressable({
   // Pressable THƯỜNG ở ngoài giữ nguyên style layout caller (flex/width/
   // align/padding/nền), Animated.View ở trong chỉ scale nội dung và copy
   // hướng trục/căn/gap của caller để row card/chip/stepper không vỡ.
+  // Máy thật 15/12 bản 0927: inner flexGrow:1 + alignSelf stretch khiến
+  // Yoga native trong ScrollView kéo nút/thẻ giãn hết chiều cao còn lại
+  // (nút "+ Nhập thêm" selectedBg thành cột vàng full màn, Kho trống).
+  // Web CSS không lộ vì flex-grow trong hộp auto-height không có free
+  // space. Inner tuyệt đối không flexGrow: rộng bằng content box ngoài,
+  // cao theo nội dung.
   const baseStyle = typeof style === "function" ? (style as any)({ pressed: false }) : style;
   const flat = StyleSheet.flatten(baseStyle) ?? {};
   const prominent =
@@ -117,8 +123,9 @@ export function GlassPressable({
           <Animated.View
             testID="glass-press-inner"
             style={{
-              flexGrow: 1,
-              alignSelf: "stretch",
+              width: "100%",
+              maxWidth: "100%",
+              flexShrink: 1,
               flexDirection: flat.flexDirection,
               alignItems: flat.alignItems,
               justifyContent: flat.justifyContent,
@@ -362,6 +369,8 @@ const styles = StyleSheet.create({
     top: 3,
     bottom: 3,
     left: 3,
+    maxHeight: "100%",
+    overflow: "hidden",
     borderRadius: 999,
     borderWidth: 1,
   },
@@ -380,6 +389,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
+    height: 20,
+    maxHeight: 20,
+    overflow: "hidden",
     zIndex: 20,
   },
   scrollEdgeTop: { top: 0 },

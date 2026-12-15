@@ -215,6 +215,8 @@ export default function TabLayout() {
               bottom: insets.bottom + 13,
               width: navLensWidth,
               height: 50,
+              maxHeight: 50,
+              overflow: "hidden",
               borderRadius: 999,
               backgroundColor: "rgba(250,204,21,0.20)",
               borderWidth: 1,

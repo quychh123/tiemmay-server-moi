@@ -30,8 +30,11 @@ export function HapticTab(props: BottomTabBarButtonProps) {
       <Animated.View
         testID="glass-nav-press-inner"
         style={{
-          flexGrow: 1,
-          alignSelf: "stretch",
+          width: "100%",
+          height: "100%",
+          maxWidth: "100%",
+          maxHeight: "100%",
+          flexShrink: 1,
           alignItems: "center",
           justifyContent: "center",
           transform: [{ scale }],
