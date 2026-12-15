@@ -161,7 +161,9 @@ const NAV_ITEMS: Array<{ key: Exclude<WindowsShellActive, null>; label: string; 
 ];
 
 function systemReducedMotion() {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+  // Native Hermes có global `window` nhưng không có DOM/matchMedia;
+  // chỉ kiểm tra typeof window là chưa đủ (crash 1549 trên Xiaomi).
+  return Platform.OS === "web" && typeof window !== "undefined" && typeof window.matchMedia === "function"
     ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
     : false;
 }
@@ -238,7 +240,19 @@ export function WindowsShell({
   }, [active, activeIndex, enter]);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    // Effect chạy trước early-return native bên dưới. Hermes có global
+    // `window` nhưng window.addEventListener là undefined -> TypeError
+    // crash 1549. Cmd+K là tính năng web-only, guard đủ platform + hàm.
+    if (
+      Platform.OS !== "web" ||
+      typeof window === "undefined" ||
+      typeof window.addEventListener !== "function" ||
+      typeof window.removeEventListener !== "function" ||
+      typeof document === "undefined" ||
+      typeof document.querySelector !== "function"
+    ) {
+      return;
+    }
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
