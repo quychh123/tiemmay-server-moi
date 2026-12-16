@@ -1486,7 +1486,7 @@ export default function RepairsScreen() {
       </ScrollView>
 
       {/* Modal Tiếp nhận mới / Sửa phiếu tiếp nhận */}
-      <Modal visible={formOpen} transparent animationType="none" onRequestClose={closeForm}>
+      <Modal statusBarTranslucent navigationBarTranslucent visible={formOpen} transparent animationType="none" onRequestClose={closeForm}>
         <View style={styles.modalBackdrop}>
           {/* 13/12 fix cuộn §6: nhánh native tách khỏi nhánh web để footer
               (RepairsFormFooter) nằm NGOÀI ScrollView, cố định đáy màn hình
@@ -1601,7 +1601,7 @@ export default function RepairsScreen() {
       </Modal>
 
       {/* Modal Trả máy */}
-      <Modal visible={Boolean(returnTarget)} transparent animationType="none" onRequestClose={() => setReturnTarget(null)}>
+      <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(returnTarget)} transparent animationType="none" onRequestClose={() => setReturnTarget(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Trả máy · {returnTarget?.model}</Text>
@@ -1714,7 +1714,7 @@ export default function RepairsScreen() {
       </Modal>
 
       {/* Modal Thu nợ / Trả trước phiếu */}
-      <Modal visible={Boolean(payTarget)} transparent animationType="none" onRequestClose={() => setPayTarget(null)}>
+      <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(payTarget)} transparent animationType="none" onRequestClose={() => setPayTarget(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Thu tiền phiếu · {payTarget?.model}</Text>
@@ -1776,7 +1776,7 @@ export default function RepairsScreen() {
       </Modal>
 
       {/* Modal Hủy phiếu: phiếu còn đơn sống sẽ bị server chặn để tránh hoàn trùng. */}
-      <Modal visible={Boolean(cancelTarget)} transparent animationType="none" onRequestClose={() => setCancelTarget(null)}>
+      <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(cancelTarget)} transparent animationType="none" onRequestClose={() => setCancelTarget(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Hủy phiếu · {cancelTarget?.model}</Text>

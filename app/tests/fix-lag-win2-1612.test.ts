@@ -19,8 +19,12 @@ describe("Panel Windows đợt 2 16/12", () => {
     }
   });
 
-  it("panel ẩn khỏi tab bar + lazy mount lần đầu rồi giữ; panel ẩn freeze render", () => {
-    expect(LAYOUT).toContain("freezeOnBlur: true");
+  it("panel ẩn khỏi tab bar + lazy mount lần đầu rồi giữ; không freeze/detach gây ghost native", () => {
+    // Ghost trang vong 2 (16/12): freezeOnBlur:true la option chet o
+    // bottom-tabs ban nay (MaybeScreen hardcode false); panel giu bang
+    // lazy mount + native khong detach man khong active.
+    expect(LAYOUT).toContain("freezeOnBlur: false");
+    expect(LAYOUT).toContain('detachInactiveScreens={Platform.OS === "web"}');
     expect(LAYOUT.match(/lazy: true/g)?.length).toBe(5);
     expect(LAYOUT).toContain('pathname.includes("customers")');
     expect(LAYOUT).toContain('"khach"');

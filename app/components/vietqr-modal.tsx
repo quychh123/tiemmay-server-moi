@@ -79,7 +79,7 @@ export function VietQrModal({
   const shownContent = boaCode ?? content;
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+    <Modal statusBarTranslucent navigationBarTranslucent visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View style={[styles.backdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
         <View style={[styles.card, { backgroundColor: isPhone ? "rgba(255,255,255,0.96)" : colors.modalSurface, borderColor: isPhone ? "rgba(100,116,139,0.22)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
           {isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.35)" }} /> : null}

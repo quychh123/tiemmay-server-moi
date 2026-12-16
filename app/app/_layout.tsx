@@ -43,13 +43,16 @@ function NavigationThemeBridge({ phoneNav, hydrated }: { phoneNav: boolean; hydr
   const colors = theme?.colors;
   const winLight = theme?.winTheme === "light";
   const navTheme = phoneNav
-    ? { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: "transparent", card: "rgba(255,255,255,0.76)", text: "#172033", border: "rgba(100,116,139,0.18)", primary: "#3157d5" } }
+    ? { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: Platform.OS === "web" ? "transparent" : "#f7f9fc", card: "rgba(255,255,255,0.76)", text: "#172033", border: "rgba(100,116,139,0.18)", primary: "#3157d5" } }
     : hydrated && colors
       ? { ...(winLight ? DefaultTheme : DarkTheme), colors: { ...(winLight ? DefaultTheme.colors : DarkTheme.colors), background: "transparent", card: colors.modalSurface, text: colors.foreground, border: colors.border, primary: colors.primary } }
       : DefaultTheme;
   return (
     <NavigationThemeProvider value={navTheme}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }}>
+      {/* Ghost trang vong 2: native nen su dac o moi lop navigator de
+          frame gap attach/detach la mau su demo, khong trong/trang.
+          Web trong suot nhu cu (aurora phone + gradient Lumelle). */}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Platform.OS === "web" ? "transparent" : "#f7f9fc" } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="oauth/callback" />
       </Stack>
@@ -180,7 +183,10 @@ export default function RootLayout() {
               <NavigationThemeBridge phoneNav={phoneNav} hydrated={hydrated} />
             </InternalAuthGate>
             </CounterModeProvider>
-            <StatusBar style="auto" />
+            {/* Nen su trang demo: icon thanh trang thai luon toi tren
+                native, khong theo che do sang/toi cua may (auto co the
+                ra icon trang tren nen su). Web giu auto nhu cu. */}
+            <StatusBar style={Platform.OS === "web" ? "auto" : "dark"} />
           </StoreProvider>
         </QueryClientProvider>
       </trpc.Provider>

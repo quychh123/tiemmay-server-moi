@@ -35,7 +35,11 @@ export function ConfirmModal({
   const isPhone = useIsPhoneFrame();
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel}>
+    // statusBarTranslucent + navigationBarTranslucent o MOI Modal
+    // (ghost trang vong 2): dialog Android edge-to-edge, backdrop toi
+    // phu kin thanh he thong nhu overlay demo — thieu thi thanh trang
+    // thai/dieu huong loe trang khi mo sheet tren MIUI. Web bo qua.
+    <Modal statusBarTranslucent navigationBarTranslucent visible={visible} transparent animationType="none" onRequestClose={onCancel}>
       <View style={[styles.backdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
         <GlassMaterialize style={[styles.card, { backgroundColor: isPhone ? "rgba(255,255,255,0.96)" : colors.modalSurface, borderColor: isPhone ? "rgba(100,116,139,0.22)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
           {isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.35)", alignSelf: "center" }} /> : null}

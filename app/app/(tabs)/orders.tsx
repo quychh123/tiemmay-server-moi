@@ -1521,7 +1521,7 @@ export default function OrdersScreen() {
       </ScrollView>
 
       {/* Modal Thu thêm tiền */}
-      <Modal
+      <Modal statusBarTranslucent navigationBarTranslucent
         visible={Boolean(payOrder || payTicketRow)}
         transparent
         animationType="none"
@@ -1663,7 +1663,7 @@ export default function OrdersScreen() {
       </Modal>
 
       {/* Modal Hủy đơn */}
-      <Modal visible={Boolean(cancelTarget)} transparent animationType="none" onRequestClose={() => setCancelTarget(null)}>
+      <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(cancelTarget)} transparent animationType="none" onRequestClose={() => setCancelTarget(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>
@@ -1700,7 +1700,7 @@ export default function OrdersScreen() {
       </Modal>
 
       {/* Modal Hoàn tiền */}
-      <Modal visible={Boolean(refundTarget)} transparent animationType="none" onRequestClose={() => setRefundTarget(null)}>
+      <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(refundTarget)} transparent animationType="none" onRequestClose={() => setRefundTarget(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>
@@ -1752,7 +1752,7 @@ export default function OrdersScreen() {
       </Modal>
 
       {/* Modal Trả hàng 1 phần (v6, ADMIN, chỉ đơn sống) */}
-      <Modal visible={Boolean(returnTarget)} transparent animationType="none" onRequestClose={() => setReturnTarget(null)}>
+      <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(returnTarget)} transparent animationType="none" onRequestClose={() => setReturnTarget(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>
@@ -1891,7 +1891,7 @@ export default function OrdersScreen() {
       />
 
       {/* Modal Hóa đơn chỉ-đọc (đợt v2.0, demo): mã đầy đủ + chép mã đơn. */}
-      <Modal visible={invoiceRow !== null} transparent animationType="none" onRequestClose={() => setInvoiceRow(null)}>
+      <Modal statusBarTranslucent navigationBarTranslucent visible={invoiceRow !== null} transparent animationType="none" onRequestClose={() => setInvoiceRow(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Hóa đơn</Text>

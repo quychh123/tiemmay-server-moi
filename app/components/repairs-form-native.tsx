@@ -708,7 +708,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       {/* 13/12 fix cuộn §1: modal chọn linh kiện trong kho (bottom sheet 70%
           chiều cao màn hình, có tìm kiếm + cuộn riêng; form chính không xổ
           list dài). Chọn xong đóng modal → card "Đã chọn kho" + dòng compact. */}
-      <Modal visible={khoModalOpen} transparent animationType="slide" onRequestClose={() => setKhoModalOpen(false)}>
+      <Modal statusBarTranslucent navigationBarTranslucent visible={khoModalOpen} transparent animationType="slide" onRequestClose={() => setKhoModalOpen(false)}>
         <View style={nativeStyles.sheetBackdrop}>
           <View style={[nativeStyles.sheet, { backgroundColor: SHEET_BG, borderColor: "rgba(100,116,139,0.22)" }]}>
             <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(100,116,139,0.28)", alignSelf: "center" }} />

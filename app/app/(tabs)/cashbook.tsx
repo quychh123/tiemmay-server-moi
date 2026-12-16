@@ -716,7 +716,7 @@ export default function CashbookScreen() {
       </ScrollView>
 
       {/* Modal Ghi thu/chi tay */}
-      <Modal visible={addOpen} transparent animationType="none" onRequestClose={() => setAddOpen(false)}>
+      <Modal statusBarTranslucent navigationBarTranslucent visible={addOpen} transparent animationType="none" onRequestClose={() => setAddOpen(false)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Ghi phiếu thu / chi thủ công</Text>
@@ -847,7 +847,7 @@ export default function CashbookScreen() {
       />
 
       {/* Modal Chi tiết giao dịch (đợt v2.0, Giai đoạn 4): bấm 1 dòng sổ quỹ để xem + chép mã dòng. */}
-      <Modal visible={txDetail !== null} transparent animationType="none" onRequestClose={() => setTxDetail(null)}>
+      <Modal statusBarTranslucent navigationBarTranslucent visible={txDetail !== null} transparent animationType="none" onRequestClose={() => setTxDetail(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Chi tiết giao dịch</Text>
@@ -924,7 +924,7 @@ export default function CashbookScreen() {
           tính từ summary thật. Chỉ xem — không chốt/khóa kỳ, không tạo
           giao dịch. Chi tiết Thu tiền mặt/chuyển khoản, Chi tiền lẻ,
           Vốn hàng bán dọn từ thẻ chính xuống đây, không mất số nào. */}
-      <Modal
+      <Modal statusBarTranslucent navigationBarTranslucent
         visible={reconcileOpen && summary !== null}
         transparent
         animationType="none"
@@ -937,7 +937,7 @@ export default function CashbookScreen() {
               styles.modalCard,
               styles.reconcileCard,
               {
-                backgroundColor: isPhone ? "#141a26" : colors.modalSurface,
+                backgroundColor: isPhone ? "rgba(255,255,255,0.96)" : colors.modalSurface,
                 borderColor: isPhone ? DEMO.line : colors.border,
               },
             ]}
@@ -953,7 +953,7 @@ export default function CashbookScreen() {
                   const orange = isPhone ? AVATAR_TONES.orange.fg : colors.warning;
                   const badgeBg = isPhone ? DEMO.gold : colors.primary;
                   const badgeFg = isPhone ? DEMO.dark : "#FFFFFF";
-                  const rowBg = isPhone ? "rgba(255,255,255,0.05)" : colors.background;
+                  const rowBg = isPhone ? "rgba(100,116,139,0.08)" : colors.background;
                   const signed = (v: number) =>
                     v > 0 ? `+${formatVnd(v)}` : v < 0 ? `−${formatVnd(-v)}` : formatVnd(0);
                   const neg = (v: number) => (v > 0 ? `−${formatVnd(v)}` : formatVnd(0));

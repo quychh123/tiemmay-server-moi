@@ -247,6 +247,11 @@ export default function TabLayout() {
         testID="screen-enter"
         style={{
           flex: 1, minHeight: 0,
+          // Ghost trang vong 2 (16/12, 1737 tren Xiaomi): wrapper truot
+          // +-14px ma trong suot thi dai mep + frame gap attach/detach
+          // chi con nen su trong. Native nen dac mau su demo #f7f9fc
+          // (moc 42% gradient demo); web giu trong suot de aurora hien.
+          backgroundColor: Platform.OS === "web" ? "transparent" : "#f7f9fc",
           transform: [
             { translateX: screenEnter.interpolate({ inputRange: [0, 1], outputRange: [enterDir.current * DEMO_MOTION.screenShiftPx, 0] }) },
           ],
@@ -257,6 +262,14 @@ export default function TabLayout() {
         // ve panel truoc nhu stack cu; mac dinh firstRoute nhay thang
         // Dashboard bo qua He thong (do that probe Android 390 dot 2b).
         backBehavior="history"
+        // Ghost trang vong 2: bottom-tabs mac dinh detachInactiveScreens
+        // =true tren Android — man cu detach/man moi attach o 2
+        // transaction Fabric rieng, hierarchy moi re-raster nen co frame
+        // trong "trang trang" du opacity da 1 (web swap DOM nguyen tu
+        // nen probe khong thay). Native giu panel dung san gan san nhu
+        // demo (.panel visibility:hidden), chuyen tab chi doi display.
+        // Web giu mac dinh cu (Windows khong doi hanh vi).
+        detachInactiveScreens={Platform.OS === "web"}
         screenOptions={{
         tabBarActiveTintColor: liquid ? "#FFFFFF" : windowsSales ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
@@ -271,9 +284,15 @@ export default function TabLayout() {
         // Chunk các tab nhỏ (sales 26KB / orders 23KB / repairs 60KB) nên
         // nạp sẵn ở lúc đăng nhập là rẻ hơn lóe trắng mỗi lần đổi tab.
         lazy: false,
-        freezeOnBlur: true,
-        // Panel an dong bang render (react-native-screens): dataset/ky doi
-        // khong rerender ca 10 panel cung luc, quay lai tab moi cap nhat.
+        // freezeOnBlur:true truoc day la option chet (bottom-tabs ban nay
+        // hardcode freezeOnBlur:false trong MaybeScreen) — ghi ro false
+        // de ban sau khong freeze/unfreeze gay frame trang. Panel dung
+        // san + khong detach o tren moi la co che chong ghost native.
+        freezeOnBlur: false,
+        // Scene dac mau su demo tren native: man active che kin man xep
+        // duoi (khong detach) + frame gap nao cung la mau su demo, khong
+        // trang thuan/trong. Web trong suot nhu cu (aurora + Lumelle).
+        sceneStyle: Platform.OS === "web" ? undefined : { backgroundColor: "#f7f9fc" },
         tabBarButton: HapticTab,
         tabBarLabelStyle: {
           fontSize: liquid ? 10 : windowsSales ? 10.5 : 11,

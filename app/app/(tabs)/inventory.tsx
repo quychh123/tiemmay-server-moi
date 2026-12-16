@@ -792,7 +792,7 @@ export default function InventoryScreen() {
         )}
       </ScrollView>
 
-      <Modal visible={editorOpen} transparent animationType="none" onRequestClose={() => setEditorOpen(false)}>
+      <Modal statusBarTranslucent navigationBarTranslucent visible={editorOpen} transparent animationType="none" onRequestClose={() => setEditorOpen(false)}>
         <View style={[styles.modalBackdrop, phoneUi && styles.modalBackdrop50]}>
           <ScrollView contentContainerStyle={styles.modalScroll}>
             <View
@@ -800,7 +800,7 @@ export default function InventoryScreen() {
                 styles.modalCard,
                 phoneUi && styles.modalCard50,
                 {
-                  backgroundColor: phoneUi ? "rgba(24,31,46,0.96)" : colors.modalSurface,
+                  backgroundColor: phoneUi ? "rgba(255,255,255,0.96)" : colors.modalSurface,
                   borderColor: phoneUi ? DEMO50.line : colors.border,
                 },
               ]}
