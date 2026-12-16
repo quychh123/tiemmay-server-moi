@@ -588,7 +588,8 @@ export function filterStateForRole(state: StoreDataset, role: string | undefined
     ...state,
     products: state.products.map((p) => ({
       ...p,
-      cost: p.kind === "pin" || p.kind === "linh_kien" ? p.cost : 0,
+      // N6 16/12: von linh kien/pin chi ADMIN (bo ngoai le cu).
+      cost: 0,
       parts: (p.parts ?? []).map((x) => ({ name: x.name })),
     })),
     orders: state.orders.map((o) => ({
@@ -607,7 +608,10 @@ export function filterStateForRole(state: StoreDataset, role: string | undefined
       ...t,
       costTotal: 0,
       costBasisTotal: 0,
-      parts: (t.parts ?? []).map((x) => ({ ...x })),
+      parts: (t.parts ?? []).map((x) => ({ ...x, cost: 0 })),
+      ...(Array.isArray(t.machines)
+        ? { machines: t.machines.map((m) => ({ ...m, parts: (m.parts ?? []).map((x) => ({ ...x, cost: 0 })) })) }
+        : {}),
     })),
   };
 }
@@ -617,7 +621,7 @@ export function stripCostsFromProduct(product: Product, role: string | undefined
   if (role === "ADMIN") return product;
   return {
     ...product,
-    cost: product.kind === "pin" || product.kind === "linh_kien" ? product.cost : 0,
+    cost: 0,
     parts: (product.parts ?? []).map((x) => ({ name: x.name })),
   };
 }
@@ -646,7 +650,7 @@ export function stripCostsFromOrder<T extends { costBasisTotal?: number; items?:
 // Phiếu lẻ trả về từ addTicketPayment/createTicket/updateTicket/
 // updateTicketStatus — lọc cùng luật cũ viewTicket: GIỮ nguyên giá gốc +
 // giá thay từng linh kiện (form tự gõ), chỉ ẩn costTotal/costBasisTotal.
-export function stripCostsFromTicket<T extends { costTotal?: number; costBasisTotal?: number; parts?: Array<{ cost: number }> }>(
+export function stripCostsFromTicket<T extends { costTotal?: number; costBasisTotal?: number; parts?: Array<{ cost: number }>; machines?: Array<{ parts?: Array<{ cost: number }> }> }>(
   ticket: T,
   role: string | undefined | null,
 ): T {
@@ -655,8 +659,11 @@ export function stripCostsFromTicket<T extends { costTotal?: number; costBasisTo
     ...ticket,
     costTotal: 0,
     costBasisTotal: 0,
-    parts: (ticket.parts ?? []).map((p) => ({ ...p })),
-  };
+    parts: (ticket.parts ?? []).map((p) => ({ ...p, cost: 0 })),
+    ...(Array.isArray(ticket.machines)
+      ? { machines: ticket.machines.map((m) => ({ ...m, parts: (m.parts ?? []).map((p) => ({ ...p, cost: 0 })) })) }
+      : {}),
+  } as T;
 }
 
 // Xem trước sao lưu cho SALES (09/12, đợt preview-sales-0812, V-1 của đợt
@@ -2242,6 +2249,7 @@ export async function createRepairTicket(input: {
   date?: string;
   /** Đường phiếu nhiều máy (12/12): mảng máy thô; có machines thì bắt tên + model từng máy, gộp trường tổng hợp từ mọi máy. 13/12: SĐT khách KHÔNG bắt buộc nữa. */
   machines?: unknown;
+  actorRole?: string;
 }): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
   return withStoreLock(async () => {
     const state = structuredClone(await loadStoreState());
@@ -2274,6 +2282,16 @@ export async function createRepairTicket(input: {
         };
       });
 
+    if (input.actorRole !== "ADMIN") {
+      for (const part of parts) {
+        const prod = part.productId ? state.products.find((x) => x.id === part.productId) : undefined;
+        if (prod) part.cost = Math.max(0, toIntVnd(prod.cost));
+      }
+      if (machines) {
+        const costById = new Map(parts.map((p) => [p.id, p.cost]));
+        for (const m of machines) for (const p of m.parts) if (p.id && costById.has(p.id)) p.cost = costById.get(p.id) ?? p.cost;
+      }
+    }
     // Luật pin: tối đa 1 pin kho trên 1 phiếu
     const pinCount = parts.filter((p) => {
       if (!p.productId) return false;
@@ -2521,6 +2539,7 @@ export async function updateRepairTicket(input: {
   date?: string;
   /** Đường phiếu nhiều máy (12/12): mảng máy thô; có machines thì gộp linh kiện mọi máy thành parts phẳng, chạy chung luật kiểm bên dưới. */
   machines?: unknown;
+  actorRole?: string;
 }): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
   return withStoreLock(async () => {
     const state = structuredClone(await loadStoreState());
@@ -2572,10 +2591,17 @@ export async function updateRepairTicket(input: {
         .map((p) => {
           const isWarehouse = p.src === "kho" || (p.src !== "ngoai" && Boolean(p.productId));
           const productId = isWarehouse ? p.productId || null : null;
+          const existingPart = p.id ? ticket.parts.find((x) => x.id === p.id) : undefined;
+          const warehouseProduct = productId ? state.products.find((x) => x.id === productId) : undefined;
           return {
             id: p.id || makeId("tp"),
             name: String(p.name || "").trim(),
-            cost: Math.max(0, toIntVnd(p.cost)),
+            // N6: SALES khong nhan cost nen gui 0; giu cost cu / lay von kho phia server, khong xoa von that.
+            cost: input.actorRole !== "ADMIN" && existingPart
+              ? Math.max(0, toIntVnd(existingPart.cost))
+              : input.actorRole !== "ADMIN" && warehouseProduct
+                ? Math.max(0, toIntVnd(warehouseProduct.cost))
+                : Math.max(0, toIntVnd(p.cost)),
             sale: Math.max(0, toIntVnd(p.sale)),
             productId,
             src: productId ? "kho" : "ngoai",
@@ -2632,6 +2658,10 @@ export async function updateRepairTicket(input: {
       // parts/costTotal đã gộp qua input.parts ở block trên.
       const first = machines[0];
       const totals = ticketMachinesGrandTotals(machines);
+      if (input.actorRole !== "ADMIN") {
+        const costById = new Map(ticket.parts.map((p) => [p.id, p.cost]));
+        for (const m of machines) for (const p of m.parts) if (p.id && costById.has(p.id)) p.cost = costById.get(p.id) ?? p.cost;
+      }
       ticket.machines = machines;
       ticket.model = first.model;
       ticket.imei = first.imei;

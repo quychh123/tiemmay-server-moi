@@ -5,6 +5,7 @@ import { ScrollEdgeFade } from "@/components/liquid-glass";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { AndroidNavIcon } from "@/components/android-nav-icon";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { WindowsShell, type WindowsShellActive } from "@/components/windows-main-tabs";
@@ -55,23 +56,27 @@ export default function TabLayout() {
   // do that DOM 5.961 -> 55.163, shell 1 -> 22 sau 3 vong 7 tab, longtask
   // toi 3,3s (CPU throttle 4x) — dung lag may that du dot 1 da bo blur.
   const shellActive: WindowsShellActive =
-    pathname.includes("transactions") || pathname.includes("orders") || pathname.includes("cashbook")
-      ? "giaodich"
-      : pathname.includes("inventory")
-        ? "kho"
-        : pathname.includes("customers")
-          ? "khach"
-          : pathname.includes("repairs")
-            ? "suachua"
-            : pathname.includes("backup")
-              ? "saoluu"
-              : pathname.includes("accounts")
-                ? "taikhoan"
-                : pathname.includes("sales") ||
-                    pathname.includes("settings") ||
-                    pathname.includes("system")
-                  ? null
-                  : "dashboard";
+    pathname.includes("sales")
+      ? "banhang"
+      : pathname.includes("orders")
+        ? "donhang"
+        : pathname.includes("cashbook") || pathname.includes("transactions")
+          ? "soquy"
+          : pathname.includes("inventory")
+            ? "kho"
+            : pathname.includes("customers")
+              ? "khach"
+              : pathname.includes("repairs")
+                ? "suachua"
+                : pathname.includes("backup")
+                  ? "saoluu"
+                  : pathname.includes("accounts")
+                    ? "taikhoan"
+                    : pathname.includes("settings")
+                      ? "caidat"
+                      : pathname.includes("system")
+                        ? "hethong"
+                        : "dashboard";
   // Panel Khach/Sao luu/Tai khoan tren dien thoai truoc day la man stack:
   // khong thanh nav duoi, Sao luu/Tai khoan khong header/ky Android.
   // Giu nguyen hinh Android sau khi dua vao (tabs).
@@ -90,7 +95,7 @@ export default function TabLayout() {
   // nổi lens vàng MỌI tab điện thoại; Windows rộng giữ sidebar Coban.
   const liquid = isPhone && !windowsAdmin;
   const navSide = width <= 380 ? 10 : 14;
-  const tabBarStyle = windowsAdmin || panelRoute
+  const tabBarStyle = windowsAdmin || windowsSales || panelRoute
     ? { ...baseTabBarStyle, display: "none" as const }
     : windowsSales
       ? {
@@ -122,14 +127,13 @@ export default function TabLayout() {
           paddingHorizontal: 7,
           height: FLOATING_NAV_HEIGHT,
           borderRadius: 27,
-          backgroundColor: "rgba(10,14,24,0.92)",
-          borderTopWidth: 1,
-          borderWidth: 1,
-          borderColor: "rgba(255,255,255,0.22)",
-          shadowColor: "#000000",
-          shadowOffset: { width: 0, height: 18 },
-          shadowOpacity: 0.48,
-          shadowRadius: 30,
+          // Demo lens dac indigo nam GIUA nen pill va icon/chu: nen pill
+          // ve rieng duoi lens, tab bar trong suot tren cung de icon trang
+          // active hien tren lens (lens trong mo vang cu khong can lop).
+          backgroundColor: "transparent",
+          borderTopWidth: 0,
+          borderWidth: 0,
+          zIndex: 3,
           elevation: 14,
         }
       : baseTabBarStyle;
@@ -194,8 +198,54 @@ export default function TabLayout() {
       {panelNoChrome ? null : <AndroidHeader />}
       {/* Bán nhanh/POS không dùng kỳ dữ liệu: ẩn thẻ kỳ ở màn hẹp để catalog
           có thêm chiều cao như demo; state kỳ vẫn giữ trong store cho các màn khác. */}
-      {pathname.includes("sales") || panelNoChrome ? null : <AndroidPeriodBar />}
+      {/* N2: bo thanh ky toan cuc; seg ky gon trong Tong quan nhu demo. */}
       {liquid ? <ScrollEdgeFade edge="top" /> : null}
+      {liquid && !panelRoute ? (
+        <>
+          <View
+            pointerEvents="none"
+            testID="glass-nav-pill"
+            style={{
+              position: "absolute",
+              left: navSide,
+              right: navSide,
+              bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP,
+              height: FLOATING_NAV_HEIGHT,
+              maxHeight: FLOATING_NAV_HEIGHT,
+              borderRadius: 27,
+              backgroundColor: "rgba(255,255,255,0.78)",
+              borderWidth: 1,
+              borderColor: "rgba(255,255,255,0.82)",
+              shadowColor: "#334155",
+              shadowOffset: { width: 0, height: 18 },
+              shadowOpacity: 0.18,
+              shadowRadius: 30,
+              elevation: 12,
+            }}
+          />
+          <Animated.View
+            pointerEvents="none"
+            testID="glass-nav-lens"
+            style={{
+              position: "absolute",
+              left: navSide + 7,
+              bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP + 7,
+              width: navLensWidth,
+              height: 58,
+              maxHeight: 58,
+              overflow: "hidden",
+              borderRadius: 21,
+              backgroundColor: "#3157d5",
+              borderWidth: 1,
+              borderColor: "rgba(255,255,255,0.55)",
+              transform: [{ translateX: navLensX }],
+            }}
+          />
+          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: floatingNavTopOffset(insets.bottom) }}>
+            <ScrollEdgeFade edge="bottom" />
+          </View>
+        </>
+      ) : null}
       <Animated.View
         testID="screen-enter"
         style={{
@@ -212,11 +262,11 @@ export default function TabLayout() {
         // Dashboard bo qua He thong (do that probe Android 390 dot 2b).
         backBehavior="history"
         screenOptions={{
-        tabBarActiveTintColor: liquid || windowsSales ? "#FACC15" : colors.primary,
+        tabBarActiveTintColor: liquid ? "#FFFFFF" : windowsSales ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
         tabBarActiveBackgroundColor: liquid || windowsSales ? "transparent" : colors.selectedBg,
         tabBarItemStyle: { borderRadius: liquid ? 21 : windowsSales ? 999 : 12, marginHorizontal: liquid || windowsSales ? 0 : 2 },
-        tabBarInactiveTintColor: liquid ? "#9AA7BB" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
+        tabBarInactiveTintColor: liquid ? "rgba(55,65,85,0.64)" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
         headerShown: false,
         // lazy: false — nạp sẵn cả 5 tab ngay khi vào app. Mặc định lazy
         // (chỉ mount tab khi bấm lần đầu) khiến lần bấm đầu phải tải chunk
@@ -245,7 +295,7 @@ export default function TabLayout() {
         options={{
           href: hideAdminTab ? null : undefined,
           title: "Tổng quan",
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="house.fill" color={color} />,
+          tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="home" color={color as string} /> : <IconSymbol size={21} name="house.fill" color={color} />,
           tabBarStyle,
         }}
       />
@@ -254,21 +304,21 @@ export default function TabLayout() {
         options={{
           title: "Bán nhanh",
           // Demo 5.0 icon tia sét; icon-symbol chưa có bolt (ngoài phạm vi file này) nên giữ cart.fill.
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="bolt.fill" color={color} />,
+          tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="bolt" color={color as string} /> : <IconSymbol size={21} name="bolt.fill" color={color} />,
         }}
       />
       <Tabs.Screen
         name="repairs"
         options={{
           title: "Sửa chữa",
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="wrench.and.screwdriver.fill" color={color} />,
+          tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="repair" color={color as string} /> : <IconSymbol size={21} name="wrench.and.screwdriver.fill" color={color} />,
         }}
       />
       <Tabs.Screen
         name="transactions"
         options={{
           title: "Giao dịch",
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="doc.text.fill" color={color} />,
+          tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="swap" color={color as string} /> : <IconSymbol size={21} name="doc.text.fill" color={color} />,
         }}
       />
       <Tabs.Screen
@@ -281,7 +331,7 @@ export default function TabLayout() {
             ? { tabBarButton: () => null, tabBarItemStyle: { display: "none" as const } }
             : {}),
           title: "Kho hàng",
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="shippingbox.fill" color={color} />,
+          tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="box" color={color as string} /> : <IconSymbol size={21} name="shippingbox.fill" color={color} />,
         }}
       />
       <Tabs.Screen
@@ -373,31 +423,6 @@ export default function TabLayout() {
       />
     </Tabs>
       </Animated.View>
-      {liquid && !panelRoute ? (
-        <>
-          <Animated.View
-            pointerEvents="none"
-            testID="glass-nav-lens"
-            style={{
-              position: "absolute",
-              left: navSide + 7,
-              bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP + 7,
-              width: navLensWidth,
-              height: 58,
-              maxHeight: 58,
-              overflow: "hidden",
-              borderRadius: 21,
-              backgroundColor: "rgba(245,197,24,0.34)",
-              borderWidth: 1,
-              borderColor: "rgba(255,223,107,0.34)",
-              transform: [{ translateX: navLensX }],
-            }}
-          />
-          <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: floatingNavTopOffset(insets.bottom) }}>
-            <ScrollEdgeFade edge="bottom" />
-          </View>
-        </>
-      ) : null}
       </View>
       </WindowsShell>
   );

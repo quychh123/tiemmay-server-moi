@@ -13,12 +13,12 @@ import { useIsPhoneFrame } from "@/components/phone-frame";
 import { ConfirmModal } from "@/components/confirm-modal";
 import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
-import { PeriodBar, ToastBanner } from "@/components/period-bar";
-import { RefreshLatestButton } from "@/components/refresh-latest-button";
+import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { VietQrModal } from "@/components/vietqr-modal";
+import { LumelleHead, LumelleKpis } from "@/components/lumelle-ui";
 import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
@@ -237,77 +237,34 @@ export function countRowsByGroup(
 // Demo Android 5.0 (15/12, anh chốt): màn phụ của Giao dịch đổi áo cùng
 // tông kính tối + vàng trên điện thoại/màn hẹp; Windows giữ Sáng Coban.
 const DEMO = {
-  gold: "#f5c518",
-  gold2: "#ffdf6b",
-  text: "#f8fafc",
-  muted: "#aeb8c8",
-  card: "rgba(255,255,255,0.09)",
-  cardSoft: "rgba(255,255,255,0.055)",
-  line: "rgba(255,255,255,0.16)",
-  dark: "#1b1403",
-  green: "#6ee7b7",
-  red: "#fda4af",
+  gold: "#3157d5",
+  gold2: "#5b7fe8",
+  text: "#172033",
+  muted: "rgba(55,65,85,0.64)",
+  card: "rgba(255,255,255,0.62)",
+  cardSoft: "rgba(255,255,255,0.46)",
+  line: "rgba(100,116,139,0.18)",
+  dark: "#FFFFFF",
+  green: "#047857",
+  red: "#be123c",
 };
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
-// vitreaColors trả base khi không wide, style *Wide chỉ gắn khi isWide.
-const VITREA = {
-  ink: "#f4f6f8",
-  muted: "rgba(235,240,245,0.62)",
-  card: "rgba(255,255,255,0.055)",
-  card2: "rgba(255,255,255,0.09)",
-  inset: "rgba(255,255,255,0.045)",
-  line: "rgba(255,255,255,0.14)",
-  lens: "rgba(255,255,255,0.15)",
-  blue: "#5aa9f5",
-  green: "#4ade80",
-  yellow: "#facc15",
-  red: "#fb7185",
-  dark: "#1b1403",
-} as const;
-function vitreaColors<T extends object>(base: T, wide: boolean): T {
-  if (!wide) return base;
-  return {
-    ...base,
-    primary: VITREA.blue,
-    background: VITREA.inset,
-    surface: VITREA.card,
-    surface2: VITREA.card2,
-    modalSurface: "rgba(23,26,31,0.96)",
-    foreground: VITREA.ink,
-    muted: VITREA.muted,
-    border: VITREA.line,
-    success: VITREA.green,
-    warning: VITREA.yellow,
-    error: VITREA.red,
-    info: VITREA.blue,
-    primarySoft: "rgba(124,196,255,0.16)",
-    selectedBg: VITREA.lens,
-    selectedBorder: "rgba(255,255,255,0.22)",
-    successSoft: "rgba(74,222,128,0.16)",
-    errorSoft: "rgba(251,113,133,0.16)",
-    warningSoft: "rgba(250,204,21,0.16)",
-    infoSoft: "rgba(124,196,255,0.16)",
-    glassRegular: VITREA.card2,
-    glassClear: VITREA.card,
-    glassProminent: VITREA.yellow,
-  } as T;
-}
 const BADGE_TONES = {
-  green: { bg: "rgba(52,211,153,0.16)", fg: "#6ee7b7" },
-  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fdba74" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#fda4af" },
-  violet: { bg: "rgba(167,139,250,0.18)", fg: "#c4b5fd" },
+  green: { bg: "rgba(52,211,153,0.16)", fg: "#047857" },
+  orange: { bg: "rgba(251,146,60,0.17)", fg: "#b45309" },
+  red: { bg: "rgba(251,113,133,0.16)", fg: "#be123c" },
+  violet: { bg: "rgba(167,139,250,0.18)", fg: "#6d28d9" },
 } as const;
 
 // Thanh tiến độ gradient demo (blue -> gold), vẽ đoạn nội suy thay native
 // module gradient (luật OTA 14/12).
 function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
   const clamped = Math.max(0, Math.min(100, pct));
-  const from = [96, 165, 250];
-  const to = [245, 197, 24];
+  const from = [165, 180, 252];
+  const to = [49, 87, 213];
   return (
     <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
       <View style={{ width: `${clamped}%`, height, flexDirection: "row" }}>
@@ -327,7 +284,7 @@ export default function OrdersScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
   const isPhone = useIsPhoneFrame();
-  const colors = vitreaColors(baseColors, isWide && !isPhone);
+  const colors = baseColors;
   const { dataset, period, syncing, notify, refreshState, addOrderPayment, addTicketPayment, cancelOrder, deleteOrder, refundOrder, returnOrderItems, unrefundOrder } = useStore();
   const { isAdmin } = useIsAdmin();
   // Đợt v2.0 (chế độ quầy): dòng "Lãi lần thu này · Lãi lũy kế" gate bằng showCost.
@@ -595,16 +552,16 @@ export default function OrdersScreen() {
   // 11/12 (an-no-phu-kien): đơn Nhóm 1 KHÔNG có khái niệm nợ — chip "Còn nợ"
   // chỉ hiện ở tab Nhóm 2; tab Nhóm 1 chỉ còn Tất cả / Đã thu đủ.
   const paymentChips: Array<{ key: "all" | OrderStatus; label: string }> = [
-    { key: "all", label: `Tất cả (${counts.all})` },
-    { key: "paid", label: `Đã thu đủ (${counts.paid})` },
+    { key: "all", label: isPhone ? `Tất cả (${counts.all})` : "Tất cả" },
+    { key: "paid", label: isPhone ? `Đã thu đủ (${counts.paid})` : "Đã thu đủ" },
     ...(groupTab === 2
-      ? [{ key: "partial" as const, label: `Còn nợ (${counts.partial})` }]
+      ? [{ key: "partial" as const, label: isPhone ? `Còn nợ (${counts.partial})` : "Còn nợ" }]
       : []),
   ];
   const refundChips: Array<{ key: "partialRefund" | OrderStatus; label: string }> = [
-    { key: "partialRefund", label: `Hoàn 1 phần (${counts.partialRefund})` },
-    { key: "cancelled", label: `Đã hủy (${counts.cancelled})` },
-    { key: "refunded", label: `Đã hoàn đủ (${counts.refunded})` },
+    { key: "partialRefund", label: isPhone ? `Hoàn 1 phần (${counts.partialRefund})` : "Hoàn 1 phần" },
+    { key: "cancelled", label: isPhone ? `Đã hủy (${counts.cancelled})` : "Đã hủy" },
+    { key: "refunded", label: isPhone ? `Đã hoàn đủ (${counts.refunded})` : "Đã hoàn đủ" },
   ];
 
   function statusTone(st: OrderStatus) {
@@ -647,11 +604,11 @@ export default function OrdersScreen() {
           isWide && styles.sumSectionWide,
           isPhone
             ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21 }
-            : { backgroundColor: colors.surface, borderColor: isWide ? VITREA.line : colors.primary },
+            : { backgroundColor: colors.surface, borderColor: isWide ? colors.border : colors.primary },
         ]}
       >
         <View style={styles.sumHead}>
-          <View style={[styles.sumNum, isWide && styles.sumNumWide, { backgroundColor: isPhone ? DEMO.gold : isWide ? VITREA.yellow : colors.primary }]}>
+          <View style={[styles.sumNum, isWide && styles.sumNumWide, { backgroundColor: isPhone ? DEMO.gold : isWide ? colors.accent2 : colors.primary }]}>
             <Text style={[styles.sumNumText, (isPhone || isWide) && { color: DEMO.dark }]}>{cfg.num}</Text>
           </View>
           <View style={{ flex: 1 }}>
@@ -698,7 +655,7 @@ export default function OrdersScreen() {
             isWide && styles.sumBoxWide,
             isPhone
               ? { backgroundColor: DEMO.cardSoft, borderColor: DEMO.line, borderRadius: 16 }
-              : { backgroundColor: colors.background, borderColor: isWide ? VITREA.line : colors.primary },
+              : { backgroundColor: colors.background, borderColor: isWide ? colors.border : colors.primary },
           ]}
         >
           <View style={styles.sumMetrics}>
@@ -799,12 +756,12 @@ export default function OrdersScreen() {
     <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
       <ScrollView
-        style={isWide && !isPhone ? styles.scrollWide : undefined}
+        style={isWide && !isPhone ? styles.scrollWide : { flex: 1, marginBottom: contentBottomPadding(bottomInset) - 12 }}
         contentContainerStyle={[
           styles.container,
           isWide && styles.containerWide,
           // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
-          !isWide && { paddingBottom: contentBottomPadding(bottomInset) },
+          !isWide && { paddingBottom: 16 },
           isPhone && { paddingHorizontal: 16, paddingTop: 4 },
         ]}
       >
@@ -812,20 +769,13 @@ export default function OrdersScreen() {
             Giao dịch demo — bỏ tiêu đề cũ + Nhân viên quầy + Cập nhật
             (gom vào Hệ thống), thẻ kỳ dùng thẻ chung. Windows giữ cũ. */}
         {!isPhone ? (
-          <>
-            <View style={styles.headerRow}>
-              <Text style={[styles.pageTitle, isWide && styles.pageTitleWide, { color: colors.foreground, flex: 1 }]}>Đơn hàng</Text>
-              <CounterModeToggle />
-              <RefreshLatestButton
-                color={colors.foreground}
-                borderColor={colors.border}
-                backgroundColor={colors.surface}
-                syncing={syncing}
-                onNativeRefresh={refreshState}
-              />
-            </View>
-            <PeriodBar />
-          </>
+          <LumelleHead
+            eyebrow="ĐƠN HÀNG"
+            title="Đơn hàng"
+            sub="Bấm dòng để xem chi tiết, thu nợ, hủy hoặc hoàn tiền."
+            compact={width <= 1500}
+            right={<CounterModeToggle />}
+          />
         ) : (
           <View>
             <Text style={styles.demoEyebrow}>Giao dịch</Text>
@@ -846,13 +796,13 @@ export default function OrdersScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Tìm mã đơn, tên khách, SĐT, sản phẩm..."
-            placeholderTextColor={isPhone ? "#8f9bb0" : colors.muted}
+            placeholder="Tìm mã / khách"
+            placeholderTextColor={isPhone ? "rgba(55,65,85,0.50)" : colors.muted}
             style={[styles.searchInput, { color: isPhone ? DEMO.text : colors.foreground, backgroundColor: isWide ? "transparent" : undefined }]}
           />
         </View>
 
-        <Text style={[styles.groupLabel, { color: isPhone ? DEMO.muted : colors.muted }]}>THANH TOÁN</Text>
+        {isPhone ? <Text style={[styles.groupLabel, { color: DEMO.muted }]}>THANH TOÁN</Text> : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           {paymentChips.map((c) => {
             const active = statusFilter === c.key;
@@ -869,15 +819,15 @@ export default function OrdersScreen() {
                       ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
                       : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line }
                     : {
-                        backgroundColor: active ? colors.selectedBg : colors.surface,
-                        borderColor: active ? colors.selectedBorder : colors.border,
+                        backgroundColor: active ? "#FFF1F2" : colors.surface2,
+                        borderColor: active ? "#FFF1F2" : colors.border,
                       },
                 ]}
               >
                 <Text
                   style={[
                     styles.chipText,
-                    { color: isPhone ? (active ? DEMO.dark : DEMO.muted) : active ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
+                    { color: isPhone ? (active ? DEMO.dark : DEMO.muted) : active ? "#35101F" : colors.foreground },
                     isPhone && { fontWeight: "700" },
                   ]}
                 >
@@ -888,7 +838,7 @@ export default function OrdersScreen() {
           })}
         </ScrollView>
 
-        <Text style={[styles.groupLabel, { color: isPhone ? DEMO.muted : colors.muted }]}>HOÀN / HỦY ĐƠN</Text>
+        {isPhone ? <Text style={[styles.groupLabel, { color: DEMO.muted }]}>HOÀN / HỦY ĐƠN</Text> : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           {refundChips.map((c) => {
             const active = statusFilter === c.key;
@@ -905,15 +855,15 @@ export default function OrdersScreen() {
                       ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
                       : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line }
                     : {
-                        backgroundColor: active ? colors.selectedBg : colors.surface,
-                        borderColor: active ? colors.selectedBorder : colors.border,
+                        backgroundColor: active ? "#FFF1F2" : colors.surface2,
+                        borderColor: active ? "#FFF1F2" : colors.border,
                       },
                 ]}
               >
                 <Text
                   style={[
                     styles.chipText,
-                    { color: isPhone ? (active ? DEMO.dark : DEMO.muted) : active ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
+                    { color: isPhone ? (active ? DEMO.dark : DEMO.muted) : active ? "#35101F" : colors.foreground },
                     isPhone && { fontWeight: "700" },
                   ]}
                 >
@@ -928,6 +878,7 @@ export default function OrdersScreen() {
             kỳ Toàn thời gian (màn không có lọc kỳ); tính trên cùng tập `rows`
             đang hiển thị nên tổng 2 nhóm = tổng đơn đang hiển thị. Nhóm 1
             KHÔNG BAO GIỜ hiện nợ — nợ chỉ ở nhóm 2. */}
+        {isPhone ? (
         <View style={styles.periodLine}>
           <Text style={[styles.periodLineText, { color: isPhone ? DEMO.muted : colors.muted }]}>
             Thời gian:{" "}
@@ -937,6 +888,16 @@ export default function OrdersScreen() {
             Tổng 2 nhóm = tổng đơn đang hiển thị
           </Text>
         </View>
+        ) : (
+          <LumelleKpis
+            items={[
+              { label: "TỔNG ĐƠN", value: String(counts.all), sub: groupTab === 1 ? "Phụ kiện & dịch vụ" : "Điện thoại & phiếu" },
+              { label: "ĐÃ THU", value: formatVnd(groupSummary.g1.paid + groupSummary.g2.paid), sub: "Đã trừ hoàn" },
+              { label: "CÒN NỢ", value: formatVnd(groupSummary.g2.debt), sub: "Toàn thời gian" },
+              { label: "HOÀN TIỀN", value: formatVnd(rows.reduce((sum, r) => sum + (r.refundAmount || 0), 0)), sub: "Đơn đang hiển thị" },
+            ]}
+          />
+        )}
 
         {/* Chia 2 tab theo nhóm (10/12 tối): danh sách dưới từng tab chỉ chứa
             dòng của nhóm đó — trước đây 1 danh sách chung trộn cả 2 nhóm
@@ -960,8 +921,8 @@ export default function OrdersScreen() {
                       ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold, borderRadius: 999 }
                       : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line, borderRadius: 999 }
                     : {
-                        backgroundColor: active ? colors.selectedBg : colors.surface,
-                        borderColor: active ? colors.selectedBorder : colors.border,
+                        backgroundColor: active ? "#FFF1F2" : colors.surface2,
+                        borderColor: active ? "#FFF1F2" : colors.border,
                       },
                 ]}
               >
@@ -970,7 +931,7 @@ export default function OrdersScreen() {
                   adjustsFontSizeToFit={isPhone}
                   style={[
                     styles.groupTabText,
-                    { color: isPhone ? (active ? DEMO.dark : DEMO.muted) : active ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
+                    { color: isPhone ? (active ? DEMO.dark : DEMO.muted) : active ? "#35101F" : colors.foreground },
                   ]}
                 >
                   {g === 1 ? `Phụ kiện & dịch vụ (${n})` : `Điện thoại & phiếu (${n})`}
@@ -980,7 +941,7 @@ export default function OrdersScreen() {
           })}
         </View>
 
-        {groupTab === 1 ? renderGroupSummary({
+        {isPhone ? (groupTab === 1 ? renderGroupSummary({
           testID: "summary-group-1",
           num: "1",
           title: "Phụ kiện & dịch vụ",
@@ -1027,7 +988,7 @@ export default function OrdersScreen() {
             { label: "Đơn khác", value: `${groupSummary.g2.otherOrders} đơn` },
           ],
           note: "Số liệu phân loại có thể giao nhau; không cộng các ô phụ để suy ra tổng đơn.",
-        })}
+        })) : null}
 
         {rows.length === 0 ? (
           <View
@@ -1074,14 +1035,14 @@ export default function OrdersScreen() {
                   <View style={styles.cardTop}>
                     <View style={{ flex: 1 }}>
                       <View style={styles.refRow}>
-                        <Text style={[styles.custName, { color: isPhone ? DEMO.text : colors.foreground }]} numberOfLines={1}>
+                        <Text style={[styles.custName, { color: isPhone ? DEMO.text : colors.foreground }]} numberOfLines={2}>
                           {row.customerName || "Khách lẻ"}
                         </Text>
                         <Text style={[styles.refTextSmall, { color: isPhone ? DEMO.gold2 : colors.primary }]}>
                           {formatShortOrderCode(row.ref)}
                         </Text>
                       </View>
-                      <Text style={[styles.subLine, { color: isPhone ? DEMO.muted : colors.muted }]} numberOfLines={1}>
+                      <Text style={[styles.subLine, { color: isPhone ? DEMO.muted : colors.muted }]} numberOfLines={2}>
                         {row.items.map((i) => i.name).join(", ")}
                         {row.customerPhone ? ` · ${row.customerPhone}` : ""} · {formatDisplayDate(row.originYmd)}
                       </Text>
@@ -2023,7 +1984,7 @@ const styles = StyleSheet.create({
   container: { padding: 12, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 26, paddingTop: 18, paddingBottom: 48, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
-  scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },
+  scrollWide: { backgroundColor: "transparent" },
   pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
   chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
   chipTextWide: { fontSize: 13, fontWeight: "700" },
@@ -2161,8 +2122,8 @@ const styles = StyleSheet.create({
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   qtyBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   // Demo Android 5.0 điện thoại (15/12).
-  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#ffdf6b", fontWeight: "800", textTransform: "uppercase" },
-  demoH1: { color: "#f8fafc", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
+  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#3157d5", fontWeight: "800", textTransform: "uppercase" },
+  demoH1: { color: "#172033", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
   demoChip: { paddingHorizontal: 13, paddingVertical: 8 },
   demoBadge: { borderRadius: 999, borderWidth: 0, paddingHorizontal: 8, paddingVertical: 5 },
   demoBadgeText: { fontSize: 10, fontWeight: "800" },

@@ -37,7 +37,7 @@ describe("V1 khoa tinh: the mon hien model", () => {
     expect(invSrc).toMatch(/\{p\.model \? ` · \$\{p\.model\}` : ""\}/);
   });
 
-  it("V1-3: ten mon van 1 dong (khong vo layout khi model dai)", () => {
-    expect(salesSrc).toMatch(/numberOfLines=\{1\}[\s\S]{0,80}\{p\.name\}/);
+  it("V1-3 vòng 3: tên món 2 dòng, không cắt cụt", () => {
+    expect(salesSrc).toMatch(/numberOfLines=\{2\}[\s\S]{0,120}\{p\.name\}/);
   });
 });

@@ -76,15 +76,15 @@ const build = (
   );
 
 describe("Bán nhanh Android demo 6.67 — mapping catalog thật", () => {
-  it("Tất cả xếp Cường lực → Phụ kiện → SIM → Máy → Dịch vụ → Linh kiện, pin không lọt", () => {
+  it("Tất cả xếp Phụ kiện → Cường lực → SIM → Dịch vụ → Linh kiện → Máy, pin không lọt", () => {
     const result = build();
     expect(result.groups.map((g) => g.key)).toEqual([
-      "cuong_luc",
       "phu_kien",
+      "cuong_luc",
       "sim",
-      "may",
       "dich_vu",
       "linh_kien",
+      "may",
     ]);
     expect(result.base.map((p) => p.id)).not.toContain("pin");
     expect(result.tabCounts).toEqual({ all: 9, cuong_luc: 2, phu_kien: 3, sim: 1 });
@@ -92,8 +92,8 @@ describe("Bán nhanh Android demo 6.67 — mapping catalog thật", () => {
 
   it("giữ thứ tự cường lực theo model và phụ kiện dây trước củ sạc", () => {
     const result = build();
-    expect(result.groups[0].products.map((p) => p.id)).toEqual(["glass11", "glass13"]);
-    expect(result.groups[1].products.map((p) => p.id)).toEqual(["cable", "charger", "zero"]);
+    expect(result.groups[0].products.map((p) => p.id)).toEqual(["cable", "charger", "zero"]);
+    expect(result.groups[1].products.map((p) => p.id)).toEqual(["glass11", "glass13"]);
   });
 
   it("tab SIM chỉ hiện SIM; món giá 0 vẫn đếm trong Phụ kiện để sửa giá", () => {
@@ -180,7 +180,7 @@ describe("Bán nhanh Android demo 6.67 — áo mới, luật cũ", () => {
       "Chi tiết đơn tạm tính ({cartQtyCount} món)",
       "Đặt lại tất cả bộ lọc",
       "+ Dịch vụ nhanh",
-      'backgroundColor: "rgba(255,255,255,0.13)"',
+      'backgroundColor: "rgba(255,255,255,0.62)"',
       'backgroundColor: "#0F766E"',
       'backgroundColor: "rgba(94,234,212,0.16)"',
       'color: "#93C5FD"',
@@ -232,7 +232,7 @@ describe("Bán nhanh Android demo 6.67 — áo mới, luật cũ", () => {
     const layout = readFileSync(new URL("../app/(tabs)/_layout.tsx", import.meta.url), "utf8");
     // Dot 2b: Cai dat/He thong panel cung an the ky Windows nhu ban nhanh.
     expect(layout).toContain('!pathname.includes("sales") && !pathname.includes("settings") && !pathname.includes("system")');
-    expect(layout).toContain('{pathname.includes("sales") || panelNoChrome ? null : <AndroidPeriodBar />}'); // đợt 2 panel Sao lưu/Tài khoản giữ hình Android cũ
+    expect(layout).not.toContain("<AndroidPeriodBar />"); // demo trắng: kỳ trong Tổng quan
     expect(layout).toContain("<AndroidHeader />");
   });
 

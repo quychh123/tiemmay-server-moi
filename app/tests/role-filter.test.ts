@@ -100,17 +100,17 @@ describe("TỔNG THỂ 08/12 — Lọc giá vốn theo role + đếm mã quản 
     expect(sales.products[0].cost).toBe(0);
     expect(sales.products[0].price).toBe(550_000); // giá bán giữ nguyên
     expect(sales.products[0].parts).toEqual([{ name: "màn" }]);
-    // Ngoại lệ cũ: pin + linh_kien GIỮ cost.
-    expect(sales.products[1].cost).toBe(145_000);
-    expect(sales.products[2].cost).toBe(400_000);
+    // N6 16/12: von pin/linh_kien chi ADMIN, bo ngoai le cu.
+    expect(sales.products[1].cost).toBe(0);
+    expect(sales.products[2].cost).toBe(0);
     expect(sales.orders[0].costBasisTotal).toBe(0);
     expect(sales.orders[0].items[0].cost).toBe(0);
     expect(sales.orders[0].items[0].price).toBe(550_000);
     expect(sales.orders[0].total).toBe(550_000);
-    // Phiếu: chỉ ẩn costTotal; giá gốc + giá thay từng linh kiện GIỮ.
+    // N6: gia goc tung linh kien cung an, chi giu gia thay.
     expect(sales.tickets[0].costTotal).toBe(0);
     expect(sales.tickets[0].costBasisTotal).toBe(0);
-    expect(sales.tickets[0].parts[0].cost).toBe(700_000);
+    expect(sales.tickets[0].parts[0].cost).toBe(0);
     expect(sales.tickets[0].parts[0].sale).toBe(1_700_000);
     expect(sales.tickets[0].price).toBe(1_700_000);
 
@@ -118,7 +118,7 @@ describe("TỔNG THỂ 08/12 — Lọc giá vốn theo role + đếm mã quản 
     expect(filterStateForRole(state, "ADMIN")).toBe(state);
     // Role lạ/không có cũng lọc như SALES (fail-closed).
     expect(filterStateForRole(state, undefined).products[0].cost).toBe(0);
-    expect(filterStateForRole(state, undefined).products[1].cost).toBe(145_000);
+    expect(filterStateForRole(state, undefined).products[1].cost).toBe(0);
 
     // Đơn lẻ từ checkout/addOrderPayment cũng lọc cost.
     const stripped = stripCostsFromOrder(state.orders[0], "SALES");
@@ -130,10 +130,10 @@ describe("TỔNG THỂ 08/12 — Lọc giá vốn theo role + đếm mã quản 
     // Phiếu/món lẻ từ các mutation mở cho SALES cũng lọc cùng luật.
     const strippedTicket = stripCostsFromTicket(state.tickets[0], "SALES");
     expect(strippedTicket.costTotal).toBe(0);
-    expect(strippedTicket.parts[0].cost).toBe(700_000);
+    expect(strippedTicket.parts[0].cost).toBe(0);
     expect(stripCostsFromTicket(state.tickets[0], "ADMIN")).toBe(state.tickets[0]);
     const strippedPin = stripCostsFromProduct(state.products[1], "SALES");
-    expect(strippedPin.cost).toBe(145_000); // pin giữ cost
+    expect(strippedPin.cost).toBe(0); // N6 pin cung an von
     const strippedPk = stripCostsFromProduct(state.products[0], "SALES");
     expect(strippedPk.cost).toBe(0);
     expect(strippedPk.parts).toEqual([{ name: "màn" }]);

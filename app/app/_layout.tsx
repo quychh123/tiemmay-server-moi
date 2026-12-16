@@ -28,6 +28,7 @@ import { StoreProvider } from "@/lib/store-provider";
 import { initManusRuntime, subscribeSafeAreaInsets } from "@/lib/_core/manus-runtime";
 import { InternalAuthGate } from "@/components/internal-auth-gate";
 import { CounterModeProvider } from "@/lib/counter-mode";
+import { useThemeContextOptional } from "@/lib/theme-context";
 
 const DEFAULT_WEB_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
@@ -35,6 +36,26 @@ const DEFAULT_WEB_FRAME: Rect = { x: 0, y: 0, width: 0, height: 0 };
 export const unstable_settings = {
   anchor: "(tabs)",
 };
+
+
+function NavigationThemeBridge({ phoneNav, hydrated }: { phoneNav: boolean; hydrated: boolean }) {
+  const theme = useThemeContextOptional();
+  const colors = theme?.colors;
+  const winLight = theme?.winTheme === "light";
+  const navTheme = phoneNav
+    ? { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: "transparent", card: "rgba(255,255,255,0.76)", text: "#172033", border: "rgba(100,116,139,0.18)", primary: "#3157d5" } }
+    : hydrated && colors
+      ? { ...(winLight ? DefaultTheme : DarkTheme), colors: { ...(winLight ? DefaultTheme.colors : DarkTheme.colors), background: "transparent", card: colors.modalSurface, text: colors.foreground, border: colors.border, primary: colors.primary } }
+      : DefaultTheme;
+  return (
+    <NavigationThemeProvider value={navTheme}>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="oauth/callback" />
+      </Stack>
+    </NavigationThemeProvider>
+  );
+}
 
 export default function RootLayout() {
   const { width: winWidth } = useWindowDimensions();
@@ -45,9 +66,9 @@ export default function RootLayout() {
   const [hydrated, setHydrated] = useState(Platform.OS !== "web");
   useEffect(() => { setHydrated(true); }, []);
   const liquidNav = Platform.OS !== "web" || hydrated; // Vitrea Windows rộng kính tối 15/12
-  const navTheme = liquidNav
-    ? { ...DarkTheme, colors: { ...DarkTheme.colors, background: "#2F3742", card: "rgba(47,55,66,0.92)", text: "#FFFFFF", border: "rgba(255,255,255,0.30)", primary: "#FACC15" } }
-    : DefaultTheme;
+  // Demo trang cao cap 16/12: phone nav theme trang/muc/indigo; Windows
+  // rong giu nguyen DarkTheme Vitrea tung mau.
+  const phoneNav = Platform.OS !== "web" || (hydrated && winWidth < 700);
   const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
   const initialFrame = initialWindowMetrics?.frame ?? DEFAULT_WEB_FRAME;
 
@@ -156,12 +177,7 @@ export default function RootLayout() {
           <StoreProvider>
             <CounterModeProvider>
             <InternalAuthGate key={selectedServer}>
-              <NavigationThemeProvider value={navTheme}>
-              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: liquidNav ? "#2F3742" : "transparent" } }}>
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="oauth/callback" />
-              </Stack>
-              </NavigationThemeProvider>
+              <NavigationThemeBridge phoneNav={phoneNav} hydrated={hydrated} />
             </InternalAuthGate>
             </CounterModeProvider>
             <StatusBar style="auto" />

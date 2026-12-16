@@ -6,11 +6,10 @@ const APP_DIR = path.join(__dirname, "..");
 const DASH = fs.readFileSync(path.join(APP_DIR, "components/dashboard-android.tsx"), "utf8");
 
 describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
-  it("header demo: eyebrow vàng, h1 27, pill Đang mở", () => {
-    expect(DASH).toContain("TỔNG QUAN");
-    expect(DASH).toContain("Chào anh,");
-    expect(DASH).toContain("tiệm hôm nay ổn.");
-    expect(DASH).toContain("Đang mở");
+  it("header demo trắng 16/12: Xin chào + Tổng quan hôm nay, không Đang mở", () => {
+    expect(DASH).toContain("Xin chào anh");
+    expect(DASH).toContain("Tổng quan hôm nay");
+    expect(DASH).not.toContain("Đang mở");
     expect(DASH).toContain("fontSize: 27");
   });
 
@@ -20,7 +19,7 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
     expect(DASH).toContain("dash.realizedRevenue");
     expect(DASH).toContain("borderRadius: 24");
     expect(DASH).toContain("padding: 16");
-    expect(DASH).toContain("fontSize: 35");
+    expect(DASH).toContain("fontSize: 34");
     expect(DASH).toContain("CountUp");
     expect(DASH).toContain("collectedProgress(dash.cashCollectedNet, dash.realizedRevenue)");
     expect(DASH).toContain('testID="liquid-progress"');
@@ -28,44 +27,37 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
     expect(DASH).not.toContain("expo-linear-gradient");
   });
 
-  it("KPI 2x2 bo21 icon màu số 19 đếm; lãi gate showCost, tắt thì Thu tiền mặt", () => {
+  it("KPI 2x2 demo trắng; lãi gate showCost", () => {
     expect(DASH).toContain("borderRadius: 21");
     expect(DASH).toContain("fontSize: 19");
-    for (const label of ["ĐÃ THU", "LÃI RÒNG", "THU TIỀN MẶT", "CÔNG NỢ", "ĐƠN HÀNG"]) {
+    for (const label of ["DOANH THU THỰC HIỆN", "CÒN NỢ · TOÀN THỜI GIAN", "PHIẾU ĐANG SỬA", "ĐƠN HÔM NAY"]) {
       expect(DASH).toContain(label);
     }
     expect(DASH).toContain("showCost");
     expect(DASH).toContain("dash.netProfit");
-    expect(DASH).toContain("dash.thuCash");
     expect(DASH).toContain("dash.debtTotal");
-    expect(DASH).toContain("dash.orderCount");
-    expect(DASH).toContain("dash.repairCount");
   });
 
-  it("chart Doanh thu 7 ngày: đường SVG gradient dashoffset animate từ dash.chart thật + nhãn ngày", () => {
+  it("chart cột Thu 7 ngày gần nhất từ dash.chart thật", () => {
     expect(DASH).toContain('testID="liquid-chart"');
-    expect(DASH).toContain("Doanh thu 7 ngày");
-    expect(DASH).toContain("dash.chart");
-    expect(DASH).toContain("strokeDashoffset");
-    expect(DASH).toContain("dash50-line");
-    expect(DASH).toContain("dayLabel");
+    expect(DASH).toContain("Thu 7 ngày gần nhất");
+    expect(DASH).toContain("chart.slice(-7)");
   });
 
-  it("actions 4+4 thẻ màu route thật, giữ testID dashboard-shortcut", () => {
+  it("đi nhanh 4 demo trắng, route thật", () => {
     expect(DASH).toContain("dashboard-shortcut-");
-    for (const label of ["Bán nhanh", "Sửa chữa", "Kho hàng", "Sổ quỹ", "Khách nợ", "Đơn hàng", "Sao lưu & TK", "Hệ thống"]) {
+    for (const label of ["Bán nhanh", "Tạo phiếu", "Khách nợ", "Đối soát kỳ"]) {
       expect(DASH).toContain(label);
     }
-    for (const r of ["/(tabs)/sales", "/(tabs)/repairs", "/(tabs)/inventory", "/(tabs)/cashbook", "/(tabs)/customers", "/(tabs)/transactions", "/(tabs)/backup", "/(tabs)/system"]) {
+    for (const r of ["/(tabs)/sales", "/(tabs)/repairs?tao=1", "/(tabs)/customers", "/(tabs)/cashbook?doisoat=1"]) {
       expect(DASH).toContain(r);
     }
   });
 
-  it("Hoạt động gần đây thẻ item avatar từ recentTransactions thật", () => {
-    expect(DASH).toContain("Hoạt động gần đây");
-    expect(DASH).toContain("Xem tất cả");
-    expect(DASH).toContain("dash.recentTransactions");
-    expect(DASH).toContain("styles.avatar");
+  it("Việc cần làm + Bán chạy nhất từ dữ liệu thật", () => {
+    expect(DASH).toContain("Việc cần làm");
+    expect(DASH).toContain("Bán chạy nhất");
+    expect(DASH).toContain("buildDebtTaskRows");
   });
 
   it("xóa áo cũ khỏi Tổng quan: panel tài chính dài, cảnh báo vòng, mảng, tình trạng hàng", () => {

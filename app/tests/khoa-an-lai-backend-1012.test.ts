@@ -112,7 +112,7 @@ function richState(): StoreDataset {
   };
 }
 
-describe("KAL-1: filterStateForRole — SALES không thấy vốn/lãi (trừ 2 ngoại lệ 08/12)", () => {
+describe("KAL-1: filterStateForRole — SALES không thấy vốn/lãi (N6 16/12 bo ngoai le)", () => {
   it("đơn: items[].cost + costBasisTotal → 0", () => {
     const s = filterStateForRole(richState(), "SALES");
     expect(s.orders[0].items[0].cost).toBe(0);
@@ -121,21 +121,21 @@ describe("KAL-1: filterStateForRole — SALES không thấy vốn/lãi (trừ 2 
     expect(s.orders[0].total).toBe(550_000);
     expect(s.orders[0].paymentEvents?.length).toBe(1);
   });
-  it("phiếu: costTotal + costBasisTotal → 0; parts[].cost GIỮ (ngoại lệ E2)", () => {
+  it("phiếu: costTotal + costBasisTotal + parts[].cost → 0 (N6)", () => {
     const s = filterStateForRole(richState(), "SALES");
     expect(s.tickets[0].costTotal).toBe(0);
     expect(s.tickets[0].costBasisTotal).toBe(0);
-    expect(s.tickets[0].parts[0].cost).toBe(940_000); // E2 có chủ đích
+    expect(s.tickets[0].parts[0].cost).toBe(0); // N6
     expect(s.tickets[0].parts[0].sale).toBe(1_500_000);
     expect(s.tickets[0].price).toBe(1_500_000);
   });
-  it("sản phẩm: phu_kien/may cost → 0; pin/linh_kien GIỮ (ngoại lệ E1); parts máy chỉ còn tên", () => {
+  it("sản phẩm: moi kind cost → 0 ke ca pin/linh_kien (N6); parts máy chỉ còn tên", () => {
     const s = filterStateForRole(richState(), "SALES");
     const byId = Object.fromEntries(s.products.map((p) => [p.id, p]));
     expect(byId.pk1.cost).toBe(0);
     expect(byId.ip1.cost).toBe(0);
-    expect(byId.pin1.cost).toBe(145_000); // E1 có chủ đích
-    expect(byId.lk1.cost).toBe(400_000); // E1 có chủ đích
+    expect(byId.pin1.cost).toBe(0); // N6
+    expect(byId.lk1.cost).toBe(0); // N6
     expect(byId.pk1.parts).toEqual([{ name: "màn" }]);
     expect(byId.pk1.parts?.[0]).not.toHaveProperty("cost");
   });
@@ -163,17 +163,17 @@ describe("KAL-2: strip* — đơn/phiếu/sản phẩm lẻ trả về từ muta
     expect(stripCostsFromOrder(st.orders[0], "SALES").costBasisTotal).toBe(0);
     expect(stripCostsFromOrder(st.orders[0], "ADMIN").items[0].cost).toBe(245_000);
   });
-  it("stripCostsFromTicket lược costTotal, GIỮ parts[].cost (E2)", () => {
+  it("stripCostsFromTicket lược costTotal + parts[].cost (N6)", () => {
     const st = richState();
     const sales = stripCostsFromTicket(st.tickets[0], "SALES");
     expect(sales.costTotal).toBe(0);
-    expect(sales.parts?.[0].cost).toBe(940_000);
+    expect(sales.parts?.[0].cost).toBe(0);
     expect(stripCostsFromTicket(st.tickets[0], "ADMIN").costTotal).toBe(940_000);
   });
-  it("stripCostsFromProduct lược cost phu_kien, GIỮ cost pin (E1)", () => {
+  it("stripCostsFromProduct lược cost moi kind ke ca pin (N6)", () => {
     const st = richState();
     expect(stripCostsFromProduct(st.products[0], "SALES").cost).toBe(0);
-    expect(stripCostsFromProduct(st.products[1], "SALES").cost).toBe(145_000);
+    expect(stripCostsFromProduct(st.products[1], "SALES").cost).toBe(0);
     expect(stripCostsFromProduct(st.products[0], "ADMIN").cost).toBe(245_000);
   });
 });

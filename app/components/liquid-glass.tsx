@@ -45,6 +45,9 @@ export function GlassPressable({
 }: PressableProps & { glassVariant?: GlassVariant }) {
   const colors = useColors();
   const liquid = colors.background === "transparent";
+  // Demo trang cao cap: phone foreground muc #172033; Windows rong
+  // foreground trang Vitrea -> prominent/shadow giu nguyen ben wide.
+  const phoneWhite = colors.foreground === "#172033";
   const scale = useRef(new Animated.Value(1)).current;
   const shine = useRef(new Animated.Value(0)).current;
   const [showShine, setShowShine] = useState(false);
@@ -122,14 +125,14 @@ export function GlassPressable({
       base,
       liquid
         ? {
-            shadowColor: "#000000",
+            shadowColor: phoneWhite ? "#334155" : "#000000",
             shadowOffset: { width: 0, height: prominent ? 8 : 4 },
-            shadowOpacity: prominent ? 0.32 : 0.18,
+            shadowOpacity: flat.shadowOpacity ?? (phoneWhite ? (prominent ? 0.24 : 0.10) : prominent ? 0.32 : 0.18),
             shadowRadius: prominent ? 16 : 10,
-            elevation: prominent ? 7 : 3,
+            elevation: flat.elevation ?? (prominent ? 7 : 3),
             ...(prominent
               ? {
-                  backgroundColor: "rgba(250,204,21,0.30)",
+                  backgroundColor: phoneWhite ? "#3157d5" : "rgba(250,204,21,0.30)",
                   borderColor: "rgba(255,255,255,0.55)",
                   borderWidth: 1,
                 }
@@ -304,7 +307,7 @@ export function StaggerRise({
     const anim = Animated.timing(v, {
       toValue: 1,
       duration: DEMO_MOTION.staggerMs,
-      delay: index * DEMO_MOTION.staggerStepMs,
+      delay: Math.min(index, 2) * DEMO_MOTION.staggerStepMs,
       easing: (RN as any).Easing?.bezier(...DEMO_MOTION.easeOut),
       useNativeDriver: true,
     });
@@ -319,8 +322,8 @@ export function StaggerRise({
         {
           opacity: v,
           transform: [
-            { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) },
-            { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }) },
+            { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+            { scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1] }) },
           ],
         },
       ]}
@@ -359,6 +362,7 @@ export function GlassSegmented({
 }) {
   const colors = useColors();
   const liquid = colors.background === "transparent";
+  const phoneWhite = colors.foreground === "#172033";
   const [width, setWidth] = useState(0);
   const index = Math.max(
     0,
@@ -383,8 +387,8 @@ export function GlassSegmented({
         styles.segmented,
         style,
         {
-          backgroundColor: liquid ? colors.glassClear : colors.surface2,
-          borderColor: liquid ? "rgba(255,255,255,0.34)" : colors.border,
+          backgroundColor: liquid ? (phoneWhite ? "rgba(255,255,255,0.62)" : colors.glassClear) : colors.surface2,
+          borderColor: liquid ? (phoneWhite ? "rgba(100,116,139,0.18)" : "rgba(255,255,255,0.34)") : colors.border,
           minHeight: compact ? 30 : 40,
         },
       ]}
@@ -397,8 +401,8 @@ export function GlassSegmented({
             styles.segmentLens,
             {
               width: segmentWidth,
-              backgroundColor: liquid ? (glassLens ? "rgba(255,255,255,0.24)" : colors.glassProminent) : colors.selectedBg,
-              borderColor: liquid ? "rgba(255,255,255,0.55)" : colors.selectedBorder,
+              backgroundColor: liquid ? (phoneWhite ? "#3157d5" : glassLens ? "rgba(255,255,255,0.24)" : colors.glassProminent) : colors.selectedBg,
+              borderColor: liquid ? (phoneWhite ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.55)") : colors.selectedBorder,
               transform: [{ translateX: lensX }],
             },
           ]}
@@ -422,10 +426,10 @@ export function GlassSegmented({
                 {
                   color: active
                     ? liquid
-                      ? (glassLens ? "#FFFFFF" : "#1C1917")
+                      ? (phoneWhite || glassLens ? "#FFFFFF" : "#1C1917")
                       : colors.primary
                     : liquid
-                      ? "#FFFFFF"
+                      ? (phoneWhite ? "rgba(55,65,85,0.64)" : "#FFFFFF")
                       : colors.muted,
                 },
               ]}
@@ -436,7 +440,7 @@ export function GlassSegmented({
               <Text
                 style={[
                   styles.segmentCount,
-                  { color: active && liquid ? "#44403C" : liquid ? "rgba(255,255,255,0.72)" : colors.muted },
+                  { color: active && liquid ? (phoneWhite ? "rgba(255,255,255,0.85)" : "#44403C") : liquid ? (phoneWhite ? "rgba(55,65,85,0.64)" : "rgba(255,255,255,0.72)") : colors.muted },
                 ]}
               >
                 {option.count}
@@ -453,6 +457,7 @@ export function GlassSegmented({
 export function ScrollEdgeFade({ edge }: { edge: "top" | "bottom" }) {
   const colors = useColors();
   if (colors.background !== "transparent") return null;
+  const phoneWhite = colors.foreground === "#172033";
   const strips = [0.34, 0.22, 0.12, 0.05];
   const ordered = edge === "top" ? strips : [...strips].reverse();
   return (
@@ -464,7 +469,7 @@ export function ScrollEdgeFade({ edge }: { edge: "top" | "bottom" }) {
       {ordered.map((alpha, i) => (
         <View
           key={i}
-          style={{ height: 5, backgroundColor: `rgba(47,55,66,${alpha})` }}
+          style={{ height: 5, backgroundColor: phoneWhite ? `rgba(247,249,252,${alpha})` : `rgba(47,55,66,${alpha})` }}
         />
       ))}
     </View>

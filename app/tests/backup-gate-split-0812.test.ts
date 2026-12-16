@@ -59,9 +59,7 @@ describe("BACKUP-GATE-SPLIT 08/12 — SALES xem trước được, khôi phục 
     expect(backupSrc.indexOf("Hoàn tác")).toBeGreaterThan(backupSrc.indexOf("{isAdmin ? ("));
   });
 
-  it("UI-6: màn Bán hàng (SALES thấy được) có nút dẫn tới /backup", () => {
-    expect(salesSrc).toContain("useRouter"); expect(salesSrc).toContain('from "expo-router"');
-    expect(salesSrc).toContain('router.navigate("/(tabs)/backup")');
-    expect(salesSrc).toContain("Sao lưu");
+  it("UI-6 vòng 3: Bán nhanh gọn demo, không nút Sao lưu thừa ở đầu màn", () => {
+    expect(salesSrc).not.toContain('router.navigate("/(tabs)/backup")');
   });
 });

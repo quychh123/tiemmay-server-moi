@@ -11,15 +11,15 @@ import { describe, expect, it } from "vitest";
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 describe("khung Android demo 14/12", () => {
-  it("header TM + chip Khách nợ/Hệ thống, điện thoại (dọn sót cũ: SALES có chip Hệ thống)", () => {
+  it("header TM demo trắng: không chip Khách nợ, brand vào Hệ thống", () => {
     const shell = read("components/android-shell.tsx");
     expect(shell).toContain("android-header");
-    expect(shell).toContain("Khách nợ");
+    expect(shell).not.toContain("android-chip-khach-no");
     expect(shell).toContain("Hệ thống");
-    expect(shell).toContain('router.navigate("/(tabs)/customers")');
+    expect(shell).not.toContain('router.navigate("/(tabs)/customers")');
     expect(shell).toContain('router.navigate("/(tabs)/system")');
     expect(shell).toContain("if (!isPhone || !roleLoaded) return null;");
-    expect(shell).toContain("{isAdmin ? (");
+    expect(shell).toContain("android-chip-he-thong");
   });
 
   it("bottom nav 5 tab ADMIN thêm Kho hàng, SALES ẩn Kho + Tổng quan", () => {
@@ -38,15 +38,15 @@ describe("khung Android demo 14/12", () => {
     expect(root).not.toContain('name="inventory"');
   });
 
-  it("Tổng quan demo: hero + 6 lối tắt, không mục món sắp hết, điện thoại dùng DashboardAndroid", () => {
+  it("Tổng quan demo trắng: hero + đi nhanh 4, không món sắp hết", () => {
     const dash = read("components/dashboard-android.tsx");
-    for (const label of ["Kho hàng", "Khách nợ", "Bán nhanh", "Sửa chữa", "Sổ quỹ", "Sao lưu & TK"]) {
+    for (const label of ["Bán nhanh", "Tạo phiếu", "Khách nợ", "Đối soát kỳ"]) {
       expect(dash).toContain(`label: "${label}"`);
     }
-    expect(dash).toContain("Chào anh"); // demo Android 5.0
+    expect(dash).toContain("Xin chào anh"); // demo trắng 16/12
     expect(dash).not.toContain("Món sắp hết hàng"); // anh chốt xóa 15/12
-    expect(dash).toContain("CÔNG NỢ");
-    expect(dash).toContain("ĐƠN HÀNG");
+    expect(dash).toContain("CÒN NỢ · TOÀN THỜI GIAN");
+    expect(dash).toContain("ĐƠN HÔM NAY");
     const index = read("app/(tabs)/index.tsx");
     expect(index).toContain('Platform.OS === "web" && width >= 700');
   });
@@ -58,11 +58,11 @@ describe("khung Android demo 14/12", () => {
     expect(bar).toContain("WeekModeRow");
   });
 
-  it("Giao dịch điện thoại: segment số đếm + KPI + lọc thu, Sổ quỹ ADMIN", () => {
+  it("Giao dịch điện thoại demo trắng: segment gọn + lọc thu, Sổ quỹ ADMIN", () => {
     const tx = read("app/(tabs)/transactions.tsx");
     expect(tx).toContain("transactions-seg-cashbook");
-    expect(tx).toContain("Đơn hàng (${hub?.orderCount ?? 0})");
-    expect(tx).toContain("Sổ quỹ (${hub?.cashCount ?? 0})");
+    expect(tx).toContain(">Đơn hàng</Text>");
+    expect(tx).toContain("label: \"Sổ quỹ\"");
     expect(tx).toContain("transactions-pay-");
     expect(tx).toContain("phone={!isWindows}");
   });
@@ -90,7 +90,7 @@ describe("khung Android demo 14/12", () => {
 describe("phiếu tiếp nhận demo Android 14/12", () => {
   it("danh sách thẻ đầu demo, lọc đủ 7 trạng thái thật", () => {
     const rep = read("app/(tabs)/repairs.tsx");
-    expect(rep).toContain("Theo dõi máy nhận, sửa và trả khách."); // sub demo 5.0
+    expect(rep).toContain("Phiếu tiếp nhận · trạng thái máy khách"); // sub demo trắng
     expect(rep).toContain('"+ Thêm phiếu"');
     expect(rep).toContain("TICKET_STATUS_LIST.map");
   });

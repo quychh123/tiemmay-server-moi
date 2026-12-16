@@ -140,7 +140,7 @@ describe("update-3tab-win-1412 — khóa UI (trigger SKU / thu nợ / chip Hoàn
   });
 
   it("Sổ quỹ: chip Hoàn tiền riêng + ô ngày lùi trong modal ghi tay", () => {
-    expect(cashbook).toContain('label: `Hoàn tiền (${hoanCount})`');
+    expect(cashbook).toContain('label: isPhone ? `Hoàn tiền (${hoanCount})` : "Hoàn tiền"');
     expect(cashbook).toContain('testID="manual-cash-date"');
     expect(cashbook).toContain("addManualCash({ kind, amount, method, category, note, date })");
   });

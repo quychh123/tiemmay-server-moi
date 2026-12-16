@@ -71,21 +71,21 @@ describe("Liquid Glass — vòng cảnh báo chỉ theo mẫu số thật", () =
 });
 
 describe("Liquid Glass — áo Demo 8 scope Dashboard, không rò", () => {
-  it("dashboard-android: nền tối, hero chart+pill, 4 KPI ↗, lối tắt vàng, specular chạm", () => {
+  it("dashboard-android demo trắng: hero chart cột + KPI + đi nhanh 4", () => {
     expect(DASH).toContain("liquid-chart");
     expect(DASH).toContain("liquid-progress");
     expect(DASH).toContain("dash.chart");
     expect(DASH).toContain("collectedProgress(dash.cashCollectedNet, dash.realizedRevenue)");
-    expect(DASH).toContain("↗");
-    expect(DASH).toContain("#FACC15");
-    expect(DASH).toContain("onTouchMove");
+    expect(DASH).toContain("Thu 7 ngày gần nhất");
+    expect(DASH).toContain("#3157d5");
+    expect(DASH).not.toContain("Đang mở");
     expect(DASH).not.toContain("SchemeColors.light");
   });
   it("giữ showCost: Lãi ròng/Giá vốn chỉ khi showCost, route lối tắt cũ nguyên", () => {
     expect(DASH).toContain("showCost");
     expect(DASH).toContain("dash.netProfit");
     expect(DASH).toContain("dash.netProfit"); // demo 5.0 bỏ panel giá vốn khỏi Tổng quan
-    for (const r of ["/(tabs)/inventory", "/(tabs)/customers", "/(tabs)/sales", "/(tabs)/repairs", "/(tabs)/cashbook", "/(tabs)/system"]) {
+    for (const r of ["/(tabs)/customers", "/(tabs)/sales", "/(tabs)/repairs?tao=1", "/(tabs)/cashbook?doisoat=1"]) {
       expect(DASH).toContain(r);
     }
   });

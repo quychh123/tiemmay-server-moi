@@ -57,17 +57,20 @@ export const MOBILE_SALES_PILLS: Array<{ key: MobileSalesPill; label: string }> 
   { key: "linh_kien", label: "Linh kiện" },
 ];
 
+// Vong 3 (A5): thu tu nhom dung demo/luat kho Phu kien -> Dich vu
+// (cuong luc + SIM + dich vu) -> Linh kien -> May; truoc day Cuong luc
+// don dau danh sach Tat ca.
 export const MOBILE_SALES_GROUPS: Array<{
   key: MobileSalesGroupKey;
   label: string;
   dot: string;
 }> = [
-  { key: "cuong_luc", label: "CƯỜNG LỰC", dot: "#0F766E" },
   { key: "phu_kien", label: "PHỤ KIỆN", dot: "#2563EB" },
+  { key: "cuong_luc", label: "CƯỜNG LỰC", dot: "#0F766E" },
   { key: "sim", label: "SIM", dot: "#7C3AED" },
-  { key: "may", label: "MÁY", dot: "#D97706" },
   { key: "dich_vu", label: "DỊCH VỤ", dot: "#DB2777" },
   { key: "linh_kien", label: "LINH KIỆN", dot: "#475569" },
+  { key: "may", label: "MÁY", dot: "#D97706" },
 ];
 
 const MODEL_PILLS = new Set<MobileSalesPill>([

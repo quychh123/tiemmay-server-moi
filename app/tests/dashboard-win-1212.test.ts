@@ -23,31 +23,31 @@ describe("Dashboard Windows — demo tổng hợp mới 14/12", () => {
     expect(INDEX_SRC).not.toContain("yearFlow");
   });
 
-  it("đúng bố cục demo: 2 KPI lớn + 3 KPI nhỏ + nút Mở Giao dịch", () => {
+  it("đúng bố cục Lumelle gọn: 4 KPI + chart cột + Đang diễn ra + Đi nhanh", () => {
     for (const label of [
-      "Trung tâm tài chính",
-      "Mở Giao dịch và Sổ quỹ",
-      "Doanh thu thực hiện", // demo Vitrea
-      "Tình trạng thu tiền",
+      "Chào buổi sáng, anh",
+      "Mở đối soát kỳ",
+      "DOANH THU THỰC HIỆN",
+      "ĐÃ THU GIỮ RÒNG",
+      "LỜI RÒNG",
+      "CÒN NỢ TOÀN THỜI GIAN",
+      "Thu theo nguồn",
+      "Đang diễn ra",
       "Đi nhanh",
-      "Vốn đơn hàng thực tế",
-      "Vốn tồn kho",
-      "Giá trị bán dự kiến",
+      "Món bán chạy",
+      "Số dư quỹ",
     ]) {
       expect(WEB_SRC).toContain(label);
     }
     for (const field of [
-      "dash?.realizedRevenue",
-      "dash?.cashBalance",
-      "dash?.debtTotal",
-      "dash?.costOfGoods",
-      "dash?.stockValue",
-      "dash?.potentialValue",
+      "realizedRevenue",
+      "cashCollectedNet",
+      "netProfit",
+      "debtTotal",
+      "cashBalance",
     ]) {
       expect(WEB_SRC).toContain(field);
     }
-    expect(WEB_SRC).toContain('router.navigate("/(tabs)/transactions"'); // đợt 2 panel active
-    // Chế độ quầy vẫn che vốn/giá trị tồn.
     expect(WEB_SRC).toContain("useShowCost");
   });
 
@@ -71,20 +71,20 @@ describe("Dashboard Windows — demo tổng hợp mới 14/12", () => {
   it("sidebar 7 mục nằm ở WindowsShell, không có Báo cáo/Đơn hàng riêng", () => {
     // Checker 15/12: top pill nhãn đầy đủ như demo Vitrea, không badge rút.
     for (const label of [
-      'label: "Dashboard"',
-      'label: "Giao dịch"',
+      'label: "Tổng quan"',
+      'label: "Sổ quỹ"',
       'label: "Kho hàng"',
       'label: "Khách & Công nợ"',
       'label: "Sửa chữa"',
       'label: "Sao lưu"',
       'label: "Tài khoản"',
-      "Quầy sửa chữa &amp; bán lẻ",
+      "Quản lý cửa hàng",
     ]) {
       expect(SHELL_SRC).toContain(label);
     }
     expect(SHELL_SRC).not.toContain("Báo cáo tài chính");
     expect(SHELL_SRC).not.toContain('short: "Khách nợ"');
     expect(SHELL_SRC).not.toContain('dashboard: "Tổng"');
-    expect(SHELL_SRC).not.toContain('label: "Đơn hàng"');
+    expect(SHELL_SRC).toContain('label: "Đơn hàng"');
   });
 });

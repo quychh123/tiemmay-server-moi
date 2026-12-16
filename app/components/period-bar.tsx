@@ -67,12 +67,12 @@ export function WeekModeRow({
   const weeks = period.month === "all" ? [] : weeksOfMonth(period.year, period.month);
   // Đợt 3 tab Windows 14/12: chọn = xanh nhạt #EFF6FF, chữ #1D4ED8 (activeColor giữ tương thích, không còn nền đặc/gần đen).
   const liquid = variant === "liquid";
-  const activeBg = liquid ? "#FACC15" : colors.selectedBg;
-  const activeText = liquid ? "#1C1917" : colors.primary;
-  const activeBorder = liquid ? "rgba(250,204,21,0.65)" : colors.selectedBorder;
-  const inactiveBgColor = liquid ? "rgba(255,255,255,0.10)" : (inactiveBg ?? colors.surface);
-  const inactiveTextColor = liquid ? "#FFFFFF" : (inactiveText ?? colors.foreground);
-  const inactiveBorderColor = liquid ? "rgba(255,255,255,0.30)" : (inactiveBorder ?? colors.border);
+  const activeBg = liquid ? "#3157d5" : colors.selectedBg;
+  const activeText = liquid ? "#FFFFFF" : colors.primary;
+  const activeBorder = liquid ? "rgba(49,87,213,0.65)" : colors.selectedBorder;
+  const inactiveBgColor = liquid ? "rgba(255,255,255,0.62)" : (inactiveBg ?? colors.surface);
+  const inactiveTextColor = liquid ? "rgba(55,65,85,0.64)" : (inactiveText ?? colors.foreground);
+  const inactiveBorderColor = liquid ? "rgba(100,116,139,0.22)" : (inactiveBorder ?? colors.border);
 
   const toWeek = () => {
     if (period.month === "all") return;
@@ -106,7 +106,7 @@ export function WeekModeRow({
       </View>
       )}
         {isWeek && !monthIsAll && !compact ? (
-          <Text style={[styles.modeHint, { color: liquid ? "rgba(255,255,255,0.72)" : colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
+          <Text style={[styles.modeHint, { color: liquid ? "rgba(55,65,85,0.64)" : colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
         ) : null}
       {isWeek && !monthIsAll && weekChipsVisible ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
@@ -187,12 +187,12 @@ export function PeriodBar({
       return () => clearTimeout(id);
     }
   }, [expanded, period.month]);
-  const activeBg = liquid ? "#FACC15" : colors.selectedBg;
-  const activeText = liquid ? "#1C1917" : colors.primary;
-  const activeBorder = liquid ? "rgba(250,204,21,0.65)" : colors.selectedBorder;
-  const inactiveBgColor = liquid ? "rgba(255,255,255,0.10)" : (inactiveBg ?? colors.surface);
-  const inactiveTextColor = liquid ? "#FFFFFF" : (inactiveText ?? colors.foreground);
-  const inactiveBorderColor = liquid ? "rgba(255,255,255,0.30)" : (inactiveBorder ?? colors.border);
+  const activeBg = liquid ? "#3157d5" : colors.selectedBg;
+  const activeText = liquid ? "#FFFFFF" : colors.primary;
+  const activeBorder = liquid ? "rgba(49,87,213,0.65)" : colors.selectedBorder;
+  const inactiveBgColor = liquid ? "rgba(255,255,255,0.62)" : (inactiveBg ?? colors.surface);
+  const inactiveTextColor = liquid ? "rgba(55,65,85,0.64)" : (inactiveText ?? colors.foreground);
+  const inactiveBorderColor = liquid ? "rgba(100,116,139,0.22)" : (inactiveBorder ?? colors.border);
 
   // Đợt v2.0 (lọc Tháng/Tuần): đang ở mode tuần mà đổi năm/tháng thì tính
   // lại tuần mặc định của (năm, tháng) mới; "Cả năm" thì bỏ mode tuần.
@@ -245,13 +245,13 @@ export function PeriodBar({
           style={[
             styles.periodBadge,
             liquid
-              ? { backgroundColor: "rgba(250,204,21,0.16)", borderColor: "rgba(250,204,21,0.42)", flexShrink: 0, marginTop: 8 }
+              ? { backgroundColor: "rgba(49,87,213,0.10)", borderColor: "rgba(49,87,213,0.35)", flexShrink: 0, marginTop: 8 }
               : { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder, flexShrink: 0 },
           ]}
         >
           <Text
             numberOfLines={1}
-            style={[styles.periodBadgeText, { color: liquid ? "#FACC15" : colors.primary }]}
+            style={[styles.periodBadgeText, { color: liquid ? "#3157d5" : colors.primary }]}
           >
             {periodBadge} {expanded ? "▴" : "▾"}
           </Text>

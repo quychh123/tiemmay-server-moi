@@ -8,31 +8,31 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", () => {
   it("chuẩn demo Android: screen/lens/seg/stagger/count/chart/cart/sheet", () => {
-    expect(DEMO_MOTION.screenMs).toBe(460);
-    expect(DEMO_MOTION.screenOpacityMs).toBe(380);
-    expect(DEMO_MOTION.screenShiftPx).toBe(26);
-    expect(DEMO_MOTION.screenScaleFrom).toBe(0.992);
+    expect(DEMO_MOTION.screenMs).toBe(260);
+    expect(DEMO_MOTION.screenOpacityMs).toBe(180);
+    expect(DEMO_MOTION.screenShiftPx).toBe(14);
+    expect(DEMO_MOTION.screenScaleFrom).toBe(1);
     expect(DEMO_MOTION.easeOut).toEqual([0.22, 1, 0.36, 1]);
-    expect(DEMO_MOTION.navLensMs).toBe(500);
-    expect(DEMO_MOTION.easeLens).toEqual([0.22, 1.25, 0.36, 1]);
-    expect(DEMO_MOTION.segLensMs).toBe(420);
-    expect(DEMO_MOTION.staggerMs).toBe(580);
-    expect(DEMO_MOTION.staggerStepMs).toBe(55);
-    expect(DEMO_MOTION.countMs).toBe(900);
-    expect(DEMO_MOTION.chartMs).toBe(1150);
-    expect(DEMO_MOTION.chartDelayMs).toBe(200);
-    expect(DEMO_MOTION.chartAreaMs).toBe(800);
-    expect(DEMO_MOTION.chartAreaDelayMs).toBe(750);
-    expect(DEMO_MOTION.progressMs).toBe(1000);
-    expect(DEMO_MOTION.cartMs).toBe(420);
-    expect(DEMO_MOTION.sheetMs).toBe(500);
-    expect(DEMO_MOTION.easeSheet).toEqual([0.22, 1.15, 0.36, 1]);
+    expect(DEMO_MOTION.navLensMs).toBe(320);
+    expect(DEMO_MOTION.easeLens).toEqual([0.22, 1, 0.36, 1]);
+    expect(DEMO_MOTION.segLensMs).toBe(320);
+    expect(DEMO_MOTION.staggerMs).toBe(340);
+    expect(DEMO_MOTION.staggerStepMs).toBe(22);
+    expect(DEMO_MOTION.countMs).toBe(650);
+    expect(DEMO_MOTION.chartMs).toBe(500);
+    expect(DEMO_MOTION.chartDelayMs).toBe(0);
+    expect(DEMO_MOTION.chartAreaMs).toBe(500);
+    expect(DEMO_MOTION.chartAreaDelayMs).toBe(0);
+    expect(DEMO_MOTION.progressMs).toBe(500);
+    expect(DEMO_MOTION.cartMs).toBe(280);
+    expect(DEMO_MOTION.sheetMs).toBe(280);
+    expect(DEMO_MOTION.easeSheet).toEqual([0.22, 1, 0.36, 1]);
     expect(DEMO_MOTION.navPressScale).toBe(0.93);
   });
 
   it("Windows mot he duy nhat (dot 2): chi lens .55s + hover, xoa enter/rise/count/chart/bar cu", () => {
-    expect(WIN_MOTION.lensMs).toBe(550);
-    expect(WIN_MOTION.easeLens).toEqual([0.22, 1.25, 0.32, 1]);
+    expect(WIN_MOTION.lensMs).toBe(320);
+    expect(WIN_MOTION.easeLens).toEqual([0.22, 1, 0.36, 1]);
     expect(Object.keys(WIN_MOTION).sort()).toEqual(["easeLens", "hoverLiftPx", "hoverMs", "lensMs"]);
   });
 
@@ -75,13 +75,13 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
 
   it("dashboard Android count 900 + chart area fade 800/750; Windows count 780/bar/rise", () => {
     const a = read("components/dashboard-android.tsx");
-    expect(a).toContain("duration: 900");
-    expect(a).toContain("duration: 800, delay: 750");
+    expect(a).toContain("duration: 900"); // count hero giu 900ms
+    expect(a).toContain("StaggerRise as Rise");
     // Rise dùng chung StaggerRise ở liquid-glass (một implementation)
     expect(a).toContain("StaggerRise as Rise");
     const g = read("components/liquid-glass.tsx");
     expect(g).toContain("duration: DEMO_MOTION.staggerMs");
-    expect(g).toContain("delay: index * DEMO_MOTION.staggerStepMs");
+    expect(g).toContain("delay: Math.min(index, 2) * DEMO_MOTION.staggerStepMs");
     // Đợt 2 16/12: Windows xóa count/bar/chart/rise animate (một hệ
     // lens + panel), Android giữ nguyên ở trên.
     const w = read("components/dashboard-web.tsx");
@@ -104,20 +104,20 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
 
   it("stagger 4 màn Android Bán nhanh/Sửa chữa/Giao dịch/Kho (checker NO-GO 16/12)", () => {
     const sales = read("app/(tabs)/sales.tsx");
-    for (const id of ["stagger-sales-0", "stagger-sales-1", "stagger-sales-2", "stagger-sales-3", "stagger-sales-group-"]) {
+    for (const id of ["stagger-sales-0", "stagger-sales-1", "stagger-sales-2", "stagger-sales-group-"]) {
       expect(sales).toContain(id);
     }
     const repairs = read("app/(tabs)/repairs.tsx");
-    for (const id of ["stagger-repairs-0", "stagger-repairs-status-", "stagger-repairs-4", "stagger-repairs-5", "stagger-repairs-ticket-"]) {
+    for (const id of ["stagger-repairs-0", "stagger-repairs-4", "stagger-repairs-5", "stagger-repairs-ticket-"]) {
       expect(repairs).toContain(id);
     }
     expect(repairs).toContain("enabled={isPhone}");
     const trans = read("app/(tabs)/transactions.tsx");
-    for (const id of ["stagger-transactions-0", "stagger-transactions-1", "stagger-transactions-2", "stagger-transactions-3", "stagger-transactions-5", "stagger-transactions-6", "stagger-transactions-order-"]) {
+    for (const id of ["stagger-transactions-0", "stagger-transactions-1", "stagger-transactions-5", "stagger-transactions-6", "stagger-transactions-order-"]) {
       expect(trans).toContain(id);
     }
     const inv = read("app/(tabs)/inventory.tsx");
-    for (const id of ["stagger-inventory-0", "stagger-inventory-1", "stagger-inventory-2", "stagger-inventory-3", "stagger-inventory-4", "stagger-inventory-group-"]) {
+    for (const id of ["stagger-inventory-0", "stagger-inventory-3", "stagger-inventory-4", "stagger-inventory-group-"]) {
       expect(inv).toContain(id);
     }
     expect(inv).toContain("enabled={phoneUi}");
@@ -126,25 +126,20 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(g).not.toContain('from "expo-router"');
     expect(sales).toContain("useFocusEffect");
     expect(g).toContain("active");
-    expect(g).toContain("outputRange: [16, 0]");
-    expect(g).toContain("outputRange: [0.985, 1]");
+    expect(g).toContain("outputRange: [8, 0]");
+    expect(g).not.toContain("outputRange: [0.985, 1]"); // rise trang chi dich 8px, khong scale
   });
 
-  it("hover qcard Windows lift -3px + specular theo chuột", () => {
-    expect(WIN_MOTION.hoverLiftPx).toBe(-3);
+  it("Windows Lumelle gọn: không specular/vệt chéo (N5)", () => {
     const w = read("components/dashboard-web.tsx");
-    expect(w).toContain("hovered");
-    expect(w).toContain("translateY: WIN_MOTION.hoverLiftPx");
-    // Specular dùng CSS .vitrea-card chung của shell (theo --mx/--my),
-    // không setState theo chuột trong từng thẻ nữa (đợt 2).
-    expect(w).toContain('className: "vitrea-card"');
-    expect(w).not.toContain("onPointerMove");
+    expect(w).not.toContain("vitrea-card");
+    expect(w).toContain("Chào buổi sáng, anh");
     const shell = read("components/windows-main-tabs.tsx");
-    expect(shell).toContain("radial-gradient(420px 180px");
+    expect(shell).not.toContain("lumelle-specular");
   });
 
   it("toast trượt -12px .35s + opacity, reduced-motion tắt", () => {
-    expect(DEMO_MOTION.toastMs).toBe(350);
+    expect(DEMO_MOTION.toastMs).toBe(220);
     expect(DEMO_MOTION.toastShiftPx).toBe(-12);
     const s = read("components/period-bar.tsx");
     expect(s).toContain('testID="toast-banner"');

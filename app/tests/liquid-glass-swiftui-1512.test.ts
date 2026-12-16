@@ -47,7 +47,7 @@ describe("Liquid Glass SwiftUI toàn app Android", () => {
   it("union segmented lens trượt kỳ/Bán nhanh/Giao dịch", () => {
     expect(GLASS).toContain('testID="glass-segment-lens"');
     expect(PERIOD).toContain('testID="period-mode-segmented"');
-    expect(SALES).toContain('testID="mobile-sales-tabs-segmented"');
+    expect(SALES).toContain("mobile-sales-chip-"); // demo trắng: 1 hàng chip
     expect(TRANS).toContain('testID="transactions-segmented"');
   });
 
@@ -87,7 +87,7 @@ describe("Liquid Glass SwiftUI toàn app Android", () => {
     expect(GLASS).toContain('justifyContent: "center"');
     expect(GLASS).toContain("const segmentWidth = width > 0 ? (width - 6) / Math.max(options.length, 1) : 0;");
     expect(GLASS).toContain("toValue: index * segmentWidth");
-    for (const tid of ["period-mode-segmented", "mobile-sales-tabs-segmented", "transactions-segmented", "glass-density-segmented"]) {
+    for (const tid of ["period-mode-segmented", "transactions-segmented", "glass-density-segmented"]) {
       expect(PERIOD + SALES + TRANS + SYSTEM).toContain(tid);
     }
   });

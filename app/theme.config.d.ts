@@ -24,6 +24,8 @@ export const themeColors: {
   glassProminent: { light: string; dark: string };
   glassBorderDark: { light: string; dark: string };
   glassSpecular: { light: string; dark: string };
+  accent2: { light: string; dark: string };
+  onAccent: { light: string; dark: string };
 };
 
 declare const themeConfig: {

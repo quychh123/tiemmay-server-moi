@@ -1,5 +1,4 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { WindowsHero } from "@/components/windows-hero";
 import { GlassPressable as Pressable, GlassSegmented, StaggerRise } from "@/components/liquid-glass";
 import { CountUp } from "@/components/dashboard-android";
 import { Animated, Dimensions, Easing, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
@@ -9,6 +8,7 @@ import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
+import { AndroidNavIcon } from "@/components/android-nav-icon";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
@@ -23,69 +23,26 @@ import {
 // Demo Android 5.0 (15/12, anh chốt): tông kính tối + vàng cho điện thoại/
 // màn hẹp; Windows màn rộng giữ Sáng Coban qua useColors() như cũ.
 const DEMO = {
-  gold: "#f5c518",
-  gold2: "#ffdf6b",
-  text: "#f8fafc",
-  muted: "#aeb8c8",
-  card: "rgba(255,255,255,0.09)",
-  line: "rgba(255,255,255,0.16)",
-  dark: "#1b1403",
-  green: "#6ee7b7",
-  red: "#fda4af",
+  gold: "#3157d5",
+  gold2: "#5b7fe8",
+  text: "#172033",
+  muted: "rgba(55,65,85,0.64)",
+  card: "rgba(255,255,255,0.62)",
+  line: "rgba(100,116,139,0.18)",
+  dark: "#FFFFFF",
+  green: "#047857",
+  red: "#be123c",
 };
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
-// vitreaColors trả base khi không wide, style *Wide chỉ gắn khi isWide.
-const VITREA = {
-  ink: "#f4f6f8",
-  muted: "rgba(235,240,245,0.62)",
-  card: "rgba(255,255,255,0.055)",
-  card2: "rgba(255,255,255,0.09)",
-  inset: "rgba(255,255,255,0.045)",
-  line: "rgba(255,255,255,0.14)",
-  lens: "rgba(255,255,255,0.15)",
-  blue: "#5aa9f5",
-  green: "#4ade80",
-  yellow: "#facc15",
-  red: "#fb7185",
-  dark: "#1b1403",
-} as const;
-function vitreaColors<T extends object>(base: T, wide: boolean): T {
-  if (!wide) return base;
-  return {
-    ...base,
-    primary: VITREA.blue,
-    background: VITREA.inset,
-    surface: VITREA.card,
-    surface2: VITREA.card2,
-    modalSurface: "rgba(23,26,31,0.96)",
-    foreground: VITREA.ink,
-    muted: VITREA.muted,
-    border: VITREA.line,
-    success: VITREA.green,
-    warning: VITREA.yellow,
-    error: VITREA.red,
-    info: VITREA.blue,
-    primarySoft: "rgba(124,196,255,0.16)",
-    selectedBg: VITREA.lens,
-    selectedBorder: "rgba(255,255,255,0.22)",
-    successSoft: "rgba(74,222,128,0.16)",
-    errorSoft: "rgba(251,113,133,0.16)",
-    warningSoft: "rgba(250,204,21,0.16)",
-    infoSoft: "rgba(124,196,255,0.16)",
-    glassRegular: VITREA.card2,
-    glassClear: VITREA.card,
-    glassProminent: VITREA.yellow,
-  } as T;
-}
 const AVATAR_TONES = {
-  green: { bg: "rgba(52,211,153,0.16)", fg: "#6ee7b7" },
-  gold: { bg: "rgba(245,197,24,0.18)", fg: "#ffdf6b" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#fda4af" },
-  violet: { bg: "rgba(167,139,250,0.18)", fg: "#c4b5fd" },
-  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fdba74" },
+  green: { bg: "rgba(52,211,153,0.16)", fg: "#047857" },
+  gold: { bg: "rgba(49,87,213,0.18)", fg: "#5b7fe8" },
+  red: { bg: "rgba(251,113,133,0.16)", fg: "#be123c" },
+  violet: { bg: "rgba(167,139,250,0.18)", fg: "#6d28d9" },
+  orange: { bg: "rgba(251,146,60,0.17)", fg: "#b45309" },
 } as const;
 
 // Thanh Số dư quỹ gradient demo (gold -> green): không thêm native module
@@ -99,7 +56,7 @@ function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
     t.start();
     return () => t.stop();
   }, [anim, clamped]);
-  const from = [245, 197, 24];
+  const from = [49, 87, 213];
   const to = [110, 231, 183];
   return (
     <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.13)", overflow: "hidden" }}>
@@ -130,7 +87,7 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
 function TransactionsRefreshButton() {
   const baseColors = useColors();
   const { width } = useWindowDimensions();
-  const colors = vitreaColors(baseColors, width >= 860);
+  const colors = baseColors;
   const { syncing, refreshState } = useStore();
   return (
     <RefreshLatestButton
@@ -147,7 +104,7 @@ function TransactionsCashButton() {
   const baseColors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
-  const colors = vitreaColors(baseColors, isWide);
+  const colors = baseColors;
   const router = useRouter();
   const { setManualCashAddRequested } = useStore();
   return (
@@ -177,7 +134,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
   const baseColors = useColors();
   const { width } = useWindowDimensions();
   const isWide = !phone && width >= 860;
-  const colors = vitreaColors(baseColors, isWide);
+  const colors = baseColors;
   const router = useRouter();
   const { dataset, period, cashbookMode } = useStore();
   const [search, setSearch] = useState("");
@@ -252,74 +209,11 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
           value="orders"
           onChange={(key) => { if (key === "cashbook") router.navigate("/(tabs)/cashbook"); }}
           options={[
-            { key: "orders", label: `Đơn hàng (${hub?.orderCount ?? 0})`, testID: "transactions-seg-orders" },
-            ...(showCashbook ? [{ key: "cashbook", label: `Sổ quỹ (${hub?.cashCount ?? 0})`, testID: "transactions-seg-cashbook" }] : []),
+            { key: "orders", label: "Đơn hàng", testID: "transactions-seg-orders" },
+            ...(showCashbook ? [{ key: "cashbook", label: "Sổ quỹ", testID: "transactions-seg-cashbook" }] : []),
           ]}
         />
         </StaggerRise>
-
-        {showCashbook && cashSummary ? (
-          <>
-            <StaggerRise active={staggerActive} index={2} testID="stagger-transactions-2" style={styles.demoSummaryRow}>
-              <View style={[styles.demoSummaryCard, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
-                <Text style={[styles.demoSummaryLabel, { color: DEMO.muted }]}>Tổng thu thật</Text>
-                <CountUp testID="transactions-cash-thu" value={cashSummary.thu} format={formatVnd} style={[styles.demoSummaryVal, { color: DEMO.green }]} />
-                <Text style={[styles.demoSummarySub, { color: DEMO.muted }]}>Theo kỳ đang chọn</Text>
-              </View>
-              <View style={[styles.demoSummaryCard, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
-                <Text style={[styles.demoSummaryLabel, { color: DEMO.muted }]}>Tổng chi</Text>
-                <CountUp testID="transactions-cash-chi" value={cashSummary.chiCash} format={formatVnd} style={[styles.demoSummaryVal, { color: DEMO.red }]} />
-                <Text style={[styles.demoSummarySub, { color: DEMO.muted }]}>
-                  Chi lẻ {formatVnd(cashSummary.chiTienLe)}
-                </Text>
-              </View>
-            </StaggerRise>
-
-            <StaggerRise active={staggerActive} index={3} testID="stagger-transactions-3" style={[styles.demoBalanceCard, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
-              <View style={styles.hubTop}>
-                <View>
-                  <Text style={{ color: DEMO.text, fontSize: 17, fontWeight: "800" }}>Số dư quỹ</Text>
-                  <Text style={{ color: DEMO.muted, fontSize: 13, marginTop: 2 }}>Tiền mặt + chuyển khoản</Text>
-                </View>
-                <Text
-                  style={[
-                    styles.demoPill,
-                    cashSummary.reconciled
-                      ? { color: DEMO.green, backgroundColor: AVATAR_TONES.green.bg, borderColor: "rgba(52,211,153,0.25)" }
-                      : { color: AVATAR_TONES.orange.fg, backgroundColor: AVATAR_TONES.orange.bg, borderColor: "rgba(251,146,60,0.3)" },
-                  ]}
-                >
-                  {cashSummary.reconciled ? "Khớp quỹ" : "Kiểm tra quỹ"}
-                </Text>
-              </View>
-              <CountUp testID="transactions-cash-end" value={cashSummary.endBalance} format={formatVnd} style={styles.demoBalanceVal} />
-              <GradientBar pct={balancePct} />
-            </StaggerRise>
-
-            <StaggerRise active={staggerActive} index={4} testID="stagger-transactions-4" style={styles.kpiRowPhone}>
-              {kpiCard("Tổng đơn", formatVnd(kpi.total), DEMO.text, "transactions-kpi-total")}
-              {kpiCard("Đã thu", formatVnd(kpi.paid), DEMO.green, "transactions-kpi-paid")}
-              {kpiCard("Còn nợ", formatVnd(kpi.debt), DEMO.red, "transactions-kpi-debt")}
-            </StaggerRise>
-          </>
-        ) : (
-          <StaggerRise active={staggerActive} index={2} testID="stagger-transactions-2" style={styles.demoSummaryRow}>
-            <View style={[styles.demoSummaryCard, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
-              <Text style={[styles.demoSummaryLabel, { color: DEMO.muted }]}>Đã thu</Text>
-              <Text testID="transactions-kpi-paid" style={[styles.demoSummaryVal, { color: DEMO.green }]} numberOfLines={1} adjustsFontSizeToFit>
-                {formatVnd(kpi.paid)}
-              </Text>
-              <Text style={[styles.demoSummarySub, { color: DEMO.muted }]}>Theo kỳ đang chọn</Text>
-            </View>
-            <View style={[styles.demoSummaryCard, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
-              <Text style={[styles.demoSummaryLabel, { color: DEMO.muted }]}>Còn nợ</Text>
-              <Text testID="transactions-kpi-debt" style={[styles.demoSummaryVal, { color: DEMO.red }]} numberOfLines={1} adjustsFontSizeToFit>
-                {formatVnd(kpi.debt)}
-              </Text>
-              <Text style={[styles.demoSummarySub, { color: DEMO.muted }]}>Đơn chưa thu đủ</Text>
-            </View>
-          </StaggerRise>
-        )}
 
         <StaggerRise active={staggerActive} index={5} testID="stagger-transactions-5" style={[styles.searchCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21, padding: 12 }]}>
           <TextInput
@@ -328,7 +222,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
             onChangeText={setSearch}
             placeholder="Tìm mã đơn, tên khách, sản phẩm..."
             placeholderTextColor="#8f9bb0"
-            style={[styles.searchInput, { color: DEMO.text, borderColor: DEMO.line, backgroundColor: "rgba(255,255,255,0.07)", borderRadius: 17, height: 50, paddingHorizontal: 14 }]}
+            style={[styles.searchInput, { color: DEMO.text, borderColor: DEMO.line, backgroundColor: colors.surface, borderRadius: 17, height: 50, paddingHorizontal: 14 }]}
           />
           <View style={styles.payPillRow}>
             {(
@@ -348,7 +242,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                     styles.payPill,
                     active
                       ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
-                      : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line },
+                      : { backgroundColor: colors.surface, borderColor: DEMO.line },
                   ]}
                 >
                   <Text style={{ color: active ? DEMO.dark : DEMO.muted, fontSize: 12, fontWeight: "700" }}>
@@ -361,7 +255,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
         </StaggerRise>
 
         <StaggerRise active={staggerActive} index={6} testID="stagger-transactions-6" style={styles.demoGroupTitle}>
-          <Text style={{ color: DEMO.text, fontSize: 17, fontWeight: "800" }}>Giao dịch gần đây</Text>
+          <Text style={{ color: DEMO.text, fontSize: 17, fontWeight: "800" }}>Đơn hàng</Text>
           {showCashbook && cashSummary ? (
             <Text style={{ color: DEMO.muted, fontSize: 12 }}>{rows.length} đơn</Text>
           ) : (
@@ -383,18 +277,18 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                   : r.status === "refunded"
                     ? AVATAR_TONES.orange
                     : AVATAR_TONES.green;
-            const glyph = r.debt > 0 ? "!" : r.status === "cancelled" ? "✕" : r.status === "refunded" ? "↩" : "✓";
+            const avatarIcon = r.debt > 0 ? "alert" : r.status === "cancelled" ? "x" : r.status === "refunded" ? "undo" : "check";
             return (
               <StaggerRise active={staggerActive} key={r.key} index={7 + Math.min(ri, 8)} testID={`stagger-transactions-order-${ri}`} style={[styles.orderCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21, padding: 14 }]}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                   <View style={[styles.demoAvatar, { backgroundColor: tone.bg }]}>
-                    <Text style={{ color: tone.fg, fontSize: 16, fontWeight: "900" }}>{glyph}</Text>
+                    <AndroidNavIcon name={avatarIcon} size={20} color={tone.fg} />
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={1} style={{ color: DEMO.text, fontSize: 14, fontWeight: "800" }}>
+                    <Text numberOfLines={2} style={{ color: DEMO.text, fontSize: 14, fontWeight: "800" }}>
                       {r.customerName || "Khách lẻ"}
                     </Text>
-                    <Text numberOfLines={1} style={{ color: DEMO.muted, fontSize: 12, marginTop: 2 }}>
+                    <Text numberOfLines={2} style={{ color: DEMO.muted, fontSize: 12, marginTop: 2 }}>
                       {r.ref} · {r.content}
                     </Text>
                   </View>
@@ -493,7 +387,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
           onChangeText={setSearch}
           placeholder="Tìm theo mã đơn, khách hàng, nội dung..."
           placeholderTextColor={colors.muted}
-          style={[styles.searchInput, isWide && styles.searchInputWide, { color: colors.foreground, borderColor: colors.border, backgroundColor: isWide ? VITREA.inset : colors.surface }]}
+          style={[styles.searchInput, isWide && styles.searchInputWide, { color: colors.foreground, borderColor: colors.border, backgroundColor: isWide ? colors.background : colors.surface }]}
         />
       </View>
 
@@ -570,7 +464,7 @@ export default function TransactionsScreen() {
   const showCashbook = roleLoaded && isAdmin;
   const isWindows = Platform.OS === "web" && width >= 700;
   const isWide = width >= 860;
-  const colors = vitreaColors(baseColors, isWide);
+  const colors = baseColors;
 
   return (
     <ScreenContainer edges={["left", "right"]}>
@@ -578,14 +472,14 @@ export default function TransactionsScreen() {
         <ToastBanner />
       </ErrorBoundary>
       <ScrollView
-        style={isWide ? styles.scrollWide : undefined}
+        style={isWide ? styles.scrollWide : { flex: 1, marginBottom: contentBottomPadding(bottomInset) - 12 }}
         contentContainerStyle={[
           styles.container,
           isWindows && styles.containerWindows,
           isWide && styles.containerWide,
           !isWindows && { paddingHorizontal: 16, paddingTop: 4 },
           // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
-          !isWide && { paddingBottom: contentBottomPadding(bottomInset) },
+          !isWide && { paddingBottom: 16 },
         ]}
       >
         {/* Dọn sót cũ Android 14/12: điện thoại theo demo Giao dịch
@@ -593,7 +487,6 @@ export default function TransactionsScreen() {
             nhật/+ Tạo đơn/+ Thu Chi rải ở đây (+ Tạo đơn = tab Bán
             nhanh, thu/chi = nút trong Sổ quỹ, Cập nhật ở Hệ thống).
             Windows giữ hàng cũ. */}
-        <WindowsHero tab="giaodich" />
         {isWindows ? (
         <View style={styles.headerRow}>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -603,8 +496,8 @@ export default function TransactionsScreen() {
           <ErrorBoundary fallback={null}>
             <TransactionsRefreshButton />
           </ErrorBoundary>
-          <Pressable testID="transactions-create-order" onPress={() => router.navigate("/(tabs)/sales")} style={[styles.actionBtn, isWide && styles.actionBtnWide, { backgroundColor: isWide ? VITREA.yellow : colors.primary }]}>
-            <Text style={[styles.actionBtnText, isWide && { color: VITREA.dark }]}>+ Tạo đơn</Text>
+          <Pressable testID="transactions-create-order" onPress={() => router.navigate("/(tabs)/sales")} style={[styles.actionBtn, isWide && styles.actionBtnWide, { backgroundColor: isWide ? colors.accent2 : colors.primary }]}>
+            <Text style={[styles.actionBtnText, isWide && { color: colors.onAccent }]}>+ Tạo đơn</Text>
           </Pressable>
           {showCashbook ? (
             <ErrorBoundary fallback={null}>
@@ -614,8 +507,8 @@ export default function TransactionsScreen() {
         </View>
         ) : (
           <StaggerRise active={staggerActive} index={0} testID="stagger-transactions-0">
-            <Text style={styles.demoEyebrow}>Giao dịch</Text>
-            <Text style={styles.demoH1}>Đơn hàng & sổ quỹ</Text>
+            <Text style={styles.demoH1}>Giao dịch</Text>
+            <Text style={styles.demoSub}>Đơn hàng và sổ quỹ của tiệm</Text>
           </StaggerRise>
         )}
 
@@ -638,7 +531,7 @@ const styles = StyleSheet.create({
   containerWindows: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48, gap: 12 },
   containerWide: { paddingHorizontal: 4, paddingTop: 2, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
-  scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },
+  scrollWide: { backgroundColor: "transparent" },
   pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
   chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
   chipTextWide: { fontSize: 13, fontWeight: "700" },
@@ -710,15 +603,16 @@ const styles = StyleSheet.create({
   collectBtn: { borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5 },
   collectBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   // Demo Android 5.0 điện thoại (15/12).
-  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#ffdf6b", fontWeight: "800", textTransform: "uppercase" },
-  demoH1: { color: "#f8fafc", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
+  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#3157d5", fontWeight: "800", textTransform: "uppercase" },
+  demoH1: { color: "#172033", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
+  demoSub: { color: "#64748b", fontSize: 13, marginTop: 3 },
   demoSummaryRow: { flexDirection: "row", gap: 11 },
   demoSummaryCard: { flex: 1, borderWidth: 1, borderRadius: 21, padding: 15 },
   demoSummaryLabel: { fontSize: 13, fontWeight: "700" },
   demoSummaryVal: { fontSize: 20, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
   demoSummarySub: { fontSize: 13, marginTop: 2 },
   demoBalanceCard: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 10 },
-  demoBalanceVal: { color: "#f8fafc", fontSize: 32, fontWeight: "900", letterSpacing: -1, fontVariant: ["tabular-nums"] },
+  demoBalanceVal: { color: "#172033", fontSize: 32, fontWeight: "900", letterSpacing: -1, fontVariant: ["tabular-nums"] },
   demoPill: { fontSize: 11, fontWeight: "800", paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, borderWidth: 1, overflow: "hidden" },
   demoGroupTitle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4, paddingHorizontal: 2 },
   demoAvatar: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },

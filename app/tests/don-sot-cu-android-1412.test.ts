@@ -12,11 +12,11 @@ import { describe, expect, it } from "vitest";
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 describe("dọn sót cũ Android 14/12", () => {
-  it("thanh tài khoản chỉ còn Windows màn rộng; phiên chuyển vào Hệ thống qua context", () => {
+  it("không thanh auth trên cùng; phiên qua context + avatar/Hệ thống (N5)", () => {
     const gate = read("components/internal-auth-gate.tsx");
     expect(gate).toContain("useAuthSession");
     expect(gate).toContain("AuthSessionContext.Provider");
-    expect(gate).toContain("isWideWeb ? (");
+    expect(gate).not.toContain("isWideWeb ? (");
     const system = read("app/(tabs)/system.tsx");
     expect(system).toContain('testID="system-switch-account"');
     expect(system).toContain('testID="system-logout"');
@@ -36,24 +36,24 @@ describe("dọn sót cũ Android 14/12", () => {
     const sales = read("app/(tabs)/sales.tsx");
     expect(sales).toContain("{isWide ? (");
     const repairs = read("app/(tabs)/repairs.tsx");
-    expect(repairs).toContain("{!isPhone ? <CounterModeToggle /> : null}");
+    expect(repairs).toContain("right={<CounterModeToggle />}");
     const dash = read("components/dashboard-android.tsx");
     expect(dash).not.toContain("CounterModeToggle");
-    expect(dash).not.toContain("<PeriodBar");
+    expect(dash).toContain("<PeriodBar"); // nút kỳ mở PeriodBar trong Tổng quan
   });
 
-  it("thẻ Kỳ dữ liệu chung dưới header, bỏ thẻ lặp từng màn điện thoại", () => {
+  it("demo trắng: bỏ thanh kỳ toàn cục, kỳ trong Tổng quan", () => {
     const shell = read("components/android-shell.tsx");
     expect(shell).toContain("export function AndroidPeriodBar()");
     const layout = read("app/(tabs)/_layout.tsx");
-    expect(layout).toContain("<AndroidPeriodBar />");
+    expect(layout).not.toContain("<AndroidPeriodBar />");
     for (const f of ["app/(tabs)/repairs.tsx", "app/(tabs)/orders.tsx", "app/(tabs)/cashbook.tsx"]) {
       expect(read(f)).toContain("!isPhone");
     }
     expect(read("app/(tabs)/transactions.tsx")).toContain("{isWindows ? (");
     // SALES có header + chip Hệ thống, chip Khách nợ chỉ ADMIN.
     expect(shell).toContain("if (!isPhone || !roleLoaded) return null;");
-    expect(shell).toContain("{isAdmin ? (");
+    expect(shell).toContain("android-chip-he-thong");
   });
 
   it("tiêu đề cũ bỏ khỏi điện thoại: Bán hàng nhanh/Giao dịch/Đơn hàng/Sổ quỹ", () => {

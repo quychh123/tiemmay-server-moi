@@ -1,5 +1,4 @@
-import { useFocusEffect, useRouter } from "expo-router";
-import { WindowsHero } from "@/components/windows-hero";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { GlassPressable as Pressable, StaggerRise } from "@/components/liquid-glass";
 import { CountUp } from "@/components/dashboard-android";
 import React, { useCallback, useMemo, useRef, useState } from "react";
@@ -25,7 +24,8 @@ import { RepairsFormWeb } from "@/components/repairs-form-web";
 import { validateTicketDraft } from "@/components/repairs-form-summary";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
-import { IconSymbol } from "@/components/ui/icon-symbol";
+import { AndroidNavIcon } from "@/components/android-nav-icon";
+import { LumelleHead, lumelleCard } from "@/components/lumelle-ui";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useShowCost } from "@/lib/counter-mode";
@@ -65,68 +65,25 @@ import {
 // Demo Android 5.0 (15/12, anh chốt): tông kính tối + vàng cho điện thoại/
 // màn hẹp; Windows màn rộng giữ Sáng Coban qua useColors() như cũ.
 const DEMO = {
-  gold: "#f5c518",
-  gold2: "#ffdf6b",
-  text: "#f8fafc",
-  muted: "#aeb8c8",
-  card: "rgba(255,255,255,0.09)",
-  cardSoft: "rgba(255,255,255,0.055)",
-  line: "rgba(255,255,255,0.16)",
-  dark: "#1b1403",
+  gold: "#3157d5",
+  gold2: "#5b7fe8",
+  text: "#172033",
+  muted: "rgba(55,65,85,0.64)",
+  card: "rgba(255,255,255,0.62)",
+  cardSoft: "rgba(255,255,255,0.46)",
+  line: "rgba(100,116,139,0.18)",
+  dark: "#FFFFFF",
 };
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
-// vitreaColors trả base khi không wide, style *Wide chỉ gắn khi isWide.
-const VITREA = {
-  ink: "#f4f6f8",
-  muted: "rgba(235,240,245,0.62)",
-  card: "rgba(255,255,255,0.055)",
-  card2: "rgba(255,255,255,0.09)",
-  inset: "rgba(255,255,255,0.045)",
-  line: "rgba(255,255,255,0.14)",
-  lens: "rgba(255,255,255,0.15)",
-  blue: "#5aa9f5",
-  green: "#4ade80",
-  yellow: "#facc15",
-  red: "#fb7185",
-  dark: "#1b1403",
-} as const;
-function vitreaColors<T extends object>(base: T, wide: boolean): T {
-  if (!wide) return base;
-  return {
-    ...base,
-    primary: VITREA.blue,
-    background: VITREA.inset,
-    surface: VITREA.card,
-    surface2: VITREA.card2,
-    modalSurface: "rgba(23,26,31,0.96)",
-    foreground: VITREA.ink,
-    muted: VITREA.muted,
-    border: VITREA.line,
-    success: VITREA.green,
-    warning: VITREA.yellow,
-    error: VITREA.red,
-    info: VITREA.blue,
-    primarySoft: "rgba(124,196,255,0.16)",
-    selectedBg: VITREA.lens,
-    selectedBorder: "rgba(255,255,255,0.22)",
-    successSoft: "rgba(74,222,128,0.16)",
-    errorSoft: "rgba(251,113,133,0.16)",
-    warningSoft: "rgba(250,204,21,0.16)",
-    infoSoft: "rgba(124,196,255,0.16)",
-    glassRegular: VITREA.card2,
-    glassClear: VITREA.card,
-    glassProminent: VITREA.yellow,
-  } as T;
-}
 const BADGE_TONES = {
-  blue: { bg: "rgba(96,165,250,0.17)", fg: "#93c5fd" },
-  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fdba74" },
-  green: { bg: "rgba(52,211,153,0.16)", fg: "#6ee7b7" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#fda4af" },
-  violet: { bg: "rgba(167,139,250,0.18)", fg: "#c4b5fd" },
+  blue: { bg: "rgba(96,165,250,0.17)", fg: "#1d4ed8" },
+  orange: { bg: "rgba(251,146,60,0.17)", fg: "#b45309" },
+  green: { bg: "rgba(52,211,153,0.16)", fg: "#047857" },
+  red: { bg: "rgba(251,113,133,0.16)", fg: "#be123c" },
+  violet: { bg: "rgba(167,139,250,0.18)", fg: "#6d28d9" },
 } as const;
 type BadgeTone = keyof typeof BADGE_TONES;
 
@@ -134,8 +91,8 @@ type BadgeTone = keyof typeof BADGE_TONES;
 // gradient (luật OTA 14/12) nên vẽ 16 đoạn màu nội suy, cắt theo % thật.
 function GradientBar({ pct, height = 6 }: { pct: number; height?: number }) {
   const clamped = Math.max(0, Math.min(100, pct));
-  const from = [96, 165, 250];
-  const to = [245, 197, 24];
+  const from = [165, 180, 252];
+  const to = [49, 87, 213];
   return (
     <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
       <View style={{ width: `${clamped}%`, height, flexDirection: "row" }}>
@@ -302,7 +259,7 @@ function TicketMoneySummary({
 }) {
   const baseColors = useColors();
   const { width: summaryWidth } = useWindowDimensions();
-  const colors = vitreaColors(baseColors, summaryWidth >= 860);
+  const colors = baseColors;
   const p = ticketPayPreview(ticket, orders, cash, linkMap, paidNow);
   const statusText =
     p.totalDue === 0 || p.remainingAfter === 0
@@ -364,7 +321,7 @@ export default function RepairsScreen() {
   // native + web hẹp) dùng RepairsFormNative theo demo Android 14/12.
   const isWeb = Platform.OS === "web" && width >= 700;
   const isPhone = !isWeb;
-  const colors = vitreaColors(baseColors, isWide);
+  const colors = baseColors;
   const { dataset, period, syncing, notify, refreshState, createTicket, updateTicket, updateTicketStatus, addTicketPayment, cancelTicket, deleteTicket } = useStore();
   // SALES xem phiếu nhưng KHÔNG thấy giá gốc/lời và không tạo/sửa/trả máy/
   // nhận trả trước (các mutation đó server chỉ cho ADMIN). Thu nợ phiếu đã
@@ -554,6 +511,15 @@ export default function RepairsScreen() {
     resetForm();
     setFormOpen(true);
   }
+  const searchParams = useLocalSearchParams<{ tao?: string }>();
+  const taoHandled = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (searchParams.tao && taoHandled.current !== searchParams.tao) {
+      taoHandled.current = searchParams.tao;
+      openCreateModal();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams.tao]);
 
   // 13/12 fix lưu phiếu: đóng form thì xóa banner lỗi; sửa trường nào thì
   // xóa lỗi cũ (lỗi đó đã lỗi thời, lần bấm Lưu sau sẽ kiểm lại).
@@ -848,12 +814,12 @@ export default function RepairsScreen() {
           : { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
-      <IconSymbol name="magnifyingglass" size={18} color={isPhone ? DEMO.muted : colors.muted} />
+      <AndroidNavIcon name="search" size={18} color={isPhone ? DEMO.muted : colors.muted} />
       <TextInput
         value={query}
         onChangeText={setQuery}
         placeholder="Tìm đời máy, IMEI, khách, linh kiện, lỗi tiếp nhận..."
-        placeholderTextColor={isPhone ? "#8f9bb0" : colors.muted}
+        placeholderTextColor={isPhone ? "rgba(55,65,85,0.50)" : colors.muted}
         style={[styles.searchInput, { color: isPhone ? DEMO.text : colors.foreground, backgroundColor: isWide ? "transparent" : undefined }]}
       />
     </View>
@@ -863,35 +829,29 @@ export default function RepairsScreen() {
     <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
       <ScrollView
-        style={isWide ? styles.scrollWide : undefined}
+        style={isWide ? styles.scrollWide : { flex: 1, marginBottom: contentBottomPadding(bottomInset) - 12 }}
         contentContainerStyle={[
           styles.container,
           isWide && styles.containerWide,
           // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
-          !isWide && { paddingBottom: contentBottomPadding(bottomInset) },
+          !isWide && { paddingBottom: 16 },
           isPhone && { paddingHorizontal: 16, paddingTop: 4 },
         ]}
       >
         {/* Dọn sót cũ Android 14/12: thẻ Phiên bản/Cập nhật + Nhân viên
             quầy gom vào Hệ thống; điện thoại theo demo (thẻ Phiếu sửa
             chữa đầu màn). Windows giữ thẻ cũ. */}
-        <WindowsHero tab="suachua" />
         {!isPhone ? (
-        <View style={[styles.refreshStrip, isWide && styles.refreshStripWide, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: "800" }}>Phiên bản ứng dụng</Text>
-            <Text style={{ color: colors.muted, fontSize: 10, marginTop: 2 }}>Nhận bản mới nhất từ máy chủ</Text>
-          </View>
-          <RefreshLatestButton
-            color={colors.primary}
-            borderColor={colors.primary}
-            backgroundColor={colors.primary + "12"}
-            syncing={syncing}
-            onNativeRefresh={refreshState}
+          <LumelleHead
+            eyebrow="PHIẾU TIẾP NHẬN"
+            title="Sửa chữa"
+            sub="Nhiều máy một phiếu, linh kiện trong/ngoài kho, bảo hành rõ."
+            compact={width <= 1500}
+            right={<CounterModeToggle />}
           />
-        </View>
         ) : null}
-        <StaggerRise active={staggerActive} index={0} enabled={isPhone} testID="stagger-repairs-0" style={[styles.headerRow, isPhone && { alignItems: "flex-start" }]}>
+        {isPhone ? (
+        <StaggerRise active={staggerActive} index={0} enabled={isPhone} testID="stagger-repairs-0" style={[styles.headerRow, { alignItems: "flex-start" }]}>
           <View style={{ flex: 1, minWidth: isPhone ? 170 : 0 }}>
             {isPhone ? (
               <Text style={styles.demoEyebrow}>Sửa chữa</Text>
@@ -904,74 +864,35 @@ export default function RepairsScreen() {
                   : { color: colors.foreground, fontSize: isWide ? 34 : 22, lineHeight: isWide ? 38 : undefined, letterSpacing: isWide ? -0.5 : undefined },
               ]}
             >
-              {isPhone ? "Phiếu đang xử lý" : "Phiếu sửa chữa"}
+              {isPhone ? "Sửa chữa" : "Phiếu sửa chữa"}
             </Text>
             <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: isPhone ? 13 : isWide ? 13 : 12, marginTop: isPhone ? 2 : isWide ? 6 : 0 }}>
               {isPhone
-                ? "Theo dõi máy nhận, sửa và trả khách."
+                ? "Phiếu tiếp nhận · trạng thái máy khách"
                 : "Phân biệt rõ linh kiện trong kho (tự trừ tồn) và ngoài kho · Kèm giá gốc & giá thay"}
             </Text>
           </View>
           {/* Quyền cũ POST /api/tickets (server.js:3358): nhân viên được
               tạo phiếu — nút Thêm phiếu hiện cho cả SALES lẫn ADMIN. */}
-          {!isPhone ? <CounterModeToggle /> : null}
           <Pressable
             onPress={openCreateModal}
             accessibilityLabel="+ Thêm phiếu"
             style={
               isPhone
                 ? [styles.demoAddBtn, { backgroundColor: DEMO.gold }]
-                : [styles.primaryBtn, isWide && styles.primaryBtnWide, { backgroundColor: isWide ? VITREA.yellow : colors.primary }]
+                : [styles.primaryBtn, isWide && styles.primaryBtnWide, { backgroundColor: isWide ? colors.accent2 : colors.primary }]
             }
           >
-            <IconSymbol name="plus" size={isPhone ? 20 : 16} color={isPhone ? DEMO.dark : isWide ? VITREA.dark : "#FFFFFF"} />
-            {!isPhone ? <Text numberOfLines={1} style={[styles.primaryBtnText, isWide && { color: VITREA.dark, flexShrink: 0 }]}>Thêm phiếu</Text> : null}
+            <AndroidNavIcon name="plus" size={isPhone ? 20 : 16} color={isPhone ? DEMO.dark : isWide ? colors.onAccent : "#FFFFFF"} />
           </Pressable>
         </StaggerRise>
-
-        {!isPhone ? (
-        <Pressable
-          onPress={openCreateModal}
-          style={({ pressed }) => [
-            styles.addTicketBanner,
-            isWide && styles.addTicketBannerWide,
-            {
-              backgroundColor: isWide ? VITREA.yellow : colors.primary,
-              borderColor: isWide ? VITREA.yellow : colors.primary,
-              opacity: pressed ? 0.8 : 1,
-            },
-          ]}
-        >
-          <IconSymbol name="plus" size={19} color={isWide ? VITREA.dark : "#FFFFFF"} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.addTicketBannerTitle, isWide && { color: VITREA.dark }]}>+ THÊM PHIẾU TIẾP NHẬN</Text>
-            <Text style={[styles.addTicketBannerSub, isWide && { color: VITREA.dark }]}>Nhập máy mới, khách hàng và linh kiện sửa chữa</Text>
-          </View>
-          <IconSymbol name="chevron.right" size={18} color={isWide ? VITREA.dark : "#FFFFFF"} />
-        </Pressable>
         ) : null}
 
+
         {/* Đợt v2.0 (lọc Tháng/Tuần): phiếu lọc theo kỳ (ngày tiếp nhận). */}
-        {!isPhone ? <PeriodBar /> : null}
 
         {!isPhone ? searchBoxEl : null}
 
-        {isPhone ? (
-          <View style={styles.demoStatusGrid}>
-            {(
-              [
-                { n: statusGridCounts.dangSua, label: "Đang sửa" },
-                { n: statusGridCounts.choLinhKien, label: "Chờ linh kiện" },
-                { n: statusGridCounts.choTraMay, label: "Chờ trả máy" },
-              ] as const
-            ).map((cell, ci) => (
-              <StaggerRise active={staggerActive} key={cell.label} index={1 + ci} testID={`stagger-repairs-status-${ci}`} style={[styles.demoStatusCell, { backgroundColor: DEMO.card, borderColor: DEMO.line }]}>
-                <CountUp value={cell.n} format={(n) => String(n)} style={styles.demoStatusNum} />
-                <Text style={[styles.demoStatusLabel, { color: DEMO.muted }]}>{cell.label}</Text>
-              </StaggerRise>
-            ))}
-          </View>
-        ) : null}
 
         <StaggerRise active={staggerActive} index={4} enabled={isPhone} testID="stagger-repairs-4">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
@@ -986,8 +907,8 @@ export default function RepairsScreen() {
                   ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
                   : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line }
                 : {
-                    backgroundColor: statusFilter === "all" ? colors.selectedBg : colors.surface,
-                    borderColor: statusFilter === "all" ? colors.selectedBorder : colors.border,
+                    backgroundColor: statusFilter === "all" ? "#FFF1F2" : colors.surface2,
+                    borderColor: statusFilter === "all" ? "#FFF1F2" : colors.border,
                   },
             ]}
           >
@@ -996,10 +917,10 @@ export default function RepairsScreen() {
                 styles.chipText,
                 isPhone
                   ? { color: statusFilter === "all" ? DEMO.dark : DEMO.muted, fontWeight: "700" }
-                  : { color: statusFilter === "all" ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
+                  : { color: statusFilter === "all" ? "#35101F" : colors.foreground },
               ]}
             >
-              Tất cả ({periodTickets.length})
+              Tất cả
             </Text>
           </Pressable>
           {TICKET_STATUS_LIST.map((st) => {
@@ -1018,8 +939,8 @@ export default function RepairsScreen() {
                       ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
                       : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line }
                     : {
-                        backgroundColor: active ? colors.selectedBg : colors.surface,
-                        borderColor: active ? colors.selectedBorder : colors.border,
+                        backgroundColor: active ? "#FFF1F2" : colors.surface2,
+                        borderColor: active ? "#FFF1F2" : colors.border,
                       },
                 ]}
               >
@@ -1028,20 +949,31 @@ export default function RepairsScreen() {
                     styles.chipText,
                     isPhone
                       ? { color: active ? DEMO.dark : DEMO.muted, fontWeight: "700" }
-                      : { color: active ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
+                      : { color: active ? "#35101F" : colors.foreground },
                   ]}
                 >
-                  {TICKET_STATUS_LABELS[st]} ({cnt})
+                  {TICKET_STATUS_LABELS[st]}
                 </Text>
               </Pressable>
             );
           })}
+          {!isPhone ? (
+            <Pressable
+              onPress={openCreateModal}
+              accessibilityRole="button"
+              accessibilityLabel="+ Tạo phiếu"
+              style={{ minHeight: 40, borderRadius: 14, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent2 }}
+            >
+              <Text style={{ color: colors.onAccent, fontSize: 13, fontWeight: "800" }}>+ Tạo phiếu</Text>
+            </Pressable>
+          ) : null}
         </ScrollView>
         </StaggerRise>
 
         {isPhone ? <StaggerRise active={staggerActive} index={5} testID="stagger-repairs-5">{searchBoxEl}</StaggerRise> : null}
 
-        <View style={styles.list}>
+        <View style={!isPhone ? { flexDirection: "row", alignItems: "flex-start", gap: 14 } : undefined}>
+        <View style={[styles.list, !isPhone && { flex: 1, minWidth: 0 }]}>
           {tickets.map((t, ti) => {
             const sum = summarizeTicketPayment(t, dataset?.orders ?? [], dataset?.cash ?? [], linkMap);
             const { linkedOrder, linkedOrderIsTicketOnly, hasDirectTicketCash } = ticketDeleteInfo(t);
@@ -1087,14 +1019,7 @@ export default function RepairsScreen() {
                     : t.status === "dang_kiem_tra"
                       ? "orange"
                       : "blue";
-            const avatarGlyph =
-              t.status === "cancelled"
-                ? "✕"
-                : t.status === "da_tra" && sum.balanceDue > 0
-                  ? "!"
-                  : t.status === "sua_xong" || t.status === "da_tra"
-                    ? "✓"
-                    : "▣";
+            const avatarIcon = t.status === "cancelled" ? "x" : t.status === "da_tra" && sum.balanceDue > 0 ? "alert" : t.status === "sua_xong" || t.status === "da_tra" ? "check" : "phone";
             const paidPct =
               sum.totalDue > 0
                 ? (sum.paidTotal / sum.totalDue) * 100
@@ -1119,14 +1044,12 @@ export default function RepairsScreen() {
                 <View style={styles.cardTop}>
                   {isPhone ? (
                     <View style={[styles.demoAvatar, { backgroundColor: BADGE_TONES[avatarTone].bg }]}>
-                      <Text style={{ color: BADGE_TONES[avatarTone].fg, fontSize: 16, fontWeight: "900" }}>
-                        {avatarGlyph}
-                      </Text>
+                      <AndroidNavIcon name={avatarIcon} size={20} color={BADGE_TONES[avatarTone].fg} />
                     </View>
                   ) : null}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={styles.titleRow}>
-                      <Text style={[styles.modelTitle, { color: isPhone ? DEMO.text : colors.foreground, fontSize: isPhone ? 14 : 15 }]}>
+                      <Text numberOfLines={2} style={[styles.modelTitle, { color: isPhone ? DEMO.text : colors.foreground, fontSize: isPhone ? 14 : 15 }]}>
                         {t.model}
                       </Text>
                       {cardMachines.length > 1 ? (
@@ -1294,7 +1217,7 @@ export default function RepairsScreen() {
 
                 {/* Danh sách linh kiện phân biệt Trong kho / Ngoài kho kèm Giá gốc & Giá thay
                     — 12/12 phiếu nhiều máy: gom theo từng máy khi phiếu có >1 máy. */}
-                {(() => {
+                {isPhone ? null : (() => {
                   const hasAnyPart = cardMachines.some((m) => m.parts.length > 0);
                   if (!hasAnyPart) {
                     return t.laborFee > 0 ? (
@@ -1342,7 +1265,7 @@ export default function RepairsScreen() {
                                     {p.name}
                                   </Text>
                                   <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 11, fontVariant: ["tabular-nums"] }}>
-                                    Gốc {formatVnd(p.cost)} → Thay{" "}
+                                    {showCost ? `Gốc ${formatVnd(p.cost)} → ` : ""}Thay{" "}
                                     <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontWeight: "700" }}>{formatVnd(p.sale)}</Text>
                                     {showCost ? (
                                       <>
@@ -1533,6 +1456,33 @@ export default function RepairsScreen() {
             );
           })}
         </View>
+        {!isPhone ? (
+          <View style={[lumelleCard(colors), { width: 340, flexShrink: 0 }]}>
+            <Text style={{ color: colors.foreground, fontSize: 17, fontWeight: "800", marginBottom: 6 }}>Hôm nay</Text>
+            {(() => {
+              const all = dataset?.tickets ?? [];
+              const today = todayYmd();
+              const returned = all.filter((t) => t.status === "da_tra" && t.returnDate === today);
+              const waitingParts = all.filter((t) => t.status === "cho_linh_kien");
+              const warranty = all.filter((t) => t.warrantyUntil && t.warrantyUntil >= today && t.status !== "cancelled");
+              const rows = [
+                { label: "Đã trả máy", sub: `${returned.length} phiếu`, amt: formatVnd(returned.reduce((sum, t) => sum + (t.price || 0), 0)) },
+                { label: "Chờ linh kiện", sub: `${waitingParts.length} phiếu`, amt: "" },
+                { label: "Còn bảo hành", sub: `${warranty.length} phiếu`, amt: "" },
+              ];
+              return rows.map((r) => (
+                <View key={r.label} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "700" }}>{r.label}</Text>
+                    <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>{r.sub}</Text>
+                  </View>
+                  {r.amt ? <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "800" }}>{r.amt}</Text> : null}
+                </View>
+              ));
+            })()}
+          </View>
+        ) : null}
+        </View>
       </ScrollView>
 
       {/* Modal Tiếp nhận mới / Sửa phiếu tiếp nhận */}
@@ -1559,7 +1509,7 @@ export default function RepairsScreen() {
                     {editingTicketId ? "Chỉnh sửa phiếu & linh kiện" : "+ Thêm phiếu tiếp nhận sửa chữa"}
                   </Text>
                   <Pressable onPress={closeForm} style={{ padding: 4 }}>
-                    <IconSymbol name="xmark" size={20} color={colors.muted} />
+                    <AndroidNavIcon name="x" size={20} color={colors.muted} />
                   </Pressable>
                 </View>
                 <RepairsFormWeb
@@ -1609,7 +1559,7 @@ export default function RepairsScreen() {
                   {editingTicketId ? "Chỉnh sửa phiếu & linh kiện" : "+ Thêm phiếu tiếp nhận sửa chữa"}
                 </Text>
                 <Pressable onPress={closeForm} style={{ padding: 4 }}>
-                  <IconSymbol name="xmark" size={20} color={colors.muted} />
+                  <AndroidNavIcon name="x" size={20} color={colors.muted} />
                 </Pressable>
               </View>
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
@@ -1918,7 +1868,7 @@ const styles = StyleSheet.create({
   container: { padding: 12, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
-  scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },
+  scrollWide: { backgroundColor: "transparent" },
   pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
   chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
   chipTextWide: { fontSize: 13, fontWeight: "700" },
@@ -1926,8 +1876,6 @@ const styles = StyleSheet.create({
   cardWide: { borderRadius: 22, padding: 20 },
   badgeWide: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   primaryBtnWide: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, flexShrink: 0 },
-  refreshStripWide: { borderRadius: 20, padding: 14 },
-  addTicketBannerWide: { borderRadius: 22, minHeight: 64, paddingHorizontal: 20 },
   priceTextWide: { fontSize: 20 },
   refreshStrip: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, padding: 9 },
   headerRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 },
@@ -1995,14 +1943,14 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 6 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   // Demo Android 5.0 điện thoại (15/12).
-  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#ffdf6b", fontWeight: "800", textTransform: "uppercase" },
+  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#3157d5", fontWeight: "800", textTransform: "uppercase" },
   demoAddBtn: {
     width: 38,
     height: 38,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#f5c518",
+    shadowColor: "#3157d5",
     shadowOpacity: 0.25,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 6 },
@@ -2010,7 +1958,7 @@ const styles = StyleSheet.create({
   },
   demoStatusGrid: { flexDirection: "row", gap: 10 },
   demoStatusCell: { flex: 1, borderWidth: 1, borderRadius: 20, paddingVertical: 13, paddingHorizontal: 8, alignItems: "center" },
-  demoStatusNum: { color: "#f8fafc", fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  demoStatusNum: { color: "#172033", fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
   demoStatusLabel: { fontSize: 11, fontWeight: "700", marginTop: 2, textAlign: "center" },
   demoChip: { paddingHorizontal: 13, paddingVertical: 8 },
   demoAvatar: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },

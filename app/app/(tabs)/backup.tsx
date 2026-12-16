@@ -1,5 +1,4 @@
 import { useRouter } from "expo-router";
-import { WindowsHero } from "@/components/windows-hero";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React, { useRef, useState } from "react";
 import {
@@ -16,6 +15,7 @@ import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { LumelleHead } from "@/components/lumelle-ui";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
 import { useStore } from "@/lib/store-provider";
@@ -193,56 +193,63 @@ export default function BackupScreen() {
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
-        <WindowsHero tab="saoluu" />
         <View style={styles.headerRow}>
           {!isWindows ? (
             <Pressable
               onPress={() => router.back()}
-              style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.14)", backgroundColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.055)", ...(isPhone ? { borderRadius: 14 } : null) }]}
+              style={[styles.backBtn, { borderColor: isPhone ? "rgba(100,116,139,0.18)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.62)" : colors.surface, ...(isPhone ? { borderRadius: 14 } : null) }]}
             >
               <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
             </Pressable>
           ) : null}
+          {isWindows ? (
+            <View style={{ flex: 1 }}>
+              <LumelleHead eyebrow="DỮ LIỆU TIỆM" title="Sao lưu & Khôi phục" sub="Mã hóa, xem trước, gộp an toàn hoặc thay toàn bộ có hoàn tác." compact={width <= 1500} />
+            </View>
+          ) : (
           <View style={{ flex: 1 }}>
-            <Text style={[isWindows ? styles.pageTitleWindows : styles.pageTitle, { color: colors.foreground, ...(isPhone ? { fontSize: 22, letterSpacing: -0.5 } : null) }]}>Sao lưu & Khôi phục</Text>
-            <Text style={{ color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)", fontSize: isWindows ? 13 : 12, marginTop: isWindows ? 4 : 0 }}>
+            <Text style={[styles.pageTitle, { color: colors.foreground, fontSize: 22, letterSpacing: -0.5 }]}>Sao lưu & Khôi phục</Text>
+            <Text style={{ color: "rgba(55,65,85,0.64)", fontSize: 12 }}>
               Tương thích 100% chuẩn HQ-ENC v1 (PBKDF2-SHA256 + AES-256-GCM) · Chế độ Gộp KHÔNG đè dữ liệu
             </Text>
           </View>
+          )}
         </View>
 
-        {/* Tóm tắt dữ liệu đang có */}
-        <View style={[styles.heroCard, { backgroundColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.055)", borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.14)", borderWidth: 1, ...(isPhone ? { borderRadius: 24, padding: 16 } : null) }]}>
-          <Text style={[styles.heroTitle, { color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)", ...(isWindows ? { fontSize: 11.5, letterSpacing: 1 } : null) }]}>DỮ LIỆU HIỆN TẠI TRONG ỨNG DỤNG</Text>
+        {/* Tóm tắt dữ liệu đang có — Windows demo bỏ strip đếm, số nằm trong thẻ khôi phục/xuất */}
+        {!isWindows ? (
+        <View style={[styles.heroCard, { backgroundColor: isPhone ? "rgba(255,255,255,0.62)" : colors.surface, borderColor: isPhone ? "rgba(100,116,139,0.18)" : colors.border, borderWidth: 1, ...(isPhone ? { borderRadius: 24, padding: 16 } : null) }]}>
+          <Text style={[styles.heroTitle, { color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted, ...(isWindows ? { fontSize: 11.5, letterSpacing: 1 } : null) }]}>DỮ LIỆU HIỆN TẠI TRONG ỨNG DỤNG</Text>
           <View style={styles.countRow}>
             <View style={styles.countItem}>
               <Text style={[styles.countVal, { color: colors.foreground, ...(isWindows ? { fontSize: 30 } : null) }]}>{dataset?.products.length ?? 0}</Text>
-              <Text style={[styles.countLbl, { color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)" }]}>Kho hàng</Text>
+              <Text style={[styles.countLbl, { color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted }]}>Kho hàng</Text>
             </View>
             <View style={styles.countItem}>
               <Text style={[styles.countVal, { color: colors.foreground, ...(isWindows ? { fontSize: 30 } : null) }]}>{dataset?.orders.length ?? 0}</Text>
-              <Text style={[styles.countLbl, { color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)" }]}>Đơn hàng</Text>
+              <Text style={[styles.countLbl, { color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted }]}>Đơn hàng</Text>
             </View>
             <View style={styles.countItem}>
               <Text style={[styles.countVal, { color: colors.foreground, ...(isWindows ? { fontSize: 30 } : null) }]}>{dataset?.cash.length ?? 0}</Text>
-              <Text style={[styles.countLbl, { color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)" }]}>Sổ quỹ</Text>
+              <Text style={[styles.countLbl, { color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted }]}>Sổ quỹ</Text>
             </View>
             <View style={styles.countItem}>
               <Text style={[styles.countVal, { color: colors.foreground, ...(isWindows ? { fontSize: 30 } : null) }]}>{dataset ? groupCustomers(dataset.orders, dataset.tickets, dataset.cash).length : 0}</Text>
-              <Text style={[styles.countLbl, { color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)" }]}>Khách hàng</Text>
+              <Text style={[styles.countLbl, { color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted }]}>Khách hàng</Text>
             </View>
           </View>
         </View>
+        ) : null}
 
         {/* KHỐI 1: NHẬP, ĐỐI CHIẾU & KHÔI PHỤC KHÔNG ĐÈ DỮ LIỆU */}
-        <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.055)", borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(124,196,255,0.45)", ...(isPhone ? { borderRadius: 24, padding: 16 } : { gap: 14 }) }]}>
+        <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.62)" : colors.surface, borderColor: isPhone ? "rgba(100,116,139,0.18)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16 } : { gap: 14 }) }]}>
           <View style={styles.sectionHeader}>
-            <IconSymbol name="square.and.arrow.down" size={20} color={isPhone ? "#f5c518" : "#FACC15"} />
+            <IconSymbol name="square.and.arrow.down" size={20} color={isPhone ? "#3157d5" : colors.accent2} />
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(isWindows ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
-              1. Đối chiếu & Khôi phục từ tệp .hqbak / .json
+              {isWindows ? "Khôi phục" : "1. Đối chiếu & Khôi phục từ tệp .hqbak / .json"}
             </Text>
           </View>
-          <Text style={{ color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)", fontSize: 12, lineHeight: 18 }}>
+          <Text style={{ color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted, fontSize: 12, lineHeight: 18 }}>
             Mặc định bật chế độ <Text style={{ color: colors.success, fontWeight: "700" }}>Gộp an toàn — KHÔNG đè dữ liệu</Text>: toàn bộ bản ghi đang có trong máy được giữ nguyên 100%, chỉ bổ sung bản ghi chưa tồn tại và luôn tự chụp Snapshot bảo vệ trước khi áp dụng.
           </Text>
 
@@ -257,10 +264,10 @@ export default function BackupScreen() {
               />
               <Pressable
                 onPress={() => webFileInputRef.current?.click()}
-                style={[styles.pickBtn, { backgroundColor: isPhone ? "#f5c518" : "#FACC15", ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}
+                style={[styles.pickBtn, { backgroundColor: isPhone ? "#3157d5" : colors.accent2, ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}
               >
-                <IconSymbol name="square.and.arrow.up" size={16} color="#1b1403" />
-                <Text style={{ color: "#1b1403", fontWeight: "700", fontSize: 13 }}>
+                <IconSymbol name="square.and.arrow.up" size={16} color={isPhone ? "#FFFFFF" : colors.onAccent} />
+                <Text style={{ color: isPhone ? "#FFFFFF" : colors.onAccent, fontWeight: "700", fontSize: 13 }}>
                   Chọn tệp .hqbak / .json từ máy tính
                 </Text>
               </Pressable>
@@ -281,10 +288,10 @@ export default function BackupScreen() {
             multiline
             numberOfLines={4}
             placeholder="Hoặc dán trực tiếp nội dung tệp .hqbak / .json vào đây..."
-            placeholderTextColor={isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)"}
+            placeholderTextColor={isPhone ? "rgba(55,65,85,0.64)" : colors.muted}
             style={[
               styles.textArea,
-              { color: colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.16)" : focusedField === "f1" ? "rgba(250,204,21,0.85)" : "rgba(255,255,255,0.14)", backgroundColor: isPhone ? "rgba(255,255,255,0.08)" : focusedField === "f1" ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.04)", ...(isPhone ? { borderRadius: 16, paddingHorizontal: 14 } : null) },
+              { color: colors.foreground, borderColor: isPhone ? "rgba(100,116,139,0.18)" : focusedField === "f1" ? colors.accent2 : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.55)" : focusedField === "f1" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 16, paddingHorizontal: 14 } : null) },
             ]}
           />
 
@@ -294,17 +301,17 @@ export default function BackupScreen() {
               onChangeText={setRestorePass}
               secureTextEntry
               placeholder="Mật khẩu giải mã .hqbak (để trống nếu JSON)"
-              placeholderTextColor={isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)"}
+              placeholderTextColor={isPhone ? "rgba(55,65,85,0.64)" : colors.muted}
               style={[
                 styles.textInput,
-                { flex: 1, color: colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.16)" : focusedField === "f2" ? "rgba(250,204,21,0.85)" : "rgba(255,255,255,0.14)", backgroundColor: isPhone ? "rgba(255,255,255,0.08)" : focusedField === "f2" ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.04)", ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) },
+                { flex: 1, color: colors.foreground, borderColor: isPhone ? "rgba(100,116,139,0.18)" : focusedField === "f2" ? colors.accent2 : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.55)" : focusedField === "f2" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) },
               ]}
             />
             <Pressable
               disabled={busy}
               onPress={handlePreview}
-              style={[styles.actionBtn, { backgroundColor: isPhone ? "#f5c518" : "#FACC15", opacity: busy ? 0.65 : 1, ...(isPhone ? { borderRadius: 17, height: 48 } : null) }]}>
-              <Text style={[styles.actionBtnText, { color: "#1b1403" }]}>
+              style={[styles.actionBtn, { backgroundColor: isPhone ? "#3157d5" : colors.accent2, opacity: busy ? 0.65 : 1, ...(isPhone ? { borderRadius: 17, height: 48 } : null) }]}>
+              <Text style={[styles.actionBtnText, { color: isPhone ? "#FFFFFF" : colors.onAccent }]}>
                 {previewMut.isPending ? "Đang giải mã..." : "Giải mã & Đối chiếu"}
               </Text>
             </Pressable>
@@ -312,7 +319,7 @@ export default function BackupScreen() {
 
           {/* KẾT QUẢ ĐỐI CHIẾU & CHỌN CHẾ ĐỘ KHÔI PHỤC */}
           {preview ? (
-            <View style={[styles.previewBox, { backgroundColor: isPhone ? "rgba(255,255,255,0.055)" : "rgba(255,255,255,0.04)", borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(74,222,128,0.45)", ...(isPhone ? { borderRadius: 22, padding: 14 } : { borderWidth: 1 }) }]}>
+            <View style={[styles.previewBox, { backgroundColor: isPhone ? "rgba(255,255,255,0.46)" : colors.surface2, borderColor: isPhone ? "rgba(100,116,139,0.18)" : "rgba(74,222,128,0.45)", ...(isPhone ? { borderRadius: 22, padding: 14 } : { borderWidth: 1 }) }]}>
               <Text style={[styles.previewTitle, { color: colors.success }]}>
                 ✓ Đã giải mã & đối chiếu tệp sao lưu ({preview.exportedAt.slice(0, 10)} · phạm vi: {preview.scope})
               </Text>
@@ -322,9 +329,9 @@ export default function BackupScreen() {
                 {(["products", "orders", "tickets", "cash"] as const).map((key) => {
                   const d = preview.diffs[key];
                   return (
-                    <View key={key} style={[styles.diffRow, { borderBottomColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.14)", ...(isPhone ? { paddingVertical: 11 } : null) }]}>
+                    <View key={key} style={[styles.diffRow, { borderBottomColor: isPhone ? "rgba(55,65,85,0.64)" : colors.border, ...(isPhone ? { paddingVertical: 11 } : null) }]}>
                       <Text style={[styles.diffLabel, { color: colors.foreground }]}>{d.label}</Text>
-                      <Text style={[styles.diffNums, { color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)" }]}>
+                      <Text style={[styles.diffNums, { color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted }]}>
                         Hiện có {d.currentCount} · Trong tệp {d.incomingCount}
                       </Text>
                       <Text style={{ color: colors.success, fontSize: 12, fontWeight: "700" }}>
@@ -336,15 +343,15 @@ export default function BackupScreen() {
               </View>
 
               {/* Đối chiếu tài chính của tệp sao lưu */}
-              <View style={[styles.finBox, { backgroundColor: isPhone ? "rgba(255,255,255,0.055)" : "rgba(255,255,255,0.055)", borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.14)", ...(isPhone ? { borderRadius: 18, padding: 12 } : null) }]}>
+              <View style={[styles.finBox, { backgroundColor: isPhone ? "rgba(255,255,255,0.46)" : colors.surface, borderColor: isPhone ? "rgba(100,116,139,0.18)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 12 } : null) }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>
                   Kiểm toán tài chính tệp sao lưu (Năm {preview.incomingFinancials.year}):
                 </Text>
-                <Text style={{ color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)", fontSize: 12 }}>
+                <Text style={{ color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted, fontSize: 12 }}>
                   Doanh thu thuần: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.revenue)}</Text> · Lời ròng:{" "}
                   <Text style={{ color: colors.success, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.netProfit)}</Text>
                 </Text>
-                <Text style={{ color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)", fontSize: 12 }}>
+                <Text style={{ color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted, fontSize: 12 }}>
                   Số dư két thực: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.allTimeBalance)}</Text> · Công nợ:{" "}
                   <Text style={{ color: colors.warning, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.debtTotal)}</Text> · Kho:{" "}
                   <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.stockValue)}</Text>
@@ -367,8 +374,8 @@ export default function BackupScreen() {
                   style={[
                     styles.modeCard,
                     {
-                      borderColor: isPhone ? (restoreMode === "merge_safe" ? "rgba(255,223,107,0.8)" : "rgba(255,255,255,0.16)") : restoreMode === "merge_safe" ? colors.success : "rgba(255,255,255,0.14)",
-                      backgroundColor: isPhone ? (restoreMode === "merge_safe" ? "rgba(245,197,24,0.17)" : "rgba(255,255,255,0.055)") : restoreMode === "merge_safe" ? "rgba(74,222,128,0.14)" : "rgba(255,255,255,0.04)",
+                      borderColor: isPhone ? (restoreMode === "merge_safe" ? "rgba(255,223,107,0.8)" : "rgba(255,255,255,0.16)") : restoreMode === "merge_safe" ? colors.success : colors.border,
+                      backgroundColor: isPhone ? (restoreMode === "merge_safe" ? "rgba(245,197,24,0.17)" : colors.surface) : restoreMode === "merge_safe" ? "rgba(74,222,128,0.14)" : colors.surface2,
                       ...(isPhone ? { borderRadius: 18, padding: 14 } : { borderWidth: 1 }),
                     },
                   ]}
@@ -376,7 +383,7 @@ export default function BackupScreen() {
                   <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 13 }}>
                     Gộp an toàn (Khuyên dùng)
                   </Text>
-                  <Text style={{ color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)", fontSize: 11, marginTop: 2 }}>
+                  <Text style={{ color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted, fontSize: 11, marginTop: 2 }}>
                     KHÔNG đè bất kỳ dữ liệu nào hiện có. Chỉ thêm bản ghi mới chưa có ID.
                   </Text>
                 </Pressable>
@@ -386,8 +393,8 @@ export default function BackupScreen() {
                   style={[
                     styles.modeCard,
                     {
-                      borderColor: isPhone ? (restoreMode === "replace" ? "rgba(251,113,133,0.6)" : "rgba(255,255,255,0.16)") : restoreMode === "replace" ? colors.error : "rgba(255,255,255,0.14)",
-                      backgroundColor: isPhone ? (restoreMode === "replace" ? "rgba(251,113,133,0.14)" : "rgba(255,255,255,0.055)") : restoreMode === "replace" ? "rgba(251,113,133,0.14)" : "rgba(255,255,255,0.04)",
+                      borderColor: isPhone ? (restoreMode === "replace" ? "rgba(251,113,133,0.6)" : "rgba(255,255,255,0.16)") : restoreMode === "replace" ? colors.error : colors.border,
+                      backgroundColor: isPhone ? (restoreMode === "replace" ? "rgba(251,113,133,0.14)" : colors.surface) : restoreMode === "replace" ? "rgba(251,113,133,0.14)" : colors.surface2,
                       ...(isPhone ? { borderRadius: 18, padding: 14 } : { borderWidth: 1 }),
                     },
                   ]}
@@ -395,7 +402,7 @@ export default function BackupScreen() {
                   <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 13 }}>
                     Thay toàn bộ dữ liệu
                   </Text>
-                  <Text style={{ color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)", fontSize: 11, marginTop: 2 }}>
+                  <Text style={{ color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted, fontSize: 11, marginTop: 2 }}>
                     Thay 4 bảng bằng tệp sao lưu (có chụp Snapshot hoàn tác trước đó).
                   </Text>
                 </Pressable>
@@ -410,10 +417,10 @@ export default function BackupScreen() {
                     value={replacePhrase}
                     onChangeText={setReplacePhrase}
                     placeholder='Gõ "THAY TOÀN BỘ" để mở khóa nút thay toàn bộ'
-                    placeholderTextColor={isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)"}
+                    placeholderTextColor={isPhone ? "rgba(55,65,85,0.64)" : colors.muted}
                     style={[
                       styles.textInput,
-                      { color: colors.foreground, borderColor: colors.error, backgroundColor: "rgba(255,255,255,0.04)" },
+                      { color: colors.foreground, borderColor: colors.error, backgroundColor: colors.surface2 },
                     ]}
                   />
                 </View>
@@ -450,7 +457,7 @@ export default function BackupScreen() {
               </Pressable>
                 </>
               ) : (
-                <Text style={{ color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)", fontSize: 12 }}>
+                <Text style={{ color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted, fontSize: 12 }}>
                   Tài khoản bán hàng chỉ xem trước được — nút Khôi phục chỉ hiện với tài khoản ADMIN.
                 </Text>
               )}
@@ -461,11 +468,11 @@ export default function BackupScreen() {
         <View style={width >= 1180 ? styles.panelGrid : { gap: isPhone ? 11 : 16 }}>
         {/* KHỐI 2: XUẤT TỆP SAO LƯU MÃ HÓA .HQBAK — chỉ ADMIN */}
         {isAdmin ? (
-        <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.055)", borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.14)", ...(isPhone ? { borderRadius: 24, padding: 16 } : { gap: 14 }), ...(width >= 1180 ? { flex: 1 } : null) }]}>
+        <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.62)" : colors.surface, borderColor: isPhone ? "rgba(100,116,139,0.18)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16 } : { gap: 14 }), ...(width >= 1180 ? { flex: 1 } : null) }]}>
           <View style={styles.sectionHeader}>
             <IconSymbol name="lock.fill" size={19} color={colors.foreground} />
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(isWindows ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
-              2. Xuất tệp sao lưu mới (.hqbak mã hóa hoặc .json)
+              {isWindows ? "Sao lưu mã hóa" : "2. Xuất tệp sao lưu mới (.hqbak mã hóa hoặc .json)"}
             </Text>
           </View>
           <View style={styles.twoCol}>
@@ -474,10 +481,10 @@ export default function BackupScreen() {
               onChangeText={setExportPass}
               secureTextEntry
               placeholder="Đặt mật khẩu (≥ 4 ký tự)"
-              placeholderTextColor={isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)"}
+              placeholderTextColor={isPhone ? "rgba(55,65,85,0.64)" : colors.muted}
               style={[
                 styles.textInput,
-                { flex: 1, color: colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.16)" : focusedField === "f4" ? "rgba(250,204,21,0.85)" : "rgba(255,255,255,0.14)", backgroundColor: isPhone ? "rgba(255,255,255,0.08)" : focusedField === "f4" ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.04)", ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) },
+                { flex: 1, color: colors.foreground, borderColor: isPhone ? "rgba(100,116,139,0.18)" : focusedField === "f4" ? colors.accent2 : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.55)" : focusedField === "f4" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) },
               ]}
             />
             <TextInput onFocus={() => setFocusedField("f5")} onBlur={() => setFocusedField("")}
@@ -485,10 +492,10 @@ export default function BackupScreen() {
               onChangeText={setExportPass2}
               secureTextEntry
               placeholder="Nhập lại mật khẩu"
-              placeholderTextColor={isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)"}
+              placeholderTextColor={isPhone ? "rgba(55,65,85,0.64)" : colors.muted}
               style={[
                 styles.textInput,
-                { flex: 1, color: colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.16)" : focusedField === "f5" ? "rgba(250,204,21,0.85)" : "rgba(255,255,255,0.14)", backgroundColor: isPhone ? "rgba(255,255,255,0.08)" : focusedField === "f5" ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.04)", ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) },
+                { flex: 1, color: colors.foreground, borderColor: isPhone ? "rgba(100,116,139,0.18)" : focusedField === "f5" ? colors.accent2 : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.55)" : focusedField === "f5" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) },
               ]}
             />
           </View>
@@ -496,15 +503,15 @@ export default function BackupScreen() {
             <Pressable
               disabled={busy}
               onPress={() => handleExport(true)}
-              style={[styles.actionBtn, { flex: 1, backgroundColor: isPhone ? "#f5c518" : "#FACC15", ...(isPhone ? { borderRadius: 17, height: 48 } : null) }]}>
-              <Text style={[styles.actionBtnText, { color: "#1b1403" }]}>
+              style={[styles.actionBtn, { flex: 1, backgroundColor: isPhone ? "#3157d5" : colors.accent2, ...(isPhone ? { borderRadius: 17, height: 48 } : null) }]}>
+              <Text style={[styles.actionBtnText, { color: isPhone ? "#FFFFFF" : colors.onAccent }]}>
                 Xuất tệp .hqbak (Mã hóa)
               </Text>
             </Pressable>
             <Pressable
               disabled={busy}
               onPress={() => handleExport(false)}
-              style={[styles.outlineBtn, { borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.14)", ...(isPhone ? { borderRadius: 17, height: 48, backgroundColor: "rgba(255,255,255,0.09)" } : { backgroundColor: "rgba(255,255,255,0.04)" }) }]}>
+              style={[styles.outlineBtn, { borderColor: isPhone ? "rgba(100,116,139,0.18)" : colors.border, ...(isPhone ? { borderRadius: 17, height: 48, backgroundColor: "rgba(255,255,255,0.09)" } : { backgroundColor: colors.surface2 }) }]}>
               <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>Xuất .json</Text>
             </Pressable>
           </View>
@@ -518,28 +525,28 @@ export default function BackupScreen() {
 
         {/* KHỐI 3: LỊCH SỬ SNAPSHOT HOÀN TÁC — chỉ ADMIN */}
         {isAdmin ? (
-        <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.055)", borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.14)", ...(isPhone ? { borderRadius: 24, padding: 16 } : { gap: 14 }), ...(width >= 1180 ? { flex: 1 } : null) }]}>
+        <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.62)" : colors.surface, borderColor: isPhone ? "rgba(100,116,139,0.18)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16 } : { gap: 14 }), ...(width >= 1180 ? { flex: 1 } : null) }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground, ...(isWindows ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
-            3. Bản chụp bảo vệ trước khôi phục (Snapshot hoàn tác 1 chạm)
+            {isWindows ? "Bản chụp bảo vệ" : "3. Bản chụp bảo vệ trước khôi phục (Snapshot hoàn tác 1 chạm)"}
           </Text>
           {(snapshotsQuery.data ?? []).length === 0 ? (
-            <Text style={{ color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)", fontSize: 13 }}>
+            <Text style={{ color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted, fontSize: 13 }}>
               Chưa có bản chụp nào. Mỗi lần bạn khôi phục hoặc gộp dữ liệu, hệ thống sẽ tự chụp 1 bản bảo vệ tại đây.
             </Text>
           ) : (
             (snapshotsQuery.data ?? []).map((snap) => (
-              <View key={snap.id} style={[styles.snapRow, { borderBottomColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.14)", ...(isPhone ? { paddingVertical: 11 } : null) }]}>
+              <View key={snap.id} style={[styles.snapRow, { borderBottomColor: isPhone ? "rgba(55,65,85,0.64)" : colors.border, ...(isPhone ? { paddingVertical: 11 } : null) }]}>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>{snap.reason}</Text>
-                  <Text style={{ color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)", fontSize: 11 }}>
+                  <Text style={{ color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted, fontSize: 11 }}>
                     {new Date(snap.createdAt).toLocaleString("vi-VN")} · {snap.summary.products} SP ·{" "}
                     {snap.summary.orders} đơn · {snap.summary.tickets} phiếu · {snap.summary.cash} quỹ
                   </Text>
                 </View>
                 <Pressable
                   onPress={() => setConfirmSnapId(snap.id)}
-                  style={[styles.outlineBtn, { borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(124,196,255,0.45)", ...(isPhone ? { borderRadius: 17, backgroundColor: "rgba(255,255,255,0.09)" } : { backgroundColor: "rgba(124,196,255,0.1)" }) }]}>
-                  <Text style={{ color: isPhone ? "#ffdf6b" : "#7CC4FF", fontWeight: "700", fontSize: 12 }}>Hoàn tác</Text>
+                  style={[styles.outlineBtn, { borderColor: isPhone ? "rgba(100,116,139,0.18)" : colors.border, ...(isPhone ? { borderRadius: 17, backgroundColor: "rgba(255,255,255,0.09)" } : { backgroundColor: "rgba(124,196,255,0.1)" }) }]}>
+                  <Text style={{ color: isPhone ? "#5b7fe8" : colors.primary, fontWeight: "700", fontSize: 12 }}>Hoàn tác</Text>
                 </Pressable>
               </View>
             ))

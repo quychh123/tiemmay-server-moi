@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import {
@@ -18,6 +19,7 @@ import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { LumelleHead, LumelleKpis, LumellePrimaryButton } from "@/components/lumelle-ui";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
 import { copyText } from "@/lib/clipboard";
@@ -117,67 +119,24 @@ export function cashbookPeriodLabel(period: PeriodFilter): string {
 // Demo Android 5.0 (15/12, anh chốt): màn phụ của Giao dịch đổi áo cùng
 // tông kính tối + vàng trên điện thoại/màn hẹp; Windows giữ Sáng Coban.
 const DEMO = {
-  gold: "#f5c518",
-  gold2: "#ffdf6b",
-  text: "#f8fafc",
-  muted: "#aeb8c8",
-  card: "rgba(255,255,255,0.09)",
-  line: "rgba(255,255,255,0.16)",
-  dark: "#1b1403",
-  green: "#6ee7b7",
-  red: "#fda4af",
+  gold: "#3157d5",
+  gold2: "#5b7fe8",
+  text: "#172033",
+  muted: "rgba(55,65,85,0.64)",
+  card: "rgba(255,255,255,0.62)",
+  line: "rgba(100,116,139,0.18)",
+  dark: "#FFFFFF",
+  green: "#047857",
+  red: "#be123c",
 };
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
-// vitreaColors trả base khi không wide, style *Wide chỉ gắn khi isWide.
-const VITREA = {
-  ink: "#f4f6f8",
-  muted: "rgba(235,240,245,0.62)",
-  card: "rgba(255,255,255,0.055)",
-  card2: "rgba(255,255,255,0.09)",
-  inset: "rgba(255,255,255,0.045)",
-  line: "rgba(255,255,255,0.14)",
-  lens: "rgba(255,255,255,0.15)",
-  blue: "#5aa9f5",
-  green: "#4ade80",
-  yellow: "#facc15",
-  red: "#fb7185",
-  dark: "#1b1403",
-} as const;
-function vitreaColors<T extends object>(base: T, wide: boolean): T {
-  if (!wide) return base;
-  return {
-    ...base,
-    primary: VITREA.blue,
-    background: VITREA.inset,
-    surface: VITREA.card,
-    surface2: VITREA.card2,
-    modalSurface: "rgba(23,26,31,0.96)",
-    foreground: VITREA.ink,
-    muted: VITREA.muted,
-    border: VITREA.line,
-    success: VITREA.green,
-    warning: VITREA.yellow,
-    error: VITREA.red,
-    info: VITREA.blue,
-    primarySoft: "rgba(124,196,255,0.16)",
-    selectedBg: VITREA.lens,
-    selectedBorder: "rgba(255,255,255,0.22)",
-    successSoft: "rgba(74,222,128,0.16)",
-    errorSoft: "rgba(251,113,133,0.16)",
-    warningSoft: "rgba(250,204,21,0.16)",
-    infoSoft: "rgba(124,196,255,0.16)",
-    glassRegular: VITREA.card2,
-    glassClear: VITREA.card,
-    glassProminent: VITREA.yellow,
-  } as T;
-}
 const AVATAR_TONES = {
-  green: { bg: "rgba(52,211,153,0.16)", fg: "#6ee7b7" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#fda4af" },
-  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fdba74" },
+  green: { bg: "rgba(52,211,153,0.16)", fg: "#047857" },
+  red: { bg: "rgba(251,113,133,0.16)", fg: "#be123c" },
+  orange: { bg: "rgba(251,146,60,0.17)", fg: "#b45309" },
 } as const;
 
 export default function CashbookScreen() {
@@ -186,7 +145,7 @@ export default function CashbookScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
   const isPhone = useIsPhoneFrame();
-  const colors = vitreaColors(baseColors, isWide && !isPhone);
+  const colors = baseColors;
   const {
     dataset,
     period,
@@ -226,6 +185,14 @@ export default function CashbookScreen() {
   const [txDetail, setTxDetail] = useState<JournalEntry | null>(null);
   // Sheet Đối soát kỳ (mockup 15/12): chỉ xem, không chốt/khóa kỳ.
   const [reconcileOpen, setReconcileOpen] = useState(false);
+  const cashParams = useLocalSearchParams<{ doisoat?: string }>();
+  const doisoatHandled = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (cashParams.doisoat && doisoatHandled.current !== cashParams.doisoat) {
+      doisoatHandled.current = cashParams.doisoat;
+      setReconcileOpen(true);
+    }
+  }, [cashParams.doisoat]);
 
   // Sổ quỹ tính trên TOÀN BỘ dòng tiền (dataset.cash) — cùng 1 đầu vào với
   // Dashboard (index.tsx) và settings.tsx, để 1 luật = 1 implementation
@@ -302,27 +269,32 @@ export default function CashbookScreen() {
     <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
       <ScrollView
-        style={isWide && !isPhone ? styles.scrollWide : undefined}
+        style={isWide && !isPhone ? styles.scrollWide : { flex: 1, marginBottom: contentBottomPadding(bottomInset) - 12 }}
         contentContainerStyle={[
           styles.container,
           isWide && styles.containerWide,
           isPhone && { paddingHorizontal: 16, paddingTop: 4 },
           // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
-          !isWide && { paddingBottom: contentBottomPadding(bottomInset) },
+          !isWide && { paddingBottom: 16 },
         ]}
       >
+        {!isPhone ? (
+          <LumelleHead
+            eyebrow="SỔ QUỸ"
+            title="Sổ quỹ thu / chi"
+            sub="Màn chính gọn; Đầu kỳ và Cuối kỳ chỉ mở trong Đối soát kỳ."
+            compact={width <= 1500}
+            right={<CounterModeToggle />}
+          />
+        ) : null}
         <View style={[styles.headerRow, isPhone && { alignItems: "flex-start", gap: 10 }]}>
-          {!isPhone ? (
-            <>
-              <Text style={[styles.pageTitle, isWide && styles.pageTitleWide, { color: colors.foreground }]}>Sổ quỹ</Text>
-              <CounterModeToggle />
-            </>
-          ) : (
+          {!isPhone ? null : (
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.demoEyebrow}>Giao dịch</Text>
               <Text style={styles.demoH1}>Sổ quỹ thu / chi</Text>
             </View>
           )}
+          {isPhone ? (
           <Pressable
             onPress={() => { setCashDate(todayYmd()); setAddError(""); setAddOpen(true); }}
             style={[
@@ -330,15 +302,14 @@ export default function CashbookScreen() {
               isWide && styles.primaryBtnWide,
               isPhone
                 ? { backgroundColor: DEMO.gold, borderRadius: 14 }
-                : { backgroundColor: isWide ? VITREA.yellow : colors.primary },
+                : { backgroundColor: isWide ? colors.accent2 : colors.primary },
             ]}
           >
-            <IconSymbol name="plus" size={16} color={isPhone ? DEMO.dark : isWide ? VITREA.dark : "#FFFFFF"} />
+            <IconSymbol name="plus" size={16} color={isPhone ? DEMO.dark : isWide ? colors.onAccent : "#FFFFFF"} />
             <Text numberOfLines={1} style={[styles.primaryBtnText, (isPhone || isWide) && { color: DEMO.dark }]}>Ghi thu / chi</Text>
           </Pressable>
+          ) : null}
         </View>
-
-        {!isPhone ? <PeriodBar /> : null}
 
         {/* Chuyển đổi 2 chế độ tháng: Tháng thu thật vs Tháng đơn gốc */}
         <View
@@ -360,7 +331,7 @@ export default function CashbookScreen() {
                   cashbookMode === "collect"
                     ? isPhone
                       ? "rgba(255,255,255,0.22)"
-                      : colors.selectedBg
+                      : "#FFF1F2"
                     : "transparent",
               },
             ]}
@@ -373,7 +344,7 @@ export default function CashbookScreen() {
                     cashbookMode === "collect"
                       ? isPhone
                         ? DEMO.text
-                        : isWide ? "#FFFFFF" : colors.primary
+                        : "#35101F"
                       : isPhone
                         ? DEMO.muted
                         : colors.foreground,
@@ -393,7 +364,7 @@ export default function CashbookScreen() {
                   cashbookMode === "order"
                     ? isPhone
                       ? "rgba(255,255,255,0.22)"
-                      : colors.selectedBg
+                      : "#FFF1F2"
                     : "transparent",
               },
             ]}
@@ -406,7 +377,7 @@ export default function CashbookScreen() {
                     cashbookMode === "order"
                       ? isPhone
                         ? DEMO.text
-                        : isWide ? "#FFFFFF" : colors.primary
+                        : "#35101F"
                       : isPhone
                         ? DEMO.muted
                         : colors.foreground,
@@ -436,6 +407,33 @@ export default function CashbookScreen() {
               const muted = isPhone ? DEMO.muted : colors.muted;
               const green = isPhone ? DEMO.green : colors.success;
               const red = isPhone ? DEMO.red : colors.error;
+              if (!isPhone) {
+                return (
+                  <View style={{ gap: 14 }}>
+                    <LumelleKpis
+                      items={[
+                        { label: "SỐ DƯ HIỆN TẠI", value: formatVnd(rec.currentBalance), sub: summary.reconciled ? "Tiền thực giữ · Khớp quỹ" : "Tiền thực giữ · Kiểm tra quỹ", testID: "cashbook-current-balance" },
+                        { label: "THU TRONG KỲ", value: `+${formatVnd(rec.thu)}`, sub: "Theo chế độ đang xem", testID: "cashbook-thu" },
+                        { label: "CHI TRONG KỲ", value: rec.chi > 0 ? `−${formatVnd(rec.chi)}` : formatVnd(0), sub: rec.hoan > 0 ? `Chưa gồm hoàn ${formatVnd(rec.hoan)}` : "Chi trong kỳ", testID: "cashbook-chi" },
+                        showCost
+                          ? { label: "LỜI RÒNG", value: formatVnd(rec.profitNet), sub: `Còn nợ toàn thời gian ${formatVnd(rec.debtTotal)}`, testID: "cashbook-profit" }
+                          : { label: "CÒN NỢ", value: formatVnd(rec.debtTotal), sub: "Toàn thời gian", testID: "cashbook-debt" },
+                      ]}
+                    />
+                    <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
+                      <LumellePrimaryButton label="+ Ghi thu / chi" onPress={() => { setCashDate(todayYmd()); setAddError(""); setAddOpen(true); }} />
+                      <Pressable
+                        testID="cashbook-reconcile-open"
+                        accessibilityRole="button"
+                        onPress={() => setReconcileOpen(true)}
+                        style={{ minHeight: 46, borderRadius: 16, paddingHorizontal: 18, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2 }}
+                      >
+                        <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "800" }}>Đối soát kỳ</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              }
               return (
                 <View
                   testID="cashbook-main-card"
@@ -544,24 +542,26 @@ export default function CashbookScreen() {
                   : { backgroundColor: colors.surface, borderColor: colors.border },
               ]}
             >
-              <Text style={[styles.sectionTitle, { color: isPhone ? DEMO.text : colors.foreground }]}>
+              {isPhone ? (
+              <Text style={[styles.sectionTitle, { color: DEMO.text }]}>
                 Chi tiết sổ cái ({summary.entries.length} dòng)
               </Text>
+              ) : null}
               {/* 10/12 (hien-lai-lan-thu-1012): "Lời" mỗi dòng = lãi của lần thu
                   đó (lần thu thật đầu ôm trọn vốn nên có thể âm) — không phải
                   lãi cuối đơn; lãi lũy kế cả đơn xem ở Đơn hàng. */}
-              {showCost ? (
-                <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 12, marginBottom: 8 }}>
+              {isPhone && showCost ? (
+                <Text style={{ color: DEMO.muted, fontSize: 12, marginBottom: 8 }}>
                   Lời mỗi dòng = lãi của lần thu đó; lãi lũy kế cả đơn xem ở Đơn hàng.
                 </Text>
               ) : null}
               {/* Đợt v2.0 (Giai đoạn 4): chip lọc Tất cả/Khoản thu/Khoản chi + đếm. */}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
                 {([
-                  { key: "all", label: `Tất cả (${summary.entries.length})` },
-                  { key: "thu", label: `Khoản thu (${thuCount})` },
-                  { key: "chi", label: `Khoản chi (${chiCount})` },
-                  { key: "hoan", label: `Hoàn tiền (${hoanCount})` },
+                  { key: "all", label: isPhone ? `Tất cả (${summary.entries.length})` : "Tất cả" },
+                  { key: "thu", label: isPhone ? `Khoản thu (${thuCount})` : "Khoản thu" },
+                  { key: "chi", label: isPhone ? `Khoản chi (${chiCount})` : "Khoản chi" },
+                  { key: "hoan", label: isPhone ? `Hoàn tiền (${hoanCount})` : "Hoàn tiền" },
                 ] as const).map((chip) => {
                   const active = txFilter === chip.key;
                   return (
@@ -1073,7 +1073,7 @@ const styles = StyleSheet.create({
   container: { padding: 12, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 26, paddingTop: 18, paddingBottom: 48, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
-  scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },
+  scrollWide: { backgroundColor: "transparent" },
   pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
   chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
   chipTextWide: { fontSize: 13, fontWeight: "700" },
@@ -1139,7 +1139,7 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   // Demo Android 5.0 điện thoại (15/12).
-  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#ffdf6b", fontWeight: "800", textTransform: "uppercase" },
-  demoH1: { color: "#f8fafc", fontSize: 23, lineHeight: 27, letterSpacing: -0.6, fontWeight: "800", marginTop: 5 },
+  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#3157d5", fontWeight: "800", textTransform: "uppercase" },
+  demoH1: { color: "#172033", fontSize: 23, lineHeight: 27, letterSpacing: -0.6, fontWeight: "800", marginTop: 5 },
   demoAvatar: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },
 });

@@ -44,6 +44,8 @@ const cobalt = {
   glassProminent: "#1D4ED8",
   glassBorderDark: "#CBD5E1",
   glassSpecular: "rgba(255,255,255,0.65)",
+  accent2: "#1D4ED8",
+  onAccent: "#FFFFFF",
 };
 
 // Liquid Glass toàn app Android/màn hẹp (anh ra lệnh 23:05 14/12/2026:
@@ -79,6 +81,8 @@ const liquid = {
   glassProminent: "rgba(250,204,21,0.92)",
   glassBorderDark: "rgba(0,0,0,0.42)",
   glassSpecular: "rgba(255,255,255,0.78)",
+  accent2: "#FFD166",
+  onAccent: "#35101F",
 };
 
 const themeColors = {
@@ -107,6 +111,8 @@ const themeColors = {
   glassProminent: { light: cobalt.glassProminent, dark: liquid.glassProminent },
   glassBorderDark: { light: cobalt.glassBorderDark, dark: liquid.glassBorderDark },
   glassSpecular: { light: cobalt.glassSpecular, dark: liquid.glassSpecular },
+  accent2: { light: cobalt.accent2, dark: liquid.accent2 },
+  onAccent: { light: cobalt.onAccent, dark: liquid.onAccent },
 };
 
 module.exports = { themeColors };

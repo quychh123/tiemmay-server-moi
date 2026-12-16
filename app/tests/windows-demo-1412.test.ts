@@ -130,7 +130,7 @@ describe("Windows demo mới — khóa bố cục, gỡ bố cục cũ", () => {
   const backup = read("../app/(tabs)/backup.tsx");
 
   it("khung Vitrea top pill 7 mục + lọc kỳ, năm từ availableFilterYears (2026+)", () => {
-    for (const label of ["windows-top-nav", "windows-nav-lens", "windows-rail", "Kỳ dữ liệu", "Đổi kỳ", "Cả năm", "Tất cả tuần", "Quầy sửa chữa &amp; bán lẻ"]) {
+    for (const label of ["windows-sidebar", "windows-nav-lens", "windows-topbar", "Kỳ dữ liệu", "Đổi kỳ", "Cả năm", "Tất cả tuần", "Quản lý cửa hàng"]) {
       expect(shell).toContain(label);
     }
     expect(shell).toContain("availableFilterYears");
@@ -141,8 +141,8 @@ describe("Windows demo mới — khóa bố cục, gỡ bố cục cũ", () => {
     expect(shell).not.toContain("onAction");
   });
 
-  it("Kho bảng đúng cột demo, không Ẩn Tồn 0, không nút −1/+1", () => {
-    for (const label of ["SẢN PHẨM / MÃ", "DANH MỤC", "GIÁ GỐC", "GIÁ BÁN", "LÃI DỰ KIẾN", "TỒN KHO", "THAO TÁC", "+ Nhập hàng (Tự điền SKU)", "Tổng vốn tồn kho", "Giá trị bán dự kiến", "Mặt hàng hiển thị"]) {
+  it("Kho thẻ nhóm Lumelle đúng demo vòng 3, không Ẩn Tồn 0, không nút −1/+1", () => {
+    for (const label of ["inventory-group-", "inventory-view-toggle", "+ Thêm món", "Vốn tồn kho", "Giá trị bán dự kiến", "mặt hàng hiển thị"]) {
       expect(inventory).toContain(label);
     }
     expect(inventory).not.toContain("Ẩn Tồn 0");

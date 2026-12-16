@@ -341,8 +341,8 @@ describe("3 — KPI Đã thu Dashboard dùng tiền giữ ròng cashCollectedNet
   it("Android: hero + progress + KPI ĐÃ THU đọc cashCollectedNet, không dash.revenue", () => {
     const src = read("components/dashboard-android.tsx");
     expect(src).toContain("collectedProgress(dash.cashCollectedNet, dash.realizedRevenue)");
-    expect(src).toContain("value: dash.cashCollectedNet");
-    expect(src).toContain("formatVnd(dash.cashCollectedNet)");
+    expect(src).toContain("dash.cashCollectedNet");
+    expect(src).toContain("value={dash.cashCollectedNet}");
     expect(src).not.toMatch(/dash\.revenue(?![A-Za-z])/);
   });
 

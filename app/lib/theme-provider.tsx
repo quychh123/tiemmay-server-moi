@@ -3,15 +3,17 @@ import { Appearance, Platform, useWindowDimensions, View } from "react-native";
 import { colorScheme as nativewindColorScheme, vars } from "nativewind";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 import { Colors, SchemeColors, type ColorScheme, type ThemeColorPalette } from "@/constants/theme";
-import { ThemeContext, type GlassDensity } from "@/lib/theme-context";
+import { LUMELLE_ACCENTS, parseStoredAccent, serializeAccent, ThemeContext, type GlassDensity, type LumelleAccent, type WinTheme } from "@/lib/theme-context";
 
 export const GLASS_DENSITY_KEY = "tiemmay-liquid-glass-density";
 // Context + hook đọc nằm ở theme-context nhẹ (không kéo nativewind vào
 // chuỗi import của liquid-glass/use-colors — checker NO-GO 16/12).
 // Re-export để import cũ từ theme-provider vẫn chạy.
 export { useThemeContext, useThemeContextOptional } from "@/lib/theme-context";
-export type { GlassDensity, ThemeContextValue } from "@/lib/theme-context";
+export type { GlassDensity, LumelleAccent, ThemeContextValue, WinTheme } from "@/lib/theme-context";
+export { LUMELLE_ACCENTS } from "@/lib/theme-context";
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // App chỉ có 1 theme duy nhất (Sáng Coban): luôn dùng scheme "light",
@@ -53,27 +55,139 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setReducedMotionState(v);
     AsyncStorage.setItem("tiemmay-reduced-motion", v ? "1" : "0").catch(() => {});
   }, []);
+  // Windows Lumelle light/accent (vong 3, demo day du 16/12): chi man
+  // rong web; dien thoai khong doc 2 state nay. Nho lua chon local.
+  const [winTheme, setWinThemeState] = useState<WinTheme>("dark");
+  const [accent, setAccentState] = useState<LumelleAccent>(LUMELLE_ACCENTS[0]);
+  useEffect(() => {
+    AsyncStorage.getItem("tiemmay-win-theme").then((v) => { if (v === "light" || v === "dark") setWinThemeState(v); }).catch(() => {});
+    AsyncStorage.getItem("tiemmay-win-accent").then((v) => {
+      const found = parseStoredAccent(v);
+      if (found) setAccentState(found);
+    }).catch(() => {});
+  }, []);
+  const setWinTheme = useCallback((v: WinTheme) => {
+    setWinThemeState(v);
+    AsyncStorage.setItem("tiemmay-win-theme", v).catch(() => {});
+  }, []);
+  const setAccent = useCallback((v: LumelleAccent) => {
+    setAccentState(v);
+    AsyncStorage.setItem("tiemmay-win-accent", serializeAccent(v)).catch(() => {});
+  }, []);
   const setGlassDensity = useCallback((density: GlassDensity) => {
     setGlassDensityState(density);
     AsyncStorage.setItem(GLASS_DENSITY_KEY, density).catch(() => {});
   }, []);
   const colors = useMemo<ThemeColorPalette>(() => {
     const base = Colors[colorScheme];
-    if (colorScheme !== "dark" || glassDensity === "clear") return base;
-    if (!isPhone) {
-      // Windows rộng Kính đặc (redo W1): đặc hơn kính trong nhưng vẫn
-      // tối gần đen, không xám #2F3742 dày như bản anh chê. Phone giữ cũ.
+    // Demo trang cao cap (anh chot 16/12): dien thoai/man hep ao trang su
+    // + kinh trang trong + muc #172033 + accent indigo #3157d5. Windows
+    // rong giu nguyen palette dark Vitrea (khong doi 1 mau). background
+    // van "transparent" de nhanh liquid (press/lens/segmented) chay nhu cu.
+    if (isPhone && colorScheme === "dark") {
+      const solid = glassDensity === "regular";
       return {
         ...base,
-        surface: "rgba(255,255,255,0.1)",
-        surface2: "rgba(255,255,255,0.08)",
-        modalSurface: "rgba(10,14,22,0.985)",
-        glassClear: "rgba(255,255,255,0.1)",
-        glassRegular: "rgba(10,14,22,0.94)",
-        border: "rgba(255,255,255,0.26)",
-        muted: "rgba(255,255,255,0.82)",
+        primary: "#3157d5",
+        background: "transparent",
+        surface: solid ? "rgba(255,255,255,0.90)" : "rgba(255,255,255,0.62)",
+        surface2: solid ? "rgba(255,255,255,0.82)" : "rgba(255,255,255,0.46)",
+        modalSurface: "rgba(255,255,255,0.96)",
+        foreground: "#172033",
+        muted: "rgba(55,65,85,0.64)",
+        border: "rgba(100,116,139,0.18)",
+        success: "#047857",
+        warning: "#b45309",
+        error: "#be123c",
+        info: "#3157d5",
+        primarySoft: "rgba(49,87,213,0.10)",
+        selectedBg: "rgba(49,87,213,0.12)",
+        selectedBorder: "rgba(49,87,213,0.35)",
+        successSoft: "rgba(5,150,105,0.12)",
+        errorSoft: "rgba(225,29,72,0.10)",
+        warningSoft: "rgba(217,119,6,0.12)",
+        infoSoft: "rgba(49,87,213,0.10)",
+        glassRegular: solid ? "rgba(255,255,255,0.94)" : "rgba(255,255,255,0.76)",
+        glassClear: solid ? "rgba(255,255,255,0.82)" : "rgba(255,255,255,0.55)",
+        glassIdentity: "#FFFFFF",
+        glassProminent: "#3157d5",
+        glassBorderDark: "rgba(100,116,139,0.22)",
+        glassSpecular: "rgba(255,255,255,0.96)",
       };
     }
+    if (!isPhone) {
+      // Windows Lumelle token hoa (vong 3): NGUON TOKEN DUY NHAT cho
+      // shell/dashboard/moi man trong (xoa vitreaColors cuc bo tung man).
+      // Thong so demo: dark --bg #160d16 --text #fff8f3 --muted #e3c3ca
+      // --glass .13/.055 --line .18 --field rgba(20,12,22,.34);
+      // light --bg #fff4ec --text #2b1720 --muted #76545e --glass
+      // .78/.48 --line rgba(90,40,55,.16) --field rgba(255,255,255,.65).
+      const solid = glassDensity === "regular";
+      const soft = `${accent.accent}2E`;
+      if (winTheme === "light") {
+        return {
+          ...base,
+          primary: accent.accent,
+          accent2: accent.accent2,
+          onAccent: "#35101F",
+          background: "#FFF4EC",
+          surface: solid ? "rgba(255,255,255,0.86)" : "rgba(255,255,255,0.62)",
+          surface2: solid ? "rgba(255,255,255,0.74)" : "rgba(255,255,255,0.48)",
+          modalSurface: "rgba(255,251,247,0.98)",
+          foreground: "#2B1720",
+          muted: "#76545E",
+          border: "rgba(90,40,55,0.16)",
+          success: "#047857",
+          warning: "#B45309",
+          error: "#BE123C",
+          info: accent.accent,
+          primarySoft: soft,
+          selectedBg: soft,
+          selectedBorder: `${accent.accent}59`,
+          successSoft: "rgba(5,150,105,0.12)",
+          errorSoft: "rgba(225,29,72,0.10)",
+          warningSoft: "rgba(217,119,6,0.12)",
+          infoSoft: soft,
+          glassRegular: solid ? "rgba(255,255,255,0.92)" : "rgba(255,255,255,0.78)",
+          glassClear: solid ? "rgba(255,255,255,0.80)" : "rgba(255,255,255,0.55)",
+          glassIdentity: "#FFFFFF",
+          glassProminent: accent.accent2,
+          glassBorderDark: "rgba(90,40,55,0.22)",
+          glassSpecular: "rgba(255,255,255,0.96)",
+        };
+      }
+      return {
+        ...base,
+        primary: accent.accent,
+        accent2: accent.accent2,
+        onAccent: "#35101F",
+        background: "rgba(20,12,22,0.34)",
+        surface: solid ? "rgba(255,255,255,0.11)" : "rgba(255,255,255,0.07)",
+        surface2: solid ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.10)",
+        modalSurface: "rgba(32,18,32,0.97)",
+        foreground: "#FFF8F3",
+        muted: "#E3C3CA",
+        border: solid ? "rgba(255,255,255,0.26)" : "rgba(255,255,255,0.18)",
+        success: "#34D399",
+        warning: "#FFD166",
+        error: "#FB7185",
+        info: accent.accent,
+        primarySoft: soft,
+        selectedBg: "rgba(255,255,255,0.16)",
+        selectedBorder: "rgba(255,255,255,0.22)",
+        successSoft: "rgba(74,222,128,0.16)",
+        errorSoft: "rgba(251,113,133,0.16)",
+        warningSoft: "rgba(255,209,102,0.16)",
+        infoSoft: soft,
+        glassRegular: solid ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.10)",
+        glassClear: solid ? "rgba(255,255,255,0.11)" : "rgba(255,255,255,0.07)",
+        glassIdentity: "#FFFFFF",
+        glassProminent: accent.accent2,
+        glassBorderDark: "rgba(0,0,0,0.42)",
+        glassSpecular: "rgba(255,255,255,0.78)",
+      };
+    }
+    if (colorScheme !== "dark" || glassDensity === "clear") return base;
     return {
       ...base,
       surface: "rgba(255,255,255,0.22)",
@@ -84,15 +198,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       border: "rgba(255,255,255,0.38)",
       muted: "rgba(255,255,255,0.82)",
     };
-  }, [colorScheme, glassDensity, isPhone]);
+  }, [colorScheme, glassDensity, isPhone, winTheme, accent]);
 
   const applyScheme = useCallback((scheme: ColorScheme) => {
     nativewindColorScheme.set(scheme);
     Appearance.setColorScheme?.(scheme);
     if (Platform.OS === "web" && typeof document !== "undefined" && document.documentElement && document.body) {
       const root = document.documentElement;
-      root.dataset.theme = scheme;
-      root.classList.toggle("dark", scheme === "dark");
+      // Windows rong: data-theme theo Lumelle Tối/Sáng (input CSS doc
+      // data-theme); phone giu dark (ao trang doc media hep rieng).
+      const domTheme = isPhone ? scheme : winTheme;
+      root.dataset.theme = domTheme;
+      root.classList.toggle("dark", domTheme === "dark");
       const palette = SchemeColors[scheme];
       Object.entries(palette).forEach(([token, value]) => {
         root.style.setProperty(`--color-${token}`, value);
@@ -101,11 +218,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       // kịp render (đang tải chunk) thì phần hiện ra là body/html — mặc
       // định trắng nên lóe trắng chói trên nền tối của app (VC10.1).
       // Nay nền theme đã sáng (#F1F5F9) nên phần hiện ra vẫn khớp tông.
-      const pageBg = scheme === "dark" ? ("#05070C") : palette.background;
+      const pageBg = isPhone ? (scheme === "dark" ? "#f7f9fc" : palette.background) : winTheme === "light" ? "#FFF4EC" : "#160D16";
       root.style.backgroundColor = pageBg;
       document.body.style.backgroundColor = pageBg;
     }
-  }, [isPhone]);
+  }, [isPhone, winTheme]);
 
   const setColorScheme = useCallback((scheme: ColorScheme) => {
     setColorSchemeState(scheme);
@@ -148,16 +265,20 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setGlassDensity,
       reducedMotion,
       setReducedMotion,
+      winTheme,
+      setWinTheme,
+      accent,
+      setAccent,
       colors,
     }),
-    [colorScheme, setColorScheme, glassDensity, setGlassDensity, reducedMotion, setReducedMotion, colors],
+    [colorScheme, setColorScheme, glassDensity, setGlassDensity, reducedMotion, setReducedMotion, winTheme, setWinTheme, accent, setAccent, colors],
   );
 
   return (
     <ThemeContext.Provider value={value}>
       <View
         style={[
-          { flex: 1, backgroundColor: colorScheme === "dark" ? ("#05070C") : undefined },
+          { flex: 1, backgroundColor: isPhone ? (colorScheme === "dark" ? "#f7f9fc" : undefined) : winTheme === "light" ? "#FFF4EC" : "#160D16" },
           themeVariables,
         ]}
       >
@@ -165,7 +286,41 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           // Checker 15/12: bỏ orb/vòng ellipse nền (cạnh cứng tạo vòng
           // cong trên Android/Windows, demo là gradient mềm). Nền phẳng
           // tối demo: phone #0B1020, Windows #05070C, không đốm trang trí.
-          <View pointerEvents="none" style={[liquidBackdrop, { backgroundColor: isPhone ? "#0B1020" : "#05070C" }]} />
+          isPhone ? (
+            // Nen su trang demo: lop trang #ffffff->#f7f9fc->#eef2f7 mo
+            // phong bang nen dac + 3 vet aurora xanh/lavender/cyan rat
+            // nhat (View tron lon, khong blur/gradient native, frame nhe).
+            <View pointerEvents="none" style={liquidBackdrop}>
+              <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <Defs>
+                  <LinearGradient id="trang-bg" x1="0" y1="0" x2="0.35" y2="1">
+                    <Stop offset="0" stopColor="#ffffff" />
+                    <Stop offset="0.42" stopColor="#f7f9fc" />
+                    <Stop offset="0.72" stopColor="#eef2f7" />
+                    <Stop offset="1" stopColor="#fbfcfe" />
+                  </LinearGradient>
+                  <RadialGradient id="trang-aurora-blue" cx="0.82" cy="-0.06" r="0.55">
+                    <Stop offset="0" stopColor="#93c5fd" stopOpacity={0.28} />
+                    <Stop offset="1" stopColor="#93c5fd" stopOpacity={0} />
+                  </RadialGradient>
+                  <RadialGradient id="trang-aurora-lav" cx="0.04" cy="0.84" r="0.6">
+                    <Stop offset="0" stopColor="#c4b5fd" stopOpacity={0.22} />
+                    <Stop offset="1" stopColor="#c4b5fd" stopOpacity={0} />
+                  </RadialGradient>
+                  <RadialGradient id="trang-aurora-cyan" cx="0.92" cy="0.68" r="0.45">
+                    <Stop offset="0" stopColor="#a5f3fc" stopOpacity={0.18} />
+                    <Stop offset="1" stopColor="#a5f3fc" stopOpacity={0} />
+                  </RadialGradient>
+                </Defs>
+                <Rect x={0} y={0} width={100} height={100} fill="url(#trang-bg)" />
+                <Rect x={0} y={0} width={100} height={100} fill="url(#trang-aurora-blue)" />
+                <Rect x={0} y={0} width={100} height={100} fill="url(#trang-aurora-lav)" />
+                <Rect x={0} y={0} width={100} height={100} fill="url(#trang-aurora-cyan)" />
+              </Svg>
+            </View>
+          ) : (
+            <View pointerEvents="none" style={[liquidBackdrop, { backgroundColor: winTheme === "light" ? "#FFF4EC" : "#160D16" }]} />
+          )
         ) : null}
         {children}
       </View>

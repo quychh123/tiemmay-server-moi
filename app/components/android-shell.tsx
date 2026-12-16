@@ -86,22 +86,6 @@ export function AndroidHeader() {
         </View>
       </Pressable>
       <View style={[styles.chips, { gap: tiny ? 6 : 8 }]}>
-        {isAdmin ? (
-          <Pressable
-            testID="android-chip-khach-no"
-            accessibilityRole="button"
-            accessibilityLabel="Khách nợ"
-            onPress={() => router.navigate("/(tabs)/customers")}
-            style={({ pressed }) => [
-              styles.chip,
-              { height: 40, paddingHorizontal: tiny ? 7 : 10, opacity: pressed ? 0.7 : 1 },
-            ]}
-          >
-            <Text numberOfLines={1} style={[styles.chipText, tiny && { fontSize: 10 }]}>
-              Khách nợ
-            </Text>
-          </Pressable>
-        ) : null}
         <GlobalSearchTasks compact />
       </View>
     </View>
@@ -137,27 +121,27 @@ const styles = StyleSheet.create({
   logo: {
     width: 42,
     height: 42,
-    borderRadius: 14,
+    borderRadius: 15,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    backgroundColor: "#F5C518",
+    backgroundColor: "#3157d5",
     borderTopWidth: 1,
     borderTopColor: "rgba(255,255,255,0.75)",
-    shadowColor: "#F5C518",
+    shadowColor: "#3157d5",
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.28,
     shadowRadius: 16,
     elevation: 6,
   },
-  logoText: { color: "#171106", fontWeight: "900", fontSize: 15, letterSpacing: -0.5 },
-  brandName: { fontSize: 17, fontWeight: "800", letterSpacing: -0.2, color: "#FFFFFF" },
+  logoText: { color: "#FFFFFF", fontWeight: "800", fontSize: 15, letterSpacing: -0.5 },
+  brandName: { fontSize: 16, fontWeight: "800", letterSpacing: -0.2, color: "#172033" },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 1 },
   liveDot: { width: 6, height: 6, borderRadius: 999, flexShrink: 0 },
   brandMeta: {
     fontSize: 10,
     flex: 1,
-    color: "rgba(255,255,255,0.62)",
+    color: "rgba(55,65,85,0.64)",
     letterSpacing: 1.1,
     textTransform: "uppercase",
   },
@@ -168,9 +152,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    backgroundColor: "rgba(255,255,255,0.07)",
-    borderColor: "rgba(255,255,255,0.16)",
+    backgroundColor: "rgba(255,255,255,0.62)",
+    borderColor: "rgba(100,116,139,0.18)",
   },
-  chipText: { fontSize: 11, fontWeight: "700", color: "#FFFFFF" },
+  chipText: { fontSize: 11, fontWeight: "700", color: "#172033" },
   periodWrap: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 2, backgroundColor: "transparent" },
 });

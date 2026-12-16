@@ -421,7 +421,7 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        const res = await createRepairTicket(input);
+        const res = await createRepairTicket({ ...input, actorRole: ctx.internalUser?.role });
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
       }),
 
@@ -450,7 +450,7 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        const res = await updateRepairTicket(input);
+        const res = await updateRepairTicket({ ...input, actorRole: ctx.internalUser?.role });
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
       }),
 

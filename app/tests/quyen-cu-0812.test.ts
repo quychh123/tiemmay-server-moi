@@ -51,15 +51,15 @@ async function seedProducts() {
 }
 
 describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
-  it("QC-9: SALES getState — pin/linh_kien GIU cost, phu_kien AN, linh kien phieu GIU cost, costTotal AN", async () => {
+  it("QC-9/N6: SALES getState — moi cost AN (von chi ADMIN), gia ban giu", async () => {
     const { pin, lk, pk } = await seedProducts();
     const sales = appRouter.createCaller(SALES_CTX);
     const st = await sales.tiemmay.getState();
-    expect(st.products.find((p) => p.id === pin.id)?.cost).toBe(145_000);
-    expect(st.products.find((p) => p.id === lk.id)?.cost).toBe(400_000);
+    expect(st.products.find((p) => p.id === pin.id)?.cost).toBe(0);
+    expect(st.products.find((p) => p.id === lk.id)?.cost).toBe(0);
     expect(st.products.find((p) => p.id === pk.id)?.cost).toBe(0);
     expect(st.products.find((p) => p.id === pk.id)?.price).toBe(550_000);
-    // Phiếu có linh kiện: SALES thấy cost từng món, không thấy costTotal.
+    // Phiếu có linh kiện: SALES không thấy cost từng món lẫn costTotal (N6).
     const created = await createRepairTicket({
       model: `${TAG} IP12`,
       customerName: TAG,
@@ -70,7 +70,7 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
     try {
       const st2 = await sales.tiemmay.getState();
       const t = st2.tickets.find((x) => x.id === created.ticket.id)!;
-      expect(t.parts[0].cost).toBe(700_000);
+      expect(t.parts[0].cost).toBe(0);
       expect(t.parts[0].sale).toBe(1_700_000);
       expect(t.costTotal).toBe(0);
     } finally {
@@ -88,8 +88,8 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
       price: 1_700_000,
     });
     const tid = created.ticket.id;
-    // Phiếu trả về cho SALES vẫn giữ cost từng linh kiện (luật cũ).
-    expect(created.ticket.parts[0].cost).toBe(700_000);
+    // Phiếu trả về cho SALES: cost linh kiện bị lược (N6).
+    expect(created.ticket.parts[0].cost).toBe(0);
     expect(created.ticket.costTotal).toBe(0);
     try {
       const updated = await sales.tiemmay.updateTicket({ ticketId: tid, note: `${TAG} sua` });
@@ -237,7 +237,7 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
       data: { products: Array<{ id: string; kind: string; cost: number }> };
     };
     expect(sPayload.scope).toBe("ban");
-    expect(sPayload.data.products.find((p) => p.id === pin.id)?.cost).toBe(145_000);
+    expect(sPayload.data.products.find((p) => p.id === pin.id)?.cost).toBe(0);
     expect(sPayload.data.products.find((p) => p.id === pk.id)?.cost).toBe(0);
     const aBak = await admin.tiemmay.exportBackup({});
     const aPayload = JSON.parse(aBak.content) as {

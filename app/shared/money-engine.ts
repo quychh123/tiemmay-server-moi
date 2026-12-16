@@ -3938,7 +3938,7 @@ export interface DashboardSummary {
   itemCount: number;
   outOfStockCount: number;
   profitToday: number;
-  chart: Array<{ label: string; revenue: number }>;
+  chart: Array<{ label: string; revenue: number; counter: number; repair: number; accessory: number }>;
   recentTransactions: Array<{
     id: string;
     title: string;
@@ -4016,15 +4016,55 @@ export function computeDashboardSummary(
     (p) => p.status !== "da_ban" && isStockTracked(p.kind) && toIntVnd(p.qty) <= 0,
   ).length;
 
-  // Biểu đồ doanh thu theo tháng (cả năm) hoặc theo ngày (1 tháng)
-  const chart: Array<{ label: string; revenue: number }> = [];
+  // Biểu đồ doanh thu theo tháng (cả năm) hoặc theo ngày (1 tháng).
+  // Vòng 3 (A3 checker): tách nguồn THẬT từng cột cho legend Windows
+  // Bán tại quầy / Sửa chữa / Phụ kiện — không chia màu theo tỉ lệ hình.
+  // Phiếu (ticket/ticket_cost_only) = Sửa chữa; đơn chia theo dòng hàng:
+  // dòng gắn phiếu = Sửa chữa, phụ kiện/cường lực/SIM/dịch vụ = Phụ
+  // kiện, còn lại (máy/linh kiện/pin) = Bán tại quầy; tiền thu của đơn
+  // phân bổ theo tỉ lệ giá trị dòng, phần dư làm tròn dồn vào nhóm lớn
+  // nhất để counter+repair+accessory === revenue từng cột.
+  const orderByIdForChart = new Map(orders.map((o) => [o.id, o]));
+  const entrySegments = (e: (typeof businessEntries)[number]) => {
+    if (e.sourceType === "ticket" || e.sourceType === "ticket_cost_only") {
+      return { counter: 0, repair: e.thu, accessory: 0 };
+    }
+    const order = orderByIdForChart.get(e.sourceId);
+    const items = order?.items ?? [];
+    let counter = 0, repair = 0, accessory = 0;
+    for (const it of items) {
+      const amt = toIntVnd(it.price) * Math.max(1, toIntVnd(it.qty) || 1);
+      if ((it as { ticketId?: string | null }).ticketId) repair += amt;
+      else if (["phu_kien", "cuong_luc", "sim", "dich_vu"].includes(String(it.kind))) accessory += amt;
+      else counter += amt;
+    }
+    const total = counter + repair + accessory;
+    if (total <= 0) return { counter: e.thu, repair: 0, accessory: 0 };
+    const seg = {
+      counter: Math.round((e.thu * counter) / total),
+      repair: Math.round((e.thu * repair) / total),
+      accessory: Math.round((e.thu * accessory) / total),
+    };
+    const diff = e.thu - (seg.counter + seg.repair + seg.accessory);
+    if (diff !== 0) {
+      const largest = (Object.keys(seg) as Array<keyof typeof seg>).reduce((a, k) => (seg[k] > seg[a] ? k : a), "counter" as keyof typeof seg);
+      seg[largest] += diff;
+    }
+    return seg;
+  };
+  const chartBucket = (label: string, entries: typeof businessEntries) => {
+    const seg = { counter: 0, repair: 0, accessory: 0 };
+    for (const e of entries) {
+      const x = entrySegments(e);
+      seg.counter += x.counter; seg.repair += x.repair; seg.accessory += x.accessory;
+    }
+    return { label, revenue: seg.counter + seg.repair + seg.accessory, ...seg };
+  };
+  const chart: DashboardSummary["chart"] = [];
   if (period.month === "all") {
     for (let m = 1; m <= 12; m++) {
       const key = `${period.year}-${String(m).padStart(2, "0")}`;
-      const rev = businessEntries
-        .filter((e) => e.originYmd.slice(0, 7) === key)
-        .reduce((s, e) => s + e.thu, 0);
-      chart.push({ label: `T${m}`, revenue: rev });
+      chart.push(chartBucket(`T${m}`, businessEntries.filter((e) => e.originYmd.slice(0, 7) === key)));
     }
   } else if (period.mode === "week" && isYmd(period.weekStart) && isYmd(period.weekEnd)) {
     // Đợt v2.0 (lọc Tháng/Tuần): tuần → 7 cột ngày Thứ 2–CN, nhãn T2..CN.
@@ -4032,19 +4072,13 @@ export function computeDashboardSummary(
     const startMs = Date.parse(`${period.weekStart}T00:00:00Z`);
     for (let i = 0; i < 7; i++) {
       const key = new Date(startMs + i * DAY_MS).toISOString().slice(0, 10);
-      const rev = businessEntries
-        .filter((e) => e.originYmd === key)
-        .reduce((s, e) => s + e.thu, 0);
-      chart.push({ label: weekLabels[i], revenue: rev });
+      chart.push(chartBucket(weekLabels[i], businessEntries.filter((e) => e.originYmd === key)));
     }
   } else {
     const daysInMonth = new Date(Date.UTC(period.year, period.month, 0)).getUTCDate();
     for (let d = 1; d <= daysInMonth; d++) {
       const key = `${period.year}-${String(period.month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      const rev = businessEntries
-        .filter((e) => e.originYmd === key)
-        .reduce((s, e) => s + e.thu, 0);
-      chart.push({ label: String(d), revenue: rev });
+      chart.push(chartBucket(String(d), businessEntries.filter((e) => e.originYmd === key)));
     }
   }
 

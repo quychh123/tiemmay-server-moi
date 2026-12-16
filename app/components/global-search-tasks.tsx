@@ -2,14 +2,14 @@ import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liquid-glass";
-import { IconSymbol } from "@/components/ui/icon-symbol";
+import { AndroidNavIcon } from "@/components/android-nav-icon";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
 import { buildDebtTaskRows, formatVnd } from "@/shared/money-engine";
 
 /** Tìm kiếm toàn cục + Việc cần làm (demo Android 5.0 / Vitrea bổ sung
  * 15/12): dữ liệu thật từ dataset, bấm kết quả đi đúng màn thật. */
-export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
+export function GlobalSearchTasks({ compact = false, hideSearchButton = false }: { compact?: boolean; hideSearchButton?: boolean }) {
   const colors = useColors();
   const router = useRouter();
   const { dataset } = useStore();
@@ -64,15 +64,19 @@ export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
 
   return (
     <>
+      {hideSearchButton ? (
+        <Pressable testID="global-search-open" accessibilityRole="button" accessibilityLabel="Tìm kiếm toàn cục"
+          onPress={() => setMode("search")} style={{ width: 0, height: 0, opacity: 0, position: "absolute" }} />
+      ) : (
       <Pressable testID="global-search-open" accessibilityRole="button" accessibilityLabel="Tìm kiếm toàn cục"
-        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.07)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.16)" : colors.border }]}>
-        <IconSymbol name="magnifyingglass" size={compact ? 19 : 16} color={compact ? "#FFFFFF" : colors.foreground} />
+        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.46)" : colors.glassClear, borderColor: compact ? "rgba(100,116,139,0.18)" : colors.border }]}>
+        <AndroidNavIcon name="search" size={compact ? 19 : 16} color={compact ? "#172033" : colors.foreground} />
       </Pressable>
+      )}
       <Pressable testID="tasks-open" accessibilityRole="button" accessibilityLabel="Việc cần làm"
-        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.07)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.16)" : colors.border }]}>
-        {/* Demo là chuông; icon-symbol chưa có bell (ngoài phạm vi file này) nên giữ checkmark việc cần làm. */}
-        <IconSymbol name="bell.fill" size={compact ? 19 : 16} color={compact ? "#FFFFFF" : colors.foreground} />
-        {tasks.length > 0 ? <View style={styles.badge}><Text style={styles.badgeText}>{tasks.length}</Text></View> : null}
+        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.46)" : colors.glassClear, borderColor: compact ? "rgba(100,116,139,0.18)" : colors.border }]}>
+        <AndroidNavIcon name="bell" size={compact ? 19 : 16} color={compact ? "#172033" : colors.foreground} />
+        {tasks.length > 0 ? <View testID="tasks-badge-dot" accessibilityLabel={`${tasks.length} việc cần làm`} style={styles.badgeDot} /> : null}
       </Pressable>
       <Modal visible={mode !== null} transparent animationType="fade" onRequestClose={() => setMode(null)}>
         <View style={styles.backdrop}>
@@ -81,7 +85,7 @@ export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
             <View style={styles.head}>
               <Text style={[styles.title, { color: colors.foreground }]}>{mode === "tasks" ? "Việc cần làm" : "Tìm kiếm toàn cục"}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Đóng" onPress={() => setMode(null)} style={styles.close}>
-                <IconSymbol name="xmark" size={16} color={colors.foreground} />
+                <AndroidNavIcon name="x" size={16} color={colors.foreground} />
               </Pressable>
             </View>
             {mode === "search" ? (
@@ -96,8 +100,8 @@ export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
                 </Text>
               ) : rows.map((r) => (
                 <Pressable key={r.id} onPress={() => go(r.route)} style={[styles.row, { borderColor: colors.border }]}>
-                  <Text numberOfLines={1} style={[styles.rowTitle, { color: colors.foreground }]}>{r.title}</Text>
-                  <Text numberOfLines={1} style={[styles.rowSub, { color: colors.muted }]}>{r.sub}</Text>
+                  <Text numberOfLines={2} style={[styles.rowTitle, { color: colors.foreground }]}>{r.title}</Text>
+                  <Text numberOfLines={2} style={[styles.rowSub, { color: colors.muted }]}>{r.sub}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -113,8 +117,7 @@ const styles = StyleSheet.create({
   // Demo Android 5.0 .iconbtn: kính 40 bo14 (màn 360 header vẫn vừa nhờ
   // brand flex co; nút giữ 40 đúng demo ở 412/393/360).
   iconBtnPhone: { width: 40, height: 40, borderRadius: 14 },
-  badge: { position: "absolute", top: -5, right: -5, minWidth: 17, height: 17, borderRadius: 999, backgroundColor: "#FB7185", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  badgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },
+  badgeDot: { position: "absolute", top: -2, right: -2, width: 10, height: 10, borderRadius: 999, backgroundColor: "#FB7185", borderWidth: 2, borderColor: "#FFFFFF" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end", padding: 14 },
   sheet: { borderWidth: 1, borderRadius: 22, padding: 16, gap: 10, maxHeight: "82%", width: "100%", maxWidth: 560, alignSelf: "center" },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },

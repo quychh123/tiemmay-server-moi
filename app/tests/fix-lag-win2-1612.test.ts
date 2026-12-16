@@ -32,7 +32,7 @@ describe("Panel Windows đợt 2 16/12", () => {
     for (const f of ["customers", "backup", "accounts"]) {
       const src = read(`app/(tabs)/${f}.tsx`);
       expect(src).not.toContain("WindowsShell");
-      expect(src).toContain("<WindowsHero");
+      expect(src).not.toContain("<WindowsHero"); // N5 bo hero day
     }
     expect(read("app/(tabs)/customers.tsx")).not.toContain("AndroidPeriodBar");
     // Android giữ hình cũ: panel Sao lưu/Tài khoản không header/kỳ/nav dưới.

@@ -12,6 +12,9 @@ import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { GlassSegmented } from "@/components/liquid-glass";
+import { LumelleHead } from "@/components/lumelle-ui";
+import { useThemeContextOptional } from "@/lib/theme-context";
 import { useColors } from "@/hooks/use-colors";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { useStore } from "@/lib/store-provider";
@@ -24,6 +27,7 @@ import {
 
 export default function SettingsScreen() {
   const colors = useColors();
+  const theme = useThemeContextOptional();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
@@ -53,16 +57,21 @@ export default function SettingsScreen() {
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
+        {!isPhone ? (
+          <LumelleHead eyebrow="CÀI ĐẶT" title="Cài đặt & Kiểm tra" sub="Đối chiếu quỹ, nợ và số đếm liên màn." compact={width <= 1500} />
+        ) : null}
+        {isPhone ? (
         <View style={styles.headerRow}>
           <Pressable
             onPress={() => router.back()}
-            style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.14)", backgroundColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.055)", ...(isPhone ? { borderRadius: 14 } : { width: 44, height: 44, borderRadius: 14 }) }]}>
+            style={[styles.backBtn, { borderColor: isPhone ? "rgba(100,116,139,0.18)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.62)" : colors.surface, ...(isPhone ? { borderRadius: 14 } : { width: 44, height: 44, borderRadius: 14 }) }]}>
             <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
           </Pressable>
           <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1, fontSize: !isPhone ? 34 : isWide ? 21 : 22, letterSpacing: !isPhone ? -0.8 : 0, lineHeight: !isPhone ? 40 : undefined }]}>
             Đối chiếu số liệu
           </Text>
         </View>
+        ) : null}
 
         {/* Panel "Kết nối máy chủ Render trực tiếp" đã cắt hẳn (07/12):
             nó cho nhập URL máy chủ cũ rồi fetch thẳng /api/login + /api/state
@@ -70,10 +79,11 @@ export default function SettingsScreen() {
             App mới chỉ dùng máy chủ mới qua tRPC, không còn đường này. */}
 
         {/* Bảng tự kiểm toán 5 bất biến toán học */}
+        <View style={!isPhone ? { flexDirection: "row", flexWrap: "wrap", gap: 14, alignItems: "flex-start" } : undefined}>
         {audit ? (
-          <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.055)", borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.14)", ...(isPhone ? { borderRadius: 24, padding: 16 } : null) }]}>
+          <View style={[styles.panel, !isPhone && { flexGrow: 1, flexBasis: "46%", minWidth: 380 }, { backgroundColor: isPhone ? "rgba(255,255,255,0.62)" : colors.surface, borderColor: isPhone ? "rgba(100,116,139,0.18)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16 } : null) }]}>
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
-              Kiểm toán tự động lõi tính tiền mới
+              {isPhone ? "Kiểm toán tự động lõi tính tiền mới" : "Kiểm tra quỹ"}
             </Text>
             {[
               {
@@ -91,13 +101,13 @@ export default function SettingsScreen() {
                 ok: audit.debtMatch,
                 detail: `Tổng công nợ hiện tại: ${formatVnd(audit.totalDebt)}`,
               },
-              {
+              ...(isPhone ? [{
                 label: "Đa nền tảng Android + Windows",
                 ok: true,
                 detail: "Cùng 1 mã nguồn Expo React Native + Web responsive, cùng 1 lõi money-engine.ts",
-              },
+              }] : []),
             ].map((row, idx) => (
-              <View key={idx} style={[styles.auditRow, { borderBottomColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.14)", ...(isPhone ? { paddingVertical: 11 } : null) }]}>
+              <View key={idx} style={[styles.auditRow, { borderBottomColor: isPhone ? "rgba(55,65,85,0.64)" : colors.border, ...(isPhone ? { paddingVertical: 11 } : null) }]}>
                 <View style={!isPhone ? { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: row.ok ? "rgba(74,222,128,0.12)" : "rgba(251,113,133,0.14)", borderWidth: 1, borderColor: row.ok ? "rgba(74,222,128,0.4)" : "rgba(251,113,133,0.45)" } : undefined}>
                   <IconSymbol
                     name={row.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}
@@ -107,12 +117,33 @@ export default function SettingsScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.foreground, fontSize: isPhone ? 13 : 14, fontWeight: "700" }}>{row.label}</Text>
-                  <Text style={{ color: isPhone ? "#aeb8c8" : "rgba(235,240,245,0.62)", fontSize: isPhone ? 12 : 12.5, marginTop: isPhone ? 2 : 4 }}>{row.detail}</Text>
+                  <Text style={{ color: isPhone ? "rgba(55,65,85,0.64)" : colors.muted, fontSize: isPhone ? 12 : 12.5, marginTop: isPhone ? 2 : 4 }}>{row.detail}</Text>
                 </View>
               </View>
             ))}
           </View>
         ) : null}
+        {!isPhone ? (
+          <View style={[styles.panel, { flexGrow: 1, flexBasis: "46%", minWidth: 380, backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.sectionTitle, { color: colors.foreground, fontSize: 17, letterSpacing: -0.3 }]}>Tùy chọn</Text>
+            <Text style={{ color: colors.muted, fontSize: 13, marginTop: 6 }}>Chuyển động</Text>
+            {theme ? (
+              <GlassSegmented
+                testID="settings-motion-segmented"
+                value={theme.reducedMotion ? "on" : "off"}
+                onChange={(key) => theme.setReducedMotion(key === "on")}
+                options={[
+                  { key: "off", label: "Đầy đủ", testID: "settings-motion-full" },
+                  { key: "on", label: "Giảm chuyển động", testID: "settings-motion-reduced" },
+                ]}
+              />
+            ) : null}
+            <Text style={{ color: colors.muted, fontSize: 13, marginTop: 10 }}>
+              Kỳ dữ liệu đổi ở thanh trên cùng; giao diện Tối/Sáng và màu nhấn ở Hệ thống.
+            </Text>
+          </View>
+        ) : null}
+        </View>
       </ScrollView>
     </ScreenContainer>
     </AdminOnlyGate>

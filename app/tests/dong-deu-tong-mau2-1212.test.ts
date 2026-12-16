@@ -108,7 +108,7 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
     // Appearance + dataset.theme + var CSS theo palette.
     expect(THEME_PROVIDER_SRC).toContain("setColorScheme");
     expect(THEME_PROVIDER_SRC).toContain("Appearance.setColorScheme");
-    expect(THEME_PROVIDER_SRC).toContain('root.dataset.theme = scheme');
+    expect(THEME_PROVIDER_SRC).toContain('root.dataset.theme = domTheme');
   });
 
   it("hook web: dark Liquid/Vitrea mọi khổ", () => {
@@ -138,8 +138,8 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
   });
 
   it("palette Dashboard Android là Liquid Glass Demo 8 (anh chốt 22:21 14/12, thay Sáng Coban riêng màn này)", () => {
-    expect(ANDROID_SRC).toContain('bg: "#2F3742"');
-    expect(ANDROID_SRC).toContain('accent: "#FACC15"');
+    expect(ANDROID_SRC).toContain('bg: "#f7f9fc"');
+    expect(ANDROID_SRC).toContain('accent: "#3157d5"');
     expect(ANDROID_SRC).toContain("liquid-chart");
     expect(ANDROID_SRC).not.toContain("SchemeColors.light");
     for (const hex of ["#101517", "#192225", "#243033", "#334144", "#b18be8", "#81d4bd", "#e9c16e", "#9aa9a5", "#eff5f2"]) {
@@ -154,7 +154,7 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
     // Bán nhanh màn hẹp theo demo 6.67" 14/12 dùng thẻ trắng/nền
     // #F1F5F9/thanh giỏ #0F172A có chủ đích; các màn còn lại giữ theme.
     const sales = read("app/(tabs)/sales.tsx");
-    expect(sales).toContain('backgroundColor: "rgba(255,255,255,0.13)"');
+    expect(sales).toContain('backgroundColor: "rgba(255,255,255,0.62)"');
     expect(sales).toContain('backgroundColor: "rgba(30,38,48,0.92)"');
     expect(sales).not.toContain('backgroundColor: "#1C2026"');
     expect(sales).not.toContain('backgroundColor: "#101517"');
@@ -182,8 +182,8 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
 
   it("tab bar theo theme (nền surface sáng, tab chọn coban, tab thường mờ)", () => {
     // Tab thường theo theme; riêng route Tổng quan Liquid Glass tint vàng.
-    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid || windowsSales ? "#FACC15" : colors.primary');
-    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? "#9AA7BB" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? "#FFFFFF" : windowsSales ? "#FACC15" : colors.primary');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? "rgba(55,65,85,0.64)" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
     expect(TAB_LAYOUT_SRC).toContain("backgroundColor: colors.surface");
     expect(TAB_LAYOUT_SRC).toContain("borderTopColor: colors.border");
   });
