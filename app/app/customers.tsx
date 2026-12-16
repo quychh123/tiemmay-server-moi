@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { WindowsHero } from "@/components/windows-hero";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -236,6 +237,7 @@ export default function CustomersScreen() {
     <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide, !isWide && { paddingBottom: contentBottomPadding(bottomInset) }]}>
+        <WindowsHero tab="khach" />
         <View style={styles.headerRow}>
           {!isWindows ? (
             <Pressable onPress={() => router.back()} style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.14)", backgroundColor: isPhone ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.055)", ...(isPhone ? { borderRadius: 14 } : null) }]}>
@@ -580,7 +582,7 @@ export default function CustomersScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 12, gap: 10 },
-  containerWide: { width: "100%", paddingHorizontal: 28, paddingTop: 22, paddingBottom: 48, gap: 16 },
+  containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 15, fontWeight: "800" },

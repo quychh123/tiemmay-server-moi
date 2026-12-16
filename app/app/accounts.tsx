@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import { WindowsHero } from "@/components/windows-hero";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React, { useEffect, useState } from "react";
 import {
@@ -190,6 +191,7 @@ export default function AccountsScreen() {
       <WindowsShell active="taikhoan">
       <ScreenContainer>
         <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
+          <WindowsHero tab="taikhoan" />
           <View style={styles.headerRow}>
             {!isWindows ? (
               <Pressable
@@ -442,7 +444,7 @@ export default function AccountsScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 12, paddingBottom: 40, gap: 11 },
-  containerWide: { width: "100%", maxWidth: 1180, alignSelf: "center", paddingHorizontal: 28, paddingTop: 22, paddingBottom: 48, gap: 16 },
+  containerWide: { width: "100%", alignSelf: "center", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 15, fontWeight: "800" },

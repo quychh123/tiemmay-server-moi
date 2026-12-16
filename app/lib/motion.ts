@@ -73,6 +73,12 @@ export const WIN_MOTION = {
   barMs: 850,
   barDelayMs: 180,
   enterBlurPx: 7,
+  /** Demo Vitrea leaveR/L: .28s ease ∓42px scale .99 blur 6, chờ 240ms. */
+  leaveMs: 280,
+  leaveWaitMs: 240,
+  leaveShiftPx: 42,
+  leaveScaleTo: 0.99,
+  leaveBlurPx: 6,
   hoverLiftPx: -3,
   hoverMs: 250,
 } as const;

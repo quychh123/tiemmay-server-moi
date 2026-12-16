@@ -26,7 +26,7 @@ describe("Dashboard Windows — demo tổng hợp mới 14/12", () => {
   it("đúng bố cục demo: 2 KPI lớn + 3 KPI nhỏ + nút Mở Giao dịch", () => {
     for (const label of [
       "Trung tâm tài chính",
-      "Mở Giao dịch &amp; Sổ quỹ",
+      "Mở Giao dịch và Sổ quỹ",
       "Doanh thu thực hiện", // demo Vitrea
       "Tình trạng thu tiền",
       "Đi nhanh",
@@ -78,7 +78,7 @@ describe("Dashboard Windows — demo tổng hợp mới 14/12", () => {
       'label: "Sửa chữa"',
       'label: "Sao lưu"',
       'label: "Tài khoản"',
-      "Quản trị viên: ADMIN",
+      "Quầy sửa chữa &amp; bán lẻ",
     ]) {
       expect(SHELL_SRC).toContain(label);
     }

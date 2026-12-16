@@ -144,7 +144,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     const w = read("components/dashboard-web.tsx");
     expect(w).toContain("hovered");
     expect(w).toContain("translateY: WIN_MOTION.hoverLiftPx");
-    expect(w).toContain("radial-gradient(240px circle at");
+    expect(w).toContain("radial-gradient(420px 180px at");
     expect(w).toContain("onPointerMove");
     expect(w).toContain("dashboard-quick-specular-");
   });
@@ -163,7 +163,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(WIN_MOTION.enterBlurPx).toBe(7);
     const s = read("components/windows-main-tabs.tsx");
     expect(s).toContain('Platform.OS === "web"');
-    expect(s).toContain("blur(${WIN_MOTION.enterBlurPx}px)");
+    expect(s).toContain("WIN_MOTION.enterBlurPx");
     expect(s).toContain("useNativeDriver: false");
   });
 

@@ -23,6 +23,8 @@ const MAPPING = {
   "person.2.fill": "groups",
   "externaldrive.fill": "backup",
   "gearshape.fill": "settings",
+  "gearshape": "settings",
+  "sun.max": "light-mode",
   "plus": "add",
   "minus": "remove",
   "trash.fill": "delete",

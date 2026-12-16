@@ -29,6 +29,7 @@ function normalizeRenderUrl(input: string): string {
 // cập nhật): sort phụ kiện giữ vị trí (sortAccessoriesInPlace), hiện BẢN
 // trên Android, OTA lỗi không báo sai "mới nhất", Windows tự tải + cài
 // lặng lẽ qua cầu Electron (window.hqUpdate) = 2026.12.09.0727.
+// Đợt Vitrea full Windows + cầu hqApp (16/12): stamp chung Android+Windows.
 export const APP_CODE_VERSION = "2026.12.16.0106";
 
 // Manifest cập nhật nằm trên MÁY CHỦ MỚI (tiemmay-api), KHÔNG phải máy chủ
@@ -95,6 +96,58 @@ export interface WindowsUpdateBridge {
   onProgress: (cb: (p: WindowsUpdateProgress) => void) => void;
   /** Gỡ listener tiến độ (vỏ mới có; vỏ cũ không có thì bỏ qua). */
   offProgress?: (cb: (p: WindowsUpdateProgress) => void) => void;
+}
+
+/**
+ * Cầu vỏ Windows mới (16/12, ota-fix-1612): preload expose
+ * `window.hqApp.checkUpdate/updateStatus` — vỏ tự kiểm manifest GitHub
+ * + tải zip + nạp bản mới (reload) ngay trong vỏ. Trả
+ * {ok,status,remoteVersion,activeVersion,...}; status của ota-core:
+ * up-to-date | downloaded | already-downloaded | busy | error.
+ * Vỏ cũ/Android/web thường không có cầu này → fallback đường cũ
+ * (hqUpdate migration / Render jsVersion / EAS OTA) không vỡ.
+ */
+export interface HqAppBridge {
+  checkUpdate: () => Promise<{
+    ok: boolean;
+    status?: string;
+    remoteVersion?: string;
+    activeVersion?: string;
+    stage?: string;
+    detail?: string;
+  }>;
+  updateStatus?: () => Promise<{
+    ok: boolean;
+    activeVersion?: string;
+    source?: string;
+    bundledVersion?: string;
+    shellRev?: string;
+    lastStatus?: { status?: string; remoteVersion?: string } | null;
+  }>;
+  retry?: () => Promise<{ ok: boolean }>;
+}
+
+export function getHqAppBridge(): HqAppBridge | null {
+  if (typeof window === "undefined") return null;
+  const b = (window as unknown as { hqApp?: HqAppBridge }).hqApp;
+  if (!b || typeof b.checkUpdate !== "function") return null;
+  return b;
+}
+
+/** Câu tiếng Việt cho lỗi cầu hqApp — không hiện mã thô stage/detail. */
+export function hqAppUpdateErrorMessage(stage?: string): string {
+  switch (stage) {
+    case "manifest":
+      return "Không kết nối được máy chủ cập nhật Windows. Kiểm tra lại mạng rồi bấm Cập nhật lại.";
+    case "download":
+      return "Mạng chậm hoặc bị ngắt khi tải bản mới. Kiểm tra lại mạng rồi bấm Cập nhật lại.";
+    case "size":
+      return "File tải về không đúng dung lượng. Kiểm tra lại mạng rồi bấm Cập nhật lại.";
+    case "sha256":
+      return "File tải về bị lỗi (không khớp mã kiểm tra). Kiểm tra lại mạng rồi bấm Cập nhật lại.";
+    default:
+      return "Không cập nhật được bản Windows. Kiểm tra lại mạng rồi bấm Cập nhật lại.";
+  }
 }
 
 export function getWindowsUpdateBridge(): WindowsUpdateBridge | null {
@@ -542,7 +595,11 @@ export type AutomaticUpdateResult =
   /** Web-OTA (12/12): có stamp JS mới, UI hỏi rồi gọi applyWebOtaUpdate. */
   | { status: "web-update-available"; server: ServerAppVersion }
   /** Vỏ Windows cũ còn cầu hqUpdate: cần cài tay 1 lần bản migration. */
-  | { status: "windows-migration-required" };
+  | { status: "windows-migration-required" }
+  /** Vỏ Windows mới (hqApp): đã tải + nạp bản mới, app đang reload. */
+  | { status: "windows-ota-applied"; remoteVersion?: string }
+  /** Vỏ Windows mới đang kiểm/tải dở (bấm chồng) — không phải lỗi. */
+  | { status: "windows-ota-busy" };
 
 /** 1 luật duy nhất chọn đường cập nhật (08/12, đợt VC17). */
 export type UpdatePath = "ota" | "native-required" | "up-to-date";
@@ -597,6 +654,31 @@ export async function performAutomaticUpdate(
   onProgress?: (p: WindowsUpdateProgress) => void,
 ): Promise<AutomaticUpdateResult> {
   if (Platform.OS === "web") {
+    // Vỏ Windows mới (16/12): cầu hqApp.checkUpdate ép vỏ kiểm manifest
+    // GitHub + tải + nạp bản mới ngay. Ưu tiên trước mọi đường web cũ;
+    // vỏ tự reload khi có bản mới nên "downloaded" chỉ tới được trong
+    // test. Lỗi vỏ trả rõ stage → câu tiếng Việt, không báo mới nhất giả.
+    const hqApp = getHqAppBridge();
+    if (hqApp) {
+      onPhase?.("checking");
+      let res: Awaited<ReturnType<HqAppBridge["checkUpdate"]>>;
+      try {
+        res = await hqApp.checkUpdate();
+      } catch {
+        throw new Error(hqAppUpdateErrorMessage("manifest"));
+      }
+      if (res.status === "busy") return { status: "windows-ota-busy" };
+      if (!res.ok || res.status === "error") {
+        throw new Error(hqAppUpdateErrorMessage(res.stage));
+      }
+      if (res.status === "downloaded" || res.status === "already-downloaded") {
+        onPhase?.("downloading");
+        return { status: "windows-ota-applied", remoteVersion: res.remoteVersion };
+      }
+      // up-to-date: vỏ xác nhận manifest GitHub không có bản mới hơn
+      // bản đang chạy — mới nhất thật, không cần hỏi Render nữa.
+      return { status: "up-to-date", installed: getInstalledVersionInfo() };
+    }
     // Web-OTA (12/12 — anh chốt Windows chạy app web từ server): vỏ
     // Electron mới + web thường đều kiểm stamp JS rồi tải bundle mới +
     // reload — KHÔNG còn đường bộ cài NSIS.

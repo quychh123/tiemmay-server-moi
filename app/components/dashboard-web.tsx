@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Easing, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Animated, Easing, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 import { ToastBanner } from "@/components/period-bar";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
@@ -9,7 +9,8 @@ import { useColors } from "@/hooks/use-colors";
 import { useShowCost } from "@/lib/counter-mode";
 import { useThemeContextOptional } from "@/lib/theme-context";
 import { WIN_MOTION } from "@/lib/motion";
-import { formatVnd, type DashboardSummary } from "@/shared/money-engine";
+import { formatVnd, weeksOfMonth, type DashboardSummary } from "@/shared/money-engine";
+import { useStore } from "@/lib/store-provider";
 
 export interface DashboardWebProps {
   dash: DashboardSummary | null;
@@ -19,6 +20,14 @@ export interface DashboardWebProps {
 // Vitrea redo W1 (anh chê xám dày/không giống demo 15/12): kính mỏng
 // rgba trắng .045–.075 trên nền gần đen #05070C, viền sáng .14, bo 24;
 // KHÔNG dùng colors.surface (trắng .13 trên shell xám #2F3742 = dày xám).
+/** Rút gọn tiền cho cột bar 58px demo (18,45tr) — số đầy đủ ở KPI/big. */
+export function shortMoney(v: number): string {
+  const a = Math.abs(v);
+  if (a >= 1_000_000) return `${(v / 1_000_000).toFixed(2).replace(".", ",").replace(/,?0+$/, "")}tr`;
+  if (a >= 1_000) return `${Math.round(v / 1_000)}k`;
+  return formatVnd(v);
+}
+export const VITREA = { ink: "#F4F6F8", muted: "rgba(235,240,245,0.62)", faint: "rgba(235,240,245,0.42)", blue: "#7CC4FF", green: "#4ADE80", yellow: "#FACC15", red: "#FB7185", glassBorder: "rgba(255,255,255,0.14)" } as const;
 const GLASS = "rgba(255,255,255,0.05)";
 const GLASS_BORDER = "rgba(255,255,255,0.14)";
 const INK = "#F4F6F8";
@@ -48,13 +57,13 @@ function smoothPath(pts: Array<{ x: number; y: number }>) {
 }
 
 /** Chart đường SVG gradient vẽ animate (strokeDashoffset) từ dash.chart thật — cùng mẫu dashboard-android. */
-function RevenueChart({ chart, reducedMotion }: { chart: DashboardSummary["chart"]; reducedMotion: boolean }) {
-  const W = 720;
-  const H = 152;
+export function RevenueChart({ chart, reducedMotion, height = 208 }: { chart: DashboardSummary["chart"]; reducedMotion: boolean; height?: number }) {
+  const W = 900;
+  const H = 260;
   const max = chart.reduce((m, b) => Math.max(m, b.revenue), 0);
   const pts = chart.map((b, i) => ({
     x: chart.length > 1 ? 10 + (i * (W - 20)) / (chart.length - 1) : W / 2,
-    y: max > 0 && b.revenue > 0 ? 16 + (1 - b.revenue / max) * (H - 40) : H - 24,
+    y: max > 0 && b.revenue > 0 ? 24 + (1 - b.revenue / max) * (H - 64) : H - 28,
   }));
   const line = smoothPath(pts);
   const area = pts.length > 1 ? `${line} L${pts[pts.length - 1].x} ${H} L${pts[0].x} ${H} Z` : "";
@@ -106,20 +115,23 @@ function RevenueChart({ chart, reducedMotion }: { chart: DashboardSummary["chart
   const labelStep = chart.length <= 12 ? 1 : Math.ceil(chart.length / 12);
   return (
     <View testID="dashboard-chart">
-      <Svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+      <Svg width="100%" height={height} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
         <Defs>
           <LinearGradient id="vitrea-line" x1="0" y1="0" x2="1" y2="0">
             <Stop offset="0" stopColor="#5AA9F5" />
             <Stop offset="1" stopColor={BLUE} />
           </LinearGradient>
           <LinearGradient id="vitrea-area" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={BLUE} stopOpacity={0.3} />
-            <Stop offset="1" stopColor={BLUE} stopOpacity={0} />
+            <Stop offset="0" stopColor={BLUE} stopOpacity={0.34} />
+            <Stop offset="1" stopColor={BLUE} stopOpacity={0.02} />
           </LinearGradient>
         </Defs>
-        {[0.25, 0.5, 0.75].map((f) => (
-          <Line key={f} x1={0} x2={W} y1={H * f} y2={H * f} stroke="rgba(255,255,255,0.06)" strokeWidth={1} />
+        {[52, 117, 182, 247].map((y) => (
+          <Line key={y} x1={0} x2={W} y1={y} y2={y} stroke="rgba(255,255,255,0.07)" strokeWidth={1} />
         ))}
+        {max > 0 ? (
+          <Line x1={0} x2={W} y1={24 + (1 - (chart.reduce((a, b) => a + b.revenue, 0) / Math.max(1, chart.length)) / max) * (H - 64)} y2={24 + (1 - (chart.reduce((a, b) => a + b.revenue, 0) / Math.max(1, chart.length)) / max) * (H - 64)} stroke="rgba(255,255,255,0.45)" strokeWidth={2} strokeDasharray="5 6" strokeLinecap="round" />
+        ) : null}
         {area ? <Path d={area} fill="url(#vitrea-area)" opacity={areaOpacity} /> : null}
         <Path
           d={line}
@@ -131,7 +143,7 @@ function RevenueChart({ chart, reducedMotion }: { chart: DashboardSummary["chart
           strokeDasharray={`${length}`}
           strokeDashoffset={offset}
         />
-        {peak && max > 0 ? <Circle cx={peak.x} cy={peak.y} r={4.5} fill="#0B1220" stroke={BLUE} strokeWidth={2.4} /> : null}
+        {peak && max > 0 ? <Circle cx={peak.x} cy={peak.y} r={5} fill="#0E141C" stroke="#9FD2FF" strokeWidth={2.6} /> : null}
       </Svg>
       <View style={styles.monthsRow}>
         {chart.map((b, i) =>
@@ -146,7 +158,7 @@ function RevenueChart({ chart, reducedMotion }: { chart: DashboardSummary["chart
   );
 }
 
-function Sparkline({ chart }: { chart: DashboardSummary["chart"] }) {
+export function Sparkline({ chart }: { chart: DashboardSummary["chart"] }) {
   const max = Math.max(1, ...chart.map((c) => c.revenue));
   const pts = chart
     .map((c, i) => `${chart.length > 1 ? (i * 54) / (chart.length - 1) : 27},${17 - (c.revenue / max) * 14}`)
@@ -160,7 +172,7 @@ function Sparkline({ chart }: { chart: DashboardSummary["chart"] }) {
 }
 
 /** KPI đếm lên 780ms easeOutCubic như demo Vitrea countUp. */
-function WinCount({ value, format, reducedMotion, testID, style }: {
+export function WinCount({ value, format, reducedMotion, testID, style }: {
   value: number; format: (n: number) => string; reducedMotion: boolean;
   testID?: string; style?: React.ComponentProps<typeof Text>["style"];
 }) {
@@ -178,7 +190,7 @@ function WinCount({ value, format, reducedMotion, testID, style }: {
 }
 
 /** Bar fill .85s delay .18s cubic-bezier(.22,1,.32,1) như demo Vitrea. */
-function WinBar({ ratio, color, reducedMotion }: { ratio: number; color: string; reducedMotion: boolean }) {
+export function WinBar({ ratio, color, reducedMotion }: { ratio: number; color: string; reducedMotion: boolean }) {
   const anim = useRef(new Animated.Value(reducedMotion ? ratio : 0)).current;
   useEffect(() => {
     if (reducedMotion) { anim.setValue(ratio); return; }
@@ -190,7 +202,7 @@ function WinBar({ ratio, color, reducedMotion }: { ratio: number; color: string;
 }
 
 /** Rise .62s / qcard cardIn .62s overshoot như demo Vitrea. */
-function WinRise({ delay, card, reducedMotion, style, children }: {
+export function WinRise({ delay, card, reducedMotion, style, children }: {
   delay: number; card?: boolean; reducedMotion: boolean;
   style?: React.ComponentProps<typeof View>["style"]; children: React.ReactNode;
 }) {
@@ -216,7 +228,7 @@ function WinRise({ delay, card, reducedMotion, style, children }: {
   );
 }
 
-type QuickItem = {
+export type QuickItem = {
   label: string; sub: string; route: string; icon: IconSymbolName;
   bg: string; tag: string; value: string; valueSub: string; valueTestID?: string;
 };
@@ -227,7 +239,7 @@ type QuickItem = {
  * hovered; transform không chiếm chỗ Yoga nên không phá layout hàng.
  * Specular là overlay pointerEvents none, backgroundImage web-only.
  */
-function QuickCard({ q, chart, onPress }: { q: QuickItem; chart: DashboardSummary["chart"]; onPress: () => void }) {
+export function QuickCard({ q, chart, onPress, minHeight = 138 }: { q: QuickItem; chart: DashboardSummary["chart"]; onPress: () => void; minHeight?: number }) {
   const [pos, setPos] = useState({ x: 120, y: 40 });
   return (
     <Pressable
@@ -242,16 +254,18 @@ function QuickCard({ q, chart, onPress }: { q: QuickItem; chart: DashboardSummar
           setPos({ x: Math.round(ne.clientX - rect.left), y: Math.round(ne.clientY - rect.top) });
         }
       }}
-      style={({ hovered }: any) => [
+      style={({ hovered, pressed }: any) => [
         styles.quickItem,
         {
-          backgroundColor: q.bg,
+          backgroundColor: q.bg.split("|")[0],
+          backgroundImage: q.bg.includes("|") ? `linear-gradient(155deg, ${q.bg.split("|")[0]}, ${q.bg.split("|")[1]})` : undefined,
+          minHeight,
           minWidth: undefined,
-          transform: hovered ? [{ translateY: WIN_MOTION.hoverLiftPx }] : undefined,
+          transform: pressed ? [{ translateY: -1 }, { scale: 0.985 }] : hovered ? [{ translateY: WIN_MOTION.hoverLiftPx }] : undefined,
           borderColor: hovered ? "rgba(255,255,255,0.42)" : "rgba(255,255,255,0.16)",
           // transition web-only cho lift/specular mượt như demo
           transitionProperty: "transform, border-color",
-          transitionDuration: `${WIN_MOTION.hoverMs}ms`,
+          transitionDuration: "160ms",
         } as any,
       ]}
     >
@@ -264,11 +278,11 @@ function QuickCard({ q, chart, onPress }: { q: QuickItem; chart: DashboardSummar
               // inner của GlassPressable nằm trong padding 16 của thẻ:
               // nới -16 để specular phủ hết mặt thẻ như demo :before.
               position: "absolute", top: -16, left: -16, right: -16, bottom: -16,
-              borderRadius: 20, overflow: "hidden",
+              borderRadius: 18, overflow: "hidden",
               opacity: hovered ? 1 : 0,
               transitionProperty: "opacity",
               transitionDuration: `${WIN_MOTION.hoverMs}ms`,
-              backgroundImage: `radial-gradient(240px circle at ${pos.x}px ${pos.y}px, rgba(255,255,255,0.28), rgba(255,255,255,0) 65%)`,
+              backgroundImage: `radial-gradient(420px 180px at ${pos.x}px ${pos.y}px, rgba(255,255,255,0.14), transparent 62%)`,
             } as any}
           />
           <View style={styles.quickTop}>
@@ -276,6 +290,7 @@ function QuickCard({ q, chart, onPress }: { q: QuickItem; chart: DashboardSummar
               <IconSymbol name={q.icon} size={16} color="#1F2937" />
             </View>
             <Text style={styles.quickTag}>{q.tag}</Text>
+            <View style={styles.quickMore}><Text style={styles.quickMoreText}>···</Text></View>
           </View>
           <Text style={styles.quickLabel}>{q.label}</Text>
           <Text numberOfLines={1} style={styles.quickSub}>
@@ -308,6 +323,11 @@ function QuickCard({ q, chart, onPress }: { q: QuickItem; chart: DashboardSummar
 export function DashboardWeb({ dash, loading }: DashboardWebProps) {
   const colors = useColors();
   const router = useRouter();
+  const { width, height: winH } = useWindowDimensions();
+  const compact = width <= 1500;
+  // Cua so thap (1440x900): chart co nhu demo flex de the nhanh khong cat day.
+  const chartH = winH <= 960 ? 118 : 208;
+  const { period, setPeriod } = useStore();
   const showCost = useShowCost();
   const theme = useThemeContextOptional();
   const money = (v: number | undefined) => formatVnd(v ?? 0);
@@ -366,12 +386,12 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
   ];
 
   const bars: Array<{ label: string; value: number; display: string; color: string; testID?: string }> = [
-    { label: "Đã thu trong kỳ", value: dash?.cashCollectedNet ?? 0, display: money(dash?.cashCollectedNet), color: BLUE },
+    { label: "Đã thu đủ", value: dash?.cashCollectedNet ?? 0, display: shortMoney(dash?.cashCollectedNet ?? 0), color: BLUE },
     ...(showCost
-      ? [{ label: "Lãi ròng", value: Math.max(0, dash?.netProfit ?? 0), display: money(dash?.netProfit), color: YELLOW }]
+      ? [{ label: "Lãi ròng", value: Math.max(0, dash?.netProfit ?? 0), display: shortMoney(dash?.netProfit ?? 0), color: YELLOW }]
       : []),
-    { label: "Còn nợ", value: debt, display: money(dash?.debtTotal), color: RED },
-    { label: "Số dư quỹ", value: Math.max(0, dash?.cashBalance ?? 0), display: money(dash?.cashBalance), color: GREEN, testID: "dashboard-cash-balance" },
+    { label: "Còn nợ", value: debt, display: shortMoney(dash?.debtTotal ?? 0), color: RED },
+    { label: "Số dư quỹ", value: Math.max(0, dash?.cashBalance ?? 0), display: shortMoney(dash?.cashBalance ?? 0), color: GREEN, testID: "dashboard-cash-balance" },
   ];
   const barMax = Math.max(1, ...bars.map((b) => b.value));
 
@@ -381,7 +401,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       sub: "Phụ kiện · cường lực · SIM",
       route: "/(tabs)/sales",
       icon: "cart.fill",
-      bg: "#2C4A68",
+      bg: "#33506E|#22384F",
       tag: `${dash?.orderCount ?? 0} đơn`,
       value: money((dash?.revenueBreakdown.accessory ?? 0) + (dash?.revenueBreakdown.device ?? 0)),
       valueSub: "Doanh thu bán hàng kỳ",
@@ -391,7 +411,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       sub: "Phiếu tiếp nhận · trả máy",
       route: "/(tabs)/repairs",
       icon: "wrench.and.screwdriver.fill",
-      bg: "#2E5C46",
+      bg: "#2E5C46|#1F4433",
       tag: `${dash?.repairCount ?? 0} phiếu`,
       value: money(dash?.revenueBreakdown.repair),
       valueSub: "Doanh thu sửa chữa kỳ",
@@ -401,7 +421,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       sub: "Phụ kiện · dịch vụ · linh kiện",
       route: "/inventory",
       icon: "shippingbox.fill",
-      bg: "#6E5633",
+      bg: "#6E5633|#4F3D22",
       tag: `${dash?.itemCount ?? 0} món`,
       value: costMoney(dash?.stockValue),
       valueSub: "Vốn tồn kho",
@@ -412,7 +432,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       sub: "Lịch sử mua · thu nợ",
       route: "/customers",
       icon: "person.2.fill",
-      bg: "#6E3A3A",
+      bg: "#6E3A3A|#4F2828",
       tag: debt > 0 ? "còn nợ" : "đã thu đủ",
       value: money(dash?.debtTotal),
       valueSub: "Còn phải thu",
@@ -422,7 +442,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       sub: "Đơn hàng & sổ quỹ",
       route: "/(tabs)/transactions",
       icon: "doc.text.fill",
-      bg: "#2C5C4A",
+      bg: "#2C5C4A|#1E4436",
       tag: `${dash?.orderCount ?? 0} đơn`,
       value: money(dash?.cashBalance),
       valueSub: "Số dư quỹ hiện tại",
@@ -432,7 +452,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       sub: "Xuất file · khôi phục",
       route: "/backup",
       icon: "externaldrive.fill",
-      bg: "#4B5563",
+      bg: "#4B5563|#333A44",
       tag: ".hqbak",
       value: "Xuất file",
       valueSub: "Khôi phục khi cần",
@@ -440,7 +460,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
   ];
 
   return (
-    <View style={styles.root}>
+    <View testID="windows-hero-dashboard" style={styles.root}>
       {/* Nền scene Tabs là surface trắng .13 -> panel xám sau Dashboard;
           root đặc gần đen phẳng che hẳn, khớp shell/demo. */}
       <View pointerEvents="none" style={styles.rootOrb} />
@@ -448,11 +468,11 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       <ToastBanner />
       <WinRise delay={0} reducedMotion={!!theme?.reducedMotion} style={styles.headerRow}>
-        <View>
-          <Text style={styles.title}>Dashboard{"\n"}tài chính</Text>
+        <View testID="windows-hero-title">
+          <Text style={[styles.title, compact && { fontSize: 34, lineHeight: 36 }]}>Dashboard{"\n"}tài chính</Text>
           <Text style={styles.sub}>Trung tâm tài chính · số thật từ máy chủ cửa hàng</Text>
         </View>
-        <View style={styles.kpiRow}>
+        <View testID="windows-hero-kpis" style={[styles.kpiRow, compact && { gap: 24 }]}>
           {kpis.map((k) => (
             <View key={k.testID} style={styles.kpi}>
               <View style={styles.kpiIcon}>
@@ -461,9 +481,9 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
               <View>
                 <View style={styles.kpiValueRow}>
                   {k.raw === null ? (
-                    <Text testID={k.testID} style={styles.kpiTop}>{k.value}</Text>
+                    <Text testID={k.testID} style={[styles.kpiTop, compact && { fontSize: 18 }]}>{k.value}</Text>
                   ) : (
-                    <WinCount testID={k.testID} value={k.raw} format={money} reducedMotion={!!theme?.reducedMotion} style={styles.kpiTop} />
+                    <WinCount testID={k.testID} value={k.raw} format={money} reducedMotion={!!theme?.reducedMotion} style={[styles.kpiTop, compact && { fontSize: 18 }]} />
                   )}
                   {k.badge ? (
                     <Text style={[styles.badge, { backgroundColor: k.badgeBg, color: k.badgeColor }]}>{k.badge}</Text>
@@ -473,14 +493,6 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
               </View>
             </View>
           ))}
-          <Pressable
-            testID="dashboard-open-transactions"
-            accessibilityRole="button"
-            onPress={() => router.push("/(tabs)/transactions" as never)}
-            style={styles.iceBtn}
-          >
-            <Text style={styles.iceBtnText}>Mở Giao dịch &amp; Sổ quỹ</Text>
-          </Pressable>
         </View>
       </WinRise>
 
@@ -492,12 +504,21 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       ) : (
         <View style={{ gap: 16 }}>
           <WinRise delay={70} reducedMotion={!!theme?.reducedMotion} style={styles.gridMain}>
-            <View style={[styles.card, styles.chartCard]}>
+            <View {...({ className: "vitrea-card" } as any)} style={[styles.card, styles.chartCard]}>
               <View style={styles.cardHead}>
                 <Text style={styles.cardTitle}>Doanh thu thực hiện</Text>
-                <View style={styles.legend}>
-                  <View style={[styles.legendDot, { backgroundColor: BLUE }]} />
-                  <Text style={styles.legendText}>Doanh thu</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginLeft: "auto" }}>
+                  <View style={styles.seg}>
+                    <Pressable testID="dashboard-seg-month" accessibilityRole="button" onPress={() => { if (period.month !== "all") setPeriod({ year: period.year, month: period.month }); }} style={[styles.segBtn, period.mode !== "week" && styles.segBtnActive]}>
+                      <Text style={[styles.segText, period.mode !== "week" && { color: "#FFFFFF" }]}>Tháng</Text>
+                    </Pressable>
+                    <Pressable testID="dashboard-seg-week" accessibilityRole="button" onPress={() => { if (period.month !== "all") { const w = weeksOfMonth(period.year, period.month)[0]; if (w) setPeriod({ year: period.year, month: period.month, mode: "week", weekStart: w.start, weekEnd: w.end }); } }} style={[styles.segBtn, period.mode === "week" && styles.segBtnActive]}>
+                      <Text style={[styles.segText, period.mode === "week" && { color: "#FFFFFF" }]}>Tuần</Text>
+                    </Pressable>
+                  </View>
+                  <Pressable testID="dashboard-open-transactions" accessibilityRole="button" accessibilityLabel="Mở Giao dịch và Sổ quỹ" onPress={() => router.push("/(tabs)/transactions" as never)} style={styles.roundBtn}>
+                    <Text style={styles.roundBtnText}>↗</Text>
+                  </Pressable>
                 </View>
               </View>
               <View style={styles.bigMoneyRow}>
@@ -506,10 +527,14 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                   <Text style={styles.bigMoneySub}>kỳ tốt nhất: {best.label} · {money(best.revenue)}</Text>
                 ) : null}
               </View>
+              <View style={styles.legendRow}>
+                <View style={styles.legend}><View style={[styles.legendDot, { backgroundColor: BLUE }]} /><Text style={styles.legendText}>Doanh thu</Text></View>
+                <View style={styles.legend}><View style={[styles.legendDot, { backgroundColor: "rgba(255,255,255,0.45)" }]} /><Text style={styles.legendText}>Trung bình kỳ</Text></View>
+              </View>
               {chart.length === 0 ? (
                 <Text style={styles.empty}>Chưa có dữ liệu biểu đồ trong kỳ.</Text>
               ) : (
-                <RevenueChart chart={chart} reducedMotion={!!theme?.reducedMotion} />
+                <RevenueChart chart={chart} reducedMotion={!!theme?.reducedMotion} height={chartH} />
               )}
               <View style={styles.chartFoot}>
                 <View style={styles.footStat}>
@@ -527,10 +552,10 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
               </View>
             </View>
 
-            <View style={[styles.card, styles.sideCard]}>
+            <View {...({ className: "vitrea-card" } as any)} style={[styles.card, styles.sideCard]}>
               <Text style={styles.cardTitle}>Tình trạng thu tiền</Text>
               <View style={styles.bigMoneyRow}>
-                <Text style={styles.bigMoney}>{collectedLabel}</Text>
+                <Text style={styles.sideBig}>{collectedLabel}</Text>
                 <Text style={styles.bigMoneySub}>đã thu trên doanh thu kỳ</Text>
               </View>
               <View style={styles.bars}>
@@ -553,15 +578,19 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
               </Text>
             </View>
           </WinRise>
-          <WinRise delay={140} reducedMotion={!!theme?.reducedMotion} style={[styles.card, styles.quickCard]}>
+          <WinRise delay={140} reducedMotion={!!theme?.reducedMotion} style={[styles.card, styles.quickCard]} {...({ className: "vitrea-card" } as any)}>
             <View style={styles.cardHead}>
               <Text style={styles.cardTitle}>Đi nhanh</Text>
-              <Text style={styles.bigMoneySub}>Số thật trong kỳ</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginLeft: "auto" }}>
+                <Text style={{ fontSize: 12, color: MUTED }}>Số thật trong kỳ</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Tạo đơn Bán nhanh" onPress={() => router.push("/(tabs)/sales" as never)} style={styles.roundBtn}><Text style={styles.roundBtnText}>+</Text></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Mở Giao dịch" onPress={() => router.push("/(tabs)/transactions" as never)} style={styles.roundBtn}><Text style={styles.roundBtnText}>↗</Text></Pressable>
+              </View>
             </View>
             <View style={styles.quickRow}>
               {quick.map((q, qi) => (
                 <WinRise key={q.label} card delay={180 + qi * 55} reducedMotion={!!theme?.reducedMotion} style={{ flex: 1, minWidth: 168 }}>
-                  <QuickCard q={q} chart={chart} onPress={() => router.push(q.route as never)} />
+                  <QuickCard q={q} chart={chart} minHeight={compact ? 126 : 138} onPress={() => router.push(q.route as never)} />
                 </WinRise>
               ))}
             </View>
@@ -574,15 +603,15 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, minHeight: 0, backgroundColor: "#05070C", overflow: "hidden" },
-  rootOrb: { position: "absolute", width: 640, height: 640, borderRadius: 999, top: -420, right: -160, backgroundColor: "rgba(124,196,255,0.06)" },
-  rootOrbInner: { position: "absolute", width: 400, height: 400, borderRadius: 999, top: -290, right: -40, backgroundColor: "rgba(124,196,255,0.045)" },
+  root: { flex: 1, minHeight: 0, backgroundColor: "transparent", overflow: "hidden", fontFamily: Platform.OS === "web" ? '"Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif' : undefined } as never,
+  rootOrb: { position: "absolute", width: 0, height: 0 },
+  rootOrbInner: { position: "absolute", width: 0, height: 0 },
   scroll: { flex: 1, minHeight: 0 },
-  container: { paddingHorizontal: 4, paddingTop: 4, paddingBottom: 24, gap: 12 },
-  headerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 20 },
-  title: { fontSize: 38, lineHeight: 40, fontWeight: "800", letterSpacing: -0.5, color: INK },
+  container: { paddingHorizontal: 4, paddingTop: 2, paddingBottom: 24, gap: 16 },
+  headerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: 34, paddingHorizontal: 4, paddingTop: 2 },
+  title: { fontSize: 40, lineHeight: 42, fontWeight: "750", letterSpacing: -0.5, color: INK } as never,
   sub: { fontSize: 13, marginTop: 7, color: MUTED, fontWeight: "600" },
-  kpiRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: 30, marginLeft: "auto" },
+  kpiRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", gap: 38, marginLeft: "auto", paddingBottom: 4 },
   kpi: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   kpiIcon: {
     width: 36,
@@ -595,8 +624,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   kpiValueRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  kpiTop: { fontSize: 20, fontWeight: "800", letterSpacing: -0.2, color: INK, fontVariant: ["tabular-nums"] },
-  badge: { fontSize: 11, fontWeight: "800", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, overflow: "hidden" },
+  kpiTop: { fontSize: 21, fontWeight: "750", letterSpacing: -0.2, color: INK, fontVariant: ["tabular-nums"] } as never,
+  badge: { fontSize: 11, fontWeight: "700", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, overflow: "hidden" },
   kpiLabel: { fontSize: 12, marginTop: 3, color: MUTED },
   iceBtn: {
     borderWidth: 1,
@@ -612,27 +641,38 @@ const styles = StyleSheet.create({
   card: {
     borderWidth: 1,
     borderColor: GLASS_BORDER,
-    borderRadius: 24,
+    borderRadius: 22,
     backgroundColor: GLASS,
+    backgroundImage: "linear-gradient(160deg, rgba(255,255,255,0.075), rgba(255,255,255,0.028) 55%)",
+    backdropFilter: "blur(18px)",
     paddingHorizontal: 22,
-    paddingVertical: 16,
+    paddingVertical: 20,
     shadowColor: "#000000",
     shadowOffset: { width: 0, height: 22 },
     shadowOpacity: 0.38,
     shadowRadius: 48,
-  },
-  chartCard: { flex: 2.15, minWidth: 460 },
+    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12), 0 22px 48px rgba(0,0,0,0.38)",
+  } as never,
+  chartCard: { flex: 2.15, minWidth: 460, paddingBottom: 14 },
   sideCard: { flex: 1, minWidth: 300 },
   cardHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  cardTitle: { fontSize: 13, fontWeight: "700", color: MUTED },
+  cardTitle: { fontSize: 13, fontWeight: "650", color: MUTED } as never,
+  seg: { flexDirection: "row", padding: 3, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" },
+  segBtn: { paddingHorizontal: 13, paddingVertical: 5, borderRadius: 999 },
+  segBtnActive: { backgroundColor: "rgba(255,255,255,0.16)" },
+  segText: { fontSize: 12, fontWeight: "650", color: MUTED } as never,
+  roundBtn: { width: 30, height: 30, borderRadius: 999, borderWidth: 1, borderColor: GLASS_BORDER, backgroundColor: "rgba(255,255,255,0.05)", alignItems: "center", justifyContent: "center" },
+  roundBtnText: { fontSize: 14, color: MUTED },
+  legendRow: { flexDirection: "row", gap: 18, marginTop: 8 },
   legend: { flexDirection: "row", alignItems: "center", gap: 6 },
   legendDot: { width: 8, height: 8, borderRadius: 999 },
   legendText: { fontSize: 12, color: MUTED },
   bigMoneyRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 12, marginTop: 12 },
-  bigMoney: { fontSize: 32, fontWeight: "800", letterSpacing: -0.4, color: INK, fontVariant: ["tabular-nums"] },
+  bigMoney: { fontSize: 34, fontWeight: "780", letterSpacing: -0.4, color: INK, fontVariant: ["tabular-nums"] } as never,
+  sideBig: { fontSize: 32, fontWeight: "780", color: INK, fontVariant: ["tabular-nums"] } as never,
   bigMoneySub: { fontSize: 12.5, fontWeight: "600", color: MUTED },
   empty: { fontSize: 12.5, paddingVertical: 60, color: MUTED },
-  monthsRow: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2, paddingTop: 4 },
+  monthsRow: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2, paddingTop: 6, paddingBottom: 2 },
   monthLabel: { fontSize: 11, color: FAINT },
   chartFoot: {
     flexDirection: "row",
@@ -646,12 +686,12 @@ const styles = StyleSheet.create({
   footStat: { gap: 2 },
   footLabel: { fontSize: 11.5, color: MUTED },
   footValue: { fontSize: 16, fontWeight: "800", color: INK, fontVariant: ["tabular-nums"] },
-  bars: { marginTop: 20, gap: 15 },
+  bars: { marginTop: 18, gap: 13 },
   barRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  barLabel: { width: 104, fontSize: 12.5, color: MUTED },
+  barLabel: { width: 86, fontSize: 12.5, color: MUTED },
   barTrack: { flex: 1, height: 5, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.1)", overflow: "hidden" },
   barFill: { height: 5, borderRadius: 999 },
-  barValue: { minWidth: 86, textAlign: "right", fontSize: 12.5, fontWeight: "700", color: INK, fontVariant: ["tabular-nums"] },
+  barValue: { width: 58, textAlign: "right", fontSize: 12.5, fontWeight: "650", color: INK, fontVariant: ["tabular-nums"] } as never,
   sideFoot: {
     marginTop: "auto",
     paddingTop: 16,
@@ -660,7 +700,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: "rgba(255,255,255,0.07)",
   },
-  quickCard: { paddingHorizontal: 18, paddingVertical: 14 },
+  quickCard: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 18 },
   quickRow: { flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 14 },
   quickItem: {
     position: "relative",
@@ -668,9 +708,11 @@ const styles = StyleSheet.create({
     minWidth: 168,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.16)",
-    borderRadius: 20,
-    padding: 16,
-    minHeight: 126,
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 14,
+    minHeight: 138,
     shadowColor: "#000000",
     shadowOffset: { width: 0, height: 16 },
     shadowOpacity: 0.32,
@@ -687,7 +729,7 @@ const styles = StyleSheet.create({
   },
   quickTag: {
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "700",
     color: "rgba(255,255,255,0.92)",
     backgroundColor: "rgba(0,0,0,0.28)",
     paddingHorizontal: 8,
@@ -695,9 +737,11 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     overflow: "hidden",
   },
-  quickLabel: { fontSize: 16.5, fontWeight: "800", color: "#FFFFFF", marginTop: 14 },
+  quickLabel: { fontSize: 16.5, fontWeight: "730", color: "#FFFFFF", marginTop: 14 } as never,
+  quickMore: { marginLeft: "auto", width: 26, height: 26, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.22)", alignItems: "center", justifyContent: "center" },
+  quickMoreText: { color: "#FFFFFF", fontSize: 13 },
   quickSub: { fontSize: 12, color: "rgba(255,255,255,0.78)", marginTop: 2 },
   quickFoot: { marginTop: "auto", paddingTop: 14, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 8 },
-  quickValue: { fontSize: 17, fontWeight: "800", color: "#FFFFFF", fontVariant: ["tabular-nums"] },
+  quickValue: { fontSize: 17, fontWeight: "780", color: "#FFFFFF", fontVariant: ["tabular-nums"] } as never,
   quickValueSub: { fontSize: 11, color: "rgba(255,255,255,0.8)", marginTop: 2 },
 });

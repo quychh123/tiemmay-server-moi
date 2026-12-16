@@ -1,4 +1,5 @@
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { WindowsHero } from "@/components/windows-hero";
 import { GlassPressable as Pressable, StaggerRise } from "@/components/liquid-glass";
 import { CountUp } from "@/components/dashboard-android";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -415,6 +416,7 @@ export default function InventoryScreen() {
           !isWide && { paddingBottom: contentBottomPadding(bottomInset) },
         ]}
       >
+        <WindowsHero tab="kho" />
         <StaggerRise active={staggerActive} index={0} enabled={phoneUi} testID="stagger-inventory-0" style={[styles.headerRow, phoneUi && styles.headerRow50]}>
           <View style={{ flex: 1, minWidth: 0 }}>
             {phoneUi ? (
@@ -1150,7 +1152,7 @@ export default function InventoryScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 12, gap: 10 },
-  containerWide: { width: "100%", paddingHorizontal: 26, paddingTop: 18, paddingBottom: 48, gap: 16 },
+  containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },
   pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },

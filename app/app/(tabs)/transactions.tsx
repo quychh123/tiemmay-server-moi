@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
+import { WindowsHero } from "@/components/windows-hero";
 import { GlassPressable as Pressable, GlassSegmented, StaggerRise } from "@/components/liquid-glass";
 import { CountUp } from "@/components/dashboard-android";
 import { Animated, Easing, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
@@ -586,6 +587,7 @@ export default function TransactionsScreen() {
             nhật/+ Tạo đơn/+ Thu Chi rải ở đây (+ Tạo đơn = tab Bán
             nhanh, thu/chi = nút trong Sổ quỹ, Cập nhật ở Hệ thống).
             Windows giữ hàng cũ. */}
+        <WindowsHero tab="giaodich" />
         {isWindows ? (
         <View style={styles.headerRow}>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -628,7 +630,7 @@ export default function TransactionsScreen() {
 const styles = StyleSheet.create({
   container: { padding: 12, gap: 10 },
   containerWindows: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48, gap: 12 },
-  containerWide: { paddingHorizontal: 26, paddingTop: 18, gap: 16 },
+  containerWide: { paddingHorizontal: 4, paddingTop: 2, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "rgba(12,14,17,0.90)" },
   pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },

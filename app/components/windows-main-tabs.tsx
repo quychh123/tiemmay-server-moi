@@ -3,6 +3,7 @@ import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { WIN_MOTION } from "@/lib/motion";
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useThemeContextOptional } from "@/lib/theme-context";
 import { GlobalSearchTasks } from "@/components/global-search-tasks";
@@ -211,6 +212,15 @@ export function WindowsShell({
   // cấm native module mới) — giá trị riêng vì filter không native-driver.
   const enterBlur = useRef(new Animated.Value(0)).current;
   const prevIndex = useRef(0);
+  // Leave demo Vitrea: bấm nav/rail thì màn cũ leave .28s (∓42px scale
+  // .99 blur 6) rồi mới router.push sau 240ms như demo go(). Màn cũ vẫn
+  // mount trong lúc leave (không remount Tabs) trên nền gradient đặc
+  // nên không chồng ma. Bấm lại cùng tab / reduced-motion: đi ngay.
+  const leave = useRef(new Animated.Value(0)).current;
+  const leaveBlur = useRef(new Animated.Value(0)).current;
+  const leaveDir = useRef(1);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); }, []);
   const activeIndex = Math.max(0, NAV_ITEMS.findIndex((i) => i.key === active));
   const direction = activeIndex >= prevIndex.current ? 1 : -1;
 
@@ -271,8 +281,25 @@ export function WindowsShell({
         document.querySelector<HTMLElement>('[data-testid="global-search-open"]')?.click();
       }
     };
+    // Specular demo .card:before radial 420x180 theo --mx/--my, hover
+    // mới hiện. RN không có :before nên tiêm CSS web 1 lần trong shell
+    // Windows; card gắn className vitrea-card (web-only, native bỏ qua).
+    if (!document.getElementById("vitrea-specular")) {
+      const st = document.createElement("style");
+      st.id = "vitrea-specular";
+      st.textContent = ".vitrea-card{position:relative;overflow:hidden}.vitrea-card:before{content:'';position:absolute;inset:0;background:radial-gradient(420px 180px at var(--mx,20%) var(--my,0%),rgba(255,255,255,.14),transparent 62%);opacity:0;transition:opacity .25s;pointer-events:none;z-index:1}.vitrea-card:hover:before{opacity:1}";
+      document.head.appendChild(st);
+    }
+    const onMove = (e: PointerEvent) => {
+      const el = (e.target as HTMLElement)?.closest?.(".vitrea-card") as HTMLElement | null;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--mx", `${((e.clientX - r.left) / r.width) * 100}%`);
+      el.style.setProperty("--my", `${((e.clientY - r.top) / r.height) * 100}%`);
+    };
+    window.addEventListener("pointermove", onMove);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pointermove", onMove); };
   }, []);
 
 
@@ -280,28 +307,81 @@ export function WindowsShell({
     return <>{children}</>;
   }
 
-  const go = (route: string) => { router.push(route as never); };
+  const go = (route: string, targetKey?: WindowsShellActive) => {
+    const reduced = systemReducedMotion() || theme?.reducedMotion;
+    const targetIndex = targetKey ? NAV_ITEMS.findIndex((i) => i.key === targetKey) : -1;
+    if (reduced || targetIndex < 0 || targetIndex === activeIndex) {
+      router.push(route as never);
+      return;
+    }
+    leaveDir.current = targetIndex > activeIndex ? 1 : -1;
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    leave.setValue(0);
+    leaveBlur.setValue(0);
+    Animated.timing(leave, { toValue: 1, duration: WIN_MOTION.leaveMs, easing: Easing.bezier(0.25, 0.1, 0.25, 1), useNativeDriver: true }).start();
+    if (Platform.OS === "web") {
+      Animated.timing(leaveBlur, { toValue: 1, duration: WIN_MOTION.leaveMs, easing: Easing.bezier(0.25, 0.1, 0.25, 1), useNativeDriver: false }).start();
+    }
+    leaveTimer.current = setTimeout(() => {
+      leave.setValue(0);
+      leaveBlur.setValue(0);
+      router.push(route as never);
+    }, WIN_MOTION.leaveWaitMs);
+  };
   // Co giãn top pill (checker 15/12: 1440 nhãn cắt "Giao d…/K…/Khách…"
   // vì navItem/Text shrink trong khi phải còn ~210px trống): nhãn +
   // badge không shrink, brand/actions gọn dần theo bề rộng để 7 nhãn
   // đọc đủ ở 1440/1920, lens vẫn đo onLayout từng nút nên khớp.
-  const compact = width < 1600;
-  const narrow = width < 1250;
+  // Ngưỡng demo Vitrea: @media (max-width:1500px) thu h1/KPI/nav/qcard.
+  const compact = width <= 1500;
+  const narrow = width < 1100;
 
   return (
     <View testID="windows-shell" style={styles.shell}>
-      {/* Nền Vitrea gần đen phẳng trong shell đặc: che hẳn màn cũ của
-          stack/tab phía dưới (chống chồng ma); checker 15/12 bỏ orb/
-          vòng ellipse nền. */}
+      {/* Nền demo Vitrea (#1): gradient 145deg #101216→#171a1f→#0c0e11
+          + 3 radial blue/yellow/green + swoosh cong opacity .55, vẽ SVG
+          phủ kín shell đặc (vẫn che hẳn màn cũ, chống chồng ma). */}
+      <View pointerEvents="none" testID="windows-shell-bg" style={styles.shellBg}>
+        <Svg width="100%" height="100%" viewBox="0 0 1600 900" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id="vitrea-bg" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor="#101216" />
+              <Stop offset="0.46" stopColor="#171A1F" />
+              <Stop offset="1" stopColor="#0C0E11" />
+            </LinearGradient>
+            <LinearGradient id="vitrea-glow-blue" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#7CC4FF" stopOpacity={0.16} />
+              <Stop offset="1" stopColor="#7CC4FF" stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect x={0} y={0} width={1600} height={900} fill="url(#vitrea-bg)" />
+          <Circle cx={1408} cy={-90} r={560} fill="url(#vitrea-glow-blue)" />
+          <Circle cx={-128} cy={972} r={520} fill="#FACC15" opacity={0.05} />
+          <Circle cx={880} cy={1062} r={420} fill="#4ADE80" opacity={0.05} />
+          <Path d="M-80 640 C 420 520, 760 760, 1680 420" fill="none" stroke="rgba(255,255,255,0.055)" strokeWidth={90} />
+          <Path d="M-60 180 C 520 300, 980 -60, 1660 200" fill="none" stroke="rgba(255,255,255,0.033)" strokeWidth={130} />
+          <Circle cx={1330} cy={180} r={150} fill="rgba(255,255,255,0.025)" />
+          <Circle cx={240} cy={760} r={110} fill="rgba(255,255,255,0.022)" />
+        </Svg>
+      </View>
       <View style={[styles.topBar, compact && { gap: 10 }]}>
         <View style={[styles.brand, compact && { paddingHorizontal: 10, gap: 8 }]}>
-          <View style={styles.brandMark}><Text style={styles.brandMarkText}>TM</Text></View>
+          <View style={styles.brandMark}>
+            <Svg width={30} height={30} viewBox="0 0 30 30" style={{ position: "absolute", top: 0, left: 0 }}>
+              <Defs>
+                <LinearGradient id="vitrea-logo" x1="0" y1="0" x2="1" y2="1">
+                  <Stop offset="0" stopColor="#BFE3FF" />
+                  <Stop offset="1" stopColor="#7CC4FF" />
+                </LinearGradient>
+              </Defs>
+              <Circle cx={15} cy={15} r={15} fill="url(#vitrea-logo)" />
+            </Svg>
+            <Text style={styles.brandMarkText}>TM</Text>
+          </View>
           {narrow ? null : (
             <View>
               <Text style={[styles.brandTitle, { color: colors.foreground }]}>Tiệm Máy</Text>
-              {compact ? null : (
-                <Text style={[styles.brandSub, { color: colors.muted }]}>Quản trị viên: ADMIN · Ổn định</Text>
-              )}
+              <Text style={[styles.brandSub, { color: colors.muted }]}>Quầy sửa chữa &amp; bán lẻ</Text>
             </View>
           )}
         </View>
@@ -310,7 +390,10 @@ export function WindowsShell({
             pointerEvents="none"
             testID="windows-nav-lens"
             style={[styles.navLens, { width: lensW, transform: [{ translateX: lensX }] }]}
-          />
+          >
+            {/* Vệt sáng :after demo: inset 1px 12% auto, cao 45%. */}
+            <View pointerEvents="none" testID="windows-nav-lens-specular" style={styles.navLensSpecular} />
+          </Animated.View>
           {NAV_ITEMS.map((item) => {
             const selected = active === item.key;
             return (
@@ -324,11 +407,11 @@ export function WindowsShell({
                   layouts.current[item.key] = { x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width };
                   if (selected) moveLens();
                 }}
-                onPress={() => go(item.route)}
-                style={[styles.navItem, compact && { paddingHorizontal: 10, gap: 5 }]}
+                onPress={() => go(item.route, item.key)}
+                style={[styles.navItem, compact && { paddingHorizontal: 11, paddingVertical: 8, gap: 7 }]}
               >
-                <IconSymbol name={item.icon} size={16} color={selected ? "#FFFFFF" : colors.muted} />
-                <Text numberOfLines={1} style={[styles.navLabel, compact && { fontSize: 13.5 }, { color: selected ? "#FFFFFF" : colors.muted }]}>
+                <IconSymbol name={item.icon} size={15} color={selected ? "#FFFFFF" : colors.muted} />
+                <Text numberOfLines={1} style={[styles.navLabel, compact && { fontSize: 12.5 }, { color: selected ? "#FFFFFF" : colors.muted }]}>
                   {item.label}
                 </Text>
               </Pressable>
@@ -370,12 +453,34 @@ export function WindowsShell({
             style={[styles.railLens, { transform: [{ translateY: railY }] }]}
           />
           <Pressable
+            testID="windows-rail-search"
+            accessibilityRole="button"
+            accessibilityLabel="Tìm kiếm"
+            onPress={() => {
+              if (Platform.OS === "web" && typeof document !== "undefined") {
+                document.querySelector<HTMLElement>('[data-testid="global-search-open"]')?.click();
+              }
+            }}
+            style={styles.railItem}
+          >
+            <IconSymbol name="magnifyingglass" size={17} color={colors.muted} />
+          </Pressable>
+          <Pressable
             testID="windows-rail-create"
             accessibilityRole="button"
             accessibilityLabel="Tạo đơn Bán nhanh"
             onPress={() => go("/(tabs)/sales")}
             style={styles.railPlus}
           >
+            <Svg width={36} height={36} viewBox="0 0 36 36" style={{ position: "absolute", top: 0, left: 0 }}>
+              <Defs>
+                <LinearGradient id="vitrea-plus" x1="0" y1="0" x2="1" y2="1">
+                  <Stop offset="0" stopColor="#9FD2FF" />
+                  <Stop offset="1" stopColor="#5AA9F5" />
+                </LinearGradient>
+              </Defs>
+              <Circle cx={18} cy={18} r={18} fill="url(#vitrea-plus)" />
+            </Svg>
             <IconSymbol name="plus" size={17} color="#08131F" />
           </Pressable>
           {NAV_ITEMS.map((item) => (
@@ -385,12 +490,33 @@ export function WindowsShell({
               accessibilityRole="button"
               accessibilityLabel={item.label}
               accessibilityState={{ selected: active === item.key }}
-              onPress={() => go(item.route)}
+              onPress={() => go(item.route, item.key)}
               style={styles.railItem}
             >
               <IconSymbol name={item.icon} size={17} color={active === item.key ? "#FFFFFF" : colors.muted} />
             </Pressable>
           ))}
+          <View style={styles.railSpacer} />
+          <Pressable
+            testID="windows-rail-settings"
+            accessibilityRole="button"
+            accessibilityLabel="Cài đặt"
+            onPress={() => go("/settings")}
+            style={styles.railItem}
+          >
+            <IconSymbol name="gearshape" size={17} color={colors.muted} />
+          </Pressable>
+          {theme ? (
+            <Pressable
+              testID="windows-rail-glass"
+              accessibilityRole="button"
+              accessibilityLabel={theme.glassDensity === "clear" ? "Kính trong, bấm để đổi Kính đặc" : "Kính đặc, bấm để đổi Kính trong"}
+              onPress={() => theme.setGlassDensity(theme.glassDensity === "clear" ? "regular" : "clear")}
+              style={styles.railItem}
+            >
+              <IconSymbol name="sun.max" size={17} color={colors.muted} />
+            </Pressable>
+          ) : null}
         </View>
         <View style={styles.main}>
           {showPeriod ? (
@@ -401,14 +527,24 @@ export function WindowsShell({
           <Animated.View
             testID="windows-screen-enter"
             style={{
-              flex: 1, minHeight: 0, opacity: enter,
+              flex: 1, minHeight: 0,
+              opacity: Animated.multiply(enter, leave.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })),
               // filter blur web-only (shell này chỉ render web rộng ADMIN)
               ...(Platform.OS === "web"
-                ? { filter: enterBlur.interpolate({ inputRange: [0, 1], outputRange: [`blur(${WIN_MOTION.enterBlurPx}px)`, "blur(0px)"] }) }
+                ? { filter: Animated.add(
+                      enterBlur.interpolate({ inputRange: [0, 1], outputRange: [WIN_MOTION.enterBlurPx, 0] }),
+                      leaveBlur.interpolate({ inputRange: [0, 1], outputRange: [0, WIN_MOTION.leaveBlurPx] }),
+                    ).interpolate({ inputRange: [0, 13], outputRange: ["blur(0px)", "blur(13px)"] }) }
                 : null),
               transform: [
-                { translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [direction * WIN_MOTION.enterShiftPx, 0] }) },
-                { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [WIN_MOTION.enterScaleFrom, 1] }) },
+                { translateX: Animated.add(
+                    enter.interpolate({ inputRange: [0, 1], outputRange: [direction * WIN_MOTION.enterShiftPx, 0] }),
+                    leave.interpolate({ inputRange: [0, 1], outputRange: [0, -leaveDir.current * WIN_MOTION.leaveShiftPx] }),
+                  ) },
+                { scale: Animated.multiply(
+                    enter.interpolate({ inputRange: [0, 1], outputRange: [WIN_MOTION.enterScaleFrom, 1] }),
+                    leave.interpolate({ inputRange: [0, 1], outputRange: [1, WIN_MOTION.leaveScaleTo] }),
+                  ) },
               ],
             }}
           >
@@ -421,19 +557,21 @@ export function WindowsShell({
 }
 
 const styles = StyleSheet.create({
-  shell: { flex: 1, minHeight: 0, paddingHorizontal: 26, paddingTop: 18, paddingBottom: 16, gap: 16, backgroundColor: "#05070C", overflow: "hidden" },
-  topBar: { flexDirection: "row", alignItems: "center", gap: 14, zIndex: 30 },
-  brand: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.055)", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 7, flexShrink: 0 },
-  brandMark: { width: 32, height: 32, borderRadius: 999, backgroundColor: "#9FD2FF", alignItems: "center", justifyContent: "center" },
-  brandMarkText: { fontSize: 12, fontWeight: "900", color: "#0F172A" },
-  brandTitle: { fontSize: 15, fontWeight: "800" },
-  brandSub: { fontSize: 10.5 },
-  topNav: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.045)", borderRadius: 999, padding: 5, position: "relative", overflow: "hidden", flexShrink: 1, shadowColor: "#000000", shadowOffset: { width: 0, height: 14 }, shadowOpacity: 0.35, shadowRadius: 34 },
-  navLens: { position: "absolute", top: 5, bottom: 5, left: 0, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.15)", borderWidth: 1, borderColor: "rgba(255,255,255,0.28)", shadowColor: "#000000", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 18 },
-  navItem: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 999, flexShrink: 0 },
-  navLabel: { fontSize: 14, fontWeight: "700", flexShrink: 0 },
+  shell: { flex: 1, minHeight: 0, paddingLeft: 18, paddingRight: 26, paddingTop: 18, paddingBottom: 20, gap: 16, backgroundColor: "#0C0E11", overflow: "hidden" },
+  shellBg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  topBar: { flexDirection: "row", alignItems: "center", gap: 18, zIndex: 30 },
+  brand: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.055)", borderRadius: 999, paddingLeft: 8, paddingRight: 16, paddingVertical: 7, flexShrink: 0, backdropFilter: "blur(14px)" } as never,
+  brandMark: { width: 30, height: 30, borderRadius: 999, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  brandMarkText: { fontSize: 12, fontWeight: "800", color: "#0B1220" },
+  brandTitle: { fontSize: 15, fontWeight: "700", letterSpacing: 0.2 },
+  brandSub: { fontSize: 11 },
+  topNav: { flexDirection: "row", alignItems: "center", gap: 2, marginLeft: "auto", marginRight: "auto", borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.045)", borderRadius: 999, padding: 5, position: "relative", overflow: "hidden", flexShrink: 1, backdropFilter: "blur(16px)", shadowColor: "#000000", shadowOffset: { width: 0, height: 14 }, shadowOpacity: 0.35, shadowRadius: 34 } as never,
+  navLens: { position: "absolute", top: 5, bottom: 5, left: 0, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.15)", overflow: "hidden", shadowColor: "#000000", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 18, boxShadow: "inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -8px 16px rgba(124,196,255,0.12), 0 6px 18px rgba(0,0,0,0.35)" } as never,
+  navLensSpecular: { position: "absolute", top: 1, left: "12%", right: "12%", height: "45%", borderRadius: 999, backgroundImage: "linear-gradient(rgba(255,255,255,0.35), transparent)" } as never,
+  navItem: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999, flexShrink: 0 },
+  navLabel: { fontSize: 13.5, fontWeight: "600", flexShrink: 0 },
   navBadge: { fontSize: 10, fontWeight: "800", fontVariant: ["tabular-nums"], flexShrink: 0 },
-  topActions: { flexDirection: "row", alignItems: "center", gap: 8, marginLeft: "auto", flexShrink: 0 },
+  topActions: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 0 },
   searchBox: { flexDirection: "row", alignItems: "center", gap: 7, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, height: 38, width: 170 },
   searchInput: { flex: 1, fontSize: 12.5, outlineStyle: "none" } as never,
   createBtn: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 999, paddingHorizontal: 14, height: 38 },
@@ -446,11 +584,12 @@ const styles = StyleSheet.create({
   searchSub: { fontSize: 11.5 },
   searchEmpty: { fontSize: 12.5, padding: 10 },
   body: { flex: 1, minHeight: 0, flexDirection: "row", gap: 18 },
-  rail: { width: 52, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 26, paddingVertical: 14, alignItems: "center", position: "relative", alignSelf: "flex-start" },
-  railLens: { position: "absolute", top: 60, width: 38, height: 38, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.14)", borderWidth: 1, borderColor: "rgba(255,255,255,0.28)" },
-  railPlus: { width: 38, height: 38, borderRadius: 999, backgroundColor: "#7CC4FF", alignItems: "center", justifyContent: "center", marginBottom: 6, shadowColor: "#5AA9F5", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.35, shadowRadius: 20 },
-  railItem: { width: 42, height: 42, alignItems: "center", justifyContent: "center", borderRadius: 999 },
-  main: { flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden" },
+  rail: { width: 52, flexBasis: 52, flexShrink: 0, alignSelf: "stretch", gap: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 26, paddingVertical: 14, alignItems: "center", position: "relative", backdropFilter: "blur(16px)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.09)" } as never,
+  railSpacer: { flex: 1 },
+  railLens: { position: "absolute", top: 97, left: 7, width: 38, height: 38, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.14)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.28), 0 6px 16px rgba(0,0,0,0.3)" } as never,
+  railPlus: { width: 36, height: 36, borderRadius: 999, alignItems: "center", justifyContent: "center", overflow: "hidden", shadowColor: "#5AA9F5", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.35, shadowRadius: 20 },
+  railItem: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 999 },
+  main: { flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", gap: 16 },
   periodWrap: { paddingBottom: 4 },
   periodCard: { borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 7, gap: 8, alignSelf: "flex-start", maxWidth: "100%" },
   periodTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 },

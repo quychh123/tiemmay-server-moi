@@ -58,8 +58,7 @@ describe("Sửa checker 15/12: pill Windows / SALES rộng / header Android", ()
   const ANDROID_SHELL2 = read("components/android-shell.tsx");
   it("Windows top pill nhãn không shrink, co giãn theo bề rộng", () => {
     expect(SHELL).toContain("flexShrink: 0");
-    expect(SHELL).toContain("width < 1600");
-    expect(SHELL).toContain("width < 1250");
+    expect(SHELL).toContain("width <= 1500"); // ngưỡng demo Vitrea 16/12 (#33)
   });
   it("SALES rộng pill giữa màn trong flow, không khối vàng full-width", () => {
     expect(TABS).toContain("windowsSales");

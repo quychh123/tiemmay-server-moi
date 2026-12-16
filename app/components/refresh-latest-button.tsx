@@ -168,6 +168,18 @@ export function RefreshLatestButton({
       // Hủy tải là hành động của user, KHÔNG phải lỗi: chỉ về "Cập nhật",
       // không hiện Alert lỗi, không làm mới dữ liệu.
       if (result.status === "windows-cancelled") return;
+      // Vỏ Windows mới (hqApp): đã nạp bản mới, vỏ tự reload app.
+      if (result.status === "windows-ota-applied") {
+        showAlert(
+          "Đã cập nhật thành công",
+          `Đã cập nhật thành công${result.remoteVersion ? ` lên phiên bản ${result.remoteVersion}` : ""}. App sẽ tự mở lại bản mới.`,
+        );
+        return;
+      }
+      if (result.status === "windows-ota-busy") {
+        showAlert("Đang kiểm tra cập nhật", "Windows đang kiểm tra/tải bản mới. Chờ một lát rồi bấm Cập nhật lại.");
+        return;
+      }
       // Vỏ Windows cũ (còn cầu hqUpdate): KHÔNG chạy installer cũ nữa
       // (bẫy cài lại VC42, shell vẫn cũ) — báo cần cài tay 1 lần bản
       // migration để chuyển sang cập nhật qua mạng.
