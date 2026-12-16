@@ -593,7 +593,7 @@ const styles = StyleSheet.create({
   doneText: { fontSize: 12, fontWeight: "700" },
   seg: { flexDirection: "row", padding: 4, borderRadius: 14, gap: 4 },
   segBtn: { flex: 1, minHeight: 38, borderRadius: 11, alignItems: "center", justifyContent: "center" },
-  segBtnActive: { shadowColor: "#0F172A", shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  segBtnActive: { shadowColor: "#0F172A", shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 0 },
   segText: { fontSize: 12.5, fontWeight: "700" },
   kpiRowPhone: { flexDirection: "row", gap: 8 },
   payPillRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },

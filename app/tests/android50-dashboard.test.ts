@@ -41,7 +41,7 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
   it("chart cột Thu 7 ngày gần nhất từ dash.chart thật", () => {
     expect(DASH).toContain('testID="liquid-chart"');
     expect(DASH).toContain("Thu 7 ngày gần nhất");
-    expect(DASH).toContain("chart.slice(-7)");
+    expect(DASH).toContain("last7ChartBuckets(dash.chart, period, today)");
   });
 
   it("đi nhanh 4 demo trắng, route thật", () => {

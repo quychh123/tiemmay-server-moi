@@ -134,6 +134,12 @@ export default function TabLayout() {
           borderTopWidth: 0,
           borderWidth: 0,
           zIndex: 3,
+          // Fix khoi trang 16/12: giu elevation 14 de xep tren
+          // pill/lens/scene, nhung bong trong suot — tabBar trong
+          // suot + bong elevation thanh dai trang hang nhan (anh 1812).
+          shadowColor: "rgba(0,0,0,0)",
+          shadowOpacity: 0,
+          shadowRadius: 0,
           elevation: 14,
         }
       : baseTabBarStyle;
@@ -210,7 +216,9 @@ export default function TabLayout() {
               height: FLOATING_NAV_HEIGHT,
               maxHeight: FLOATING_NAV_HEIGHT,
               borderRadius: 27,
-              backgroundColor: "rgba(255,255,255,0.78)",
+              // Native nen dac composite .78 trang tren su = #fdfdfe;
+              // nen mo + elevation 12 = khoi trang trong pill.
+              backgroundColor: Platform.OS === "android" ? "#fdfdfe" : "rgba(255,255,255,0.78)",
               borderWidth: 1,
               borderColor: "rgba(255,255,255,0.82)",
               shadowColor: "#334155",
@@ -235,6 +243,14 @@ export default function TabLayout() {
               backgroundColor: "#3157d5",
               borderWidth: 1,
               borderColor: "rgba(255,255,255,0.55)",
+              // Lens phai tren pill elevation 12, duoi tabBar 14;
+              // truoc day khong elevation nen pill phu mo lens indigo,
+              // icon trang active tren nen xam (anh 1812).
+              elevation: Platform.OS === "web" ? 0 : 13,
+              shadowColor: "#3157d5",
+              shadowOffset: { width: 0, height: 8 },
+              shadowOpacity: 0.32,
+              shadowRadius: 18,
               transform: [{ translateX: navLensX }],
             }}
           />

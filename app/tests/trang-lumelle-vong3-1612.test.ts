@@ -67,7 +67,9 @@ describe("Trang Lumelle vong 3 (checker NO-GO W1)", () => {
   it("A1/A4/badge: chart Android khong ngoac kep, icon the he demo, chuong dot", () => {
     const dash = read("components/dashboard-android.tsx");
     expect(dash).toContain("Thu 7 ngày gần nhất");
-    expect(dash).not.toContain('"Thu 7 ngày gần nhất"');
+    // Tieu de theo ky (7 ngay/7 thang) la chuoi ternary, khong hien
+    // ngoac kep tren man nhu loi A1 cu (JSX text kem ngoac).
+    expect(dash).not.toContain('>"Thu 7 ngày gần nhất"');
     expect(dash).not.toContain("IconSymbol");
     for (const f of ["app/(tabs)/repairs.tsx", "app/(tabs)/transactions.tsx", "components/global-search-tasks.tsx"]) {
       expect(read(f), f).toContain("AndroidNavIcon");

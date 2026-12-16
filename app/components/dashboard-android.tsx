@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
+  Platform,
   Easing,
   RefreshControl,
   ScrollView,
@@ -22,7 +23,7 @@ import Svg, {
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { GlassSegmented } from "@/components/liquid-glass";
 import { useStore } from "@/lib/store-provider";
-import { collectedProgress } from "@/lib/dashboard-liquid-glass";
+import { collectedProgress, last7ChartBuckets } from "@/lib/dashboard-liquid-glass";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { useBottomInset } from "@/components/screen-container";
 import { AndroidNavIcon, type AndroidNavIconName } from "@/components/android-nav-icon";
@@ -49,8 +50,13 @@ import { buildDebtTaskRows, formatVnd, todayYmd, weeksOfMonth } from "@/shared/m
 // hero navy->indigo->teal, chart indigo/lavender, badge pastel giam bao hoa.
 const C = {
   bg: "#f7f9fc",
-  panel: "rgba(255,255,255,0.62)",
-  panel2: "rgba(255,255,255,0.46)",
+  // Fix khoi trang 16/12 (anh may that 1812): Android elevation 10
+  // bong lo qua nen kinh mo .62 thanh khoi trang chu nhat trong the
+  // KPI/chart. Native nen dac composite dung mau demo tren scene su
+  // #f7f9fc (.62 trang = #fcfdfe), giu elevation bong ngoai the;
+  // web giu kinh mo + shadow CSS nhu demo.
+  panel: Platform.OS === "android" ? "#fcfdfe" : "rgba(255,255,255,0.62)",
+  panel2: Platform.OS === "android" ? "#2447a8" : "rgba(255,255,255,0.46)",
   line: "rgba(100,116,139,0.18)",
   text: "#172033",
   muted: "rgba(55,65,85,0.64)",
@@ -122,23 +128,25 @@ export function CountUp({
 
 /** Chart cột 7 ngày demo trắng: cột xếp chồng indigo/lavender từ dash.chart thật. */
 function RevenueChart({
-  chart,
-  reducedMotion,
+  cols,
 }: {
-  chart: DashboardSummary["chart"];
-  reducedMotion: boolean;
+  cols: DashboardSummary["chart"];
 }) {
-  const cols = chart.slice(-7);
   const max = cols.reduce((m, b) => Math.max(m, b.revenue), 0);
   return (
     <View testID="liquid-chart" style={styles.barChart}>
       {cols.map((b, i) => {
-        const h = max > 0 ? Math.max(4, Math.round((b.revenue / max) * 96)) : 4;
+        const h = max > 0 && b.revenue > 0 ? Math.max(10, Math.round((b.revenue / max) * 96)) : 4;
+        // Ti le xep chong theo segment that (counter duoi indigo,
+        // repair+accessory tren lavender); server cu thieu segment
+        // thi giu 62/38 demo. Cot 0d mo, khong tick xanh nhu co tien.
+        const segTotal = (b.counter ?? 0) + (b.repair ?? 0) + (b.accessory ?? 0);
+        const bottomPct = segTotal > 0 ? Math.min(92, Math.max(8, Math.round(((b.counter ?? 0) / segTotal) * 100))) : 62;
         return (
           <View key={`${b.label}-${i}`} style={styles.barCol}>
-            <View style={[styles.barStack, { height: h }]}>
-              <View style={[styles.barTop, { height: "38%" }]} />
-              <View style={[styles.barBottom, { height: "62%" }]} />
+            <View style={[styles.barStack, { height: h, opacity: b.revenue > 0 ? 1 : 0.28 }]}>
+              <View style={[styles.barTop, { height: `${100 - bottomPct}%` }]} />
+              <View style={[styles.barBottom, { height: `${bottomPct}%` }]} />
             </View>
             <Text style={styles.dayLabel} numberOfLines={1}>{b.label}</Text>
           </View>
@@ -169,7 +177,6 @@ export function DashboardAndroid({
   waitingTicketCount,
   totalTicketCount,
   loading,
-  syncing,
   refreshState,
 }: DashboardAndroidProps) {
   // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
@@ -188,6 +195,10 @@ export function DashboardAndroid({
   const bottomInset = useBottomInset();
   const { dataset, period, setPeriod } = useStore();
   const [periodOpen, setPeriodOpen] = useState(false);
+  // Fix refresh 16/12: spinner native chi khi anh KEO tay. Truoc day
+  // refreshing theo syncing nen moi refresh/mutation nen deu hien vong
+  // refresh khong lo giua seg ky (anh 1812), Render ngu 30-60s cang lau.
+  const [pulling, setPulling] = useState(false);
   const today = todayYmd();
   const ordersToday = (dataset?.orders ?? []).filter((o) => o.status !== "cancelled" && o.date === today);
   const debtRows = dataset ? buildDebtTaskRows(dataset.orders, dataset.tickets, dataset.cash) : [];
@@ -240,10 +251,10 @@ export function DashboardAndroid({
     route: string;
     badge?: number;
   }> = [
-    { label: "Bán nhanh", icon: "bolt", iconColor: C.gold2, iconBg: "rgba(49,87,213,0.18)", cardBg: "rgba(255,255,255,0.62)", route: "/(tabs)/sales" },
-    { label: "Tạo phiếu", icon: "doc", iconColor: C.blueText, iconBg: "rgba(91,127,232,0.17)", cardBg: "rgba(255,255,255,0.62)", route: "/(tabs)/repairs?tao=1" },
-    { label: "Khách nợ", icon: "user", iconColor: C.dangerText, iconBg: "rgba(244,63,94,0.16)", cardBg: "rgba(255,255,255,0.62)", route: "/(tabs)/customers", badge: debtRows.length },
-    { label: "Đối soát kỳ", icon: "cash", iconColor: C.goodText, iconBg: "rgba(5,150,105,0.16)", cardBg: "rgba(255,255,255,0.62)", route: "/(tabs)/cashbook?doisoat=1" },
+    { label: "Bán nhanh", icon: "bolt", iconColor: C.gold2, iconBg: "rgba(49,87,213,0.18)", cardBg: C.panel, route: "/(tabs)/sales" },
+    { label: "Tạo phiếu", icon: "doc", iconColor: C.blueText, iconBg: "rgba(91,127,232,0.17)", cardBg: C.panel, route: "/(tabs)/repairs?tao=1" },
+    { label: "Khách nợ", icon: "user", iconColor: C.dangerText, iconBg: "rgba(244,63,94,0.16)", cardBg: C.panel, route: "/(tabs)/customers", badge: debtRows.length },
+    { label: "Đối soát kỳ", icon: "cash", iconColor: C.goodText, iconBg: "rgba(5,150,105,0.16)", cardBg: C.panel, route: "/(tabs)/cashbook?doisoat=1" },
   ];
 
   const kpis = dash
@@ -255,7 +266,9 @@ export function DashboardAndroid({
       ]
     : [];
 
-  const chartTotal = dash ? dash.chart.reduce((s, b) => s + b.revenue, 0) : 0;
+  const chartCols = dash ? last7ChartBuckets(dash.chart, period, today) : [];
+  const chartTotal = chartCols.reduce((s, b) => s + b.revenue, 0);
+  const chartIsYear = period.month === "all";
 
   return (
     <View style={styles.root}>
@@ -264,7 +277,18 @@ export function DashboardAndroid({
       <ScrollView
         style={[styles.scroll, { marginBottom: contentBottomPadding(bottomInset) - 12 }]}
         contentContainerStyle={[styles.container, { paddingBottom: 16 }]}
-        refreshControl={<RefreshControl refreshing={syncing} onRefresh={refreshState} tintColor={C.accent} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={pulling}
+            onRefresh={() => {
+              setPulling(true);
+              void refreshState().finally(() => setPulling(false));
+            }}
+            colors={[C.accent]}
+            progressBackgroundColor="#ffffff"
+            tintColor={C.accent}
+          />
+        }
       >
         {/* Thẻ Kỳ dữ liệu chung ở khung Android (seg Tháng/Tuần lens). */}
         <Rise active={staggerActive} index={0} reducedMotion={reducedMotion}>
@@ -397,15 +421,15 @@ export function DashboardAndroid({
                 <View style={styles.cardHeadRow}>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.cardTitle} numberOfLines={1}>
-                      Thu 7 ngày gần nhất
+                      {chartIsYear ? "Thu 7 tháng gần nhất" : "Thu 7 ngày gần nhất"}
                     </Text>
-                    <Text style={styles.cardSub}>Doanh thu thực hiện theo ngày</Text>
+                    <Text style={styles.cardSub}>{chartIsYear ? "Doanh thu thực hiện theo tháng" : "Doanh thu thực hiện theo ngày"}</Text>
                   </View>
-                  <Text style={styles.heroBadge} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                  <Text style={styles.chartBadge} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                     {formatVnd(chartTotal)}
                   </Text>
                 </View>
-                <RevenueChart chart={dash.chart} reducedMotion={reducedMotion} />
+                <RevenueChart cols={chartCols} />
               </View>
             </Rise>
 
@@ -575,6 +599,12 @@ const styles = StyleSheet.create({
   cardHeadRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
   cardTitle: { color: C.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.2 },
   cardSub: { color: C.muted, fontSize: 13, marginTop: 2, marginBottom: 4 },
+  chartBadge: {
+    color: C.blueText, backgroundColor: "rgba(49,87,213,0.10)",
+    borderWidth: 1, borderColor: "rgba(49,87,213,0.22)", borderRadius: 999,
+    paddingHorizontal: 9, paddingVertical: 4, fontSize: 11, fontWeight: "800",
+    overflow: "hidden", flexShrink: 1,
+  },
   barChart: { flexDirection: "row", alignItems: "flex-end", gap: 8, height: 124, paddingTop: 8 },
   barCol: { flex: 1, alignItems: "center", justifyContent: "flex-end", gap: 6, minWidth: 0 },
   barStack: { width: "72%", borderRadius: 8, overflow: "hidden", justifyContent: "flex-start" },

@@ -47,6 +47,38 @@ export function chartBarHeights(
   }));
 }
 
+/**
+ * Cột chart "7 ngày gần nhất" Tổng quan Android (fix 16/12, ảnh máy
+ * thật 1812): kỳ Tháng dash.chart là bucket ngày 1..31 của tháng,
+ * slice(-7) cũ lấy 25–31 (tương lai, 0đ) nên chart trống. Tháng hiện
+ * tại kết thúc ở hôm nay, tháng cũ kết thúc cuối tháng, tháng tương
+ * lai lấy 7 ngày đầu; kỳ Tuần chart đã đúng 7 cột; kỳ Cả năm lấy tối
+ * đa 7 tháng kết thúc ở tháng hiện tại (năm cũ: 7 tháng cuối năm).
+ * Chỉ cắt bucket thật money-engine đã tính, không đổi công thức tiền.
+ */
+export function last7ChartBuckets<T extends { label: string; revenue: number }>(
+  chart: ReadonlyArray<T>,
+  period: { year: number; month: number | "all"; mode?: "month" | "week" },
+  today: string,
+): T[] {
+  if (period.mode === "week" || chart.length <= 7) {
+    return period.mode === "week" ? [...chart] : [...chart].slice(-7);
+  }
+  const todayYear = Number(today.slice(0, 4));
+  const todayMonth = Number(today.slice(5, 7));
+  const todayDay = Number(today.slice(8, 10));
+  let end = chart.length;
+  if (period.month === "all") {
+    if (period.year === todayYear) end = Math.min(chart.length, todayMonth);
+    else if (period.year > todayYear) end = Math.min(chart.length, 7);
+  } else if (period.year === todayYear && period.month === todayMonth) {
+    end = Math.min(chart.length, Math.max(todayDay, 1));
+  } else if (period.year > todayYear || (period.year === todayYear && period.month > todayMonth)) {
+    end = Math.min(chart.length, 7);
+  }
+  return chart.slice(Math.max(0, end - 7), end);
+}
+
 /** Vòng cảnh báo: chỉ vẽ theo mẫu số thật; không có mẫu số thì 0. */
 export function ringFraction(count: number, total: number): number {
   if (!(total > 0) || !(count > 0)) return 0;

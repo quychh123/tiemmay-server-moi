@@ -33,6 +33,24 @@ import { DEMO_MOTION } from "@/lib/motion";
  */
 export type GlassVariant = "regular" | "clear" | "identity" | "prominent";
 
+/**
+ * Nền mờ/trong suốt: Android elevation vẽ bóng sau view và bóng lộ qua
+ * nền mờ bên trong bounds thành khối chữ nhật cứng (ảnh máy thật
+ * 1812: khối trắng trong thẻ KPI/chart/nav; CSS box-shadow bị cắt
+ * ngoài border-box nên web không lộ). Nền đặc mới được elevation.
+ */
+export function isTranslucentBg(color: unknown): boolean {
+  if (typeof color !== "string" || color === "transparent") return true;
+  const m = color.match(/^rgba?\(([^)]+)\)$/i);
+  if (m) {
+    const parts = m[1].split(",").map((x) => x.trim());
+    return parts.length < 4 ? false : Number(parts[3]) < 0.98;
+  }
+  const hex = color.match(/^#([0-9a-f]{8})$/i);
+  if (hex) return parseInt(hex[1].slice(6), 16) < 250;
+  return false;
+}
+
 export function GlassPressable({
   style,
   children,
@@ -119,6 +137,9 @@ export function GlassPressable({
     flat.flexDirection === "row" && outerWidth > 0
       ? Math.max(0, outerWidth - padLeft - padRight - borderH)
       : undefined;
+  // Fix khoi trang 16/12: Android nen mo -> elevation 0 (moi nut kinh).
+  const androidTranslucent =
+    (RN as any).Platform?.OS === "android" && !prominent && isTranslucentBg(flat.backgroundColor);
   const outerStyle = (state: any) => {
     const base = typeof style === "function" ? (style as any)(state) : style;
     return [
@@ -129,7 +150,7 @@ export function GlassPressable({
             shadowOffset: { width: 0, height: prominent ? 8 : 4 },
             shadowOpacity: flat.shadowOpacity ?? (phoneWhite ? (prominent ? 0.24 : 0.10) : prominent ? 0.32 : 0.18),
             shadowRadius: prominent ? 16 : 10,
-            elevation: flat.elevation ?? (prominent ? 7 : 3),
+            ...(androidTranslucent ? { elevation: 0 } : { elevation: flat.elevation ?? (prominent ? 7 : 3) }),
             ...(prominent
               ? {
                   backgroundColor: phoneWhite ? "#3157d5" : "rgba(250,204,21,0.30)",
@@ -381,9 +402,20 @@ export function GlassSegmented({
         styles.segmented,
         style,
         {
-          backgroundColor: liquid ? (phoneWhite ? "rgba(255,255,255,0.62)" : colors.glassClear) : colors.surface2,
+          // Native Android: nen dac composite .62 trang tren scene su
+          // #f7f9fc = #fcfdfe, giu elevation 5 bong ngoai nhu demo;
+          // nen mo + elevation = khoi trang trong seg (anh 1812).
+          // Kinh toi (khong phoneWhite) bo elevation native.
+          backgroundColor: liquid
+            ? phoneWhite
+              ? (RN as any).Platform?.OS === "android"
+                ? "#fcfdfe"
+                : "rgba(255,255,255,0.62)"
+              : colors.glassClear
+            : colors.surface2,
           borderColor: liquid ? (phoneWhite ? "rgba(100,116,139,0.18)" : "rgba(255,255,255,0.34)") : colors.border,
           minHeight: compact ? 30 : 40,
+          ...((RN as any).Platform?.OS === "android" && liquid && !phoneWhite ? { elevation: 0 } : null),
         },
       ]}
     >

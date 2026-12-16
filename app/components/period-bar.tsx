@@ -425,6 +425,10 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     zIndex: 9999,
+    // Wrapper trong suot: giu elevation xep lop, bo bong chu nhat.
+    shadowColor: "rgba(0,0,0,0)",
+    shadowOpacity: 0,
+    shadowRadius: 0,
     elevation: 12,
   },
   toast: {
