@@ -312,7 +312,7 @@ export function WindowsHero({ tab }: { tab: WindowsHeroTab }) {
           ))}
         </View>
       </WinRise>
-      <WinRise delay={70} reducedMotion={reduced} style={styles.gridMain}>
+      <WinRise delay={40} reducedMotion={reduced} style={styles.gridMain}>
         <View {...({ className: "vitrea-card" } as any)} style={[styles.card, styles.chartCard]}>
           <View style={styles.cardHead}>
             <Text style={styles.cardTitle}>{spec.chartTitle}</Text>
@@ -353,14 +353,14 @@ export function WindowsHero({ tab }: { tab: WindowsHeroTab }) {
           <Text style={styles.sideFoot}>{spec.foot}</Text>
         </View>
       </WinRise>
-      <WinRise delay={140} reducedMotion={reduced} style={[styles.card, styles.quickCard]} {...({ className: "vitrea-card" } as any)}>
+      <WinRise delay={80} reducedMotion={reduced} style={[styles.card, styles.quickCard]} {...({ className: "vitrea-card" } as any)}>
         <View style={styles.cardHead}>
           <Text style={styles.cardTitle}>{spec.quickTitle}</Text>
           <Text style={{ fontSize: 12, color: VITREA.muted, marginLeft: "auto" }}>Số thật trong kỳ</Text>
         </View>
         <View style={styles.quickRow}>
           {spec.cards.map((q, qi) => (
-            <WinRise key={`${q.label}-${qi}`} card delay={180 + qi * 55} reducedMotion={reduced} style={{ flex: 1, minWidth: 168 }}>
+            <WinRise key={`${q.label}-${qi}`} card delay={90 + qi * 30} reducedMotion={reduced} style={{ flex: 1, minWidth: 168 }}>
               <QuickCard q={q} chart={spec.chart} minHeight={compact ? 126 : 138} onPress={() => router.push(q.route as never)} />
             </WinRise>
           ))}
@@ -387,7 +387,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: VITREA.glassBorder, borderRadius: 22,
     backgroundColor: "rgba(255,255,255,0.05)",
     backgroundImage: "linear-gradient(160deg, rgba(255,255,255,0.075), rgba(255,255,255,0.028) 55%)",
-    backdropFilter: "blur(18px)", paddingHorizontal: 22, paddingVertical: 20,
+    paddingHorizontal: 22, paddingVertical: 20,
     shadowColor: "#000000", shadowOffset: { width: 0, height: 22 }, shadowOpacity: 0.38, shadowRadius: 48,
     boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12), 0 22px 48px rgba(0,0,0,0.38)",
   } as never,

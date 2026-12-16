@@ -183,6 +183,15 @@ function systemReducedMotion() {
     : false;
 }
 
+// Sua lag 16/12: shell bi remount khi qua tab stack (Khach/Sao luu/Tai
+// khoan moi man mot shell) nen lens cu reset ve 0 roi truot lai tu mep
+// trai, khong cung nhip voi noi dung. Giu vi tri lens/rail + layout nut
+// + tab truoc o module: shell moi khoi tao lens dung cho dang truot do,
+// truot tiep toi dich cung luc noi dung vao — nhu demo (lens di ngay khi
+// bam, khong cho render man moi).
+const shellLensState = { x: 0, w: 0, railY: 0, index: 0, has: false };
+const shellLayouts: Record<string, { x: number; w: number }> = {};
+
 /**
  * Khung Windows Vitrea (anh chốt demo 15/12): kính tối, top pill nav 7 mục
  * lens trượt morphing, rail icon trái lens trượt, chuyển cảnh theo hướng,
@@ -203,63 +212,78 @@ export function WindowsShell({
   const { width } = useWindowDimensions();
   const { isAdmin, roleLoaded } = useIsAdmin();
   const theme = useThemeContextOptional();
-  const layouts = useRef<Record<string, { x: number; w: number }>>({});
-  const lensX = useRef(new Animated.Value(0)).current;
-  const lensW = useRef(new Animated.Value(0)).current;
-  const railY = useRef(new Animated.Value(0)).current;
-  const enter = useRef(new Animated.Value(0)).current;
-  // Blur enter demo Vitrea 7px: chỉ web (RN native không có filter,
-  // cấm native module mới) — giá trị riêng vì filter không native-driver.
-  const enterBlur = useRef(new Animated.Value(0)).current;
-  const prevIndex = useRef(0);
-  // Leave demo Vitrea: bấm nav/rail thì màn cũ leave .28s (∓42px scale
-  // .99 blur 6) rồi mới router.push sau 240ms như demo go(). Màn cũ vẫn
-  // mount trong lúc leave (không remount Tabs) trên nền gradient đặc
-  // nên không chồng ma. Bấm lại cùng tab / reduced-motion: đi ngay.
-  const leave = useRef(new Animated.Value(0)).current;
-  const leaveBlur = useRef(new Animated.Value(0)).current;
-  const leaveDir = useRef(1);
-  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); }, []);
+  const layouts = useRef(shellLayouts);
+  const lensX = useRef(new Animated.Value(shellLensState.x)).current;
+  const lensW = useRef(new Animated.Value(shellLensState.w)).current;
+  const railY = useRef(new Animated.Value(shellLensState.railY)).current;
   const activeIndex = Math.max(0, NAV_ITEMS.findIndex((i) => i.key === active));
+  // Man moi (shell remount) ma tab khac tab truoc: bat dau truot ngay tu
+  // frame dau, noi dung van hien du (opacity 1) — khong frame toi/ghost.
+  const enter = useRef(new Animated.Value(shellLensState.has && shellLensState.index !== activeIndex ? 0 : 1)).current;
+  const prevIndex = useRef(shellLensState.has ? shellLensState.index : activeIndex);
   const direction = activeIndex >= prevIndex.current ? 1 : -1;
+  // Ghi vi tri lens dang truot vao module de shell sau noi tiep.
+  useEffect(() => {
+    // Shell an (stack giu man cu) co lens 0 — khong ghi de vi tri that.
+    const ix = lensX.addListener(({ value }) => { if (value > 0) shellLensState.x = value; });
+    const iw = lensW.addListener(({ value }) => { if (value > 0) shellLensState.w = value; });
+    const ir = railY.addListener(({ value }) => { shellLensState.railY = value; });
+    return () => { lensX.removeListener(ix); lensW.removeListener(iw); railY.removeListener(ir); };
+  }, [lensW, lensX, railY]);
 
-  const moveLens = useCallback(() => {
-    const item = NAV_ITEMS[activeIndex];
+  const moveLensTo = useCallback((index: number) => {
+    const item = NAV_ITEMS[index];
     const box = item ? layouts.current[item.key] : undefined;
-    if (!box) return;
-    const cfg = { useNativeDriver: false, duration: WIN_MOTION.lensMs, easing: Easing.bezier(...WIN_MOTION.easeLens) } as const;
+    if (!box || box.w <= 0) return;
+    shellLensState.has = true;
     if (systemReducedMotion() || theme?.reducedMotion) {
-      lensX.setValue(box.x); lensW.setValue(box.w); railY.setValue(activeIndex * 42);
+      lensX.setValue(box.x); lensW.setValue(box.w); railY.setValue(index * 42);
+      shellLensState.x = box.x; shellLensState.w = box.w; shellLensState.railY = index * 42;
       return;
     }
-    Animated.timing(lensX, { toValue: box.x, ...cfg }).start();
-    Animated.timing(lensW, { toValue: box.w, ...cfg }).start();
-    Animated.timing(railY, { toValue: activeIndex * 42, useNativeDriver: true, duration: WIN_MOTION.lensMs, easing: Easing.bezier(...WIN_MOTION.easeLens) }).start();
-  }, [activeIndex, lensW, lensX, railY]);
+    const ease = Easing.bezier(...WIN_MOTION.easeLens);
+    Animated.timing(lensX, { toValue: box.x, useNativeDriver: false, duration: WIN_MOTION.lensMs, easing: ease }).start();
+    Animated.timing(lensW, { toValue: box.w, useNativeDriver: false, duration: WIN_MOTION.lensMs, easing: ease }).start();
+    Animated.timing(railY, { toValue: index * 42, useNativeDriver: true, duration: WIN_MOTION.lensMs, easing: ease }).start();
+  }, [lensW, lensX, railY, theme?.reducedMotion]);
+  const moveLens = useCallback(() => moveLensTo(activeIndex), [activeIndex, moveLensTo]);
 
   useEffect(() => { moveLens(); }, [moveLens, width]);
+  // Sua lag 16/12: tab stack (Khach/Sao luu/Tai khoan) lan dau bam moi
+  // tai chunk JS cua man do -> hero hien cham 0,4-0,9s du da bo animation
+  // cho. Nap truoc chunk luc ranh sau khi shell hien (web-only, guard
+  // Hermes), bam tab chi con mount/render.
   useEffect(() => {
-    // Chồng ma (anh báo 15/12): bản cũ key={active} remount toàn bộ Tabs
-    // + fade opacity 0->1 420ms nên màn mới trong suốt chồng lên nền/màn
-    // cũ. Nay KHÔNG remount, KHÔNG fade opacity: chỉ trượt nhẹ màn mới
-    // 18px trên shell đặc #05070C nên không bao giờ
-    // thấy màn cũ phía sau.
-    const reduced = systemReducedMotion() || theme?.reducedMotion;
-    enter.setValue(reduced ? 1 : 0);
-    enterBlur.setValue(reduced ? 1 : 0);
-    if (!reduced) {
-      // Demo Vitrea enterR/L: .58s cubic-bezier(.22,1,.32,1) từ ±64px
-      // scale .985 opacity 0 blur 7px (web-only). Không remount nên
-      // không chồng màn cũ; nền shell đặc #05070C phía sau, fade
-      // không lộ màn trước.
-      Animated.timing(enter, { toValue: 1, duration: WIN_MOTION.enterMs, easing: Easing.bezier(...WIN_MOTION.easeOut), useNativeDriver: true }).start();
-      if (Platform.OS === "web") {
-        Animated.timing(enterBlur, { toValue: 1, duration: WIN_MOTION.enterMs, easing: Easing.bezier(...WIN_MOTION.easeOut), useNativeDriver: false }).start();
+    if (Platform.OS !== "web" || width < 700 || !roleLoaded || !isAdmin) return;
+    const prefetch = () => {
+      for (const route of ["/customers", "/backup", "/accounts", "/(tabs)/sales", "/settings", "/system"]) {
+        try { router.prefetch(route as never); } catch { /* chunk nap khi bam nhu cu */ }
       }
+    };
+    const ric = (globalThis as any).requestIdleCallback as ((cb: () => void, opts?: object) => number) | undefined;
+    if (typeof ric === "function") {
+      const id = ric(prefetch, { timeout: 2500 });
+      return () => (globalThis as any).cancelIdleCallback?.(id);
+    }
+    const t = setTimeout(prefetch, 900);
+    return () => clearTimeout(t);
+  }, [isAdmin, roleLoaded, router, width]);
+  useEffect(() => {
+    // Sua lag 16/12: bo leave cho 240ms + enter opacity 0/blur 7 toan
+    // man (video: vung duoi toi trong 0,5-1s, ghost man cu, the mau
+    // hien muon). Nay bam tab la di ngay, noi dung moi hien du tu frame
+    // dau, chi truot 28px/300ms cung nhip lens .55s nhu demo.
+    const reduced = systemReducedMotion() || theme?.reducedMotion;
+    if (reduced) {
+      enter.setValue(1);
+    } else {
+      enter.setValue(0);
+      Animated.timing(enter, { toValue: 1, duration: WIN_MOTION.enterMs, easing: Easing.bezier(...WIN_MOTION.easeOut), useNativeDriver: true }).start();
     }
     prevIndex.current = activeIndex;
-  }, [active, activeIndex, enter, enterBlur]);
+    shellLensState.index = activeIndex;
+    shellLensState.has = true;
+  }, [active, activeIndex, enter, theme?.reducedMotion]);
 
   useEffect(() => {
     // Effect chạy trước early-return native bên dưới. Hermes có global
@@ -290,12 +314,18 @@ export function WindowsShell({
       st.textContent = ".vitrea-card{position:relative;overflow:hidden}.vitrea-card:before{content:'';position:absolute;inset:0;background:radial-gradient(420px 180px at var(--mx,20%) var(--my,0%),rgba(255,255,255,.14),transparent 62%);opacity:0;transition:opacity .25s;pointer-events:none;z-index:1}.vitrea-card:hover:before{opacity:1}";
       document.head.appendChild(st);
     }
+    let moveRaf = 0;
     const onMove = (e: PointerEvent) => {
-      const el = (e.target as HTMLElement)?.closest?.(".vitrea-card") as HTMLElement | null;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      el.style.setProperty("--mx", `${((e.clientX - r.left) / r.width) * 100}%`);
-      el.style.setProperty("--my", `${((e.clientY - r.top) / r.height) * 100}%`);
+      if (moveRaf) return;
+      const { clientX, clientY, target } = e;
+      moveRaf = requestAnimationFrame(() => {
+        moveRaf = 0;
+        const el = (target as HTMLElement)?.closest?.(".vitrea-card") as HTMLElement | null;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        el.style.setProperty("--mx", `${((clientX - r.left) / r.width) * 100}%`);
+        el.style.setProperty("--my", `${((clientY - r.top) / r.height) * 100}%`);
+      });
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("keydown", onKey);
@@ -308,25 +338,11 @@ export function WindowsShell({
   }
 
   const go = (route: string, targetKey?: WindowsShellActive) => {
-    const reduced = systemReducedMotion() || theme?.reducedMotion;
+    // Bam la lens truot ngay + di ngay cung luc (nhu demo go() moveLens
+    // truoc), khong cho leave/render man moi.
     const targetIndex = targetKey ? NAV_ITEMS.findIndex((i) => i.key === targetKey) : -1;
-    if (reduced || targetIndex < 0 || targetIndex === activeIndex) {
-      router.push(route as never);
-      return;
-    }
-    leaveDir.current = targetIndex > activeIndex ? 1 : -1;
-    if (leaveTimer.current) clearTimeout(leaveTimer.current);
-    leave.setValue(0);
-    leaveBlur.setValue(0);
-    Animated.timing(leave, { toValue: 1, duration: WIN_MOTION.leaveMs, easing: Easing.bezier(0.25, 0.1, 0.25, 1), useNativeDriver: true }).start();
-    if (Platform.OS === "web") {
-      Animated.timing(leaveBlur, { toValue: 1, duration: WIN_MOTION.leaveMs, easing: Easing.bezier(0.25, 0.1, 0.25, 1), useNativeDriver: false }).start();
-    }
-    leaveTimer.current = setTimeout(() => {
-      leave.setValue(0);
-      leaveBlur.setValue(0);
-      router.push(route as never);
-    }, WIN_MOTION.leaveWaitMs);
+    if (targetIndex >= 0 && targetIndex !== activeIndex) moveLensTo(targetIndex);
+    router.push(route as never);
   };
   // Co giãn top pill (checker 15/12: 1440 nhãn cắt "Giao d…/K…/Khách…"
   // vì navItem/Text shrink trong khi phải còn ~210px trống): nhãn +
@@ -404,7 +420,9 @@ export function WindowsShell({
                 accessibilityLabel={item.label}
                 accessibilityState={{ selected }}
                 onLayout={(e) => {
-                  layouts.current[item.key] = { x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width };
+                  const { x, width: w } = e.nativeEvent.layout;
+                  if (w <= 0) return; // shell an: khong ghi de layout that
+                  layouts.current[item.key] = { x, w };
                   if (selected) moveLens();
                 }}
                 onPress={() => go(item.route, item.key)}
@@ -528,23 +546,10 @@ export function WindowsShell({
             testID="windows-screen-enter"
             style={{
               flex: 1, minHeight: 0,
-              opacity: Animated.multiply(enter, leave.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })),
-              // filter blur web-only (shell này chỉ render web rộng ADMIN)
-              ...(Platform.OS === "web"
-                ? { filter: Animated.add(
-                      enterBlur.interpolate({ inputRange: [0, 1], outputRange: [WIN_MOTION.enterBlurPx, 0] }),
-                      leaveBlur.interpolate({ inputRange: [0, 1], outputRange: [0, WIN_MOTION.leaveBlurPx] }),
-                    ).interpolate({ inputRange: [0, 13], outputRange: ["blur(0px)", "blur(13px)"] }) }
-                : null),
+              opacity: 1,
               transform: [
-                { translateX: Animated.add(
-                    enter.interpolate({ inputRange: [0, 1], outputRange: [direction * WIN_MOTION.enterShiftPx, 0] }),
-                    leave.interpolate({ inputRange: [0, 1], outputRange: [0, -leaveDir.current * WIN_MOTION.leaveShiftPx] }),
-                  ) },
-                { scale: Animated.multiply(
-                    enter.interpolate({ inputRange: [0, 1], outputRange: [WIN_MOTION.enterScaleFrom, 1] }),
-                    leave.interpolate({ inputRange: [0, 1], outputRange: [1, WIN_MOTION.leaveScaleTo] }),
-                  ) },
+                { translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [direction * WIN_MOTION.enterShiftPx, 0] }) },
+                { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [WIN_MOTION.enterScaleFrom, 1] }) },
               ],
             }}
           >

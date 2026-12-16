@@ -22,9 +22,11 @@ describe("Vitrea full 16/12: shell", () => {
   it("#6 lens vệt sáng :after 45%, #8 rail full-height nút36 gap6 spacer cài đặt/kính, #10 plus gradient 36", () => {
     for (const x of ["windows-nav-lens-specular", 'height: "45%"', 'alignSelf: "stretch"', "railSpacer", "windows-rail-settings", "windows-rail-glass", "windows-rail-search", "#9FD2FF", "#5AA9F5", "width: 36, height: 36"]) expect(SHELL).toContain(x);
   });
-  it("#28 leave .28s chờ 240ms ∓42 scale .99 blur 6, #33 ngưỡng <=1500", () => {
-    for (const x of ["leaveMs: 280", "leaveWaitMs: 240", "leaveShiftPx: 42", "leaveScaleTo: 0.99", "leaveBlurPx: 6"]) expect(MOTION).toContain(x);
-    expect(SHELL).toContain("WIN_MOTION.leaveWaitMs");
+  it("#28 sửa lag 16/12: bỏ leave chờ/blur, bấm là lens+nội dung đi ngay, #33 ngưỡng <=1500", () => {
+    for (const x of ["leaveWaitMs", "leaveBlurPx", "enterBlurPx"]) expect(MOTION).not.toContain(x);
+    expect(SHELL).not.toContain("leaveWaitMs");
+    expect(SHELL).toContain("moveLensTo(targetIndex)");
+    expect(SHELL).toContain("shellLensState");
     expect(SHELL).toContain("width <= 1500");
     expect(DASH).toContain("width <= 1500");
     expect(HERO).toContain("width <= 1500");
@@ -33,7 +35,12 @@ describe("Vitrea full 16/12: shell", () => {
 
 describe("Vitrea full 16/12: dashboard + hero", () => {
   it("#11 h1 40/750, #12 KPI 21 gap38, #13 card radius22 gradient blur18 specular, #15 bigmoney 34, #19 side 32, #20 bars 86/58", () => {
-    for (const x of ["fontSize: 40", 'fontWeight: "750"', "fontSize: 21", "gap: 38", "borderRadius: 22", "linear-gradient(160deg, rgba(255,255,255,0.075)", 'backdropFilter: "blur(18px)"', "fontSize: 34", "fontSize: 32", "width: 86", "width: 58"]) expect(DASH).toContain(x);
+    for (const x of ["fontSize: 40", 'fontWeight: "750"', "fontSize: 21", "gap: 38", "borderRadius: 22", "linear-gradient(160deg, rgba(255,255,255,0.075)", "fontSize: 34", "fontSize: 32", "width: 86", "width: 58"]) expect(DASH).toContain(x);
+    // Sửa lag 16/12: thẻ lớn bỏ backdrop blur 18px (đắt, nền gradient
+    // tĩnh phía sau gần như không khác); nav/rail/brand giữ blur demo.
+    expect(DASH).not.toContain('backdropFilter: "blur(18px)"');
+    expect(HERO).not.toContain('backdropFilter: "blur(18px)"');
+    expect(SHELL).toContain('backdropFilter: "blur(16px)"');
     expect(SHELL).toContain("radial-gradient(420px 180px");
     expect(DASH).toContain("vitrea-card");
   });

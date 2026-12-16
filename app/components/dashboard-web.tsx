@@ -38,6 +38,15 @@ const GREEN = "#4ADE80";
 const YELLOW = "#FACC15";
 const RED = "#FB7185";
 
+// Sua lag 16/12: KPI/chart/bar chi animate dot intro dau tien trong
+// phien (cua so 400ms cho ca batch mount cung luc); chuyen tab sau do
+// hien so cuoi ngay, khong dem lai tu 0 lam cham cam giac nhu video.
+let winIntroStart = 0;
+export function winIntroShouldAnimate(now: number = Date.now()): boolean {
+  if (!winIntroStart) winIntroStart = now;
+  return now - winIntroStart < 400;
+}
+
 function smoothPath(pts: Array<{ x: number; y: number }>) {
   if (pts.length === 0) return "";
   if (pts.length === 1) return `M${pts[0].x} ${pts[0].y}`;
@@ -73,12 +82,13 @@ export function RevenueChart({ chart, reducedMotion, height = 208 }: { chart: Da
       pts.reduce((s, p, i) => (i === 0 ? s : s + Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y)), 0) * 1.15,
     ),
   );
-  const [offset, setOffset] = useState(reducedMotion ? 0 : length);
-  const [areaOpacity, setAreaOpacity] = useState(reducedMotion ? 1 : 0);
+  const intro = winIntroShouldAnimate();
+  const [offset, setOffset] = useState(reducedMotion || !intro ? 0 : length);
+  const [areaOpacity, setAreaOpacity] = useState(reducedMotion || !intro ? 1 : 0);
   const areaAnim = useRef(new Animated.Value(0)).current;
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (reducedMotion) {
+    if (reducedMotion || !winIntroShouldAnimate()) {
       setOffset(0);
       setAreaOpacity(1);
       return;
@@ -88,7 +98,7 @@ export function RevenueChart({ chart, reducedMotion, height = 208 }: { chart: Da
     areaAnim.setValue(0);
     const areaId = areaAnim.addListener(({ value: t }) => setAreaOpacity(t));
     const areaTiming = Animated.timing(areaAnim, {
-      toValue: 1, duration: 800, delay: 450,
+      toValue: 1, duration: WIN_MOTION.chartFillMs, delay: WIN_MOTION.chartFillDelayMs,
       easing: Easing.bezier(0.25, 0.1, 0.25, 1), useNativeDriver: false,
     });
     areaTiming.start();
@@ -96,8 +106,8 @@ export function RevenueChart({ chart, reducedMotion, height = 208 }: { chart: Da
     const id = anim.addListener(({ value: t }) => setOffset(length * (1 - t)));
     const timing = Animated.timing(anim, {
       toValue: 1,
-      duration: 1050,
-      delay: 120,
+      duration: WIN_MOTION.chartMs,
+      delay: WIN_MOTION.chartDelayMs,
       easing: Easing.bezier(0.4, 0, 0.2, 1),
       useNativeDriver: false,
     });
@@ -176,13 +186,13 @@ export function WinCount({ value, format, reducedMotion, testID, style }: {
   value: number; format: (n: number) => string; reducedMotion: boolean;
   testID?: string; style?: React.ComponentProps<typeof Text>["style"];
 }) {
-  const [shown, setShown] = useState(reducedMotion ? value : 0);
+  const [shown, setShown] = useState(reducedMotion || !winIntroShouldAnimate() ? value : 0);
   const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (reducedMotion) { setShown(value); return; }
+    if (reducedMotion || !winIntroShouldAnimate()) { setShown(value); return; }
     anim.setValue(0);
     const id = anim.addListener(({ value: t }) => setShown(Math.round(value * t)));
-    const timing = Animated.timing(anim, { toValue: 1, duration: 780, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    const timing = Animated.timing(anim, { toValue: 1, duration: WIN_MOTION.countMs, easing: Easing.out(Easing.cubic), useNativeDriver: false });
     timing.start(({ finished }) => { if (finished) setShown(value); });
     return () => { timing.stop(); anim.removeListener(id); };
   }, [anim, reducedMotion, value]);
@@ -191,10 +201,10 @@ export function WinCount({ value, format, reducedMotion, testID, style }: {
 
 /** Bar fill .85s delay .18s cubic-bezier(.22,1,.32,1) như demo Vitrea. */
 export function WinBar({ ratio, color, reducedMotion }: { ratio: number; color: string; reducedMotion: boolean }) {
-  const anim = useRef(new Animated.Value(reducedMotion ? ratio : 0)).current;
+  const anim = useRef(new Animated.Value(reducedMotion || !winIntroShouldAnimate() ? ratio : 0)).current;
   useEffect(() => {
-    if (reducedMotion) { anim.setValue(ratio); return; }
-    const timing = Animated.timing(anim, { toValue: ratio, duration: 850, delay: 180, easing: Easing.bezier(0.22, 1, 0.32, 1), useNativeDriver: false });
+    if (reducedMotion || !winIntroShouldAnimate()) { anim.setValue(ratio); return; }
+    const timing = Animated.timing(anim, { toValue: ratio, duration: WIN_MOTION.barMs, delay: WIN_MOTION.barDelayMs, easing: Easing.bezier(0.22, 1, 0.32, 1), useNativeDriver: false });
     timing.start();
     return () => timing.stop();
   }, [anim, ratio, reducedMotion]);
@@ -210,7 +220,7 @@ export function WinRise({ delay, card, reducedMotion, style, children }: {
   useEffect(() => {
     if (reducedMotion) { v.setValue(1); return; }
     const anim = Animated.timing(v, {
-      toValue: 1, duration: 620, delay,
+      toValue: 1, duration: card ? WIN_MOTION.cardMs : WIN_MOTION.riseMs, delay,
       easing: card ? Easing.bezier(0.22, 1.3, 0.32, 1) : Easing.bezier(0.22, 1, 0.32, 1),
       useNativeDriver: true,
     });
@@ -219,9 +229,11 @@ export function WinRise({ delay, card, reducedMotion, style, children }: {
   }, [card, delay, reducedMotion, v]);
   return (
     <Animated.View style={[style, {
-      opacity: v,
+      // Sua lag 16/12: khong fade opacity tu 0 (the mau hien muon/toi
+      // trong video) — noi dung hien ngay, chi truot len nhe.
+      opacity: 1,
       transform: [
-        { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [card ? 26 : 18, 0] }) },
+        { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [card ? 16 : 12, 0] }) },
         ...(card ? [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] : []),
       ],
     }]}>{children}</Animated.View>
@@ -251,7 +263,9 @@ export function QuickCard({ q, chart, onPress, minHeight = 138 }: { q: QuickItem
         const ne = e?.nativeEvent;
         const rect = e?.currentTarget?.getBoundingClientRect?.();
         if (ne && rect && typeof ne.clientX === "number") {
-          setPos({ x: Math.round(ne.clientX - rect.left), y: Math.round(ne.clientY - rect.top) });
+          const nx = Math.round(ne.clientX - rect.left), ny = Math.round(ne.clientY - rect.top);
+          // Chi re-render khi chuot di du xa (specular khong can tung px).
+          if (Math.abs(nx - pos.x) > 24 || Math.abs(ny - pos.y) > 24) setPos({ x: nx, y: ny });
         }
       }}
       style={({ hovered, pressed }: any) => [
@@ -503,7 +517,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
         </View>
       ) : (
         <View style={{ gap: 16 }}>
-          <WinRise delay={70} reducedMotion={!!theme?.reducedMotion} style={styles.gridMain}>
+          <WinRise delay={40} reducedMotion={!!theme?.reducedMotion} style={styles.gridMain}>
             <View {...({ className: "vitrea-card" } as any)} style={[styles.card, styles.chartCard]}>
               <View style={styles.cardHead}>
                 <Text style={styles.cardTitle}>Doanh thu thực hiện</Text>
@@ -578,7 +592,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
               </Text>
             </View>
           </WinRise>
-          <WinRise delay={140} reducedMotion={!!theme?.reducedMotion} style={[styles.card, styles.quickCard]} {...({ className: "vitrea-card" } as any)}>
+          <WinRise delay={80} reducedMotion={!!theme?.reducedMotion} style={[styles.card, styles.quickCard]} {...({ className: "vitrea-card" } as any)}>
             <View style={styles.cardHead}>
               <Text style={styles.cardTitle}>Đi nhanh</Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginLeft: "auto" }}>
@@ -589,7 +603,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
             </View>
             <View style={styles.quickRow}>
               {quick.map((q, qi) => (
-                <WinRise key={q.label} card delay={180 + qi * 55} reducedMotion={!!theme?.reducedMotion} style={{ flex: 1, minWidth: 168 }}>
+                <WinRise key={q.label} card delay={WIN_MOTION.cardDelayMs + qi * WIN_MOTION.cardStepMs} reducedMotion={!!theme?.reducedMotion} style={{ flex: 1, minWidth: 168 }}>
                   <QuickCard q={q} chart={chart} minHeight={compact ? 126 : 138} onPress={() => router.push(q.route as never)} />
                 </WinRise>
               ))}
@@ -644,7 +658,6 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: GLASS,
     backgroundImage: "linear-gradient(160deg, rgba(255,255,255,0.075), rgba(255,255,255,0.028) 55%)",
-    backdropFilter: "blur(18px)",
     paddingHorizontal: 22,
     paddingVertical: 20,
     shadowColor: "#000000",

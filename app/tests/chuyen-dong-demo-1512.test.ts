@@ -30,21 +30,24 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(DEMO_MOTION.navPressScale).toBe(0.93);
   });
 
-  it("chuẩn demo Windows Vitrea: lens/enter/rise/card/count/chart/bar", () => {
+  it("nhịp Windows sau sửa lag 16/12: lens .55s như demo, enter/rise ngắn, count/chart intro đầu", () => {
     expect(WIN_MOTION.lensMs).toBe(550);
     expect(WIN_MOTION.easeLens).toEqual([0.22, 1.25, 0.32, 1]);
-    expect(WIN_MOTION.enterMs).toBe(580);
-    expect(WIN_MOTION.enterShiftPx).toBe(64);
-    expect(WIN_MOTION.enterScaleFrom).toBe(0.985);
-    expect(WIN_MOTION.riseMs).toBe(620);
-    expect(WIN_MOTION.cardMs).toBe(620);
-    expect(WIN_MOTION.cardDelayMs).toBe(180);
-    expect(WIN_MOTION.cardStepMs).toBe(55);
+    // Video lag 0952: enter .58s opacity0/blur7 + leave chờ 240ms nối
+    // tiếp rise/count làm tối/ghost 1,5-2,6s. Nhịp mới nội dung hiện
+    // ngay, chỉ trượt 28px/300ms cùng lúc lens.
+    expect(WIN_MOTION.enterMs).toBe(300);
+    expect(WIN_MOTION.enterShiftPx).toBe(28);
+    expect(WIN_MOTION.enterScaleFrom).toBe(0.995);
+    expect(WIN_MOTION.riseMs).toBe(340);
+    expect(WIN_MOTION.cardMs).toBe(340);
+    expect(WIN_MOTION.cardDelayMs).toBe(90);
+    expect(WIN_MOTION.cardStepMs).toBe(30);
     expect(WIN_MOTION.countMs).toBe(780);
     expect(WIN_MOTION.chartMs).toBe(1050);
     expect(WIN_MOTION.chartDelayMs).toBe(120);
     expect(WIN_MOTION.chartFillDelayMs).toBe(450);
-    expect(WIN_MOTION.barMs).toBe(850);
+    expect(WIN_MOTION.barMs).toBe(450);
   });
 
   it("hướng chuyển tab: sang phải +1, quay trái -1", () => {
@@ -93,10 +96,10 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(g).toContain("duration: DEMO_MOTION.staggerMs");
     expect(g).toContain("delay: index * DEMO_MOTION.staggerStepMs");
     const w = read("components/dashboard-web.tsx");
-    expect(w).toContain("duration: 780");
-    expect(w).toContain("duration: 850, delay: 180");
-    expect(w).toContain("duration: 800, delay: 450");
-    expect(w).toContain("180 + qi * 55");
+    expect(w).toContain("duration: WIN_MOTION.countMs");
+    expect(w).toContain("duration: WIN_MOTION.barMs, delay: WIN_MOTION.barDelayMs");
+    expect(w).toContain("duration: WIN_MOTION.chartFillMs, delay: WIN_MOTION.chartFillDelayMs");
+    expect(w).toContain("WIN_MOTION.cardDelayMs + qi * WIN_MOTION.cardStepMs");
   });
 
   it("cart pill không remount theo số món, sheet giỏ không slide+materialize chồng", () => {
@@ -159,12 +162,12 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(s).toContain("reducedMotion");
   });
 
-  it("blur enter Windows 7px web-only, không native module", () => {
-    expect(WIN_MOTION.enterBlurPx).toBe(7);
+  it("sửa lag 16/12: enter Windows không blur/opacity 0, không native module", () => {
     const s = read("components/windows-main-tabs.tsx");
     expect(s).toContain('Platform.OS === "web"');
-    expect(s).toContain("WIN_MOTION.enterBlurPx");
-    expect(s).toContain("useNativeDriver: false");
+    expect(s).not.toContain("enterBlur");
+    expect(s).not.toContain("leaveWaitMs");
+    expect(s).toContain("opacity: 1,");
   });
 
   it("liquid-glass/use-colors không kéo theme-provider/nativewind (8 file test vỡ nạp)", () => {

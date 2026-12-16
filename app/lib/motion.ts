@@ -58,27 +58,26 @@ export const WIN_MOTION = {
   easeCard: [0.22, 1.3, 0.32, 1] as const,
   easeChart: [0.4, 0, 0.2, 1] as const,
   lensMs: 550,
-  enterMs: 580,
-  enterShiftPx: 64,
-  enterScaleFrom: 0.985,
-  riseMs: 620,
-  cardMs: 620,
-  cardDelayMs: 180,
-  cardStepMs: 55,
+  // Sua lag 16/12 (video anh gui): demo CSS enter .58s chay compositor
+  // tren DOM tinh, app RN router mount lai man + blur toan man + rise/
+  // count/chart noi tiep thanh 1,5-2,6s toi/ghost. Nhip moi: bam tab la
+  // lens + noi dung di cung luc, noi dung hien ngay frame dau (opacity 1,
+  // khong blur, khong cho leave), chi truot 28px/300ms; KPI/chart/bar
+  // chi animate dot intro dau tien trong phien, cac tab sau so cuoi ngay.
+  enterMs: 300,
+  enterShiftPx: 28,
+  enterScaleFrom: 0.995,
+  riseMs: 340,
+  cardMs: 340,
+  cardDelayMs: 90,
+  cardStepMs: 30,
   countMs: 780,
   chartMs: 1050,
   chartDelayMs: 120,
   chartFillMs: 800,
   chartFillDelayMs: 450,
-  barMs: 850,
-  barDelayMs: 180,
-  enterBlurPx: 7,
-  /** Demo Vitrea leaveR/L: .28s ease ∓42px scale .99 blur 6, chờ 240ms. */
-  leaveMs: 280,
-  leaveWaitMs: 240,
-  leaveShiftPx: 42,
-  leaveScaleTo: 0.99,
-  leaveBlurPx: 6,
+  barMs: 450,
+  barDelayMs: 0,
   hoverLiftPx: -3,
   hoverMs: 250,
 } as const;
