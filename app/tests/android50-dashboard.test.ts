@@ -56,7 +56,7 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
     for (const label of ["Bán nhanh", "Sửa chữa", "Kho hàng", "Sổ quỹ", "Khách nợ", "Đơn hàng", "Sao lưu & TK", "Hệ thống"]) {
       expect(DASH).toContain(label);
     }
-    for (const r of ["/(tabs)/sales", "/(tabs)/repairs", "/inventory", "/(tabs)/cashbook", "/customers", "/(tabs)/transactions", "/backup", "/system"]) {
+    for (const r of ["/(tabs)/sales", "/(tabs)/repairs", "/(tabs)/inventory", "/(tabs)/cashbook", "/(tabs)/customers", "/(tabs)/transactions", "/(tabs)/backup", "/(tabs)/system"]) {
       expect(DASH).toContain(r);
     }
   });

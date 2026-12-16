@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  Dimensions,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -130,6 +131,9 @@ export default function InventoryScreen() {
   // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
   const [staggerActive, setStaggerActive] = useState(false);
   useFocusEffect(useCallback(() => {
+    // Windows rong: stagger tat (enabled=false) — khong setState rerender
+    // ca man moi lan doi tab (sua lag 16/12). Dien thoai giu nguyen.
+    if (Platform.OS === "web" && Dimensions.get("window").width >= 700) return;
     setStaggerActive(true);
     return () => setStaggerActive(false);
   }, []));

@@ -80,7 +80,7 @@ describe("Sửa NO-GO checker: modal đặc + hydration + backdrop", () => {
     "app/(tabs)/orders.tsx",
     "app/(tabs)/cashbook.tsx",
     "app/(tabs)/inventory.tsx",
-    "app/customers.tsx",
+    "app/(tabs)/customers.tsx",
     "components/confirm-modal.tsx",
     "components/vietqr-modal.tsx",
     "components/repairs-form-native.tsx",

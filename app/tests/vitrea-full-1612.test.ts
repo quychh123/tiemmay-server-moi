@@ -36,11 +36,11 @@ describe("Vitrea full 16/12: shell", () => {
 describe("Vitrea full 16/12: dashboard + hero", () => {
   it("#11 h1 40/750, #12 KPI 21 gap38, #13 card radius22 gradient blur18 specular, #15 bigmoney 34, #19 side 32, #20 bars 86/58", () => {
     for (const x of ["fontSize: 40", 'fontWeight: "750"', "fontSize: 21", "gap: 38", "borderRadius: 22", "linear-gradient(160deg, rgba(255,255,255,0.075)", "fontSize: 34", "fontSize: 32", "width: 86", "width: 58"]) expect(DASH).toContain(x);
-    // Sửa lag 16/12: thẻ lớn bỏ backdrop blur 18px (đắt, nền gradient
-    // tĩnh phía sau gần như không khác); nav/rail/brand giữ blur demo.
-    expect(DASH).not.toContain('backdropFilter: "blur(18px)"');
-    expect(HERO).not.toContain('backdropFilter: "blur(18px)"');
-    expect(SHELL).toContain('backdropFilter: "blur(16px)"');
+    // Sửa lag đợt 2 16/12: bỏ hẳn backdrop blur mọi nơi Windows (vẽ lại
+    // vùng lớn mỗi frame khi lens trượt/cuộn trên Electron GPU yếu).
+    expect(DASH).not.toContain("backdropFilter");
+    expect(HERO).not.toContain("backdropFilter");
+    expect(SHELL).not.toContain("backdropFilter");
     expect(SHELL).toContain("radial-gradient(420px 180px");
     expect(DASH).toContain("vitrea-card");
   });
@@ -56,8 +56,8 @@ describe("Vitrea full 16/12: dashboard + hero", () => {
     expect(HERO).toContain('Platform.OS !== "web" || width < 700 || !roleLoaded || !isAdmin');
     const screens: Array<[string, string]> = [
       ["app/(tabs)/transactions.tsx", "giaodich"], ["app/(tabs)/inventory.tsx", "kho"],
-      ["app/customers.tsx", "khach"], ["app/(tabs)/repairs.tsx", "suachua"],
-      ["app/backup.tsx", "saoluu"], ["app/accounts.tsx", "taikhoan"],
+      ["app/(tabs)/customers.tsx", "khach"], ["app/(tabs)/repairs.tsx", "suachua"],
+      ["app/(tabs)/backup.tsx", "saoluu"], ["app/(tabs)/accounts.tsx", "taikhoan"],
     ];
     for (const [file, tab] of screens) expect(read(file)).toContain(`<WindowsHero tab="${tab}" />`);
   });
@@ -120,7 +120,7 @@ describe("Hồi quy probe PASS giả + thẻ nhanh cắt đáy (16/12)", () => {
     expect(HERO).toContain("height={chartH}");
   });
   it("hero 6 tab cùng lề trái, Sao lưu/Tài khoản không bị maxWidth 1180 bóp", () => {
-    for (const f of ["app/(tabs)/transactions.tsx", "app/(tabs)/inventory.tsx", "app/customers.tsx", "app/(tabs)/repairs.tsx", "app/backup.tsx", "app/accounts.tsx"]) {
+    for (const f of ["app/(tabs)/transactions.tsx", "app/(tabs)/inventory.tsx", "app/(tabs)/customers.tsx", "app/(tabs)/repairs.tsx", "app/(tabs)/backup.tsx", "app/(tabs)/accounts.tsx"]) {
       expect(read(f)).toContain("paddingHorizontal: 4, paddingTop: 2");
       expect(read(f)).not.toContain("maxWidth: 1180");
     }

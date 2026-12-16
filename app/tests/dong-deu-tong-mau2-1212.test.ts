@@ -164,10 +164,10 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
       "app/(tabs)/orders.tsx",
       "app/(tabs)/cashbook.tsx",
       "app/(tabs)/inventory.tsx",
-      "app/customers.tsx",
-      "app/accounts.tsx",
-      "app/backup.tsx",
-      "app/settings.tsx",
+      "app/(tabs)/customers.tsx",
+      "app/(tabs)/accounts.tsx",
+      "app/(tabs)/backup.tsx",
+      "app/(tabs)/settings.tsx",
     ]) {
       const src = read(rel);
       expect(src).not.toContain('backgroundColor: "#FFFFFF"');

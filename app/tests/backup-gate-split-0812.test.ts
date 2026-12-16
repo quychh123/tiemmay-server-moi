@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 // PHẢI FAIL trên code cũ (main 051baefb): backup.tsx còn <AdminOnlyGate>
 // bọc toàn màn, sales.tsx không có router.push("/backup").
 
-const backupSrc = readFileSync(new URL("../app/backup.tsx", import.meta.url), "utf8");
+const backupSrc = readFileSync(new URL("../app/(tabs)/backup.tsx", import.meta.url), "utf8");
 const salesSrc = readFileSync(new URL("../app/(tabs)/sales.tsx", import.meta.url), "utf8");
 
 describe("BACKUP-GATE-SPLIT 08/12 — SALES xem trước được, khôi phục vẫn ADMIN-only", () => {
@@ -29,7 +29,7 @@ describe("BACKUP-GATE-SPLIT 08/12 — SALES xem trước được, khôi phục 
   it("UI-2: màn dùng useIsAdmin (cùng mẫu sales/orders/repairs), listSnapshots chỉ gọi khi ADMIN", () => {
     expect(backupSrc).toContain('import { useIsAdmin } from "@/hooks/use-is-admin"');
     expect(backupSrc).toContain("const { isAdmin } = useIsAdmin();");
-    expect(backupSrc).toContain("listSnapshots.useQuery(undefined, { enabled: isAdmin })");
+    expect(backupSrc).toContain("listSnapshots.useQuery(undefined, { enabled: isAdmin, staleTime:"); // đợt 2 cache, vẫn chỉ ADMIN
   });
 
   it("UI-3: nút 'Giải mã & Đối chiếu' nằm TRƯỚC mọi khối {isAdmin ? ( — SALES bấm được", () => {
@@ -61,7 +61,7 @@ describe("BACKUP-GATE-SPLIT 08/12 — SALES xem trước được, khôi phục 
 
   it("UI-6: màn Bán hàng (SALES thấy được) có nút dẫn tới /backup", () => {
     expect(salesSrc).toContain("useRouter"); expect(salesSrc).toContain('from "expo-router"');
-    expect(salesSrc).toContain('router.push("/backup")');
+    expect(salesSrc).toContain('router.navigate("/(tabs)/backup")');
     expect(salesSrc).toContain("Sao lưu");
   });
 });

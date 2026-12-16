@@ -44,7 +44,7 @@ function WindowsPeriodFilter() {
     if (period.mode === "week") setWeekIntent(true);
   }, [period.mode]);
 
-  const years = availableFilterYears(dataset?.orders ?? [], dataset?.cash ?? []);
+  const years = React.useMemo(() => availableFilterYears(dataset?.orders ?? [], dataset?.cash ?? []), [dataset]);
   const weeks = period.month === "all" ? [] : weeksOfMonth(period.year, period.month);
   const selectedWeekIndex = period.mode === "week" ? weeks.findIndex((w) => w.start === period.weekStart) : -1;
   const periodLabel =
@@ -169,11 +169,11 @@ function WindowsPeriodFilter() {
 const NAV_ITEMS: Array<{ key: Exclude<WindowsShellActive, null>; label: string; route: string; icon: IconSymbolName }> = [
   { key: "dashboard", label: "Dashboard", route: "/(tabs)", icon: "house.fill" },
   { key: "giaodich", label: "Giao dịch", route: "/(tabs)/transactions", icon: "doc.text.fill" },
-  { key: "kho", label: "Kho hàng", route: "/inventory", icon: "shippingbox.fill" },
-  { key: "khach", label: "Khách & Công nợ", route: "/customers", icon: "person.2.fill" },
+  { key: "kho", label: "Kho hàng", route: "/(tabs)/inventory", icon: "shippingbox.fill" },
+  { key: "khach", label: "Khách & Công nợ", route: "/(tabs)/customers", icon: "person.2.fill" },
   { key: "suachua", label: "Sửa chữa", route: "/(tabs)/repairs", icon: "wrench.and.screwdriver.fill" },
-  { key: "saoluu", label: "Sao lưu", route: "/backup", icon: "externaldrive.fill" },
-  { key: "taikhoan", label: "Tài khoản", route: "/accounts", icon: "gearshape.fill" }];
+  { key: "saoluu", label: "Sao lưu", route: "/(tabs)/backup", icon: "externaldrive.fill" },
+  { key: "taikhoan", label: "Tài khoản", route: "/(tabs)/accounts", icon: "gearshape.fill" }];
 
 function systemReducedMotion() {
   // Native Hermes có global `window` nhưng không có DOM/matchMedia;
@@ -214,76 +214,51 @@ export function WindowsShell({
   const theme = useThemeContextOptional();
   const layouts = useRef(shellLayouts);
   const lensX = useRef(new Animated.Value(shellLensState.x)).current;
-  const lensW = useRef(new Animated.Value(shellLensState.w)).current;
+  const lensScaleX = useRef(new Animated.Value(1)).current;
+  const [lensWidth, setLensWidth] = useState(shellLensState.w);
   const railY = useRef(new Animated.Value(shellLensState.railY)).current;
   const activeIndex = Math.max(0, NAV_ITEMS.findIndex((i) => i.key === active));
-  // Man moi (shell remount) ma tab khac tab truoc: bat dau truot ngay tu
-  // frame dau, noi dung van hien du (opacity 1) — khong frame toi/ghost.
-  const enter = useRef(new Animated.Value(shellLensState.has && shellLensState.index !== activeIndex ? 0 : 1)).current;
-  const prevIndex = useRef(shellLensState.has ? shellLensState.index : activeIndex);
-  const direction = activeIndex >= prevIndex.current ? 1 : -1;
-  // Ghi vi tri lens dang truot vao module de shell sau noi tiep.
+  // Ghi vi tri lens dang truot vao module de shell sau (Cai dat/He thong)
+  // noi tiep dung cho.
   useEffect(() => {
-    // Shell an (stack giu man cu) co lens 0 — khong ghi de vi tri that.
     const ix = lensX.addListener(({ value }) => { if (value > 0) shellLensState.x = value; });
-    const iw = lensW.addListener(({ value }) => { if (value > 0) shellLensState.w = value; });
     const ir = railY.addListener(({ value }) => { shellLensState.railY = value; });
-    return () => { lensX.removeListener(ix); lensW.removeListener(iw); railY.removeListener(ir); };
-  }, [lensW, lensX, railY]);
+    return () => { lensX.removeListener(ix); railY.removeListener(ir); };
+  }, [lensX, railY]);
 
   const moveLensTo = useCallback((index: number) => {
     const item = NAV_ITEMS[index];
     const box = item ? layouts.current[item.key] : undefined;
     if (!box || box.w <= 0) return;
     shellLensState.has = true;
+    const prevW = shellLensState.w;
+    shellLensState.w = box.w;
     if (systemReducedMotion() || theme?.reducedMotion) {
-      lensX.setValue(box.x); lensW.setValue(box.w); railY.setValue(index * 42);
-      shellLensState.x = box.x; shellLensState.w = box.w; shellLensState.railY = index * 42;
+      lensX.setValue(box.x); lensScaleX.setValue(1); setLensWidth(box.w); railY.setValue(index * 42);
+      shellLensState.x = box.x; shellLensState.railY = index * 42;
       return;
     }
+    // Mot he chuyen dong duy nhat theo demo HTML: lens chi transform.
+    // Be rong dich dat ngay, scaleX tu be rong cu -> 1 (transform-origin
+    // trai) thay cho animate width (layout + ve lai blur moi frame).
+    setLensWidth(box.w);
+    lensScaleX.setValue(prevW > 0 ? prevW / box.w : 1);
     const ease = Easing.bezier(...WIN_MOTION.easeLens);
-    Animated.timing(lensX, { toValue: box.x, useNativeDriver: false, duration: WIN_MOTION.lensMs, easing: ease }).start();
-    Animated.timing(lensW, { toValue: box.w, useNativeDriver: false, duration: WIN_MOTION.lensMs, easing: ease }).start();
+    Animated.timing(lensX, { toValue: box.x, useNativeDriver: true, duration: WIN_MOTION.lensMs, easing: ease }).start();
+    Animated.timing(lensScaleX, { toValue: 1, useNativeDriver: true, duration: WIN_MOTION.lensMs, easing: ease }).start();
     Animated.timing(railY, { toValue: index * 42, useNativeDriver: true, duration: WIN_MOTION.lensMs, easing: ease }).start();
-  }, [lensW, lensX, railY, theme?.reducedMotion]);
+  }, [lensScaleX, lensX, railY, theme?.reducedMotion]);
   const moveLens = useCallback(() => moveLensTo(activeIndex), [activeIndex, moveLensTo]);
 
   useEffect(() => { moveLens(); }, [moveLens, width]);
-  // Sua lag 16/12: tab stack (Khach/Sao luu/Tai khoan) lan dau bam moi
-  // tai chunk JS cua man do -> hero hien cham 0,4-0,9s du da bo animation
-  // cho. Nap truoc chunk luc ranh sau khi shell hien (web-only, guard
-  // Hermes), bam tab chi con mount/render.
+  // Dot 2b (checker NO-GO 16/12): KHONG router.prefetch panel — prefetch
+  // cua expo-router mount an man dich (do that: dashboard idle shell=2,
+  // dao dong 1-3), dung ho tich luy can xoa. Panel lazy mount lan bam dau
+  // roi giu nguyen; chunk nam trong bundle local nen khong can nap truoc.
   useEffect(() => {
-    if (Platform.OS !== "web" || width < 700 || !roleLoaded || !isAdmin) return;
-    const prefetch = () => {
-      for (const route of ["/customers", "/backup", "/accounts", "/(tabs)/sales", "/settings", "/system"]) {
-        try { router.prefetch(route as never); } catch { /* chunk nap khi bam nhu cu */ }
-      }
-    };
-    const ric = (globalThis as any).requestIdleCallback as ((cb: () => void, opts?: object) => number) | undefined;
-    if (typeof ric === "function") {
-      const id = ric(prefetch, { timeout: 2500 });
-      return () => (globalThis as any).cancelIdleCallback?.(id);
-    }
-    const t = setTimeout(prefetch, 900);
-    return () => clearTimeout(t);
-  }, [isAdmin, roleLoaded, router, width]);
-  useEffect(() => {
-    // Sua lag 16/12: bo leave cho 240ms + enter opacity 0/blur 7 toan
-    // man (video: vung duoi toi trong 0,5-1s, ghost man cu, the mau
-    // hien muon). Nay bam tab la di ngay, noi dung moi hien du tu frame
-    // dau, chi truot 28px/300ms cung nhip lens .55s nhu demo.
-    const reduced = systemReducedMotion() || theme?.reducedMotion;
-    if (reduced) {
-      enter.setValue(1);
-    } else {
-      enter.setValue(0);
-      Animated.timing(enter, { toValue: 1, duration: WIN_MOTION.enterMs, easing: Easing.bezier(...WIN_MOTION.easeOut), useNativeDriver: true }).start();
-    }
-    prevIndex.current = activeIndex;
     shellLensState.index = activeIndex;
     shellLensState.has = true;
-  }, [active, activeIndex, enter, theme?.reducedMotion]);
+  }, [activeIndex]);
 
   useEffect(() => {
     // Effect chạy trước early-return native bên dưới. Hermes có global
@@ -342,7 +317,12 @@ export function WindowsShell({
     // truoc), khong cho leave/render man moi.
     const targetIndex = targetKey ? NAV_ITEMS.findIndex((i) => i.key === targetKey) : -1;
     if (targetIndex >= 0 && targetIndex !== activeIndex) moveLensTo(targetIndex);
-    router.push(route as never);
+    // Panel active nhu demo: navigate doi panel da mount, khong push
+    // instance moi (push tich luy shell/man cu, DOM phinh moi lan bam).
+    // Dashboard: navigate("/(tabs)") tren may cham roi about:blank
+    // (do that throttle 4x) — replace ve panel index da mount.
+    if (targetKey === "dashboard") router.replace(route as never);
+    else router.navigate(route as never);
   };
   // Co giãn top pill (checker 15/12: 1440 nhãn cắt "Giao d…/K…/Khách…"
   // vì navItem/Text shrink trong khi phải còn ~210px trống): nhãn +
@@ -405,7 +385,7 @@ export function WindowsShell({
           <Animated.View
             pointerEvents="none"
             testID="windows-nav-lens"
-            style={[styles.navLens, { width: lensW, transform: [{ translateX: lensX }] }]}
+            style={[styles.navLens, { width: lensWidth, transform: [{ translateX: lensX }, { scaleX: lensScaleX }], transformOrigin: "left center" } as never]}
           >
             {/* Vệt sáng :after demo: inset 1px 12% auto, cao 45%. */}
             <View pointerEvents="none" testID="windows-nav-lens-specular" style={styles.navLensSpecular} />
@@ -519,7 +499,7 @@ export function WindowsShell({
             testID="windows-rail-settings"
             accessibilityRole="button"
             accessibilityLabel="Cài đặt"
-            onPress={() => go("/settings")}
+            onPress={() => go("/(tabs)/settings")}
             style={styles.railItem}
           >
             <IconSymbol name="gearshape" size={17} color={colors.muted} />
@@ -542,19 +522,9 @@ export function WindowsShell({
               <WindowsPeriodFilter />
             </View>
           ) : null}
-          <Animated.View
-            testID="windows-screen-enter"
-            style={{
-              flex: 1, minHeight: 0,
-              opacity: 1,
-              transform: [
-                { translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [direction * WIN_MOTION.enterShiftPx, 0] }) },
-                { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [WIN_MOTION.enterScaleFrom, 1] }) },
-              ],
-            }}
-          >
+          <View testID="windows-screen-enter" style={{ flex: 1, minHeight: 0 }}>
             {children}
-          </Animated.View>
+          </View>
         </View>
       </View>
     </View>
@@ -565,12 +535,12 @@ const styles = StyleSheet.create({
   shell: { flex: 1, minHeight: 0, paddingLeft: 18, paddingRight: 26, paddingTop: 18, paddingBottom: 20, gap: 16, backgroundColor: "#0C0E11", overflow: "hidden" },
   shellBg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   topBar: { flexDirection: "row", alignItems: "center", gap: 18, zIndex: 30 },
-  brand: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.055)", borderRadius: 999, paddingLeft: 8, paddingRight: 16, paddingVertical: 7, flexShrink: 0, backdropFilter: "blur(14px)" } as never,
+  brand: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.09)", borderRadius: 999, paddingLeft: 8, paddingRight: 16, paddingVertical: 7, flexShrink: 0 } as never,
   brandMark: { width: 30, height: 30, borderRadius: 999, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   brandMarkText: { fontSize: 12, fontWeight: "800", color: "#0B1220" },
   brandTitle: { fontSize: 15, fontWeight: "700", letterSpacing: 0.2 },
   brandSub: { fontSize: 11 },
-  topNav: { flexDirection: "row", alignItems: "center", gap: 2, marginLeft: "auto", marginRight: "auto", borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.045)", borderRadius: 999, padding: 5, position: "relative", overflow: "hidden", flexShrink: 1, backdropFilter: "blur(16px)", shadowColor: "#000000", shadowOffset: { width: 0, height: 14 }, shadowOpacity: 0.35, shadowRadius: 34 } as never,
+  topNav: { flexDirection: "row", alignItems: "center", gap: 2, marginLeft: "auto", marginRight: "auto", borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.085)", borderRadius: 999, padding: 5, position: "relative", overflow: "hidden", flexShrink: 1, shadowColor: "#000000", shadowOffset: { width: 0, height: 14 }, shadowOpacity: 0.35, shadowRadius: 34 } as never,
   navLens: { position: "absolute", top: 5, bottom: 5, left: 0, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.15)", overflow: "hidden", shadowColor: "#000000", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 18, boxShadow: "inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -8px 16px rgba(124,196,255,0.12), 0 6px 18px rgba(0,0,0,0.35)" } as never,
   navLensSpecular: { position: "absolute", top: 1, left: "12%", right: "12%", height: "45%", borderRadius: 999, backgroundImage: "linear-gradient(rgba(255,255,255,0.35), transparent)" } as never,
   navItem: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999, flexShrink: 0 },
@@ -589,7 +559,7 @@ const styles = StyleSheet.create({
   searchSub: { fontSize: 11.5 },
   searchEmpty: { fontSize: 12.5, padding: 10 },
   body: { flex: 1, minHeight: 0, flexDirection: "row", gap: 18 },
-  rail: { width: 52, flexBasis: 52, flexShrink: 0, alignSelf: "stretch", gap: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 26, paddingVertical: 14, alignItems: "center", position: "relative", backdropFilter: "blur(16px)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.09)" } as never,
+  rail: { width: 52, flexBasis: 52, flexShrink: 0, alignSelf: "stretch", gap: 6, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.08)", borderRadius: 26, paddingVertical: 14, alignItems: "center", position: "relative", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.09)" } as never,
   railSpacer: { flex: 1 },
   railLens: { position: "absolute", top: 97, left: 7, width: 38, height: 38, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.14)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.28), 0 6px 16px rgba(0,0,0,0.3)" } as never,
   railPlus: { width: 36, height: 36, borderRadius: 999, alignItems: "center", justifyContent: "center", overflow: "hidden", shadowColor: "#5AA9F5", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.35, shadowRadius: 20 },

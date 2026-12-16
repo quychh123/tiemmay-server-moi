@@ -49,35 +49,13 @@ export function tabDirection(fromIndex: number, toIndex: number): 1 | -1 {
   return toIndex >= fromIndex ? 1 : -1;
 }
 
-/** Chuẩn demo Windows Vitrea (demo-windows-vitrea.html) — khác Android:
- * lens .55s, enter .58s/64px, rise .62s, qcard .62s, count 780ms,
- * chart draw 1.05s delay .12s, fill fade .8s delay .45s, bar .85s. */
+/** Windows Vitrea — MOT he chuyen dong duy nhat theo demo HTML
+ * (16/12 dot 2, anh ra lenh xoa he cu chong lop): lens transform
+ * .55s + panel active hien ngay. Khong leave/enter blur/fade, khong
+ * rise/stagger, khong count/chart/bar animate noi tiep. */
 export const WIN_MOTION = {
-  easeOut: [0.22, 1, 0.32, 1] as const,
   easeLens: [0.22, 1.25, 0.32, 1] as const,
-  easeCard: [0.22, 1.3, 0.32, 1] as const,
-  easeChart: [0.4, 0, 0.2, 1] as const,
   lensMs: 550,
-  // Sua lag 16/12 (video anh gui): demo CSS enter .58s chay compositor
-  // tren DOM tinh, app RN router mount lai man + blur toan man + rise/
-  // count/chart noi tiep thanh 1,5-2,6s toi/ghost. Nhip moi: bam tab la
-  // lens + noi dung di cung luc, noi dung hien ngay frame dau (opacity 1,
-  // khong blur, khong cho leave), chi truot 28px/300ms; KPI/chart/bar
-  // chi animate dot intro dau tien trong phien, cac tab sau so cuoi ngay.
-  enterMs: 300,
-  enterShiftPx: 28,
-  enterScaleFrom: 0.995,
-  riseMs: 340,
-  cardMs: 340,
-  cardDelayMs: 90,
-  cardStepMs: 30,
-  countMs: 780,
-  chartMs: 1050,
-  chartDelayMs: 120,
-  chartFillMs: 800,
-  chartFillDelayMs: 450,
-  barMs: 450,
-  barDelayMs: 0,
   hoverLiftPx: -3,
   hoverMs: 250,
 } as const;

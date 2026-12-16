@@ -230,8 +230,9 @@ describe("Bán nhanh Android demo 6.67 — áo mới, luật cũ", () => {
 
   it("Bán nhanh màn hẹp ẩn thẻ Kỳ dữ liệu, màn khác và Windows giữ nguyên", () => {
     const layout = readFileSync(new URL("../app/(tabs)/_layout.tsx", import.meta.url), "utf8");
-    expect(layout).toContain('showPeriod={!pathname.includes("sales")}');
-    expect(layout).toContain('{pathname.includes("sales") ? null : <AndroidPeriodBar />}');
+    // Dot 2b: Cai dat/He thong panel cung an the ky Windows nhu ban nhanh.
+    expect(layout).toContain('!pathname.includes("sales") && !pathname.includes("settings") && !pathname.includes("system")');
+    expect(layout).toContain('{pathname.includes("sales") || panelNoChrome ? null : <AndroidPeriodBar />}'); // đợt 2 panel Sao lưu/Tài khoản giữ hình Android cũ
     expect(layout).toContain("<AndroidHeader />");
   });
 

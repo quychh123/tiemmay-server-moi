@@ -16,8 +16,8 @@ describe("khung Android demo 14/12", () => {
     expect(shell).toContain("android-header");
     expect(shell).toContain("Khách nợ");
     expect(shell).toContain("Hệ thống");
-    expect(shell).toContain('router.push("/customers")');
-    expect(shell).toContain('router.push("/system")');
+    expect(shell).toContain('router.navigate("/(tabs)/customers")');
+    expect(shell).toContain('router.navigate("/(tabs)/system")');
     expect(shell).toContain("if (!isPhone || !roleLoaded) return null;");
     expect(shell).toContain("{isAdmin ? (");
   });
@@ -32,7 +32,9 @@ describe("khung Android demo 14/12", () => {
     expect(existsSync(new URL("../app/(tabs)/inventory.tsx", import.meta.url))).toBe(true);
     expect(existsSync(new URL("../app/inventory.tsx", import.meta.url))).toBe(false);
     const root = read("app/_layout.tsx");
-    expect(root).toContain('name="system"');
+    // Dot 2b 16/12: He thong la panel (tabs), khong con stack screen.
+    expect(layout).toContain('name="system"');
+    expect(root).not.toContain('name="system"');
     expect(root).not.toContain('name="inventory"');
   });
 
@@ -70,17 +72,17 @@ describe("khung Android demo 14/12", () => {
     expect(inv).toContain("Bấm vào ô SKU tự điền mã theo danh mục");
     expect(inv).not.toContain("Ẩn Tồn 0");
     expect(inv).not.toContain("adjStock");
-    const cust = read("app/customers.tsx");
+    const cust = read("app/(tabs)/customers.tsx");
     expect(cust).toContain("Ưu tiên khách đang nợ lên đầu");
     expect(cust).toContain('"+ Khách"');
   });
 
   it("Hệ thống hub dẫn vào sao lưu/tài khoản/đối chiếu thật (dọn sót cũ: SALES vào phần phiên)", () => {
-    const sys = read("app/system.tsx");
+    const sys = read("app/(tabs)/system.tsx");
     expect(sys).toContain("visibleItems");
-    expect(sys).toContain('route: "/backup"');
-    expect(sys).toContain('route: "/accounts"');
-    expect(sys).toContain('route: "/settings"');
+    expect(sys).toContain('route: "/(tabs)/backup"');
+    expect(sys).toContain('route: "/(tabs)/accounts"');
+    expect(sys).toContain('route: "/(tabs)/settings"');
     expect(sys).toContain("STK VietQR");
   });
 });

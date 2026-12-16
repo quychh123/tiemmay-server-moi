@@ -17,7 +17,7 @@ describe("dọn sót cũ Android 14/12", () => {
     expect(gate).toContain("useAuthSession");
     expect(gate).toContain("AuthSessionContext.Provider");
     expect(gate).toContain("isWideWeb ? (");
-    const system = read("app/system.tsx");
+    const system = read("app/(tabs)/system.tsx");
     expect(system).toContain('testID="system-switch-account"');
     expect(system).toContain('testID="system-logout"');
     expect(system).toContain("useAuthSession");
@@ -27,7 +27,7 @@ describe("dọn sót cũ Android 14/12", () => {
   });
 
   it("Cập nhật + Nhân viên quầy gom 1 chỗ trong Hệ thống kèm stamp", () => {
-    const system = read("app/system.tsx");
+    const system = read("app/(tabs)/system.tsx");
     expect(system).toContain("Phiên bản ứng dụng");
     expect(system).toContain("APP_CODE_VERSION");
     expect(system).toContain("<RefreshLatestButton");

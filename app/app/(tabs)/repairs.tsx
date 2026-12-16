@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  Dimensions,
   useWindowDimensions,
   View,
   type ScrollViewInstance,
@@ -348,6 +349,9 @@ export default function RepairsScreen() {
   // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
   const [staggerActive, setStaggerActive] = useState(false);
   useFocusEffect(useCallback(() => {
+    // Windows rong: stagger tat (enabled=false) — khong setState rerender
+    // ca man moi lan doi tab (sua lag 16/12). Dien thoai giu nguyen.
+    if (Platform.OS === "web" && Dimensions.get("window").width >= 700) return;
     setStaggerActive(true);
     return () => setStaggerActive(false);
   }, []));
@@ -1447,7 +1451,7 @@ export default function RepairsScreen() {
                   {sum.balanceDue > 0 && t.status !== "cancelled" ? (
                     t.status === "da_tra" && linkMap.get(t.id) ? (
                       <Pressable
-                        onPress={() => router.push("/(tabs)/orders")}
+                        onPress={() => router.navigate("/(tabs)/orders")}
                         style={[
                           styles.actBtn,
                           isPhone

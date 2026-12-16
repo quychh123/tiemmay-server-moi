@@ -12,7 +12,7 @@ const LAYOUT = read("app/(tabs)/_layout.tsx");
 const PERIOD = read("components/period-bar.tsx");
 const SALES = read("app/(tabs)/sales.tsx");
 const TRANS = read("app/(tabs)/transactions.tsx");
-const SYSTEM = read("app/system.tsx");
+const SYSTEM = read("app/(tabs)/system.tsx");
 const CONFIRM = read("components/confirm-modal.tsx");
 
 describe("Liquid Glass SwiftUI toàn app Android", () => {

@@ -321,12 +321,12 @@ export function DashboardAndroid({
   }> = [
     { label: "Bán nhanh", icon: "plus", iconColor: C.gold2, iconBg: "rgba(245,197,24,0.18)", cardBg: "rgba(245,197,24,0.16)", route: "/(tabs)/sales" },
     { label: "Sửa chữa", icon: "wrench.and.screwdriver.fill", iconColor: C.blueText, iconBg: "rgba(96,165,250,0.17)", cardBg: "rgba(96,165,250,0.15)", route: "/(tabs)/repairs", badge: waitingTicketCount },
-    { label: "Kho hàng", icon: "shippingbox.fill", iconColor: C.violetText, iconBg: "rgba(167,139,250,0.18)", cardBg: "rgba(167,139,250,0.15)", route: "/inventory" },
+    { label: "Kho hàng", icon: "shippingbox.fill", iconColor: C.violetText, iconBg: "rgba(167,139,250,0.18)", cardBg: "rgba(167,139,250,0.15)", route: "/(tabs)/inventory" },
     { label: "Sổ quỹ", icon: "banknote.fill", iconColor: C.goodText, iconBg: "rgba(52,211,153,0.16)", cardBg: "rgba(52,211,153,0.14)", route: "/(tabs)/cashbook" },
-    { label: "Khách nợ", icon: "person.2.fill", iconColor: C.violetText, iconBg: "rgba(167,139,250,0.18)", cardBg: "rgba(167,139,250,0.15)", route: "/customers" },
+    { label: "Khách nợ", icon: "person.2.fill", iconColor: C.violetText, iconBg: "rgba(167,139,250,0.18)", cardBg: "rgba(167,139,250,0.15)", route: "/(tabs)/customers" },
     { label: "Đơn hàng", icon: "doc.text.fill", iconColor: C.blueText, iconBg: "rgba(96,165,250,0.17)", cardBg: "rgba(96,165,250,0.15)", route: "/(tabs)/transactions" },
-    { label: "Sao lưu & TK", icon: "externaldrive.fill", iconColor: C.goodText, iconBg: "rgba(52,211,153,0.16)", cardBg: "rgba(52,211,153,0.14)", route: "/backup" },
-    { label: "Hệ thống", icon: "gearshape.fill", iconColor: C.gold2, iconBg: "rgba(245,197,24,0.18)", cardBg: "rgba(245,197,24,0.16)", route: "/system" },
+    { label: "Sao lưu & TK", icon: "externaldrive.fill", iconColor: C.goodText, iconBg: "rgba(52,211,153,0.16)", cardBg: "rgba(52,211,153,0.14)", route: "/(tabs)/backup" },
+    { label: "Hệ thống", icon: "gearshape.fill", iconColor: C.gold2, iconBg: "rgba(245,197,24,0.18)", cardBg: "rgba(245,197,24,0.16)", route: "/(tabs)/system" },
   ];
 
   const kpis = dash
@@ -540,7 +540,7 @@ export function DashboardAndroid({
                       testID={`dashboard-shortcut-${a.label}`}
                       accessibilityRole="button"
                       accessibilityLabel={a.label}
-                      onPress={() => router.push(a.route as never)}
+                      onPress={() => router.navigate(a.route as never)}
                       style={({ pressed }) => [
                         styles.actionCard,
                         { backgroundColor: a.cardBg, opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.94 : 1 }] },
@@ -569,7 +569,7 @@ export function DashboardAndroid({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Xem tất cả hoạt động"
-                onPress={() => router.push("/(tabs)/transactions")}
+                onPress={() => router.navigate("/(tabs)/transactions")}
               >
                 <Text style={styles.groupLink}>Xem tất cả</Text>
               </Pressable>

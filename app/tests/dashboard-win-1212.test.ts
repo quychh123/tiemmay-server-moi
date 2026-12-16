@@ -46,7 +46,7 @@ describe("Dashboard Windows — demo tổng hợp mới 14/12", () => {
     ]) {
       expect(WEB_SRC).toContain(field);
     }
-    expect(WEB_SRC).toContain('router.push("/(tabs)/transactions"');
+    expect(WEB_SRC).toContain('router.navigate("/(tabs)/transactions"'); // đợt 2 panel active
     // Chế độ quầy vẫn che vốn/giá trị tồn.
     expect(WEB_SRC).toContain("useShowCost");
   });

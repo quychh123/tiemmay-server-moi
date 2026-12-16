@@ -17,7 +17,7 @@ describe("Áp Windows Vitrea (anh chốt demo 15/12)", () => {
     // Checker 15/12: nhãn top pill đầy đủ như demo Vitrea.
     for (const label of ['label: "Dashboard"','label: "Giao dịch"','label: "Kho hàng"','label: "Khách & Công nợ"','label: "Sửa chữa"','label: "Sao lưu"','label: "Tài khoản"']) expect(SHELL).toContain(label);
     expect(SHELL).toContain("prefers-reduced-motion");
-    expect(SHELL).toContain('router.push(route as never)');
+    expect(SHELL).toContain('router.navigate(route as never)'); // đợt 2: panel active, không push tích lũy
     expect(SHELL).toContain("WindowsPeriodFilter");
   });
   it("Dashboard chart/thẻ màu số thật, không số mẫu", () => {
@@ -38,7 +38,7 @@ describe("Áp Windows Vitrea (anh chốt demo 15/12)", () => {
 describe("Android 5.0 + bổ sung Code&Chill", () => {
   const GST = read("components/global-search-tasks.tsx");
   const ANDROID_SHELL = read("components/android-shell.tsx");
-  const SYSTEM = read("app/system.tsx");
+  const SYSTEM = read("app/(tabs)/system.tsx");
   it("tìm toàn cục + việc cần làm dữ liệu thật, gắn Android + Windows", () => {
     for (const id of ["global-search-open","tasks-open","global-search-sheet","tasks-sheet"]) expect(GST).toContain(id);
     expect(ANDROID_SHELL).toContain("GlobalSearchTasks");

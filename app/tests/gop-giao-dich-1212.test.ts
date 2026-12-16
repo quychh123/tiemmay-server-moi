@@ -71,21 +71,23 @@ describe("tab Giao dịch (điều hướng)", () => {
     expect(LAYOUT_SRC).toContain("href: hideAdminTab ? null : undefined");
     expect(LAYOUT_SRC).toContain("useIsAdmin");
     // Windows ADMIN màn rộng dùng sidebar demo mới nên tab bar dưới ẩn;
-    // SALES/Android/màn hẹp giữ tab bar. display:none gồm 2 tab ẩn
-    // orders/cashbook + tabBarStyle Windows ADMIN.
+    // SALES/Android/màn hẹp giữ tab bar. display:none gồm 5 panel ẩn
+    // orders/cashbook/customers/backup/accounts (đợt 2) + tabBarStyle
+    // Windows ADMIN + inventory ẩn với SALES.
     const indexBlock = LAYOUT_SRC.slice(LAYOUT_SRC.indexOf('name="index"'), LAYOUT_SRC.indexOf('name="sales"'));
     expect(indexBlock).toContain("tabBarStyle,");
     expect(LAYOUT_SRC).toContain('const windowsAdmin = Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin;');
     expect(LAYOUT_SRC).toContain('display: "none" as const');
-    expect(LAYOUT_SRC.match(/display:\s*"none"/g)?.length ?? 0).toBe(4);
+    // Dot 2b: +2 panel an settings/system (7 -> 9).
+    expect(LAYOUT_SRC.match(/display:\s*"none"/g)?.length ?? 0).toBe(9);
   });
 });
 
 describe("màn transactions (luật an toàn PROMPT)", () => {
   it("chỉ điều hướng về route cũ, không nhúng lại orders/cashbook", () => {
     // Duong dan giong code san co (repairs.tsx) + reference.
-    expect(TRANSACTIONS_SRC).toContain('router.push("/(tabs)/orders")');
-    expect(TRANSACTIONS_SRC).toContain('router.push("/(tabs)/cashbook")');
+    expect(TRANSACTIONS_SRC).toContain('router.navigate("/(tabs)/orders")');
+    expect(TRANSACTIONS_SRC).toContain('router.navigate("/(tabs)/cashbook")');
     expect(TRANSACTIONS_SRC).not.toContain("from \"@/app/(tabs)/orders\"");
     expect(TRANSACTIONS_SRC).not.toContain("from \"@/app/(tabs)/cashbook\"");
     expect(TRANSACTIONS_SRC).not.toContain("OrdersScreen");

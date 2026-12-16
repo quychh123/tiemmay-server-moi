@@ -10,7 +10,7 @@
 // (tạo/setup/đăng nhập/đổi PIN/chuyển tài khoản cũ) rồi mới kiểm/băm/
 // xác minh + tự kiểm sau khi tạo (hash vừa lưu phải xác minh được bằng
 // đúng mật khẩu/PIN vừa nhận, không thì xóa hàng + báo lỗi ngay).
-// Client (app/accounts.tsx, components/internal-auth-gate.tsx): ô mật
+// Client (app/(tabs)/accounts.tsx, components/internal-auth-gate.tsx): ô mật
 // khẩu form tạo/setup thêm autoCapitalize="none" + autoCorrect={false}
 // y form đăng nhập (khóa bàn phím tự viết hoa chữ đầu).
 // Trên code CŨ các test dưới đây FAIL (tạo với khoảng trắng thì hash

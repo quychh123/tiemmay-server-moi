@@ -123,11 +123,11 @@ describe("Windows demo mới — khóa bố cục, gỡ bố cục cũ", () => {
   const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
   const shell = read("../components/windows-main-tabs.tsx");
   const inventory = read("../app/(tabs)/inventory.tsx");
-  const customers = read("../app/customers.tsx");
+  const customers = read("../app/(tabs)/customers.tsx");
   const transactions = read("../app/(tabs)/transactions.tsx");
   const cashbook = read("../app/(tabs)/cashbook.tsx");
-  const accounts = read("../app/accounts.tsx");
-  const backup = read("../app/backup.tsx");
+  const accounts = read("../app/(tabs)/accounts.tsx");
+  const backup = read("../app/(tabs)/backup.tsx");
 
   it("khung Vitrea top pill 7 mục + lọc kỳ, năm từ availableFilterYears (2026+)", () => {
     for (const label of ["windows-top-nav", "windows-nav-lens", "windows-rail", "Kỳ dữ liệu", "Đổi kỳ", "Cả năm", "Tất cả tuần", "Quầy sửa chữa &amp; bán lẻ"]) {

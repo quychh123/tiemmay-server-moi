@@ -14,7 +14,6 @@ import {
 import { ConfirmModal } from "@/components/confirm-modal";
 import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
-import { WindowsShell } from "@/components/windows-main-tabs";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
@@ -59,7 +58,7 @@ export default function BackupScreen() {
   const applyMut = trpc.tiemmay.applyBackup.useMutation();
   // listSnapshots là internalAdminProcedure nên chỉ gọi khi ADMIN —
   // SALES gọi sẽ bị 403 vô ích (khối snapshot cũng ẩn với SALES).
-  const snapshotsQuery = trpc.tiemmay.listSnapshots.useQuery(undefined, { enabled: isAdmin });
+  const snapshotsQuery = trpc.tiemmay.listSnapshots.useQuery(undefined, { enabled: isAdmin, staleTime: 5 * 60_000, refetchOnWindowFocus: false });
   const restoreSnapMut = trpc.tiemmay.restoreSnapshot.useMutation();
   const utils = trpc.useUtils();
 
@@ -190,7 +189,7 @@ export default function BackupScreen() {
   // ADMIN-only, ẩn theo isAdmin. AdminOnlyGate chặn cả màn nên không
   // dùng được cho từng khối — màn này không bọc gate nữa.
   return (
-    <WindowsShell active="saoluu">
+    <>
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
@@ -582,7 +581,7 @@ export default function BackupScreen() {
         }}
       />
     </ScreenContainer>
-    </WindowsShell>
+    </>
   );
 }
 

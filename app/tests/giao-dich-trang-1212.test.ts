@@ -86,8 +86,8 @@ describe("Màn Giao dịch — thân màn không phụ thuộc store", () => {
     // Tiêu đề + pill Đơn hàng/Sổ quỹ + thẻ Mở Đơn hàng/Mở Sổ quỹ phải
     // render kể cả khi PeriodBar/ToastBanner/nút Cập nhật lỗi.
     expect(TRANSACTIONS_SRC).toContain('>Giao dịch</Text>');
-    expect(TRANSACTIONS_SRC).toContain('router.push("/(tabs)/orders")');
-    expect(TRANSACTIONS_SRC).toContain('router.push("/(tabs)/cashbook")');
+    expect(TRANSACTIONS_SRC).toContain('router.navigate("/(tabs)/orders")');
+    expect(TRANSACTIONS_SRC).toContain('router.navigate("/(tabs)/cashbook")');
     expect(TRANSACTIONS_SRC).toContain("Mở Đơn hàng");
     expect(TRANSACTIONS_SRC).toContain("Mở Sổ quỹ");
     // Pill Sổ quỹ vẫn giữ luật quyền cũ (chỉ hiện khi roleLoaded && isAdmin).

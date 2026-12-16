@@ -31,7 +31,7 @@ export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
         id: r.id,
         title: `${r.customerName} · còn nợ ${formatVnd(r.amount)}`,
         sub: r.kind === "ticket" ? r.sub : `Đơn ${r.sub}`,
-        route: r.kind === "ticket" ? "/customers" : "/(tabs)/transactions",
+        route: r.kind === "ticket" ? "/(tabs)/customers" : "/(tabs)/transactions",
       });
     }
     return out.slice(0, 20);
@@ -43,7 +43,7 @@ export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
     const out: Array<{ id: string; title: string; sub: string; route: string }> = [];
     for (const p of dataset.products) {
       if (`${p.name} ${p.sku} ${p.model ?? ""} ${p.imei ?? ""}`.toLowerCase().includes(q))
-        out.push({ id: `p-${p.id}`, title: p.name, sub: `Kho · ${p.sku} · tồn ${p.qty}`, route: "/inventory" });
+        out.push({ id: `p-${p.id}`, title: p.name, sub: `Kho · ${p.sku} · tồn ${p.qty}`, route: "/(tabs)/inventory" });
       if (out.length >= 12) return out;
     }
     for (const t of dataset.tickets) {
@@ -59,7 +59,7 @@ export function GlobalSearchTasks({ compact = false }: { compact?: boolean }) {
     return out;
   }, [dataset, query]);
 
-  const go = (route: string) => { setMode(null); setQuery(""); router.push(route as never); };
+  const go = (route: string) => { setMode(null); setQuery(""); router.navigate(route as never); };
   const rows = mode === "tasks" ? tasks : results;
 
   return (

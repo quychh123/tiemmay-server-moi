@@ -409,7 +409,7 @@ describe("Việc cần làm — nợ giả trong ảnh 15/12", () => {
     expect(computeDebtSummary([order], [], []).totalDebt).toBe(0);
     expect(groupCustomers([order], [], []).reduce((s, g) => s + g.debt, 0)).toBe(0);
     expect(summarizeTransactionsHub([order], [], [], { year: 2026, month: "all" }).debt).toBe(0);
-    const customersSrc = fs.readFileSync(path.join(APP_DIR, "app/customers.tsx"), "utf8");
+    const customersSrc = fs.readFileSync(path.join(APP_DIR, "app/(tabs)/customers.tsx"), "utf8");
     expect(customersSrc).toContain("classifyOrderGroup(o) === 1");
   });
 

@@ -12,13 +12,11 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
 import { MoneyInput } from "@/components/money-input";
 import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { WindowsShell } from "@/components/windows-main-tabs";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
@@ -223,7 +221,7 @@ export default function CustomersScreen() {
     // App không có bảng khách riêng: khách được tạo qua đơn thật ở Bán nhanh
     // (điền sẵn tên/SĐT), không bịa bản ghi khách rỗng.
     setAddOpen(false);
-    router.push(
+    router.navigate(
       `/(tabs)/sales?customerName=${encodeURIComponent(name)}&customerPhone=${encodeURIComponent(phone)}` as never,
     );
   }
@@ -231,9 +229,7 @@ export default function CustomersScreen() {
   const collectItems = collectCustomer ? (debtItemsByCustomer.get(collectCustomer.key) ?? []) : [];
 
   return (
-    <WindowsShell active="khach">
-    <AndroidHeader />
-    <AndroidPeriodBar />
+    <>
     <ScreenContainer edges={["left", "right"]}>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide, !isWide && { paddingBottom: contentBottomPadding(bottomInset) }]}>
@@ -576,7 +572,7 @@ export default function CustomersScreen() {
         </View>
       </Modal>
     </ScreenContainer>
-    </WindowsShell>
+    </>
   );
 }
 

@@ -381,7 +381,7 @@ describe("4 — nav/cart safe-area theo insets.bottom thật", () => {
       "app/(tabs)/orders.tsx",
       "app/(tabs)/repairs.tsx",
       "app/(tabs)/transactions.tsx",
-      "app/customers.tsx",
+      "app/(tabs)/customers.tsx",
       "components/dashboard-android.tsx",
     ]) {
       const src = read(f);

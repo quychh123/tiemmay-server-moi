@@ -2,7 +2,6 @@ import { useRouter } from "expo-router";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
 import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { ChangePinCard } from "@/components/change-pin-card";
 import { useAuthSession } from "@/components/internal-auth-gate";
@@ -13,7 +12,6 @@ import { APP_CODE_VERSION } from "@/lib/app-updates";
 import { useStore } from "@/lib/store-provider";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
-import { WindowsShell } from "@/components/windows-main-tabs";
 import { useColors } from "@/hooks/use-colors";
 import { GlassSegmented } from "@/components/liquid-glass";
 import { useThemeContext } from "@/lib/theme-context";
@@ -41,37 +39,36 @@ export default function SystemScreen() {
     title: string;
     sub: string;
     icon: IconSymbolName;
-    route: "/backup" | "/accounts" | "/settings";
+    route: "/(tabs)/backup" | "/(tabs)/accounts" | "/(tabs)/settings";
   }> = [
     {
       key: "saoluu",
       title: "Sao lưu & Khôi phục dữ liệu",
       sub: "Xuất file .hqbak mã hóa, khôi phục, snapshot thật",
       icon: "externaldrive.fill",
-      route: "/backup",
+      route: "/(tabs)/backup",
     },
     {
       key: "taikhoan",
       title: "Tài khoản & Phân quyền",
       sub: "Tài khoản thật, vai trò ADMIN/SALES, STK VietQR",
       icon: "person.2.fill",
-      route: "/accounts",
+      route: "/(tabs)/accounts",
     },
     {
       key: "doichieu",
       title: "Đối chiếu số liệu",
       sub: "Kiểm toán lõi tiền: sổ quỹ, công nợ, số dư",
       icon: "checkmark.circle.fill",
-      route: "/settings",
+      route: "/(tabs)/settings",
     },
   ];
 
   const visibleItems = items.filter((item) => isAdmin || item.key === "saoluu");
 
+  // Panel trong (tabs) (16/12 dot 2b): layout cap shell Windows +
+  // header/ky Android, khong tu boc shell rieng (chong shell tich luy).
   return (
-      <WindowsShell active={null} showPeriod={false}>
-        <AndroidHeader />
-        <AndroidPeriodBar />
         <ScreenContainer edges={["left", "right"]}>
           <ToastBanner />
           <ScrollView contentContainerStyle={[styles.container, isPhone ? { padding: 16, gap: 11 } : styles.containerWide]}>
@@ -175,7 +172,7 @@ export default function SystemScreen() {
               <Pressable
                 key={item.key}
                 testID={`system-${item.key}`}
-                onPress={() => router.push(item.route)}
+                onPress={() => router.navigate(item.route)}
                 style={({ pressed }) => [
                   styles.card,
                   !isPhone && styles.cardWide,
@@ -194,7 +191,6 @@ export default function SystemScreen() {
             ))}
           </ScrollView>
         </ScreenContainer>
-      </WindowsShell>
   );
 }
 

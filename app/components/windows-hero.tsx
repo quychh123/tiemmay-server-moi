@@ -6,9 +6,6 @@ import {
   shortMoney,
   RevenueChart,
   VITREA,
-  WinBar,
-  WinCount,
-  WinRise,
   type QuickItem,
 } from "@/components/dashboard-web";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
@@ -75,10 +72,10 @@ export function buildWindowsHero(tab: WindowsHeroTab, dataset: StoreDataset, per
   const navFallback: QuickItem[] = [
     { label: "Bán nhanh", sub: "Phụ kiện · cường lực · SIM", route: "/(tabs)/sales", icon: "cart.fill", bg: COLORS[0], tag: `${dash.orderCount} đơn`, value: money(dash.revenueBreakdown.accessory + dash.revenueBreakdown.device), valueSub: "Doanh thu bán hàng kỳ" },
     { label: "Sửa chữa", sub: "Phiếu tiếp nhận · trả máy", route: "/(tabs)/repairs", icon: "wrench.and.screwdriver.fill", bg: COLORS[1], tag: `${dash.repairCount} phiếu`, value: money(dash.revenueBreakdown.repair), valueSub: "Doanh thu sửa chữa kỳ" },
-    { label: "Kho hàng", sub: "Phụ kiện · dịch vụ · linh kiện", route: "/inventory", icon: "shippingbox.fill", bg: COLORS[2], tag: `${dash.itemCount} món`, value: money(dash.stockValue), valueSub: "Vốn tồn kho" },
-    { label: "Khách & Công nợ", sub: "Lịch sử mua · thu nợ", route: "/customers", icon: "person.2.fill", bg: COLORS[3], tag: dash.debtTotal > 0 ? "còn nợ" : "đã thu đủ", value: money(dash.debtTotal), valueSub: "Còn phải thu" },
+    { label: "Kho hàng", sub: "Phụ kiện · dịch vụ · linh kiện", route: "/(tabs)/inventory", icon: "shippingbox.fill", bg: COLORS[2], tag: `${dash.itemCount} món`, value: money(dash.stockValue), valueSub: "Vốn tồn kho" },
+    { label: "Khách & Công nợ", sub: "Lịch sử mua · thu nợ", route: "/(tabs)/customers", icon: "person.2.fill", bg: COLORS[3], tag: dash.debtTotal > 0 ? "còn nợ" : "đã thu đủ", value: money(dash.debtTotal), valueSub: "Còn phải thu" },
     { label: "Giao dịch", sub: "Đơn hàng & sổ quỹ", route: "/(tabs)/transactions", icon: "doc.text.fill", bg: COLORS[4], tag: `${dash.orderCount} đơn`, value: money(dash.cashBalance), valueSub: "Số dư quỹ hiện tại" },
-    { label: "Sao lưu", sub: "Xuất file · khôi phục", route: "/backup", icon: "externaldrive.fill", bg: COLORS[5], tag: ".hqbak", value: "Xuất file", valueSub: "Khôi phục khi cần" },
+    { label: "Sao lưu", sub: "Xuất file · khôi phục", route: "/(tabs)/backup", icon: "externaldrive.fill", bg: COLORS[5], tag: ".hqbak", value: "Xuất file", valueSub: "Khôi phục khi cần" },
   ];
 
   if (tab === "giaodich") {
@@ -135,7 +132,7 @@ export function buildWindowsHero(tab: WindowsHeroTab, dataset: StoreDataset, per
       foot: kinds.slice(0, 3).map((k) => `${k.label} ${k.count}`).join(" · ") || "Kho trống",
       quickTitle: "Nhóm hàng",
       cards: padCards(kinds.slice(0, 6).map((k) => ({
-        label: k.label, sub: `${k.count} món trong kho`, route: "/inventory", icon: "shippingbox.fill" as IconSymbolName,
+        label: k.label, sub: `${k.count} món trong kho`, route: "/(tabs)/inventory", icon: "shippingbox.fill" as IconSymbolName,
         bg: COLORS[0], tag: `${k.count} món`, value: money(k.stock), valueSub: `Giá trị dự kiến ${money(k.potential)}`,
       })), navFallback),
     };
@@ -174,7 +171,7 @@ export function buildWindowsHero(tab: WindowsHeroTab, dataset: StoreDataset, per
       foot: debtors[0] ? `Nợ nhiều nhất: ${debtors[0].name} ${money(debtors[0].balance)}` : "Không khách nào còn nợ",
       quickTitle: "Khách nổi bật",
       cards: padCards(customers.slice(0, 6).map((c) => ({
-        label: c.name, sub: `${c.count} đơn · đã trả ${money(c.paid)}`, route: "/customers", icon: "person.2.fill" as IconSymbolName,
+        label: c.name, sub: `${c.count} đơn · đã trả ${money(c.paid)}`, route: "/(tabs)/customers", icon: "person.2.fill" as IconSymbolName,
         bg: COLORS[0], tag: c.balance > 0 ? "còn nợ" : "đã trả đủ",
         value: c.balance > 0 ? money(c.balance) : money(c.paid),
         valueSub: c.balance > 0 ? "Còn phải thu" : "Tổng đã trả",
@@ -232,12 +229,12 @@ export function buildWindowsHero(tab: WindowsHeroTab, dataset: StoreDataset, per
       foot: "Khôi phục cần mã bảo vệ · xem trước trước khi ghi đè",
       quickTitle: "Thao tác sao lưu",
       cards: padCards([
-        { label: "Xuất .hqbak", sub: "Toàn bộ dữ liệu tiệm", route: "/backup", icon: "externaldrive.fill", bg: COLORS[0], tag: "Xuất", value: `${dataset.products.length + dataset.orders.length + dataset.tickets.length} bản ghi`, valueSub: "Kho + đơn + phiếu" },
-        { label: "Khôi phục", sub: "Gộp hoặc ghi đè có xem trước", route: "/backup", icon: "arrow.counterclockwise", bg: COLORS[1], tag: "Mã bảo vệ", value: "Xem trước", valueSub: "Không đè khi chưa chốt" },
-        { label: "Kho hàng", sub: "Món · SKU · tồn", route: "/inventory", icon: "shippingbox.fill", bg: COLORS[2], tag: `${dataset.products.length} món`, value: money(dash.stockValue), valueSub: "Vốn tồn kho" },
+        { label: "Xuất .hqbak", sub: "Toàn bộ dữ liệu tiệm", route: "/(tabs)/backup", icon: "externaldrive.fill", bg: COLORS[0], tag: "Xuất", value: `${dataset.products.length + dataset.orders.length + dataset.tickets.length} bản ghi`, valueSub: "Kho + đơn + phiếu" },
+        { label: "Khôi phục", sub: "Gộp hoặc ghi đè có xem trước", route: "/(tabs)/backup", icon: "arrow.counterclockwise", bg: COLORS[1], tag: "Mã bảo vệ", value: "Xem trước", valueSub: "Không đè khi chưa chốt" },
+        { label: "Kho hàng", sub: "Món · SKU · tồn", route: "/(tabs)/inventory", icon: "shippingbox.fill", bg: COLORS[2], tag: `${dataset.products.length} món`, value: money(dash.stockValue), valueSub: "Vốn tồn kho" },
         { label: "Sổ quỹ", sub: "Đơn · phiếu · dòng tiền", route: "/(tabs)/transactions", icon: "banknote.fill", bg: COLORS[3], tag: `${dataset.cash.length} dòng`, value: money(dash.cashBalance), valueSub: "Số dư quỹ hiện tại" },
-        { label: "Tài khoản", sub: "Chỉ ADMIN khôi phục", route: "/accounts", icon: "gearshape.fill", bg: COLORS[4], tag: "ADMIN", value: "Phân quyền", valueSub: "SALES không khôi phục" },
-        { label: "Hệ thống", sub: "Cập nhật · phiên bản", route: "/system", icon: "arrow.clockwise", bg: COLORS[5], tag: "BẢN", value: APP_CODE_VERSION, valueSub: "Bản đang chạy" },
+        { label: "Tài khoản", sub: "Chỉ ADMIN khôi phục", route: "/(tabs)/accounts", icon: "gearshape.fill", bg: COLORS[4], tag: "ADMIN", value: "Phân quyền", valueSub: "SALES không khôi phục" },
+        { label: "Hệ thống", sub: "Cập nhật · phiên bản", route: "/(tabs)/system", icon: "arrow.clockwise", bg: COLORS[5], tag: "BẢN", value: APP_CODE_VERSION, valueSub: "Bản đang chạy" },
       ], navFallback),
     };
   }
@@ -264,11 +261,11 @@ export function buildWindowsHero(tab: WindowsHeroTab, dataset: StoreDataset, per
     foot: `STK VietQR ${masked} · QR tĩnh · tự kiểm tiền vào`,
     quickTitle: "Cài đặt tài khoản",
     cards: padCards([
-      { label: "Chủ tiệm", sub: "Toàn quyền · vốn/lời", route: "/accounts", icon: "gearshape.fill", bg: COLORS[0], tag: "ADMIN", value: "Đang đăng nhập", valueSub: dataset.storeName || "Tiệm Máy" },
-      { label: "Nhân viên quầy", sub: "Bán nhanh · phiếu · giao dịch", route: "/accounts", icon: "cart.fill", bg: COLORS[1], tag: "SALES", value: "3 tab", valueSub: "Không xem lời" },
-      { label: "STK nhận tiền", sub: "QR tĩnh theo STK", route: "/accounts", icon: "banknote.fill", bg: COLORS[2], tag: "VietQR", value: masked, valueSub: bank?.name || "Chưa cài STK thật" },
-      { label: "Cập nhật", sub: "Kiểm tra bản mới Windows/Android", route: "/system", icon: "arrow.clockwise", bg: COLORS[3], tag: "BẢN", value: APP_CODE_VERSION, valueSub: "Bản đang chạy" },
-      { label: "Sao lưu", sub: "Xuất file · khôi phục", route: "/backup", icon: "externaldrive.fill", bg: COLORS[4], tag: ".hqbak", value: "Xuất file", valueSub: "Chỉ ADMIN" },
+      { label: "Chủ tiệm", sub: "Toàn quyền · vốn/lời", route: "/(tabs)/accounts", icon: "gearshape.fill", bg: COLORS[0], tag: "ADMIN", value: "Đang đăng nhập", valueSub: dataset.storeName || "Tiệm Máy" },
+      { label: "Nhân viên quầy", sub: "Bán nhanh · phiếu · giao dịch", route: "/(tabs)/accounts", icon: "cart.fill", bg: COLORS[1], tag: "SALES", value: "3 tab", valueSub: "Không xem lời" },
+      { label: "STK nhận tiền", sub: "QR tĩnh theo STK", route: "/(tabs)/accounts", icon: "banknote.fill", bg: COLORS[2], tag: "VietQR", value: masked, valueSub: bank?.name || "Chưa cài STK thật" },
+      { label: "Cập nhật", sub: "Kiểm tra bản mới Windows/Android", route: "/(tabs)/system", icon: "arrow.clockwise", bg: COLORS[3], tag: "BẢN", value: APP_CODE_VERSION, valueSub: "Bản đang chạy" },
+      { label: "Sao lưu", sub: "Xuất file · khôi phục", route: "/(tabs)/backup", icon: "externaldrive.fill", bg: COLORS[4], tag: ".hqbak", value: "Xuất file", valueSub: "Chỉ ADMIN" },
       { label: "Giao dịch", sub: "Đơn hàng & sổ quỹ", route: "/(tabs)/transactions", icon: "doc.text.fill", bg: COLORS[5], tag: `${dash.orderCount} đơn`, value: money(dash.cashBalance), valueSub: "Số dư quỹ hiện tại" },
     ], navFallback),
   };
@@ -292,7 +289,7 @@ export function WindowsHero({ tab }: { tab: WindowsHeroTab }) {
   const barMax = Math.max(1, ...spec.bars.map((b) => b.value));
   return (
     <View testID={`windows-hero-${tab}`} style={styles.root}>
-      <WinRise delay={0} reducedMotion={reduced} style={styles.headerRow}>
+      <View style={styles.headerRow}>
         <View testID="windows-hero-title">
           <Text style={[styles.title, compact && { fontSize: 34, lineHeight: 36 }]}>{spec.title}</Text>
           <Text style={styles.sub}>{spec.sub}</Text>
@@ -303,7 +300,7 @@ export function WindowsHero({ tab }: { tab: WindowsHeroTab }) {
               <View style={styles.kpiIcon}><IconSymbol name={k.icon} size={16} color={VITREA.muted} /></View>
               <View>
                 <View style={styles.kpiValueRow}>
-                  <WinCount value={k.raw} format={k.format} reducedMotion={reduced} style={[styles.kpiTop, compact && { fontSize: 18 }]} />
+                  <Text style={[styles.kpiTop, compact && { fontSize: 18 }]}>{k.format(k.raw)}</Text>
                   <Text style={[styles.badge, { backgroundColor: k.badgeBg, color: k.badgeColor }]}>{k.badge}</Text>
                 </View>
                 <Text style={styles.kpiLabel}>{k.label}</Text>
@@ -311,8 +308,8 @@ export function WindowsHero({ tab }: { tab: WindowsHeroTab }) {
             </View>
           ))}
         </View>
-      </WinRise>
-      <WinRise delay={40} reducedMotion={reduced} style={styles.gridMain}>
+      </View>
+      <View style={styles.gridMain}>
         <View {...({ className: "vitrea-card" } as any)} style={[styles.card, styles.chartCard]}>
           <View style={styles.cardHead}>
             <Text style={styles.cardTitle}>{spec.chartTitle}</Text>
@@ -322,7 +319,7 @@ export function WindowsHero({ tab }: { tab: WindowsHeroTab }) {
             </View>
           </View>
           <View style={styles.bigMoneyRow}>
-            <WinCount value={spec.big} format={spec.bigFormat} reducedMotion={reduced} style={styles.bigMoney} />
+            <Text style={styles.bigMoney}>{spec.bigFormat(spec.big)}</Text>
             <Text style={styles.bigMoneySub}>{spec.bigSub}</Text>
           </View>
           <View style={styles.legendRow}>
@@ -345,27 +342,27 @@ export function WindowsHero({ tab }: { tab: WindowsHeroTab }) {
             {spec.bars.map((b) => (
               <View key={b.label} style={styles.barRow}>
                 <Text numberOfLines={1} style={styles.barLabel}>{b.label}</Text>
-                <View style={styles.barTrack}><WinBar ratio={Math.min(1, b.value / barMax)} color={b.color} reducedMotion={reduced} /></View>
+                <View style={styles.barTrack}><View style={[styles.barFill, { backgroundColor: b.color, width: `${Math.min(100, (b.value / barMax) * 100)}%` }]} /></View>
                 <Text numberOfLines={1} style={styles.barValue}>{b.display}</Text>
               </View>
             ))}
           </View>
           <Text style={styles.sideFoot}>{spec.foot}</Text>
         </View>
-      </WinRise>
-      <WinRise delay={80} reducedMotion={reduced} style={[styles.card, styles.quickCard]} {...({ className: "vitrea-card" } as any)}>
+      </View>
+      <View style={[styles.card, styles.quickCard]} {...({ className: "vitrea-card" } as any)}>
         <View style={styles.cardHead}>
           <Text style={styles.cardTitle}>{spec.quickTitle}</Text>
           <Text style={{ fontSize: 12, color: VITREA.muted, marginLeft: "auto" }}>Số thật trong kỳ</Text>
         </View>
         <View style={styles.quickRow}>
           {spec.cards.map((q, qi) => (
-            <WinRise key={`${q.label}-${qi}`} card delay={90 + qi * 30} reducedMotion={reduced} style={{ flex: 1, minWidth: 168 }}>
-              <QuickCard q={q} chart={spec.chart} minHeight={compact ? 126 : 138} onPress={() => router.push(q.route as never)} />
-            </WinRise>
+            <View key={`${q.label}-${qi}`} style={{ flex: 1, minWidth: 168 }}>
+              <QuickCard q={q} chart={spec.chart} minHeight={compact ? 126 : 138} onPress={() => router.navigate(q.route as never)} />
+            </View>
           ))}
         </View>
-      </WinRise>
+      </View>
     </View>
   );
 }
@@ -412,6 +409,7 @@ const styles = StyleSheet.create({
   barRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   barLabel: { width: 86, fontSize: 12.5, color: VITREA.muted },
   barTrack: { flex: 1, height: 5, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.1)", overflow: "hidden" },
+  barFill: { height: "100%", borderRadius: 999 },
   barValue: { width: 58, textAlign: "right", fontSize: 12.5, fontWeight: "650", color: VITREA.ink, fontVariant: ["tabular-nums"] } as never,
   sideFoot: { marginTop: "auto", paddingTop: 16, fontSize: 12.5, color: VITREA.muted, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.07)" },
   quickCard: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 18 },

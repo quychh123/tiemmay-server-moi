@@ -152,8 +152,13 @@ export function GlassPressable({
         onPressOut?.(e);
       }}
       onLayout={(e: LayoutChangeEvent) => {
-        const w = e.nativeEvent.layout.width;
-        if (w > 0 && Math.abs(w - outerWidth) > 0.5) setOuterWidth(w);
+        // Sua lag 16/12: be rong inner chi can cho liquid (dien thoai).
+        // Windows rong moi hang/nut setState sau layout = rerender hang
+        // loat khi mount panel; bo qua khi khong liquid.
+        if (liquid) {
+          const w = e.nativeEvent.layout.width;
+          if (w > 0 && Math.abs(w - outerWidth) > 0.5) setOuterWidth(w);
+        }
         onLayout?.(e);
       }}
       style={outerStyle}
@@ -282,6 +287,13 @@ export function StaggerRise({
   const themeReduced = useThemeContextOptional()?.reducedMotion ?? false;
   const reduced = reducedMotion ?? themeReduced;
   const v = useRef(new Animated.Value(reduced || !enabled ? 1 : 0)).current;
+  if (!enabled) {
+    return (
+      <View testID={testID} style={style}>
+        {children}
+      </View>
+    );
+  }
   useEffect(() => {
     if (!active) return;
     if (reduced || !enabled) {

@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useState } from "react";
 import { WindowsHero } from "@/components/windows-hero";
 import { GlassPressable as Pressable, GlassSegmented, StaggerRise } from "@/components/liquid-glass";
 import { CountUp } from "@/components/dashboard-android";
-import { Animated, Easing, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Animated, Dimensions, Easing, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
@@ -155,7 +155,7 @@ function TransactionsCashButton() {
       testID="transactions-create-cash"
       onPress={() => {
         setManualCashAddRequested(true);
-        router.push("/(tabs)/cashbook");
+        router.navigate("/(tabs)/cashbook");
       }}
       style={[styles.actionBtn, isWide && styles.actionBtnWide, { backgroundColor: colors.selectedBg, borderWidth: 1, borderColor: colors.selectedBorder }]}
     >
@@ -168,6 +168,9 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
   // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
   const [staggerActive, setStaggerActive] = useState(false);
   useFocusEffect(useCallback(() => {
+    // Windows rong: stagger tat (enabled=false) — khong setState rerender
+    // ca man moi lan doi tab (sua lag 16/12). Dien thoai giu nguyen.
+    if (Platform.OS === "web" && Dimensions.get("window").width >= 700) return;
     setStaggerActive(true);
     return () => setStaggerActive(false);
   }, []));
@@ -247,7 +250,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
         <GlassSegmented
           testID="transactions-segmented"
           value="orders"
-          onChange={(key) => { if (key === "cashbook") router.push("/(tabs)/cashbook"); }}
+          onChange={(key) => { if (key === "cashbook") router.navigate("/(tabs)/cashbook"); }}
           options={[
             { key: "orders", label: `Đơn hàng (${hub?.orderCount ?? 0})`, testID: "transactions-seg-orders" },
             ...(showCashbook ? [{ key: "cashbook", label: `Sổ quỹ (${hub?.cashCount ?? 0})`, testID: "transactions-seg-cashbook" }] : []),
@@ -417,7 +420,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                   {r.debt > 0 ? (
                     <Pressable
                       testID={`transactions-collect-${r.ref}`}
-                      onPress={() => router.push("/(tabs)/orders")}
+                      onPress={() => router.navigate("/(tabs)/orders")}
                       style={[styles.collectBtn, { backgroundColor: DEMO.gold, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 }]}
                     >
                       <Text style={[styles.collectBtnText, { color: DEMO.dark }]}>+ Thu</Text>
@@ -439,7 +442,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
       <View style={styles.hubGrid}>
         <Pressable
           testID="transactions-open-orders"
-          onPress={() => router.push("/(tabs)/orders")}
+          onPress={() => router.navigate("/(tabs)/orders")}
           style={[styles.hubCard, isWide && styles.hubCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}
         >
           <View style={styles.hubTop}>
@@ -456,7 +459,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
         {showCashbook ? (
           <Pressable
             testID="transactions-open-cashbook"
-            onPress={() => router.push("/(tabs)/cashbook")}
+            onPress={() => router.navigate("/(tabs)/cashbook")}
             style={[styles.hubCard, isWide && styles.hubCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}
           >
             <Text style={[styles.hubTitle, isWide && styles.hubTitleWide, { color: colors.foreground }]}>Mở Sổ quỹ</Text>
@@ -530,7 +533,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                   {r.debt > 0 ? (
                     <Pressable
                       testID={`transactions-collect-${r.ref}`}
-                      onPress={() => router.push("/(tabs)/orders")}
+                      onPress={() => router.navigate("/(tabs)/orders")}
                       style={[styles.smallBtn, isWide && styles.smallBtnWide, { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder }]}
                     >
                       <Text style={[styles.smallBtnText, { color: isWide ? "#FFFFFF" : colors.primary }]}>Thu</Text>
@@ -553,6 +556,9 @@ export default function TransactionsScreen() {
   // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
   const [staggerActive, setStaggerActive] = useState(false);
   useFocusEffect(useCallback(() => {
+    // Windows rong: stagger tat (enabled=false) — khong setState rerender
+    // ca man moi lan doi tab (sua lag 16/12). Dien thoai giu nguyen.
+    if (Platform.OS === "web" && Dimensions.get("window").width >= 700) return;
     setStaggerActive(true);
     return () => setStaggerActive(false);
   }, []));
@@ -597,7 +603,7 @@ export default function TransactionsScreen() {
           <ErrorBoundary fallback={null}>
             <TransactionsRefreshButton />
           </ErrorBoundary>
-          <Pressable testID="transactions-create-order" onPress={() => router.push("/(tabs)/sales")} style={[styles.actionBtn, isWide && styles.actionBtnWide, { backgroundColor: isWide ? VITREA.yellow : colors.primary }]}>
+          <Pressable testID="transactions-create-order" onPress={() => router.navigate("/(tabs)/sales")} style={[styles.actionBtn, isWide && styles.actionBtnWide, { backgroundColor: isWide ? VITREA.yellow : colors.primary }]}>
             <Text style={[styles.actionBtnText, isWide && { color: VITREA.dark }]}>+ Tạo đơn</Text>
           </Pressable>
           {showCashbook ? (

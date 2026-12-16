@@ -14,7 +14,6 @@ import {
 import { ConfirmModal } from "@/components/confirm-modal";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { ScreenContainer } from "@/components/screen-container";
-import { WindowsShell } from "@/components/windows-main-tabs";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import * as Auth from "@/lib/_core/auth";
@@ -69,7 +68,7 @@ export default function AccountsScreen() {
     Auth.getLocalUserInfo().then(setMe);
   }, []);
 
-  const list = trpc.auth.listUsers.useQuery(undefined);
+  const list = trpc.auth.listUsers.useQuery(undefined, { staleTime: 5 * 60_000, refetchOnWindowFocus: false });
   const createUser = trpc.auth.createUser.useMutation();
   const changeRole = trpc.auth.changeRole.useMutation();
   const deleteUser = trpc.auth.deleteUser.useMutation();
@@ -188,7 +187,7 @@ export default function AccountsScreen() {
 
   return (
     <AdminOnlyGate>
-      <WindowsShell active="taikhoan">
+      <>
       <ScreenContainer>
         <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
           <WindowsHero tab="taikhoan" />
@@ -437,7 +436,7 @@ export default function AccountsScreen() {
           onCancel={() => setConfirmDelete(null)}
         />
       </ScreenContainer>
-      </WindowsShell>
+      </>
     </AdminOnlyGate>
   );
 }

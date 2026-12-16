@@ -132,12 +132,12 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
 
   it("shortcut + giao dịch mở đúng màn thật, quyền ADMIN giữ nguyên", () => {
     for (const route of [
-      '"/inventory"',
-      '"/customers"',
+      '"/(tabs)/inventory"',
+      '"/(tabs)/customers"',
       '"/(tabs)/sales"',
       '"/(tabs)/repairs"',
       '"/(tabs)/cashbook"',
-      '"/system"',
+      '"/(tabs)/system"',
     ]) {
       expect(ANDROID_SRC).toContain(route);
     }

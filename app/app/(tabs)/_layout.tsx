@@ -49,16 +49,35 @@ export default function TabLayout() {
   // Windows demo mới 14/12: sidebar 7 mục thay điều hướng cũ. Đơn hàng/
   // Sổ quỹ thuộc mục Giao dịch; Sửa chữa dẫn vào phiếu thật; Bán nhanh giữ
   // nguyên nội dung POS, chỉ còn sidebar để quay lại các màn Windows.
+  // Sua lag dot 2 (16/12): Khach/Sao luu/Tai khoan la panel trong (tabs)
+  // nhu demo HTML (panel active, khong remount). Truoc day moi lan bam la
+  // router.push 1 instance moi + shell moi, man cu van mount duoi stack:
+  // do that DOM 5.961 -> 55.163, shell 1 -> 22 sau 3 vong 7 tab, longtask
+  // toi 3,3s (CPU throttle 4x) — dung lag may that du dot 1 da bo blur.
   const shellActive: WindowsShellActive =
     pathname.includes("transactions") || pathname.includes("orders") || pathname.includes("cashbook")
       ? "giaodich"
       : pathname.includes("inventory")
         ? "kho"
-        : pathname.includes("repairs")
-          ? "suachua"
-          : pathname.includes("sales")
-            ? null
-            : "dashboard";
+        : pathname.includes("customers")
+          ? "khach"
+          : pathname.includes("repairs")
+            ? "suachua"
+            : pathname.includes("backup")
+              ? "saoluu"
+              : pathname.includes("accounts")
+                ? "taikhoan"
+                : pathname.includes("sales") ||
+                    pathname.includes("settings") ||
+                    pathname.includes("system")
+                  ? null
+                  : "dashboard";
+  // Panel Khach/Sao luu/Tai khoan tren dien thoai truoc day la man stack:
+  // khong thanh nav duoi, Sao luu/Tai khoan khong header/ky Android.
+  // Giu nguyen hinh Android sau khi dua vao (tabs).
+  const panelNoChrome =
+    pathname.includes("backup") || pathname.includes("accounts") || pathname.includes("settings");
+  const panelRoute = panelNoChrome || pathname.includes("customers") || pathname.includes("system");
   const hideAdminTab = roleLoaded && !isAdmin;
   const windowsAdmin = Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin;
   // SALES màn rộng (checker 15/12): bar đáy full-width + khối vàng active
@@ -71,7 +90,7 @@ export default function TabLayout() {
   // nổi lens vàng MỌI tab điện thoại; Windows rộng giữ sidebar Coban.
   const liquid = isPhone && !windowsAdmin;
   const navSide = width <= 380 ? 10 : 14;
-  const tabBarStyle = windowsAdmin
+  const tabBarStyle = windowsAdmin || panelRoute
     ? { ...baseTabBarStyle, display: "none" as const }
     : windowsSales
       ? {
@@ -165,12 +184,17 @@ export default function TabLayout() {
   }, [navIndex, windowsAdmin, reducedMotion]);
 
   return (
-      <WindowsShell active={shellActive} showPeriod={!pathname.includes("sales")}>
+      <WindowsShell
+        active={shellActive}
+        showPeriod={
+          !pathname.includes("sales") && !pathname.includes("settings") && !pathname.includes("system")
+        }
+      >
       <View style={{ flex: 1, minHeight: 0, backgroundColor: liquid ? "transparent" : undefined }}>
-      <AndroidHeader />
+      {panelNoChrome ? null : <AndroidHeader />}
       {/* Bán nhanh/POS không dùng kỳ dữ liệu: ẩn thẻ kỳ ở màn hẹp để catalog
           có thêm chiều cao như demo; state kỳ vẫn giữ trong store cho các màn khác. */}
-      {pathname.includes("sales") ? null : <AndroidPeriodBar />}
+      {pathname.includes("sales") || panelNoChrome ? null : <AndroidPeriodBar />}
       {liquid ? <ScrollEdgeFade edge="top" /> : null}
       <Animated.View
         testID="screen-enter"
@@ -183,6 +207,10 @@ export default function TabLayout() {
         }}
       >
       <Tabs
+        // Panel phu (He thong -> Sao luu/Tai khoan/Doi chieu, Khach...) back
+        // ve panel truoc nhu stack cu; mac dinh firstRoute nhay thang
+        // Dashboard bo qua He thong (do that probe Android 390 dot 2b).
+        backBehavior="history"
         screenOptions={{
         tabBarActiveTintColor: liquid || windowsSales ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
@@ -197,6 +225,9 @@ export default function TabLayout() {
         // Chunk các tab nhỏ (sales 26KB / orders 23KB / repairs 60KB) nên
         // nạp sẵn ở lúc đăng nhập là rẻ hơn lóe trắng mỗi lần đổi tab.
         lazy: false,
+        freezeOnBlur: true,
+        // Panel an dong bang render (react-native-screens): dataset/ky doi
+        // khong rerender ca 10 panel cung luc, quay lai tab moi cap nhat.
         tabBarButton: HapticTab,
         tabBarLabelStyle: {
           fontSize: liquid ? 10 : windowsSales ? 10.5 : 11,
@@ -262,7 +293,7 @@ export default function TabLayout() {
           // DÙNG tabBarButton thay vì href:null: href:null khiến expo-router
           // đánh dấu route hidden, router.push tới tab ẩn bị bật về "/" trên
           // web (probe 12/12: /orders hiện rồi bật về / ngay, cả dạng
-          // "/(tabs)/orders" lẫn "/orders"). tabBarButton () => null chỉ ẩn
+          // "/(tabs)/orders" lẫn "/(tabs)/orders"). tabBarButton () => null chỉ ẩn
           // nút, route vẫn là tab thường nên push đi đúng.
           // NHƯNG tabBarButton null chỉ gỡ nút, wrapper flex:1 của route vẫn
           // còn -> 2 tab ẩn chiếm 2/6 chiều rộng (probe 12/12: 4 tab chỉ
@@ -272,6 +303,60 @@ export default function TabLayout() {
           tabBarItemStyle: { display: "none" },
           title: "Đơn hàng",
           tabBarIcon: ({ color }) => <IconSymbol size={21} name="doc.text.fill" color={color} />,
+        }}
+      />
+      {/* Panel Windows 16/12: an khoi tab bar nhu orders/cashbook, lazy
+          mount lan dau bam roi giu nguyen (panel active nhu demo, khong
+          remount moi lan chuyen tab). Quyen: accounts AdminOnlyGate trong
+          man, backup tu an khoi ADMIN theo isAdmin nhu cu. */}
+      <Tabs.Screen
+        name="customers"
+        options={{
+          tabBarButton: () => null,
+          tabBarItemStyle: { display: "none" },
+          lazy: true,
+          title: "Khách & Công nợ",
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="person.2.fill" color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="backup"
+        options={{
+          tabBarButton: () => null,
+          tabBarItemStyle: { display: "none" },
+          lazy: true,
+          title: "Sao lưu",
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="externaldrive.fill" color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="accounts"
+        options={{
+          tabBarButton: () => null,
+          tabBarItemStyle: { display: "none" },
+          lazy: true,
+          title: "Tài khoản",
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="gearshape.fill" color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          tabBarButton: () => null,
+          tabBarItemStyle: { display: "none" },
+          lazy: true,
+          title: "Đối chiếu số liệu",
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="gearshape.fill" color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="system"
+        options={{
+          tabBarButton: () => null,
+          tabBarItemStyle: { display: "none" },
+          lazy: true,
+          title: "Hệ thống",
+          tabBarIcon: ({ color }) => <IconSymbol size={21} name="gearshape.fill" color={color} />,
         }}
       />
       <Tabs.Screen
@@ -288,7 +373,7 @@ export default function TabLayout() {
       />
     </Tabs>
       </Animated.View>
-      {liquid ? (
+      {liquid && !panelRoute ? (
         <>
           <Animated.View
             pointerEvents="none"

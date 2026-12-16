@@ -115,7 +115,7 @@ describe("update-3tab-win-1412 — 2 lỗi Nặng + nhập thêm", () => {
 describe("update-3tab-win-1412 — khóa UI (trigger SKU / thu nợ / chip Hoàn tiền)", () => {
   const inventory = readFileSync(new URL("../app/(tabs)/inventory.tsx", import.meta.url), "utf8");
   const sales = readFileSync(new URL("../app/(tabs)/sales.tsx", import.meta.url), "utf8");
-  const customers = readFileSync(new URL("../app/customers.tsx", import.meta.url), "utf8");
+  const customers = readFileSync(new URL("../app/(tabs)/customers.tsx", import.meta.url), "utf8");
   const cashbook = readFileSync(new URL("../app/(tabs)/cashbook.tsx", import.meta.url), "utf8");
 
   it("SKU: focus ô SKU tự điền (nhập mới) + nút Tự điền lại SKU + nhập thêm khóa SKU", () => {

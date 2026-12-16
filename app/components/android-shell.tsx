@@ -59,7 +59,7 @@ export function AndroidHeader() {
         testID="android-chip-he-thong"
         accessibilityRole="button"
         accessibilityLabel="Hệ thống"
-        onPress={() => router.push("/system")}
+        onPress={() => router.navigate("/(tabs)/system")}
         style={[styles.brand, { gap: tiny ? 7 : 10 }]}
       >
         <View
@@ -91,7 +91,7 @@ export function AndroidHeader() {
             testID="android-chip-khach-no"
             accessibilityRole="button"
             accessibilityLabel="Khách nợ"
-            onPress={() => router.push("/customers")}
+            onPress={() => router.navigate("/(tabs)/customers")}
             style={({ pressed }) => [
               styles.chip,
               { height: 40, paddingHorizontal: tiny ? 7 : 10, opacity: pressed ? 0.7 : 1 },

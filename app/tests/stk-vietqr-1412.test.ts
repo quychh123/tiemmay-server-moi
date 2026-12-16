@@ -79,7 +79,7 @@ describe("STK 14/12 — nhận diện seed + chặn QR số mẫu", () => {
     expect(modal).toContain("{bankConfigured ? (");
     const sales = readFileSync(path.join(__dirname, "../app/(tabs)/sales.tsx"), "utf8");
     expect(sales).toContain("isConfiguredStoreBank(dataset?.bank) || isAdmin");
-    const accounts = readFileSync(path.join(__dirname, "../app/accounts.tsx"), "utf8");
+    const accounts = readFileSync(path.join(__dirname, "../app/(tabs)/accounts.tsx"), "utf8");
     expect(accounts).toContain("STK nhận chuyển khoản (VietQR)");
     expect(accounts).toContain("maskAccount(bank.account)");
     expect(accounts).toContain("trpc.tiemmay.updateBank.useMutation()");

@@ -30,24 +30,10 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(DEMO_MOTION.navPressScale).toBe(0.93);
   });
 
-  it("nhịp Windows sau sửa lag 16/12: lens .55s như demo, enter/rise ngắn, count/chart intro đầu", () => {
+  it("Windows mot he duy nhat (dot 2): chi lens .55s + hover, xoa enter/rise/count/chart/bar cu", () => {
     expect(WIN_MOTION.lensMs).toBe(550);
     expect(WIN_MOTION.easeLens).toEqual([0.22, 1.25, 0.32, 1]);
-    // Video lag 0952: enter .58s opacity0/blur7 + leave chờ 240ms nối
-    // tiếp rise/count làm tối/ghost 1,5-2,6s. Nhịp mới nội dung hiện
-    // ngay, chỉ trượt 28px/300ms cùng lúc lens.
-    expect(WIN_MOTION.enterMs).toBe(300);
-    expect(WIN_MOTION.enterShiftPx).toBe(28);
-    expect(WIN_MOTION.enterScaleFrom).toBe(0.995);
-    expect(WIN_MOTION.riseMs).toBe(340);
-    expect(WIN_MOTION.cardMs).toBe(340);
-    expect(WIN_MOTION.cardDelayMs).toBe(90);
-    expect(WIN_MOTION.cardStepMs).toBe(30);
-    expect(WIN_MOTION.countMs).toBe(780);
-    expect(WIN_MOTION.chartMs).toBe(1050);
-    expect(WIN_MOTION.chartDelayMs).toBe(120);
-    expect(WIN_MOTION.chartFillDelayMs).toBe(450);
-    expect(WIN_MOTION.barMs).toBe(450);
+    expect(Object.keys(WIN_MOTION).sort()).toEqual(["easeLens", "hoverLiftPx", "hoverMs", "lensMs"]);
   });
 
   it("hướng chuyển tab: sang phải +1, quay trái -1", () => {
@@ -66,11 +52,12 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(s).toContain("reducedMotion");
   });
 
-  it("Windows shell lens/rail/enter đúng Vitrea, không spring/240ms cũ", () => {
+  it("Windows shell chi lens transform + panel active, khong enter/leave/blur cu", () => {
     const s = read("components/windows-main-tabs.tsx");
     expect(s).toContain("WIN_MOTION.lensMs");
-    expect(s).toContain("WIN_MOTION.enterMs");
-    expect(s).toContain("direction * WIN_MOTION.enterShiftPx");
+    expect(s).toContain("router.navigate(route as never);");
+    expect(s).not.toContain("router.push(route as never);");
+    expect(s).not.toContain("backdropFilter");
     expect(s).not.toContain("duration: 240");
     expect(s).not.toContain("Animated.spring(lensX");
     expect(s).not.toContain("Animated.spring(railY");
@@ -95,11 +82,12 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     const g = read("components/liquid-glass.tsx");
     expect(g).toContain("duration: DEMO_MOTION.staggerMs");
     expect(g).toContain("delay: index * DEMO_MOTION.staggerStepMs");
+    // Đợt 2 16/12: Windows xóa count/bar/chart/rise animate (một hệ
+    // lens + panel), Android giữ nguyên ở trên.
     const w = read("components/dashboard-web.tsx");
-    expect(w).toContain("duration: WIN_MOTION.countMs");
-    expect(w).toContain("duration: WIN_MOTION.barMs, delay: WIN_MOTION.barDelayMs");
-    expect(w).toContain("duration: WIN_MOTION.chartFillMs, delay: WIN_MOTION.chartFillDelayMs");
-    expect(w).toContain("WIN_MOTION.cardDelayMs + qi * WIN_MOTION.cardStepMs");
+    expect(w).not.toContain("WIN_MOTION.countMs");
+    expect(w).not.toContain("WinRise");
+    expect(w).not.toContain("WinCount");
   });
 
   it("cart pill không remount theo số món, sheet giỏ không slide+materialize chồng", () => {
@@ -147,9 +135,12 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     const w = read("components/dashboard-web.tsx");
     expect(w).toContain("hovered");
     expect(w).toContain("translateY: WIN_MOTION.hoverLiftPx");
-    expect(w).toContain("radial-gradient(420px 180px at");
-    expect(w).toContain("onPointerMove");
-    expect(w).toContain("dashboard-quick-specular-");
+    // Specular dùng CSS .vitrea-card chung của shell (theo --mx/--my),
+    // không setState theo chuột trong từng thẻ nữa (đợt 2).
+    expect(w).toContain('className: "vitrea-card"');
+    expect(w).not.toContain("onPointerMove");
+    const shell = read("components/windows-main-tabs.tsx");
+    expect(shell).toContain("radial-gradient(420px 180px");
   });
 
   it("toast trượt -12px .35s + opacity, reduced-motion tắt", () => {
@@ -167,7 +158,8 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(s).toContain('Platform.OS === "web"');
     expect(s).not.toContain("enterBlur");
     expect(s).not.toContain("leaveWaitMs");
-    expect(s).toContain("opacity: 1,");
+    expect(s).not.toContain("backdropFilter");
+    expect(s).toContain('testID="windows-screen-enter"');
   });
 
   it("liquid-glass/use-colors không kéo theme-provider/nativewind (8 file test vỡ nạp)", () => {

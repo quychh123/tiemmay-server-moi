@@ -159,11 +159,6 @@ export default function RootLayout() {
               <NavigationThemeProvider value={navTheme}>
               <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: liquidNav ? "#2F3742" : "transparent" } }}>
               <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="system" />
-              <Stack.Screen name="customers" />
-              <Stack.Screen name="backup" />
-              <Stack.Screen name="settings" />
-              <Stack.Screen name="accounts" />
               <Stack.Screen name="oauth/callback" />
               </Stack>
               </NavigationThemeProvider>

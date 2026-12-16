@@ -11,7 +11,6 @@ import {
 import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
-import { WindowsShell } from "@/components/windows-main-tabs";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useIsPhoneFrame } from "@/components/phone-frame";
@@ -51,7 +50,6 @@ export default function SettingsScreen() {
   // Đối chiếu chứa lời ròng/số dư nên chỉ ADMIN. (08/12, đợt tổng thể Dashboard + quyền SALES).
   return (
     <AdminOnlyGate>
-    <WindowsShell active={null} showPeriod={false}>
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
@@ -117,7 +115,6 @@ export default function SettingsScreen() {
         ) : null}
       </ScrollView>
     </ScreenContainer>
-    </WindowsShell>
     </AdminOnlyGate>
   );
 }
