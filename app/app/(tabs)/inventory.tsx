@@ -792,7 +792,7 @@ export default function InventoryScreen() {
         )}
       </ScrollView>
 
-      <Modal visible={editorOpen} transparent animationType="fade" onRequestClose={() => setEditorOpen(false)}>
+      <Modal visible={editorOpen} transparent animationType="none" onRequestClose={() => setEditorOpen(false)}>
         <View style={[styles.modalBackdrop, phoneUi && styles.modalBackdrop50]}>
           <ScrollView contentContainerStyle={styles.modalScroll}>
             <View

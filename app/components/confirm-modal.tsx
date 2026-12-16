@@ -35,7 +35,7 @@ export function ConfirmModal({
   const isPhone = useIsPhoneFrame();
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onCancel}>
       <View style={[styles.backdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
         <GlassMaterialize style={[styles.card, { backgroundColor: isPhone ? "rgba(255,255,255,0.96)" : colors.modalSurface, borderColor: isPhone ? "rgba(100,116,139,0.22)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
           {isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.35)", alignSelf: "center" }} /> : null}

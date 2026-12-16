@@ -1974,7 +1974,7 @@ export default function SalesScreen() {
     <Modal
       visible={!isWide && cartSheetOpen}
       transparent
-      animationType="fade"
+      animationType="none"
       onRequestClose={() => setCartSheetOpen(false)}
     >
       <KeyboardAvoidingView
@@ -2080,7 +2080,7 @@ export default function SalesScreen() {
     <Modal
       visible={!isWide && serviceOpen}
       transparent
-      animationType="fade"
+      animationType="none"
       onRequestClose={() => setServiceOpen(false)}
     >
       <KeyboardAvoidingView
@@ -2169,7 +2169,7 @@ export default function SalesScreen() {
 
       {/* Đợt v2.0 (Bán nhanh): modal hoàn tất sau checkout — mã đơn + tiền
           thối (nếu có) + đường đi tiếp. */}
-      <Modal visible={doneOrder !== null} transparent animationType="fade" onRequestClose={() => setDoneOrder(null)}>
+      <Modal visible={doneOrder !== null} transparent animationType="none" onRequestClose={() => setDoneOrder(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Đã tạo đơn {doneOrder?.ref}</Text>
@@ -2206,7 +2206,7 @@ export default function SalesScreen() {
 
       {/* Modal sửa giá món "Chưa có giá" (luật cũ M-8): chỉ đổi giá bán
           khách; server lược mọi trường khác với SALES. */}
-      <Modal visible={Boolean(priceEditTarget)} transparent animationType="fade" onRequestClose={() => setPriceEditTarget(null)}>
+      <Modal visible={Boolean(priceEditTarget)} transparent animationType="none" onRequestClose={() => setPriceEditTarget(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Sửa giá · {priceEditTarget?.name}</Text>

@@ -18,10 +18,10 @@ export const DEMO_MOTION = {
   easeIcon: [0.22, 1, 0.36, 1] as const,
   /** CSS `ease` của demo (chart draw / area fade / ticket bar). */
   easeCss: [0.25, 0.1, 0.25, 1] as const,
-  screenMs: 260,
-  screenOpacityMs: 180,
+  // Demo trang 16/12: .panel.active opacity:1 ngay, transition CHI
+  // transform .18s tu 14px. Khong fade opacity (ghost trang tren nen su).
+  screenMs: 180,
   screenShiftPx: 14,
-  screenScaleFrom: 1,
   navLensMs: 320,
   segLensMs: 320,
   staggerMs: 340,

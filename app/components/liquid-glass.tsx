@@ -225,9 +225,8 @@ export function GlassMaterialize({
   const progress = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
   useEffect(() => {
     if (reducedMotion) { progress.setValue(1); return; }
-    // Demo sheet: .5s cubic-bezier(.22,1.15,.36,1), opacity .6->1,
-    // scale .98->1, trượt lên (cartbar 18px; sheet đầy đủ 105% không
-    // áp cho modal giữa màn/cart pill để không bay khỏi khung).
+    // Demo trang sheet: chi truot transform .28s, hien ngay. Fade
+    // trang cu lam sheet/modal nhin nhu mang trang ghost — da xoa.
     const anim = Animated.timing(progress, {
       toValue: 1,
       duration: DEMO_MOTION.sheetMs,
@@ -243,11 +242,7 @@ export function GlassMaterialize({
       style={[
         style,
         {
-          opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }),
           transform: [
-            {
-              scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1] }),
-            },
             {
               translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [DEMO_MOTION.cartShiftPx, 0] }),
             },
@@ -261,14 +256,15 @@ export function GlassMaterialize({
 }
 
 /**
- * Stagger rise demo Android 5.0 (.screen.active .stagger): rise .58s
- * delay i*55ms, translateY 16 scale .985 opacity 0->1. Màn truyền
+ * Rise demo trang (.panel.active .rise): .34s delay min(i,2)*22ms,
+ * CHI translateY 8px, hien ngay tu frame dau (fade cu = ghost trang).
+ * Màn truyền
  * active theo focus (tab lazy:false mount ẩn từ đầu, mount-only sẽ
  * chạy xong trước khi anh nhìn thấy; liquid-glass không import
  * expo-router vì kéo expo-modules-core vỡ vitest). Một implementation
  * cho Tổng quan + Bán nhanh/Sửa chữa/Giao dịch/Kho; enabled=false
  * (Windows rộng) chỉ giữ wrapper layout, không animate.
- * Transform/opacity không chiếm chỗ Yoga nên không phá layout.
+ * Transform không chiếm chỗ Yoga nên không phá layout.
  */
 export function StaggerRise({
   index,
@@ -320,10 +316,8 @@ export function StaggerRise({
       style={[
         style,
         {
-          opacity: v,
           transform: [
             { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
-            { scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1] }) },
           ],
         },
       ]}

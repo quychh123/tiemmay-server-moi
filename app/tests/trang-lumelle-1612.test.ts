@@ -11,7 +11,7 @@ describe("Trang cao cap Android + Lumelle Windows 16/12", () => {
     for (const x of ['foreground: "#172033"', 'primary: "#3157d5"', 'surface: solid ? "rgba(255,255,255,0.90)" : "rgba(255,255,255,0.62)"', 'modalSurface: "rgba(255,255,255,0.96)"', "#f7f9fc"]) expect(s).toContain(x);
   });
   it("motion lens .32 panel .26 ease (.22,1,.36,1) ca 2 nen tang", () => {
-    expect(DEMO_MOTION.navLensMs).toBe(320); expect(DEMO_MOTION.screenMs).toBe(260);
+    expect(DEMO_MOTION.navLensMs).toBe(320); expect(DEMO_MOTION.screenMs).toBe(180);
     expect(WIN_MOTION.lensMs).toBe(320); expect(WIN_MOTION.easeLens).toEqual([0.22, 1, 0.36, 1]);
   });
   it("Windows sidebar Lumelle 11 muc 3 nhom, xoa top pill + rail Vitrea", () => {

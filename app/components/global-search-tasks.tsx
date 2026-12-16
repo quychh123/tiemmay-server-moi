@@ -78,7 +78,7 @@ export function GlobalSearchTasks({ compact = false, hideSearchButton = false }:
         <AndroidNavIcon name="bell" size={compact ? 19 : 16} color={compact ? "#172033" : colors.foreground} />
         {tasks.length > 0 ? <View testID="tasks-badge-dot" accessibilityLabel={`${tasks.length} việc cần làm`} style={styles.badgeDot} /> : null}
       </Pressable>
-      <Modal visible={mode !== null} transparent animationType="fade" onRequestClose={() => setMode(null)}>
+      <Modal visible={mode !== null} transparent animationType="none" onRequestClose={() => setMode(null)}>
         <View style={styles.backdrop}>
           <GlassMaterialize testID={mode === "tasks" ? "tasks-sheet" : "global-search-sheet"}
             style={[styles.sheet, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>

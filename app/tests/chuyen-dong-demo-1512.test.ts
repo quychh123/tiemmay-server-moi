@@ -8,10 +8,8 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", () => {
   it("chuẩn demo Android: screen/lens/seg/stagger/count/chart/cart/sheet", () => {
-    expect(DEMO_MOTION.screenMs).toBe(260);
-    expect(DEMO_MOTION.screenOpacityMs).toBe(180);
+    expect(DEMO_MOTION.screenMs).toBe(180);
     expect(DEMO_MOTION.screenShiftPx).toBe(14);
-    expect(DEMO_MOTION.screenScaleFrom).toBe(1);
     expect(DEMO_MOTION.easeOut).toEqual([0.22, 1, 0.36, 1]);
     expect(DEMO_MOTION.navLensMs).toBe(320);
     expect(DEMO_MOTION.easeLens).toEqual([0.22, 1, 0.36, 1]);
@@ -67,8 +65,8 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     const s = read("components/liquid-glass.tsx");
     expect(s).toContain("duration: DEMO_MOTION.segLensMs");
     expect(s).toContain("duration: DEMO_MOTION.sheetMs");
-    expect(s).toContain("outputRange: [0.6, 1]");
-    expect(s).toContain("outputRange: [0.98, 1]");
+    expect(s).not.toContain("outputRange: [0.6, 1]"); // fix ghost trang 16/12
+    expect(s).not.toContain("outputRange: [0.98, 1]");
     expect(s).not.toContain("speed: 30");
     expect(s).not.toContain("speed: 24,\n      bounciness: 4");
   });

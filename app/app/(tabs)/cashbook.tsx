@@ -716,7 +716,7 @@ export default function CashbookScreen() {
       </ScrollView>
 
       {/* Modal Ghi thu/chi tay */}
-      <Modal visible={addOpen} transparent animationType="fade" onRequestClose={() => setAddOpen(false)}>
+      <Modal visible={addOpen} transparent animationType="none" onRequestClose={() => setAddOpen(false)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Ghi phiếu thu / chi thủ công</Text>
@@ -847,7 +847,7 @@ export default function CashbookScreen() {
       />
 
       {/* Modal Chi tiết giao dịch (đợt v2.0, Giai đoạn 4): bấm 1 dòng sổ quỹ để xem + chép mã dòng. */}
-      <Modal visible={txDetail !== null} transparent animationType="fade" onRequestClose={() => setTxDetail(null)}>
+      <Modal visible={txDetail !== null} transparent animationType="none" onRequestClose={() => setTxDetail(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Chi tiết giao dịch</Text>
@@ -927,7 +927,7 @@ export default function CashbookScreen() {
       <Modal
         visible={reconcileOpen && summary !== null}
         transparent
-        animationType="fade"
+        animationType="none"
         onRequestClose={() => setReconcileOpen(false)}
       >
         <View style={styles.modalBackdrop}>

@@ -156,12 +156,12 @@ export default function TabLayout() {
     anim.start();
     return () => anim.stop();
   }, [navIndex, navLensWidth, navLensX, reducedMotion]);
-  // Chuyển tab theo hướng như demo go(): màn mới vào từ ±26px
-  // scale .992, opacity .38s + transform .46s cubic-bezier(.22,1,.36,1).
-  // Chỉ bọc Tabs (header/kỳ/nav đứng yên như demo); Windows rộng đã có
-  // enter riêng trong WindowsShell nên không chạy chồng ở đây.
+  // Chuyển tab theo demo trang go(): panel active hiện NGAY (opacity 1),
+  // chỉ trượt transform .18s từ ±14px. Fade opacity cũ (0->1) chồng
+  // stagger fade trên nền sứ trắng = mảng trắng/chữ màn cũ ghost trong
+  // video 1547 — đã xóa hẳn, không để hai hệ chồng lớp. Chỉ bọc Tabs
+  // (header/kỳ/nav đứng yên như demo); Windows rộng không chạy ở đây.
   const screenEnter = useRef(new Animated.Value(1)).current;
-  const screenOpacity = useRef(new Animated.Value(1)).current;
   const prevNavIndex = useRef(navIndex);
   const enterDir = useRef<1 | -1>(1);
   // Hướng phải chốt ngay trong render khi navIndex đổi: effect chạy sau
@@ -175,13 +175,10 @@ export default function TabLayout() {
     const changed = prevNavIndex.current !== navIndex;
     prevNavIndex.current = navIndex;
     if (!changed || windowsAdmin || reducedMotion) {
-      screenEnter.setValue(1); screenOpacity.setValue(1); return;
+      screenEnter.setValue(1); return;
     }
-    screenEnter.setValue(0); screenOpacity.setValue(0);
-    const a = Animated.parallel([
-      Animated.timing(screenEnter, { toValue: 1, duration: DEMO_MOTION.screenMs, easing: Easing.bezier(...DEMO_MOTION.easeOut), useNativeDriver: true }),
-      Animated.timing(screenOpacity, { toValue: 1, duration: DEMO_MOTION.screenOpacityMs, easing: Easing.bezier(...DEMO_MOTION.easeCss), useNativeDriver: true }),
-    ]);
+    screenEnter.setValue(0);
+    const a = Animated.timing(screenEnter, { toValue: 1, duration: DEMO_MOTION.screenMs, easing: Easing.bezier(...DEMO_MOTION.easeOut), useNativeDriver: true });
     a.start();
     return () => a.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -249,10 +246,9 @@ export default function TabLayout() {
       <Animated.View
         testID="screen-enter"
         style={{
-          flex: 1, minHeight: 0, opacity: screenOpacity,
+          flex: 1, minHeight: 0,
           transform: [
             { translateX: screenEnter.interpolate({ inputRange: [0, 1], outputRange: [enterDir.current * DEMO_MOTION.screenShiftPx, 0] }) },
-            { scale: screenEnter.interpolate({ inputRange: [0, 1], outputRange: [DEMO_MOTION.screenScaleFrom, 1] }) },
           ],
         }}
       >
