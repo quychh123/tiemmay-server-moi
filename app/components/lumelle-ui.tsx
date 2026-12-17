@@ -82,7 +82,9 @@ export function LumelleKpis({ items }: { items: LumelleKpiItem[] }) {
       {items.map((k) => (
         <View
           key={k.label}
-          style={[lumelleCard(colors), { flexGrow: 1, flexBasis: 220, minWidth: 200, padding: 20 }]}
+          // 5 the (So quy them Hoan 17/12): basis 220 lam the cuoi
+          // rot hang full-width; co basis de 5 the can 1 hang 1440.
+          style={[lumelleCard(colors), { flexGrow: 1, flexBasis: items.length >= 5 ? 180 : 220, minWidth: items.length >= 5 ? 170 : 200, padding: items.length >= 5 ? 14 : 20 }]}
         >
           <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700", letterSpacing: 0.4 }}>
             {k.label}
@@ -94,8 +96,8 @@ export function LumelleKpis({ items }: { items: LumelleKpiItem[] }) {
             minimumFontScale={0.62}
             style={{
               color: colors.foreground,
-              fontSize: 30,
-              lineHeight: 36,
+              fontSize: items.length >= 5 ? 24 : 30,
+              lineHeight: items.length >= 5 ? 30 : 36,
               fontWeight: "800",
               letterSpacing: -0.8,
               marginTop: 9,

@@ -423,7 +423,7 @@ export function DashboardAndroid({
                     <Text style={styles.cardTitle} numberOfLines={1}>
                       {chartIsYear ? "Thu 7 tháng gần nhất" : "Thu 7 ngày gần nhất"}
                     </Text>
-                    <Text style={styles.cardSub}>{chartIsYear ? "Doanh thu thực hiện theo tháng" : "Doanh thu thực hiện theo ngày"}</Text>
+                    <Text style={styles.cardSub}>{chartIsYear ? "Thu gộp theo tháng gốc · chưa trừ hoàn" : "Thu gộp theo ngày gốc · chưa trừ hoàn"}</Text>
                   </View>
                   <Text style={styles.chartBadge} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                     {formatVnd(chartTotal)}

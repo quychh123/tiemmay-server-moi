@@ -62,20 +62,33 @@ export function GlassPressable({
   ...props
 }: PressableProps & { glassVariant?: GlassVariant }) {
   const colors = useColors();
+  const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
   const liquid = colors.background === "transparent";
+  // Windows (web rong, khong liquid): demo Lumelle nav/button active
+  // scale(.98); truoc day press scale chi chay o liquid nen Windows
+  // bat chuyen dong van dung yen. Giam chuyen dong thi tat.
+  const pressAnim = liquid || (RN as any).Platform?.OS === "web";
   // Demo trang cao cap: phone foreground muc #172033; Windows rong
   // foreground trang Vitrea -> prominent/shadow giu nguyen ben wide.
   const phoneWhite = colors.foreground === "#172033";
   const scale = useRef(new Animated.Value(1)).current;
   const shine = useRef(new Animated.Value(0)).current;
   const [showShine, setShowShine] = useState(false);
+  // Bat Giam giua luc dang nhan: animate() bi chan nen scale/shine
+  // ket o trang thai nhan. Reset ngay khi reducedMotion bat.
+  useEffect(() => {
+    if (!reducedMotion) return;
+    scale.setValue(1);
+    shine.setValue(0);
+    setShowShine(false);
+  }, [reducedMotion, scale, shine]);
   const [outerWidth, setOuterWidth] = useState(0);
   const animate = (pressed: boolean) => {
-    if (!liquid || disabled) return;
-    if (pressed) setShowShine(true);
+    if (!pressAnim || disabled || reducedMotion) return;
+    if (pressed && liquid) setShowShine(true);
     Animated.parallel([
       Animated.timing(scale, {
-        toValue: pressed ? 0.965 : 1,
+        toValue: pressed ? (liquid ? 0.965 : 0.98) : 1,
         duration: pressed ? DEMO_MOTION.pressMs : 220,
         easing: pressed
           ? (RN as any).Easing?.bezier(...DEMO_MOTION.easeOut)
@@ -201,7 +214,7 @@ export function GlassPressable({
               justifyContent: flat.justifyContent,
               gap: flat.gap,
               flexWrap: flat.flexWrap,
-              transform: liquid ? [{ scale }] : undefined,
+              transform: pressAnim ? [{ scale }] : undefined,
             }}
           >
             {typeof children === "function" ? children(state) : children}
@@ -294,6 +307,7 @@ export function StaggerRise({
   active = true,
   style,
   testID,
+  motion,
   children,
 }: {
   index: number;
@@ -302,10 +316,17 @@ export function StaggerRise({
   active?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /** Thong so rise rieng (Windows Lumelle .42s/45ms/12px); mac dinh demo Android. */
+  motion?: { ms: number; stepMs: number; shiftPx: number };
   children: React.ReactNode;
 }) {
   const themeReduced = useThemeContextOptional()?.reducedMotion ?? false;
   const reduced = reducedMotion ?? themeReduced;
+  // V-1 17/12: deps theo so nguyen thuy, khong theo object motion —
+  // caller truyen object literal moi render thi effect chay lai,
+  // the rise lai moi re-render (resize/dong bo/doi ky deu giat).
+  const motionMs = motion?.ms;
+  const motionStepMs = motion?.stepMs;
   const v = useRef(new Animated.Value(reduced || !enabled ? 1 : 0)).current;
   if (!enabled) {
     return (
@@ -323,14 +344,14 @@ export function StaggerRise({
     v.setValue(0);
     const anim = Animated.timing(v, {
       toValue: 1,
-      duration: DEMO_MOTION.staggerMs,
-      delay: Math.min(index, 2) * DEMO_MOTION.staggerStepMs,
+      duration: motionMs ?? DEMO_MOTION.staggerMs,
+      delay: motionStepMs !== undefined ? index * motionStepMs : Math.min(index, 2) * DEMO_MOTION.staggerStepMs,
       easing: (RN as any).Easing?.bezier(...DEMO_MOTION.easeOut),
       useNativeDriver: true,
     });
     anim.start();
     return () => anim.stop();
-  }, [active, enabled, index, reduced, v]);
+  }, [active, enabled, index, motionMs, motionStepMs, reduced, v]);
   return (
     <Animated.View
       testID={testID}
@@ -338,7 +359,7 @@ export function StaggerRise({
         style,
         {
           transform: [
-            { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+            { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [motion?.shiftPx ?? 8, 0] }) },
           ],
         },
       ]}
@@ -384,15 +405,17 @@ export function GlassSegmented({
     options.findIndex((o) => o.key === value),
   );
   const lensX = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
   const segmentWidth = width > 0 ? (width - 6) / Math.max(options.length, 1) : 0;
   useEffect(() => {
+    if (reducedMotion) { lensX.setValue(index * segmentWidth); return; }
     Animated.timing(lensX, {
       toValue: index * segmentWidth,
       duration: DEMO_MOTION.segLensMs,
       easing: (RN as any).Easing?.bezier(...DEMO_MOTION.easeOut),
       useNativeDriver: true,
     }).start();
-  }, [index, segmentWidth, lensX]);
+  }, [index, segmentWidth, lensX, reducedMotion]);
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
   return (
     <View

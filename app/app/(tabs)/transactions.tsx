@@ -170,6 +170,16 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
     }),
     [rows],
   );
+  // V-2 17/12: so don/Tong don o hub phone la so theo ky + tim kiem +
+  // chip loc (rows da loc) — nhan phai ghi ky + pham vi ngay canh so,
+  // ca ADMIN (so don) lan SALES (Tong don). Cung cong thuc ky nhu
+  // orders.tsx periodLabel.
+  const periodLabel =
+    period.month === "all"
+      ? `Cả năm ${period.year}`
+      : period.mode === "week" && period.weekStart && period.weekEnd
+        ? `${formatDisplayDate(period.weekStart)} – ${formatDisplayDate(period.weekEnd)}`
+        : `Tháng ${period.month}/${period.year}`;
 
   const kpiCard = (label: string, value: string, color: string, testID: string) => (
     <View
@@ -254,15 +264,20 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
           </View>
         </StaggerRise>
 
-        <StaggerRise active={staggerActive} index={6} testID="stagger-transactions-6" style={styles.demoGroupTitle}>
-          <Text style={{ color: DEMO.text, fontSize: 17, fontWeight: "800" }}>Đơn hàng</Text>
-          {showCashbook && cashSummary ? (
-            <Text style={{ color: DEMO.muted, fontSize: 12 }}>{rows.length} đơn</Text>
-          ) : (
-            <Text testID="transactions-kpi-total" style={{ color: DEMO.muted, fontSize: 12 }}>
-              Tổng đơn {formatVnd(kpi.total)}
-            </Text>
-          )}
+        <StaggerRise active={staggerActive} index={6} testID="stagger-transactions-6" style={[styles.demoGroupTitle, { flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start", gap: 2 }]}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <Text style={{ color: DEMO.text, fontSize: 17, fontWeight: "800" }}>Đơn hàng</Text>
+            {showCashbook && cashSummary ? (
+              <Text testID="transactions-phone-order-count" style={{ color: DEMO.muted, fontSize: 12 }}>{rows.length} đơn</Text>
+            ) : (
+              <Text testID="transactions-kpi-total" style={{ color: DEMO.muted, fontSize: 12 }}>
+                Tổng đơn {formatVnd(kpi.total)}
+              </Text>
+            )}
+          </View>
+          <Text testID="transactions-scope-label" style={{ color: DEMO.muted, fontSize: 12 }}>
+            Theo kỳ và bộ lọc đang hiển thị · {periodLabel}
+          </Text>
         </StaggerRise>
 
         {rows.length === 0 ? (
@@ -366,17 +381,17 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
       </View>
 
       <View style={styles.kpiRow}>
-        {kpiCard("Tổng giá trị đơn", formatVnd(kpi.total), colors.foreground, "transactions-kpi-total")}
-        {kpiCard("Đã thu", formatVnd(kpi.paid), colors.success, "transactions-kpi-paid")}
-        {kpiCard("Còn nợ", formatVnd(kpi.debt), colors.error, "transactions-kpi-debt")}
+        {kpiCard("Tổng giá trị đơn (kỳ lọc)", formatVnd(kpi.total), colors.foreground, "transactions-kpi-total")}
+        {kpiCard("Đã thu (kỳ lọc)", formatVnd(kpi.paid), colors.success, "transactions-kpi-paid")}
+        {kpiCard("Còn nợ (kỳ lọc)", formatVnd(kpi.debt), colors.error, "transactions-kpi-debt")}
       </View>
 
       {showCashbook && cashSummary ? (
         <View style={styles.kpiRow}>
-          {kpiCard("Tổng thu sổ quỹ", formatVnd(cashSummary.thu), colors.success, "transactions-cash-thu")}
-          {kpiCard("Chi tiền / CK", formatVnd(cashSummary.chiCash), colors.error, "transactions-cash-chi")}
+          {kpiCard("Thu gộp sổ quỹ (kỳ lọc)", formatVnd(cashSummary.thu), colors.success, "transactions-cash-thu")}
+          {kpiCard("Chi + hoàn sổ quỹ", formatVnd(cashSummary.chiCash), colors.error, "transactions-cash-chi")}
           {kpiCard("Chi tiền lẻ", formatVnd(cashSummary.chiTienLe), colors.error, "transactions-chi-tien-le")}
-          {kpiCard("Cuối kỳ (thực két)", formatVnd(cashSummary.endBalance), colors.foreground, "transactions-cash-end")}
+          {kpiCard(cashbookMode === "collect" ? "Cuối kỳ (két thật)" : "Cuối kỳ theo ngày gốc", formatVnd(cashSummary.endBalance), colors.foreground, "transactions-cash-end")}
         </View>
       ) : null}
 

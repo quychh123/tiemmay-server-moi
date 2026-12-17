@@ -26,7 +26,7 @@ describe("fix ghost trang khi chuyen tab (16/12)", () => {
     const g = read("components/liquid-glass.tsx");
     const rise = g.slice(g.indexOf("export function StaggerRise"), g.indexOf("export type GlassSegmentOption"));
     expect(rise).not.toContain("opacity: v");
-    expect(rise).toContain("outputRange: [8, 0]");
+    expect(rise).toContain("outputRange: [motion?.shiftPx ?? 8, 0]"); // mac dinh 8 Android, Windows 12
     expect(DEMO_MOTION.staggerMs).toBe(340);
     expect(DEMO_MOTION.staggerStepMs).toBe(22);
   });

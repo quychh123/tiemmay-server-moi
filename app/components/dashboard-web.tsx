@@ -1,14 +1,14 @@
-import { useRouter } from "expo-router";
-import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { useFocusEffect, useRouter } from "expo-router";
+import { GlassPressable as Pressable, StaggerRise } from "@/components/liquid-glass";
 import React from "react";
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Animated, Easing, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 import { ToastBanner } from "@/components/period-bar";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
 import { useShowCost } from "@/lib/counter-mode";
 import { useThemeContextOptional } from "@/lib/theme-context";
-import { WIN_MOTION } from "@/lib/motion";
+import { WIN_MOTION, WIN_RISE_MOTION } from "@/lib/motion";
 import { formatVnd, weeksOfMonth, type DashboardSummary } from "@/shared/money-engine";
 import { useStore } from "@/lib/store-provider";
 
@@ -123,6 +123,32 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
   const lastRevenueIndex = chart.reduce((last, c, i) => (c.revenue > 0 ? i : last), -1);
   const chartCols = chart.slice(Math.max(0, (lastRevenueIndex >= 0 ? lastRevenueIndex + 1 : chart.length) - 12), lastRevenueIndex >= 0 ? lastRevenueIndex + 1 : chart.length);
   const chartMax = Math.max(1, ...chartCols.map((c) => c.revenue));
+  // Chuyen dong demo Lumelle (17/12): the rise .42s delay i*45ms moi lan
+  // panel active (focus), cot chart cao dan .5s. Panel dung san mount an
+  // tu dau nen phai kich hoat theo focus, khong theo mount. Giam chuyen
+  // dong (cong tac trong app) thi dung yen ngay.
+  const reducedMotion = theme?.reducedMotion ?? false;
+  const [riseActive, setRiseActive] = React.useState(false);
+  useFocusEffect(
+    React.useCallback(() => {
+      setRiseActive(true);
+      return () => setRiseActive(false);
+    }, []),
+  );
+  const chartProgress = React.useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
+  React.useEffect(() => {
+    if (!riseActive) return;
+    if (reducedMotion) { chartProgress.setValue(1); return; }
+    chartProgress.setValue(0);
+    const anim = Animated.timing(chartProgress, {
+      toValue: 1,
+      duration: WIN_MOTION.chartMs,
+      easing: Easing.bezier(...WIN_MOTION.easeLens),
+      useNativeDriver: false,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [chartProgress, reducedMotion, riseActive]);
 
   return (
     <View testID="windows-hero-dashboard" style={styles.root}>
@@ -141,19 +167,28 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
         ) : (
           <View style={{ gap: 14 }}>
             <View testID="windows-hero-kpis" style={styles.kpiGrid}>
-              {kpis.map((k) => (
-                <View key={k.testID} style={[styles.card, styles.kpiCard]}>
+              {kpis.map((k, i) => (
+                <StaggerRise key={k.testID} index={i} active={riseActive} motion={WIN_RISE_MOTION} testID={`dashboard-rise-kpi-${i}`} style={{ flexGrow: 1, flexBasis: 220, minWidth: 200 }}>
+                <View style={[styles.card, styles.kpiCard, { height: "100%" }]}>
                   <Text style={styles.kpiLabel}>{k.label}</Text>
                   <Text testID={k.testID} style={styles.kpiValue} numberOfLines={1} adjustsFontSizeToFit>{k.value}</Text>
                   {k.badge ? <Text style={[styles.badge, { backgroundColor: k.badgeBg, color: k.badgeColor, alignSelf: "flex-start" }]}>{k.badge}</Text> : null}
                 </View>
+                </StaggerRise>
               ))}
             </View>
             <View style={styles.gridMain}>
-              <View style={[styles.card, styles.chartCard]}>
+              <StaggerRise index={4} active={riseActive} motion={WIN_RISE_MOTION} testID="dashboard-rise-chart" style={{ flex: 2.15, minWidth: 460 }}>
+              <View style={[styles.card, styles.chartCard, { height: "100%" }]}>
                 <View style={styles.cardHead}>
-                  <Text style={styles.cardTitle}>Thu theo nguồn</Text>
-                  <Text testID="dashboard-realized-revenue" style={{ color: colors.muted, fontSize: 13, fontWeight: "700" }}>{money(dash?.realizedRevenue)}</Text>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.cardTitle}>Thu theo nguồn</Text>
+                    <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>Thu gộp theo nguồn · ngày gốc · chưa trừ hoàn</Text>
+                  </View>
+                  <View style={{ alignItems: "flex-end" }}>
+                    <Text testID="dashboard-chart-gross-total" style={{ color: colors.muted, fontSize: 13, fontWeight: "700" }}>{money(chartCols.reduce((s, c) => s + c.revenue, 0))}</Text>
+                    <Text testID="dashboard-realized-revenue" style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>Doanh thu thực hiện {money(dash?.realizedRevenue)}</Text>
+                  </View>
                 </View>
                 {chartCols.length === 0 ? (
                   <Text style={styles.empty}>Chưa có dữ liệu biểu đồ trong kỳ.</Text>
@@ -161,13 +196,13 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                   <View testID="dashboard-chart" style={styles.barChart}>
                     {chartCols.map((c, i) => (
                       <View key={`${c.label}-${i}`} style={styles.barCol}>
-                        <View style={[styles.barStack, { height: c.revenue > 0 ? Math.max(6, Math.round((c.revenue / chartMax) * (chartH - 30))) : 3, opacity: c.revenue > 0 ? 1 : 0.25 }]}>
+                        <Animated.View style={[styles.barStack, { height: chartProgress.interpolate({ inputRange: [0, 1], outputRange: [3, c.revenue > 0 ? Math.max(6, Math.round((c.revenue / chartMax) * (chartH - 30))) : 3] }), opacity: c.revenue > 0 ? 1 : 0.25 }]}>
                           {c.revenue > 0 ? (<>
                             <View style={{ height: `${(c.accessory / c.revenue) * 100}%`, backgroundColor: "#0D9488" }} />
                             <View style={{ height: `${(c.repair / c.revenue) * 100}%`, backgroundColor: colors.primary }} />
                             <View style={{ height: `${(c.counter / c.revenue) * 100}%`, backgroundColor: colors.accent2 }} />
                           </>) : <View style={{ height: "100%", backgroundColor: colors.muted }} />}
-                        </View>
+                        </Animated.View>
                         <Text style={styles.monthLabel} numberOfLines={1}>{c.label}</Text>
                       </View>
                     ))}
@@ -179,7 +214,9 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                   <View style={styles.legend}><View style={[styles.legendDot, { backgroundColor: "#0D9488" }]} /><Text style={styles.legendText}>Phụ kiện</Text></View>
                 </View>
               </View>
-              <View style={[styles.card, { flex: 1, minWidth: 300 }]}>
+              </StaggerRise>
+              <StaggerRise index={5} active={riseActive} motion={WIN_RISE_MOTION} testID="dashboard-rise-side" style={{ flex: 1, minWidth: 300 }}>
+              <View style={[styles.card, { flex: 1, minWidth: 300, height: "100%" }]}>
                 <Text style={styles.cardTitle}>Đang diễn ra</Text>
                 {(dash?.recentTransactions ?? []).length === 0 ? (
                   <Text style={styles.empty}>Chưa có giao dịch nào trong kỳ.</Text>
@@ -193,9 +230,11 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                   </Pressable>
                 ))}
               </View>
+              </StaggerRise>
             </View>
             <View style={styles.cols3}>
-              <View style={[styles.card, styles.colCard]}>
+              <StaggerRise index={6} active={riseActive} motion={WIN_RISE_MOTION} testID="dashboard-rise-col-6" style={{ flexGrow: 1, flexBasis: 280, minWidth: 260 }}>
+              <View style={[styles.card, styles.colCard, { height: "100%" }]}>
                 <Text style={styles.cardTitle}>Đi nhanh</Text>
                 <View style={{ gap: 10, marginTop: 12 }}>
                   {[
@@ -212,7 +251,9 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                   ))}
                 </View>
               </View>
-              <View style={[styles.card, styles.colCard]}>
+              </StaggerRise>
+              <StaggerRise index={7} active={riseActive} motion={WIN_RISE_MOTION} testID="dashboard-rise-col-7" style={{ flexGrow: 1, flexBasis: 280, minWidth: 260 }}>
+              <View style={[styles.card, styles.colCard, { height: "100%" }]}>
                 <Text style={styles.cardTitle}>Món bán chạy</Text>
                 {bestSellers.length === 0 ? <Text style={styles.empty}>Chưa có món nào bán ra.</Text> :
                   bestSellers.map((b) => (
@@ -225,7 +266,9 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                     </View>
                   ))}
               </View>
-              <View style={[styles.card, styles.colCard]}>
+              </StaggerRise>
+              <StaggerRise index={8} active={riseActive} motion={WIN_RISE_MOTION} testID="dashboard-rise-col-8" style={{ flexGrow: 1, flexBasis: 280, minWidth: 260 }}>
+              <View style={[styles.card, styles.colCard, { height: "100%" }]}>
                 <Text style={styles.cardTitle}>Số dư quỹ</Text>
                 <Text testID="dashboard-cash-balance" style={[styles.kpiValue, { marginTop: 10 }]}>{money(dash?.cashBalance)}</Text>
                 <Text style={[styles.taskSub, { marginTop: 6 }]}>Tiền tiệm thực giữ. Đầu kỳ/Cuối kỳ nằm trong Đối soát kỳ.</Text>
@@ -233,6 +276,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                   <Text style={styles.quickBtnText}>Mở đối soát kỳ</Text>
                 </Pressable>
               </View>
+              </StaggerRise>
             </View>
           </View>
         )}

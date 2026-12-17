@@ -16,7 +16,7 @@ describe("Áp Windows Vitrea (anh chốt demo 15/12)", () => {
     for (const id of ["windows-sidebar","windows-topbar","windows-nav-lens","windows-collapse","global-search-open","windows-create-order","windows-glass-density"]) expect(SHELL).toContain(id);
     // Checker 15/12: nhãn top pill đầy đủ như demo Vitrea.
     for (const label of ['label: "Tổng quan"','label: "Đơn hàng"','label: "Kho hàng"','label: "Khách & Công nợ"','label: "Sửa chữa"','label: "Sao lưu"','label: "Tài khoản"']) expect(SHELL).toContain(label);
-    expect(SHELL).toContain("prefers-reduced-motion");
+    expect(SHELL).not.toContain("prefers-reduced-motion"); // 17/12: cong tac app la chuan, he thong khong chan
     expect(SHELL).toContain('router.navigate(route as never)'); // đợt 2: panel active, không push tích lũy
     expect(SHELL).toContain("WindowsPeriodFilter");
   });

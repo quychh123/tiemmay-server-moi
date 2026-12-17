@@ -29,6 +29,7 @@ import {
   buildJournalEntries,
   buildTicketOnlyOrderRows,
   classifyOrderGroup,
+  computeDebtSummary,
   computeOrderPaymentState,
   daysOverdue,
   formatDisplayDate,
@@ -542,6 +543,21 @@ export default function OrdersScreen() {
 
   const groupSummary = useMemo(() => summarizeOrderGroups(rows), [rows]);
 
+  // 17/12 (rà Sổ quỹ): tổng Đơn hàng lọc theo kỳ đang chọn + tab/chip/tìm
+  // kiếm — nhãn phải ghi đúng kỳ, không ghi "Toàn thời gian". Riêng KPI
+  // Còn nợ Windows là nợ TOÀN THỜI GIAN thật (computeDebtSummary không
+  // lọc kỳ, cùng số Dashboard/Sổ quỹ/Khách nợ), không theo bộ lọc.
+  const periodLabel =
+    period.month === "all"
+      ? `Cả năm ${period.year}`
+      : period.mode === "week" && period.weekStart && period.weekEnd
+        ? `${formatDisplayDate(period.weekStart)} – ${formatDisplayDate(period.weekEnd)}`
+        : `Tháng ${period.month}/${period.year}`;
+  const debtTotalAllTime = useMemo(
+    () => computeDebtSummary(dataset?.orders ?? [], dataset?.tickets ?? [], dataset?.cash ?? []).totalDebt,
+    [dataset?.orders, dataset?.tickets, dataset?.cash],
+  );
+
   // Số đếm chip THANH TOÁN / HOÀN-HỦY — theo TAB NHÓM đang chọn (chia 2 tab
   // 10/12 tối): tính từ allRowVms lọc theo groupTab, dùng trạng thái hiển
   // thị (suy từ PaymentEvent, như chip toàn cục cũ) + isPartialRefund.
@@ -874,26 +890,26 @@ export default function OrdersScreen() {
           })}
         </ScrollView>
 
-        {/* Bảng tổng hợp thanh toán 2 nhóm (10/12, ap-2-nhom-vao-app-1012):
-            kỳ Toàn thời gian (màn không có lọc kỳ); tính trên cùng tập `rows`
-            đang hiển thị nên tổng 2 nhóm = tổng đơn đang hiển thị. Nhóm 1
-            KHÔNG BAO GIỜ hiện nợ — nợ chỉ ở nhóm 2. */}
+        {/* Bang tong hop thanh toan 2 nhom (10/12, ap-2-nhom-vao-app-1012):
+            tinh tren cung tap `rows` dang hien thi (ky loc + tab/chip/tim
+            kiem) nen tong theo ky va bo loc dang hien thi. Nhom 1 KHONG
+            BAO GIO hien no — no chi o nhom 2. */}
         {isPhone ? (
         <View style={styles.periodLine}>
           <Text style={[styles.periodLineText, { color: isPhone ? DEMO.muted : colors.muted }]}>
             Thời gian:{" "}
-            <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontWeight: "800" }}>Toàn thời gian</Text>
+            <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontWeight: "800" }}>{periodLabel}</Text>
           </Text>
           <Text style={[styles.periodLineText, { color: isPhone ? DEMO.muted : colors.muted }]}>
-            Tổng 2 nhóm = tổng đơn đang hiển thị
+            Tổng theo kỳ và bộ lọc đang hiển thị
           </Text>
         </View>
         ) : (
           <LumelleKpis
             items={[
-              { label: "TỔNG ĐƠN", value: String(counts.all), sub: groupTab === 1 ? "Phụ kiện & dịch vụ" : "Điện thoại & phiếu" },
-              { label: "ĐÃ THU", value: formatVnd(groupSummary.g1.paid + groupSummary.g2.paid), sub: "Đã trừ hoàn" },
-              { label: "CÒN NỢ", value: formatVnd(groupSummary.g2.debt), sub: "Toàn thời gian" },
+              { label: "TỔNG ĐƠN", value: String(counts.all), sub: `${groupTab === 1 ? "Phụ kiện & dịch vụ" : "Điện thoại & phiếu"} · ${periodLabel}` },
+              { label: "ĐÃ THU", value: formatVnd(groupSummary.g1.paid + groupSummary.g2.paid), sub: `Theo kỳ và bộ lọc đang hiển thị · ${periodLabel}` },
+              { label: "CÒN NỢ", value: formatVnd(debtTotalAllTime), sub: "Toàn thời gian · khớp Dashboard/Sổ quỹ" },
               { label: "HOÀN TIỀN", value: formatVnd(rows.reduce((sum, r) => sum + (r.refundAmount || 0), 0)), sub: "Đơn đang hiển thị" },
             ]}
           />

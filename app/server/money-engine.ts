@@ -1259,7 +1259,12 @@ export function orderRefundableAmount(order: Order, cash: readonly CashEntry[]):
   return computeOrderPaymentState(order, cash).netCashHeld;
 }
 
-export function summarizeTicketPayment(
+/**
+ * Tổng thu GỘP của phiếu (trước hoàn) — chỉ dùng nội bộ cho các walk cần
+ * số gộp để suy phần hoàn thiếu dòng chi (ticketDerivedRefundAmount kẹp
+ * theo tiền đã thu thật). Mọi màn/API đọc summarizeTicketPayment (ròng).
+ */
+function summarizeTicketPaymentGross(
   ticket: RepairTicket,
   orders: readonly Order[],
   cash: readonly CashEntry[],
@@ -1330,6 +1335,45 @@ export function summarizeTicketPayment(
     balanceDue === 0 ? "paid" : paidTotal > 0 ? "partial" : "unpaid";
 
   return { totalDue: total, paidTotal, balanceDue, paymentStatus };
+}
+
+/**
+ * Đã thu của phiếu = tiền tiệm GIỮ RÒNG (17/12, rà Sổ quỹ): tổng thu gộp
+ * trừ hoàn một phần — dòng chi gắn phiếu mà phía đơn chưa trừ (chi có
+ * orderId thuộc đơn tồn tại đã trừ trong phần chia đơn link, không trừ
+ * đôi) + phần refundAmount legacy thiếu dòng chi (dùng lại
+ * ticketDerivedRefundAmount sẵn có). Còn nợ = giá phiếu − giữ ròng nên
+ * hoàn một phần làm nợ tăng đúng phần hoàn ở mọi màn (thẻ phiếu, Đơn
+ * hàng, Giao dịch, Khách nợ, Việc cần làm, Dashboard). Công thức badge
+ * phiếu không đổi, chỉ số tiền vào badge là ròng.
+ */
+export function summarizeTicketPayment(
+  ticket: RepairTicket,
+  orders: readonly Order[],
+  cash: readonly CashEntry[],
+  linkMap?: Map<string, string>,
+): PaymentSummary {
+  const gross = summarizeTicketPaymentGross(ticket, orders, cash, linkMap);
+  const total = Math.max(0, toIntVnd(ticket.price));
+  if (total <= 0) return gross;
+  const links = linkMap ?? buildTicketOrderLinks(orders, [ticket]);
+  const chiTicketOnly = cash
+    .filter(
+      (c) => c.ticketId === ticket.id && c.kind === "chi" && !chiBelongsToExistingOrder(c, orders),
+    )
+    .reduce((sum, c) => sum + Math.max(0, toIntVnd(c.amount)), 0);
+  const missingRefund = ticketDerivedRefundAmount(ticket, cash, links.get(ticket.id), gross.paidTotal);
+  const paidTotal = Math.min(total, Math.max(0, gross.paidTotal - chiTicketOnly - missingRefund));
+  if (ticket.status === "cancelled") {
+    return { totalDue: total, paidTotal, balanceDue: 0, paymentStatus: paidTotal > 0 ? "paid" : "not_due" };
+  }
+  const balanceDue = Math.max(0, total - paidTotal);
+  return {
+    totalDue: total,
+    paidTotal,
+    balanceDue,
+    paymentStatus: balanceDue === 0 ? "paid" : paidTotal > 0 ? "partial" : "unpaid",
+  };
 }
 
 /**
@@ -2276,7 +2320,7 @@ export function ticketCashCollectedInPeriod(
   period?: PeriodFilter,
   attribution: "collect" | "origin" = "collect",
 ): number {
-  const paidTotal = summarizeTicketPayment(ticket, orders, cash, linkMap).paidTotal;
+  const paidTotal = summarizeTicketPaymentGross(ticket, orders, cash, linkMap).paidTotal;
   const origin = ticketOriginYmd(ticket);
   const total = Math.max(0, toIntVnd(ticket.price));
   const thuRows = ticketCountedThuRows(ticket, cash);
@@ -2458,7 +2502,7 @@ function linkedTicketRefundNotCountedInOrder(
       (c) => c.ticketId === ticket.id && c.kind === "chi" && !chiBelongsToExistingOrder(c, orders),
     )
     .reduce((sum, c) => sum + Math.max(0, toIntVnd(c.amount)), 0);
-  const paidTotal = summarizeTicketPayment(ticket, orders, cash, linkMap).paidTotal;
+  const paidTotal = summarizeTicketPaymentGross(ticket, orders, cash, linkMap).paidTotal;
   const missing = ticketDerivedRefundAmount(ticket, cash, order.id, paidTotal);
   const orderChiSum = cash
     .filter((c) => c.orderId === order.id && c.kind === "chi")
@@ -2495,16 +2539,80 @@ export function computeRealizedRevenueTotals(
   for (const t of tickets) {
     const linkedOrderId = linkMap.get(t.id);
     if (linkedOrderId) {
-      // Phiếu đã link đơn sống: tiền thu tính ở đơn, không cộng trùng.
-      // Nhưng hoàn gắn phiếu (chi chỉ ticketId / refundAmount legacy thiếu
-      // dòng chi) phía đơn không thấy → Đã thu ròng phải trừ phần hoàn đó
-      // (15/12 vòng NO-GO: trước đây Dashboard hiện thu gộp 1,5tr trong khi
-      // Sổ quỹ két/lãi đã trừ hoàn còn 1tr/300k). Gán tháng gốc phiếu như
-      // journal ticket_refund để khớp lãi Dashboard ↔ Sổ quỹ.
+      // Phiếu đã link đơn sống: phần tiền ở đơn tính ở đơn, không cộng
+      // trùng. Nhưng tiền thu TRỰC TIẾP gắn phiếu (trả trước trước khi qua
+      // giỏ, thu nợ phiếu sau khi đơn đã thu đủ) không nằm trong
+      // PaymentEvent của đơn — đơn giỏ chỉ mang phần còn lại — nên phải
+      // cộng phần chưa trùng vào Đã thu giữ ròng + doanh thu thực hiện
+      // tháng gốc phiếu (17/12, rà Sổ quỹ L-1: trước đây trả trước rơi
+      // khỏi Dashboard, Sổ quỹ/journal vẫn đủ). Phần trùng lấy từ
+      // linkedTicketOverlap sẵn có (dòng đơn legacy mang nguyên giá phiếu
+      // → trùng hết, cộng 0; dòng giỏ mang phần còn lại → trùng 0), kẹp
+      // trần giá phiếu để thu vượt không thổi doanh thu. Hoàn gắn phiếu
+      // phía đơn không thấy vẫn trừ như cũ (15/12 vòng NO-GO).
       if (t.status === "da_tra" || t.status === "cancelled") {
         const order = orders.find((o) => o.id === linkedOrderId);
         if (order) {
-          cashCollectedNet -= linkedTicketRefundNotCountedInOrder(t, order, orders, cash, linkMap, period);
+          const origin = ticketOriginYmd(t);
+          const inOriginPeriod =
+            !period ||
+            (period.month === "all"
+              ? Number(origin.slice(0, 4)) === period.year
+              : inPeriodYmd(origin, period));
+          const lines = (order.items ?? []).filter((it) => it.ticketId === t.id);
+          const lineThu = lines.reduce((acc, it) => acc + toIntVnd(it.paidTicketPrice ?? it.price), 0);
+          const directThu = cash
+            .filter((c) => c.ticketId === t.id && c.kind === "thu")
+            .reduce((acc, c) => acc + Math.max(0, toIntVnd(c.amount)), 0);
+          const overlap = linkedTicketOverlap(t, lines, cash).thuOverlap;
+          const ticketPrice = Math.max(0, toIntVnd(t.price));
+          const st = computeOrderPaymentState(order, cash);
+          const cap =
+            lines.length > 0
+              ? Math.max(0, ticketPrice - lineThu)
+              : Math.max(0, ticketPrice - Math.min(ticketPrice, st.adjustedTotal));
+          const directAdd = Math.min(Math.max(0, directThu - overlap), cap);
+          const refundNotInOrder = linkedTicketRefundNotCountedInOrder(
+            t, order, orders, cash, linkMap, period,
+          );
+          if (inOriginPeriod) cashCollectedNet += directAdd;
+          cashCollectedNet -= refundNotInOrder;
+          if (t.status === "da_tra" && inOriginPeriod) {
+            // Doanh thu phiếu = dòng phiếu trong đơn + phần trả trước chưa
+            // trùng − hoàn (cả hoàn phía đơn, chia theo tỉ lệ dòng phiếu
+            // như biểu đồ phân bổ nguồn). Phần dòng phiếu đã tính ở vòng
+            // đơn trong cùng kỳ thì chỉ cộng phần còn thiếu; giỏ chưa thu
+            // đồng nào mà đã trả trước thì doanh thu đủ vẫn vào tháng gốc
+            // (đã thu đồng đầu tiên là trả trước, như phiếu không đơn).
+            const orderOrigin = orderOriginYmd(order);
+            const orderInSamePeriod =
+              !period ||
+              (period.month === "all"
+                ? Number(orderOrigin.slice(0, 4)) === period.year
+                : inPeriodYmd(orderOrigin, period));
+            const hasCollection =
+              directThu > 0 ||
+              orderFirstCollectionYmd(order, cash) !== null ||
+              orderFullyPaidWithoutCollectionDate(order, cash);
+            if (!period || period.month === "all" || hasCollection) {
+              if (orderInSamePeriod) {
+                const shareRatio =
+                  st.adjustedTotal > 0 ? Math.min(1, lineThu / st.adjustedTotal) : lines.length > 0 ? 1 : 0;
+                const orderRealizedInPeriod = orderRealizedRevenueInPeriod(
+                  order, st.realizedRevenue, cash, period,
+                );
+                const shareCounted = Math.round(orderRealizedInPeriod * shareRatio);
+                const orderRefundShare = Math.round(st.refundedCashAmount * shareRatio);
+                const target = Math.min(
+                  ticketPrice,
+                  Math.max(0, lineThu + directAdd - refundNotInOrder - orderRefundShare),
+                );
+                realizedRevenue += Math.max(0, target - shareCounted);
+              } else {
+                realizedRevenue += Math.max(0, directAdd - refundNotInOrder);
+              }
+            }
+          }
         }
       }
       continue;
@@ -2516,7 +2624,20 @@ export function computeRealizedRevenueTotals(
       continue;
     }
     if (t.status !== "da_tra" || toIntVnd(t.price) <= 0) continue;
-    const realized = Math.max(0, toIntVnd(t.price) - toIntVnd(t.refundAmount));
+    // Hoàn thực tế = max(refundAmount ghi trên phiếu, chi gắn phiếu +
+    // phần thiếu chi phái sinh) — chi hoàn có thật mà refundAmount chưa
+    // cập nhật thì doanh thu vẫn phải trừ (17/12, cùng họ L-2).
+    const grossPaid = summarizeTicketPaymentGross(t, orders, cash, linkMap).paidTotal;
+    const chiTicketOnly = cash
+      .filter(
+        (c) => c.ticketId === t.id && c.kind === "chi" && !chiBelongsToExistingOrder(c, orders),
+      )
+      .reduce((acc, c) => acc + Math.max(0, toIntVnd(c.amount)), 0);
+    const refundActual = Math.max(
+      Math.max(0, toIntVnd(t.refundAmount)),
+      chiTicketOnly + ticketDerivedRefundAmount(t, cash, undefined, grossPaid),
+    );
+    const realized = Math.max(0, toIntVnd(t.price) - refundActual);
     let realizedInPeriod = 0;
     // Dashboard 15/12: gán tháng gốc phiếu (returnDate), chỉ khi đã có
     // thu thật — nợ chưa thu đồng nào không vào tháng riêng lẻ.
@@ -2662,10 +2783,23 @@ export function buildTicketOnlyOrderRows(
     if (!(toIntVnd(ticket.price) > 0)) continue; // phiếu 0đ: không có tiền để hiện
     if (links.has(ticket.id)) continue; // đã có đơn sống: đơn thật đại diện, không nhân đôi
     const sum = summarizeTicketPayment(ticket, orders, cash, links);
+    const grossPaid = summarizeTicketPaymentGross(ticket, orders, cash, links).paidTotal;
     // Hiện khi đã thu được tiền, hoặc còn nợ (phiếu đã trả theo công nợ
-    // mà chưa thu đồng nào — vd Ron còn nợ 1.500.000đ).
-    if (!(sum.paidTotal > 0 || (ticket.status === "da_tra" && sum.balanceDue > 0))) continue;
-    const refundAmount = ticket.status === "cancelled" ? toIntVnd(ticket.refundAmount) : 0;
+    // mà chưa thu đồng nào — vd Ron còn nợ 1.500.000đ). Phiếu hoàn đủ
+    // (giữ ròng 0, nợ 0) vẫn hiện để xem lịch sử hoàn.
+    if (!(grossPaid > 0 || (ticket.status === "da_tra" && sum.balanceDue > 0))) continue;
+    // 17/12: dòng phiếu hoàn một phần (da_tra) cũng hiện số đã hoàn như
+    // phiếu hủy — chi gắn phiếu + phần refundAmount thiếu chi, lấy max với
+    // refundAmount ghi trên phiếu (data cũ chi/refundAmount lệch nhau).
+    const chiTicketOnly = cash
+      .filter(
+        (c) => c.ticketId === ticket.id && c.kind === "chi" && !chiBelongsToExistingOrder(c, orders),
+      )
+      .reduce((acc, c) => acc + Math.max(0, toIntVnd(c.amount)), 0);
+    const refundAmount = Math.max(
+      Math.max(0, toIntVnd(ticket.refundAmount)),
+      chiTicketOnly + ticketDerivedRefundAmount(ticket, cash, undefined, grossPaid),
+    );
     // V1b (đợt doi-chieu 09/12): "refunded" chỉ khi hoàn ĐỦ phần đã thu
     // (refundAmount >= paidTotal) — như đơn (server chỉ set "refunded" khi
     // amt >= maxRefund). Hoàn 1 phần thì stored vẫn "cancelled"; số hoàn
@@ -2673,7 +2807,7 @@ export function buildTicketOnlyOrderRows(
     // phiếu hoàn 1 phần cũng mang nhãn "Đã hoàn đủ" sai.
     const storedStatus: OrderStatus =
       ticket.status === "cancelled"
-        ? refundAmount > 0 && refundAmount >= sum.paidTotal
+        ? refundAmount > 0 && refundAmount >= grossPaid
           ? "refunded"
           : "cancelled"
         : sum.balanceDue === 0
@@ -2685,8 +2819,8 @@ export function buildTicketOnlyOrderRows(
     // tag vòng đời; chưa thu đủ → giữ stored, không tag.
     const displayStatus: OrderStatus =
       (storedStatus === "cancelled" || storedStatus === "refunded") &&
-      sum.paidTotal > 0 &&
-      sum.paidTotal >= toIntVnd(ticket.price)
+      grossPaid > 0 &&
+      grossPaid >= toIntVnd(ticket.price)
         ? "paid"
         : storedStatus;
     const lifecycleTag: OrderStatus | null = displayStatus === storedStatus ? null : storedStatus;
@@ -2697,7 +2831,11 @@ export function buildTicketOnlyOrderRows(
       customerPhone: ticket.customerPhone || "",
       itemName: `Sửa chữa: ${ticket.model || ""}`.trim(),
       total: toIntVnd(ticket.price),
-      paidTotal: sum.paidTotal,
+      // Thẻ phiếu hủy/hoàn hiện TỔNG THU như thẻ đơn hủy/hoàn (luật
+      // 09/12, cardPaidAmount) + dòng "Đã hoàn" riêng; phiếu da_tra hoàn
+      // một phần hiện giữ ròng (17/12). summarizeTicketPayment là ròng
+      // cho mọi tính toán nợ/tiền giữ.
+      paidTotal: ticket.status === "cancelled" ? grossPaid : sum.paidTotal,
       balanceDue: sum.balanceDue,
       status: displayStatus,
       storedStatus,
@@ -3234,7 +3372,7 @@ export function buildJournalEntries(
         ticket,
         cash,
         linkMap.get(ticket.id),
-        summarizeTicketPayment(ticket, orders, cash, linkMap).paidTotal,
+        summarizeTicketPaymentGross(ticket, orders, cash, linkMap).paidTotal,
       );
       if (missingCancelledRefund > 0) {
         entries.push({
@@ -3418,7 +3556,7 @@ export function buildJournalEntries(
       ticket,
       cash,
       linkMap.get(ticket.id),
-      summarizeTicketPayment(ticket, orders, cash, linkMap).paidTotal,
+      summarizeTicketPaymentGross(ticket, orders, cash, linkMap).paidTotal,
     );
     if (missingRefund > 0) {
       entries.push({

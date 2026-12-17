@@ -413,8 +413,9 @@ export default function CashbookScreen() {
                     <LumelleKpis
                       items={[
                         { label: "SỐ DƯ HIỆN TẠI", value: formatVnd(rec.currentBalance), sub: summary.reconciled ? "Tiền thực giữ · Khớp quỹ" : "Tiền thực giữ · Kiểm tra quỹ", testID: "cashbook-current-balance" },
-                        { label: "THU TRONG KỲ", value: `+${formatVnd(rec.thu)}`, sub: "Theo chế độ đang xem", testID: "cashbook-thu" },
-                        { label: "CHI TRONG KỲ", value: rec.chi > 0 ? `−${formatVnd(rec.chi)}` : formatVnd(0), sub: rec.hoan > 0 ? `Chưa gồm hoàn ${formatVnd(rec.hoan)}` : "Chi trong kỳ", testID: "cashbook-chi" },
+                        { label: "THU TRONG KỲ · GỘP", value: `+${formatVnd(rec.thu)}`, sub: "Gồm thu gốc đơn hủy, thu tay, trả trước · theo chế độ đang xem", testID: "cashbook-thu" },
+                        { label: "CHI TRONG KỲ · CHƯA HOÀN", value: rec.chi > 0 ? `−${formatVnd(rec.chi)}` : formatVnd(0), sub: "Chi không gồm hoàn tiền", testID: "cashbook-chi" },
+                        { label: "HOÀN TRONG KỲ", value: rec.hoan > 0 ? `−${formatVnd(rec.hoan)}` : formatVnd(0), sub: "Hoàn đơn/phiếu, tách riêng khỏi Chi", testID: "cashbook-hoan" },
                         showCost
                           ? { label: "LỜI RÒNG", value: formatVnd(rec.profitNet), sub: `Còn nợ toàn thời gian ${formatVnd(rec.debtTotal)}`, testID: "cashbook-profit" }
                           : { label: "CÒN NỢ", value: formatVnd(rec.debtTotal), sub: "Toàn thời gian", testID: "cashbook-debt" },
@@ -473,19 +474,20 @@ export default function CashbookScreen() {
 
                   <View style={styles.heroRow}>
                     <View style={styles.heroCell}>
-                      <Text style={[styles.heroLbl, { color: muted }]}>THU TRONG KỲ</Text>
+                      <Text style={[styles.heroLbl, { color: muted }]}>THU TRONG KỲ · GỘP</Text>
                       <Text testID="cashbook-thu" style={[styles.heroVal, isWide && styles.heroValWide, { color: green }]}>
                         +{formatVnd(rec.thu)}
                       </Text>
+                      <Text style={[styles.heroSub, { color: muted }]}>gồm thu gốc hủy/thu tay/trả trước</Text>
                     </View>
                     <View style={styles.heroCell}>
-                      <Text style={[styles.heroLbl, { color: muted }]}>CHI TRONG KỲ</Text>
+                      <Text style={[styles.heroLbl, { color: muted }]}>CHI TRONG KỲ · CHƯA HOÀN</Text>
                       <Text testID="cashbook-chi" style={[styles.heroVal, isWide && styles.heroValWide, { color: red }]}>
                         {rec.chi > 0 ? `−${formatVnd(rec.chi)}` : formatVnd(0)}
                       </Text>
-                      {rec.hoan > 0 ? (
-                        <Text style={[styles.heroSub, { color: muted }]}>chưa gồm hoàn {formatVnd(rec.hoan)}</Text>
-                      ) : null}
+                      <Text testID="cashbook-hoan" style={[styles.heroSub, { color: muted }]}>
+                        HOÀN TRONG KỲ {rec.hoan > 0 ? `−${formatVnd(rec.hoan)}` : formatVnd(0)} · tách riêng khỏi Chi
+                      </Text>
                     </View>
                   </View>
 
@@ -1006,10 +1008,12 @@ export default function CashbookScreen() {
                           </Text>
                         </View>
                         <Text style={{ color: muted, fontSize: 12 }}>
-                          {cashbookMode === "collect" ? "Theo ngày thu tiền thật" : "Theo ngày đơn / phiếu gốc"}
+                          {cashbookMode === "collect"
+                            ? "Theo ngày thu tiền thật · Đầu/cuối kỳ là két thật"
+                            : "Theo ngày đơn / phiếu gốc · Số dư đầu/cuối kỳ theo ngày gốc, không phải két thật"}
                         </Text>
 
-                        {stepRow("1", "Số dư đầu kỳ", formatVnd(rec.openingBalance), "cashbook-reconcile-opening", fg)}
+                        {stepRow("1", cashbookMode === "collect" ? "Số dư đầu kỳ" : "Số dư đầu kỳ (theo ngày gốc)", formatVnd(rec.openingBalance), "cashbook-reconcile-opening", fg)}
 
                         <View style={[styles.reconcileRowCol, { backgroundColor: rowBg, borderColor: line }]}>
                           <View style={styles.reconcileRowInner}>
@@ -1025,12 +1029,12 @@ export default function CashbookScreen() {
                             </Text>
                           </View>
                           <View style={[styles.divider, { backgroundColor: line }]} />
-                          {detailRow("THU", `+${formatVnd(rec.thu)}`, green, "cashbook-reconcile-thu")}
-                          {detailRow("CHI", neg(rec.chi), red, "cashbook-reconcile-chi")}
+                          {detailRow("THU GỘP", `+${formatVnd(rec.thu)}`, green, "cashbook-reconcile-thu")}
+                          {detailRow("CHI (CHƯA HOÀN)", neg(rec.chi), red, "cashbook-reconcile-chi")}
                           {detailRow("HOÀN", neg(rec.hoan), orange, "cashbook-reconcile-hoan")}
                         </View>
 
-                        {stepRow("3", "Số dư cuối kỳ", formatVnd(rec.endBalance), "cashbook-reconcile-ending", green, true)}
+                        {stepRow("3", cashbookMode === "collect" ? "Số dư cuối kỳ" : "Số dư cuối kỳ (theo ngày gốc)", formatVnd(rec.endBalance), "cashbook-reconcile-ending", green, true)}
 
                         <View style={[styles.reconcileFormula, { borderColor: line }]}>
                           <Text style={{ color: fg, fontSize: 13, fontWeight: "800" }}>

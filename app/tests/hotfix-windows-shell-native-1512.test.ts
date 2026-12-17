@@ -12,7 +12,8 @@ describe("hotfix crash 1549 WindowsShell native", () => {
     expect(SRC).toContain('typeof document.querySelector !== "function"');
   });
 
-  it("reduced-motion hệ thống không gọi matchMedia trên native", () => {
-    expect(SRC).toContain('Platform.OS === "web" && typeof window !== "undefined"');
+  it("17/12: khong doc reduced-motion he thong nua (cong tac app la chuan duy nhat)", () => {
+    expect(SRC).not.toContain("matchMedia");
+    expect(SRC).not.toContain("prefers-reduced-motion");
   });
 });

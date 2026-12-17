@@ -28,10 +28,13 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(DEMO_MOTION.navPressScale).toBe(0.93);
   });
 
-  it("Windows mot he duy nhat (dot 2): chi lens .55s + hover, xoa enter/rise/count/chart/bar cu", () => {
+  it("Windows Lumelle day du (17/12 anh bao bat ma khong thay): lens/panel/rise/chart/sidebar", () => {
     expect(WIN_MOTION.lensMs).toBe(320);
     expect(WIN_MOTION.easeLens).toEqual([0.22, 1, 0.36, 1]);
-    expect(Object.keys(WIN_MOTION).sort()).toEqual(["easeLens", "hoverLiftPx", "hoverMs", "lensMs"]);
+    expect(WIN_MOTION.panelMs).toBe(260);
+    expect(WIN_MOTION.riseMs).toBe(420);
+    expect(WIN_MOTION.chartMs).toBe(500);
+    expect(WIN_MOTION.sidebarMs).toBe(280);
   });
 
   it("hướng chuyển tab: sang phải +1, quay trái -1", () => {
@@ -78,13 +81,16 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     // Rise dùng chung StaggerRise ở liquid-glass (một implementation)
     expect(a).toContain("StaggerRise as Rise");
     const g = read("components/liquid-glass.tsx");
-    expect(g).toContain("duration: DEMO_MOTION.staggerMs");
-    expect(g).toContain("delay: Math.min(index, 2) * DEMO_MOTION.staggerStepMs");
-    // Đợt 2 16/12: Windows xóa count/bar/chart/rise animate (một hệ
-    // lens + panel), Android giữ nguyên ở trên.
+    // StaggerRise mot implementation: mac dinh Android 340/22/8,
+    // Windows truyen WIN_MOTION rise 420/45/12 (17/12).
+    expect(g).toContain("DEMO_MOTION.staggerMs");
+    expect(g).toContain("DEMO_MOTION.staggerStepMs");
     const w = read("components/dashboard-web.tsx");
-    expect(w).not.toContain("WIN_MOTION.countMs");
-    expect(w).not.toContain("WinRise");
+    // V-1 17/12: rise qua hang so WIN_RISE_MOTION (module-level),
+    // khong object literal moi render.
+    expect(w).toContain("WIN_RISE_MOTION");
+    expect(read("lib/motion.ts")).toContain("ms: WIN_MOTION.riseMs");
+    expect(w).toContain("WIN_MOTION.chartMs");
     expect(w).not.toContain("WinCount");
   });
 
@@ -124,7 +130,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(g).not.toContain('from "expo-router"');
     expect(sales).toContain("useFocusEffect");
     expect(g).toContain("active");
-    expect(g).toContain("outputRange: [8, 0]");
+    expect(g).toContain("outputRange: [motion?.shiftPx ?? 8, 0]"); // mac dinh 8 Android, Windows 12
     expect(g).not.toContain("outputRange: [0.985, 1]"); // rise trang chi dich 8px, khong scale
   });
 
@@ -148,7 +154,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
 
   it("sửa lag 16/12: enter Windows không blur/opacity 0, không native module", () => {
     const s = read("components/windows-main-tabs.tsx");
-    expect(s).toContain('Platform.OS === "web"');
+    expect(s).toContain("WIN_MOTION.panelMs"); // panel truot 260ms, khong blur/opacity
     expect(s).not.toContain("enterBlur");
     expect(s).not.toContain("leaveWaitMs");
     expect(s).not.toContain("backdropFilter");

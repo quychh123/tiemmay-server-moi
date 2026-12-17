@@ -28,7 +28,7 @@ describe("Sửa lag Windows đợt 2 16/12", () => {
     expect(SHELL).toContain("const shellLensState = { y: 0, index: 0, has: false };");
   });
 
-  it("xóa hẳn hệ cũ: không enter/leave/blur/fade/rise/count/chart/bar animate", () => {
+  it("xóa hẳn hệ cũ blur/leave; rise/chart Lumelle 17/12 dung StaggerRise chung", () => {
     for (const src of [SHELL, DASH]) {
       expect(src).not.toContain("WinRise");
       expect(src).not.toContain("WinCount");
@@ -37,7 +37,7 @@ describe("Sửa lag Windows đợt 2 16/12", () => {
       expect(src).not.toContain("backdropFilter");
       expect(src).not.toContain("leaveTimer");
     }
-    expect(Object.keys(WIN_MOTION).sort()).toEqual(["easeLens", "hoverLiftPx", "hoverMs", "lensMs"]);
+    expect(WIN_MOTION.panelMs).toBe(260); expect(WIN_MOTION.riseMs).toBe(420); expect(WIN_MOTION.chartMs).toBe(500);
   });
 
   it("KPI/chart/bar hiện số cuối ngay (tĩnh)", () => {

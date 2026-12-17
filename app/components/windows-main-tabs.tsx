@@ -222,12 +222,9 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
 ];
 const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
-function systemReducedMotion() {
-  return Platform.OS === "web" && typeof window !== "undefined" && typeof window.matchMedia === "function"
-    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    : false;
-}
-
+// 17/12: cong tac chuyen dong TRONG APP la chuan duy nhat. Ban cu con
+// chan them theo he dieu hanh nen anh bat "Day du" trong app ma lens
+// van nhay thang (khong thay chuyen dong) neu Windows tat animation.
 const shellLensState = { y: 0, index: 0, has: false };
 const shellLayouts: Record<string, { y: number }> = {};
 
@@ -277,12 +274,47 @@ export function WindowsShell({
     const box = { y };
     shellLensState.has = true;
     shellLensState.y = box.y;
-    if (systemReducedMotion() || theme?.reducedMotion) { lensY.setValue(box.y); return; }
+    if (theme?.reducedMotion) { lensY.setValue(box.y); return; }
     Animated.timing(lensY, { toValue: box.y, useNativeDriver: true, duration: WIN_MOTION.lensMs, easing: Easing.bezier(...WIN_MOTION.easeLens) }).start();
   }, [lensY, theme?.reducedMotion, visibleGroups, visibleItems, collapsed]);
   const moveLens = useCallback(() => moveLensTo(activeIndex), [activeIndex, moveLensTo]);
   useEffect(() => { moveLens(); }, [moveLens, width, collapsed]);
   useEffect(() => { shellLensState.index = activeIndex; shellLensState.has = true; }, [activeIndex]);
+
+  // Panel demo Lumelle: .panel.active hien ngay, chi truot transform
+  // .26s tu +-14px theo huong tab. Truoc day windows-screen-enter la
+  // View tinh nen bat chuyen dong chi lens chay, panel dung yen.
+  const panelX = useRef(new Animated.Value(0)).current;
+  const prevActiveIndex = useRef(activeIndex);
+  useEffect(() => {
+    const prev = prevActiveIndex.current;
+    prevActiveIndex.current = activeIndex;
+    if (prev === activeIndex || theme?.reducedMotion) { panelX.setValue(0); return; }
+    panelX.setValue((activeIndex > prev ? 1 : -1) * WIN_MOTION.panelShiftPx);
+    const anim = Animated.timing(panelX, {
+      toValue: 0,
+      duration: WIN_MOTION.panelMs,
+      easing: Easing.bezier(...WIN_MOTION.easeLens),
+      useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [activeIndex, panelX, theme?.reducedMotion]);
+
+  // Sidebar demo: grid-template-columns .28s khi thu gon/mo rong.
+  const sideAnim = useRef(new Animated.Value(collapsed ? 78 : 258)).current;
+  useEffect(() => {
+    const target = collapsed ? 78 : 258;
+    if (theme?.reducedMotion) { sideAnim.setValue(target); return; }
+    const anim = Animated.timing(sideAnim, {
+      toValue: target,
+      duration: WIN_MOTION.sidebarMs,
+      easing: Easing.bezier(...WIN_MOTION.easeLens),
+      useNativeDriver: false,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [collapsed, sideAnim, theme?.reducedMotion]);
 
   useEffect(() => {
     if (
@@ -320,7 +352,7 @@ export function WindowsShell({
         kho: dataset.products.length,
       }
     : {};
-  const sideW = collapsed ? 78 : 258;
+  const sideW = sideAnim;
 
   return (
     <View testID="windows-shell" style={[styles.shell, { backgroundColor: winLight ? "#FFF4EC" : "#160D16" }]}>
@@ -352,7 +384,7 @@ export function WindowsShell({
         </Svg>
       </View>
       <View style={styles.body}>
-        <View testID="windows-sidebar" style={[styles.sidebar, { width: sideW, flexBasis: sideW, borderColor: colors.border, backgroundColor: colors.surface }]}>
+        <Animated.View testID="windows-sidebar" style={[styles.sidebar, { width: sideW, flexBasis: sideW, borderColor: colors.border, backgroundColor: colors.surface }]}>
           <View style={[styles.brand, collapsed && { justifyContent: "center" }]}>
             <View style={styles.brandMark}>
               <Svg width={44} height={44} viewBox="0 0 44 44" style={{ position: "absolute", top: 0, left: 0 }}>
@@ -405,7 +437,17 @@ export function WindowsShell({
                           if (selected) moveLens();
                         }}
                         onPress={() => go(item.route, item.key)}
-                        style={[styles.navItem, collapsed && { justifyContent: "center", paddingHorizontal: 0 }]}
+                        style={({ hovered, pressed }: any) => [
+                          styles.navItem,
+                          collapsed && { justifyContent: "center", paddingHorizontal: 0 },
+                          theme?.reducedMotion
+                            ? null
+                            : ({
+                                transform: [{ translateX: hovered ? 2 : 0 }, { scale: pressed ? 0.98 : 1 }],
+                                transitionProperty: "transform",
+                                transitionDuration: "180ms",
+                              } as any),
+                        ]}
                       >
                         <LumelleIcon name={item.icon} size={20} color={selected ? colors.onAccent : colors.foreground} />
                         {collapsed ? null : (
@@ -435,7 +477,7 @@ export function WindowsShell({
               {collapsed ? null : <Text style={[styles.densityText, { color: colors.foreground }]}>{theme.glassDensity === "clear" ? "Kính trong" : "Kính đặc"}</Text>}
             </Pressable>
           ) : null}
-        </View>
+        </Animated.View>
         <View style={styles.main}>
           <View testID="windows-topbar" style={[styles.topBar, { borderColor: colors.border, backgroundColor: colors.surface }]}>
             <Pressable
@@ -495,9 +537,9 @@ export function WindowsShell({
               ) : null}
             </View>
           </View>
-          <View testID="windows-screen-enter" style={{ flex: 1, minHeight: 0 }}>
+          <Animated.View testID="windows-screen-enter" style={{ flex: 1, minHeight: 0, transform: [{ translateX: panelX }] }}>
             {children}
-          </View>
+          </Animated.View>
         </View>
       </View>
     </View>
