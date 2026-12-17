@@ -30,6 +30,8 @@ import {
   formatVnd,
   generateUniqueShortSku,
   isStockCounted,
+  isStockTracked,
+  lowStockCount,
   matchesSearch,
   PRODUCT_KIND_LABELS,
   productUnitCost,
@@ -193,6 +195,25 @@ export default function InventoryScreen() {
     };
   }, [dataset?.products]);
 
+
+  // Dải tổng quan dashboard (đợt gọn 17/12): số thật của danh sách đang
+  // hiện (đổi chip/tìm kiếm là số đổi theo). Sắp hết chỉ phụ kiện/linh
+  // kiện/pin; máy 1 chiếc + SIM/dịch vụ không quản tồn không tính.
+  const phoneOverview = useMemo(
+    () => ({
+      items: products.length,
+      stock: products
+        .filter((p) => isStockTracked(p.kind) && p.status !== "da_ban")
+        .reduce((s, p) => s + Math.max(0, p.qty), 0),
+      low: lowStockCount(
+        products.filter((p) => p.kind === "phu_kien" || p.kind === "linh_kien" || p.kind === "pin"),
+      ),
+      stockCost: products
+        .filter(isStockCounted)
+        .reduce((s, p) => s + productUnitCost(p) * p.qty, 0),
+    }),
+    [products],
+  );
 
   const phoneGroups = useMemo(
     () =>
@@ -362,10 +383,7 @@ export default function InventoryScreen() {
         <StaggerRise active={staggerActive} index={0} enabled={phoneUi} testID="stagger-inventory-0" style={[styles.headerRow, phoneUi && styles.headerRow50]}>
           <View style={{ flex: 1, minWidth: 0 }}>
             {phoneUi ? (
-              <>
-                <Text style={styles.h1_50}>Kho hàng</Text>
-                <Text style={styles.pageSub50}>Phụ kiện → Dịch vụ → Linh kiện → Điện thoại</Text>
-              </>
+              <Text style={styles.h1_50}>Kho hàng</Text>
             ) : isWindows ? (
               <LumelleHead
                 eyebrow="PHỤ KIỆN · DỊCH VỤ · LINH KIỆN · ĐIỆN THOẠI"
@@ -403,6 +421,33 @@ export default function InventoryScreen() {
           </Pressable>
           ) : null}
         </StaggerRise>
+
+        {phoneUi ? (
+          <View testID="inventory-overview" style={styles.overview50}>
+            <View style={styles.overviewCell50}>
+              <Text style={styles.overviewLabel50}>Tổng món</Text>
+              <Text style={styles.overviewValue50}>{phoneOverview.items}</Text>
+            </View>
+            <View style={styles.overviewCell50}>
+              <Text style={styles.overviewLabel50}>Tổng tồn</Text>
+              <Text style={styles.overviewValue50}>{phoneOverview.stock}</Text>
+            </View>
+            <View style={styles.overviewCell50}>
+              <Text style={styles.overviewLabel50}>Sắp hết</Text>
+              <Text
+                style={[styles.overviewValue50, phoneOverview.low > 0 && { color: "#f87171" }]}
+              >
+                {phoneOverview.low}
+              </Text>
+            </View>
+            <View style={[styles.overviewCell50, { flex: 1.4 }]}>
+              <Text style={styles.overviewLabel50}>Vốn tồn</Text>
+              <Text style={[styles.overviewValue50, { fontSize: 13 }]} numberOfLines={1}>
+                {formatVnd(phoneOverview.stockCost)}
+              </Text>
+            </View>
+          </View>
+        ) : null}
 
         {isWindows ? null : phoneUi ? null : (
           <View style={[styles.summaryBar, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}>
@@ -571,23 +616,109 @@ export default function InventoryScreen() {
             {phoneGroups.length === 0 ? (
               <Text style={styles.empty50}>Không có mặt hàng nào khớp tìm kiếm / danh mục.</Text>
             ) : (
-              phoneGroups.map((group, gi) => (
+              phoneGroups.map((group, gi) => {
+                const tracked = group.items.filter(
+                  (p) => isStockTracked(p.kind) && p.status !== "da_ban",
+                );
+                const groupLow = lowStockCount(
+                  group.items.filter(
+                    (p) => p.kind === "phu_kien" || p.kind === "linh_kien" || p.kind === "pin",
+                  ),
+                );
+                return (
                 <StaggerRise active={staggerActive} key={group.key} index={5 + Math.min(gi, 8)} testID={`stagger-inventory-group-${gi}`} style={styles.group50}>
                   <View style={styles.groupTitle50}>
                     <Text style={styles.groupTitleText50}>{group.label}</Text>
                     <Text style={styles.groupCount50}>
-                      {group.key === "dich_vu" ? "Không quản tồn" : `${group.items.length} món`}
+                      {group.key === "dich_vu"
+                        ? `${group.items.length} món · Không quản tồn`
+                        : `${group.items.length} món · Tồn ${tracked.reduce((s, p) => s + Math.max(0, p.qty), 0)}${groupLow > 0 ? ` · ${groupLow} sắp hết` : ""}`}
                     </Text>
                   </View>
                   {group.items.map((p, itemIndex) => {
                     const uCost = productUnitCost(p);
                     const margin = p.price - uCost;
-                    const stockColor =
+                    // Đợt gọn 17/12, vòng 2 (checker V2): hàng 3 dòng —
+                    // tên + giá / meta SKU·model·IMEI + chip tồn /
+                    // Vốn · Lời + pill Nhập thêm, thanh tồn đáy hàng.
+                    // Tên/meta font tự co (tên dài 2 dòng) để SKU, IMEI
+                    // và tên dung lượng pin hiện trọn mọi cỡ 412/393/360
+                    // mà bước hàng vẫn ~63px (tên 2 dòng ~76px).
+                    const stockKind =
+                      p.kind === "phu_kien" || p.kind === "linh_kien" || p.kind === "pin";
+                    const chipLabel =
                       p.status === "da_ban"
-                        ? DEMO50.muted
-                        : p.qty > 5
-                          ? "#6ee7b7"
-                          : "#fda4af";
+                        ? "Đã bán"
+                        : !stockKind
+                          ? null
+                          : p.qty <= 0
+                            ? "Hết hàng"
+                            : p.qty <= 5
+                              ? `Sắp hết · ${p.qty}`
+                              : `Tồn ${p.qty}`;
+                    const chipTone =
+                      p.status === "da_ban"
+                        ? { backgroundColor: "rgba(148,163,184,0.14)", color: "#94a3b8" }
+                        : p.qty <= 5
+                          ? { backgroundColor: "rgba(248,113,113,0.16)", color: "#f87171" }
+                          : { backgroundColor: "rgba(52,211,153,0.14)", color: "#34d399" };
+                    const meta = [
+                      ...(p.sku ? [p.sku] : []),
+                      ...(p.model ? [p.model] : []),
+                      ...(p.imei ? [`IMEI ${p.imei}`] : []),
+                    ].join(" · ");
+                    const stockPct = Math.max(
+                      p.qty > 0 ? 6 : 0,
+                      Math.min(100, (p.qty / 20) * 100),
+                    );
+                    // Bề ngang cột chữ đo thật: width - 122 (padding màn
+                    // 16x2 + thẻ nhóm 12x2 + viền + icon 34 + gap 10).
+                    const contentW = width - 122;
+                    const priceText = formatVnd(p.price);
+                    // Chip "Đã bán" lên dòng tên: meta máy đã bán dài
+                    // (SKU·model·IMEI) cần trọn bề ngang dòng meta.
+                    const chipInTop = chipLabel === "Đã bán";
+                    const nameAvail = contentW - priceText.length * 7 - 8 - (chipInTop ? 48 : 0);
+                    const nameEst = p.name.length * 6.7;
+                    const nameFit =
+                      nameEst <= nameAvail ? 13 : Math.floor(((13 * nameAvail) / nameEst) * 2) / 2;
+                    const nameLines = nameFit >= 11.5 ? 1 : 2;
+                    let nameFontSize = nameLines === 2 ? 12.5 : nameFit;
+                    // Vòng 3 (cùng họ cắt dọc tên thẻ Bán nhanh): tên
+                    // 2 dòng mà ước lượng xuống dòng theo từng từ vẫn
+                    // >2 dòng ở 12,5 (tên rất dài, 360) thì co font
+                    // dần 0,5 tới khi vừa 2 dòng (sàn 9); lineHeight
+                    // giữ nguyên nên bước hàng không đổi.
+                    if (nameLines === 2) {
+                      const nameLinesAt = (font: number) => {
+                        const charW = font * 0.56;
+                        let lines = 1;
+                        let cur = 0;
+                        for (const word of p.name.split(/\s+/).filter(Boolean)) {
+                          const wordW = word.length * charW;
+                          if (cur === 0) cur = wordW;
+                          else if (cur + charW + wordW <= nameAvail) cur += charW + wordW;
+                          else {
+                            lines += 1;
+                            cur = wordW;
+                          }
+                          while (cur > nameAvail) {
+                            lines += 1;
+                            cur -= nameAvail;
+                          }
+                        }
+                        return lines;
+                      };
+                      while (nameFontSize > 9 && nameLinesAt(nameFontSize) > 2) nameFontSize -= 0.5;
+                    }
+                    const metaAvail = contentW - (chipLabel && !chipInTop ? 68 : 0);
+                    const metaFontSize = Math.max(
+                      8.5,
+                      Math.min(
+                        10.5,
+                        Math.floor(((11 * metaAvail) / Math.max(1, meta.length * 6.3)) * 2) / 2,
+                      ),
+                    );
                     return (
                       <Pressable
                         key={p.id}
@@ -595,52 +726,99 @@ export default function InventoryScreen() {
                         style={[styles.card, styles.card50, itemIndex > 0 && styles.cardDivider50]}
                       >
                         <View style={styles.thumb50}>
-                          <AndroidNavIcon name={productKindIcon(p.kind)} size={20} color="#38bdf8" />
+                          <AndroidNavIcon name={productKindIcon(p.kind)} size={17} color="#38bdf8" />
                         </View>
                         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                          <Text style={styles.prodName50} numberOfLines={1}>
-                            {p.name}
-                          </Text>
-                          <Text style={styles.prodMeta50} numberOfLines={1}>
-                            {p.sku ? `${p.sku} · ` : ""}
-                            {group.label}
-                            {p.model ? ` · ${p.model}` : ""}
-                            {p.imei ? ` · IMEI ${p.imei}` : ""}
-                          </Text>
-                          <Text style={styles.prodMeta50} numberOfLines={1}>
-                            Vốn: {formatVnd(uCost)} · Lời dự kiến:{" "}
+                          <View style={styles.prodTopRow50}>
                             <Text
-                              style={{
-                                color: margin >= 0 ? "#6ee7b7" : "#fda4af",
-                                fontWeight: "700",
-                              }}
+                              style={[
+                                styles.prodName50,
+                                {
+                                  flex: 1,
+                                  minWidth: 0,
+                                  fontSize: nameFontSize,
+                                  lineHeight: nameLines === 2 ? 14 : 15,
+                                },
+                              ]}
+                              numberOfLines={nameLines}
                             >
-                              {formatVnd(margin)}
+                              {p.name}
                             </Text>
-                          </Text>
+                            <Text style={styles.priceText50} numberOfLines={1}>
+                              {priceText}
+                            </Text>
+                            {chipInTop ? (
+                              <View style={[styles.stockChip50, { backgroundColor: chipTone.backgroundColor }]}>
+                                <Text style={[styles.stockChipText50, { color: chipTone.color }]} numberOfLines={1}>
+                                  {chipLabel}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          <View style={styles.prodMetaRow50}>
+                            <Text
+                              style={[
+                                styles.prodMeta50,
+                                { flex: 1, minWidth: 0, fontSize: metaFontSize },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {meta}
+                            </Text>
+                            {chipLabel && !chipInTop ? (
+                              <View style={[styles.stockChip50, { backgroundColor: chipTone.backgroundColor }]}>
+                                <Text style={[styles.stockChipText50, { color: chipTone.color }]} numberOfLines={1}>
+                                  {chipLabel}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          <View style={styles.prodMetaRow50}>
+                            <Text style={[styles.prodMeta50, { flexShrink: 0 }]} numberOfLines={1}>
+                              Vốn {formatVnd(uCost)}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.prodMeta50,
+                                {
+                                  color: margin >= 0 ? "#6ee7b7" : "#fda4af",
+                                  fontWeight: "700",
+                                  flexShrink: 0,
+                                },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              Lời {formatVnd(margin)}
+                            </Text>
+                            <View style={{ flex: 1 }} />
+                            <Pressable
+                              testID={`restock-${p.id}`}
+                              onPress={() => openRestock(p)}
+                              style={[styles.restockBtn, styles.restockBtn50]}
+                            >
+                              <Text style={styles.restockBtnText50}>+ Nhập thêm</Text>
+                            </Pressable>
+                          </View>
                         </View>
-                        <View style={{ alignItems: "flex-end", gap: 4, flexShrink: 0, minWidth: 0 }}>
-                          <Text style={styles.priceText50}>{formatVnd(p.price)}</Text>
-                          <Text style={[styles.stockText50, { color: stockColor }]}>
-                            {p.status === "da_ban"
-                              ? "Đã bán"
-                              : group.key === "dich_vu"
-                                ? "Không quản tồn"
-                                : `Tồn ${p.qty}`}
-                          </Text>
-                          <Pressable
-                            testID={`restock-${p.id}`}
-                            onPress={() => openRestock(p)}
-                            style={[styles.restockBtn, styles.restockBtn50]}
-                          >
-                            <Text style={styles.restockBtnText50}>+ Nhập thêm</Text>
-                          </Pressable>
-                        </View>
+                        {stockKind && p.status !== "da_ban" ? (
+                          <View style={styles.stockBar50}>
+                            <View
+                              style={[
+                                styles.stockFill50,
+                                {
+                                  width: `${stockPct}%`,
+                                  backgroundColor: p.qty <= 5 ? "#f87171" : "#34d399",
+                                },
+                              ]}
+                            />
+                          </View>
+                        ) : null}
                       </Pressable>
                     );
                   })}
                 </StaggerRise>
-              ))
+                );
+              })
             )}
             <Pressable
               testID="inventory-import-bottom"
@@ -1177,8 +1355,8 @@ const styles = StyleSheet.create({
   // Thẻ kính rgba(255,255,255,.07-.10), viền .16, muted #aeb8c8,
   // vàng #f5c518 chữ đen. Row thẻ không flexGrow/width% (luật inner
   // measured width của GlassPressable giữ nguyên).
-  container50: { paddingHorizontal: 16, paddingTop: 14, gap: 14 },
-  headerRow50: { alignItems: "flex-start", gap: 12, paddingHorizontal: 2, paddingVertical: 4 },
+  container50: { paddingHorizontal: 16, paddingTop: 10, gap: 10 },
+  headerRow50: { alignItems: "center", gap: 12, paddingHorizontal: 2, paddingVertical: 0 },
   h1_50: {
     color: "#f8fafc",
     fontSize: 20,
@@ -1186,7 +1364,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: -0.3,
   },
-  pageSub50: { color: "#94a3b8", fontSize: 12, lineHeight: 16, marginTop: 2 },
   searchBox50: {
     height: 44,
     borderRadius: 14,
@@ -1194,22 +1371,23 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   searchInput50: { fontSize: 14 },
-  chip50: { paddingHorizontal: 14, paddingVertical: 8, minHeight: 32 },
+  chip50: { paddingHorizontal: 14, paddingVertical: 8, minHeight: 36 },
   chipText50: { fontSize: 12, fontWeight: "600" },
-  list50: { gap: 14 },
+  list50: { gap: 10 },
   group50: {
     backgroundColor: "rgba(18,25,41,0.72)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.09)",
     borderRadius: 18,
-    padding: 16,
+    padding: 12,
     gap: 0,
   },
   groupTitle50: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 12,
+    gap: 8,
+    marginBottom: 4,
   },
   groupTitleText50: { color: "#f8fafc", fontSize: 14, fontWeight: "600" },
   groupCount50: { color: "#94a3b8", fontSize: 11 },
@@ -1222,19 +1400,23 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     padding: 16,
   },
+  // Hang gon 3 dong (vong 2): ten+gia / meta+chip / Von-Loi+pill,
+  // thanh ton absolute o day hang; buoc hang ~63px, ten 2 dong ~76px.
   card50: {
-    gap: 12,
-    paddingVertical: 12,
+    gap: 10,
+    paddingVertical: 4,
+    position: "relative",
     paddingHorizontal: 0,
     backgroundColor: "transparent",
     borderWidth: 0,
     borderRadius: 0,
+    alignItems: "center",
   },
   cardDivider50: { borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.09)" },
   thumb50: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
+    width: 34,
+    height: 34,
+    borderRadius: 11,
     backgroundColor: "rgba(56,189,248,0.12)",
     borderWidth: 1,
     borderColor: "rgba(56,189,248,0.25)",
@@ -1242,24 +1424,60 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
+  prodTopRow50: { flexDirection: "row", alignItems: "center", gap: 8 },
+  prodMetaRow50: { flexDirection: "row", alignItems: "center", gap: 6 },
+  stockChip50: {
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    flexShrink: 0,
+  },
+  stockChipText50: { fontSize: 10, lineHeight: 12, fontWeight: "700" },
+  stockBar50: {
+    position: "absolute",
+    left: 44,
+    right: 0,
+    bottom: 0,
+    height: 3,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    overflow: "hidden",
+  },
+  stockFill50: { height: 3, borderRadius: 2 },
   prodName50: { color: "#f8fafc", fontSize: 13, lineHeight: 16, fontWeight: "600" },
-  prodMeta50: { color: "#94a3b8", fontSize: 11, lineHeight: 14 },
+  prodMeta50: { color: "#94a3b8", fontSize: 10.5, lineHeight: 11 },
   priceText50: {
     color: "#f8fafc",
     fontSize: 13,
     lineHeight: 16,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
+    flexShrink: 0,
   },
   stockText50: { fontSize: 11, fontWeight: "600" },
   restockBtn50: {
     backgroundColor: "rgba(255,255,255,0.05)",
     borderColor: "rgba(255,255,255,0.09)",
-    borderRadius: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    minHeight: 21,
+    justifyContent: "center",
+    flexShrink: 0,
   },
-  restockBtnText50: { color: "#f8fafc", fontSize: 11, fontWeight: "600" },
+  restockBtnText50: { color: "#f8fafc", fontSize: 10.5, fontWeight: "600" },
+  overview50: {
+    flexDirection: "row",
+    gap: 8,
+    backgroundColor: "rgba(18,25,41,0.72)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.09)",
+    borderRadius: 16,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  overviewCell50: { flex: 1, minWidth: 0, gap: 1 },
+  overviewLabel50: { color: "#94a3b8", fontSize: 10, fontWeight: "600", letterSpacing: 0.4 },
+  overviewValue50: { color: "#f8fafc", fontSize: 16, lineHeight: 19, fontWeight: "700" },
   importBtn50: {
     minHeight: 48,
     borderRadius: 14,

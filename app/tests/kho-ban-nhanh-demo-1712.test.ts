@@ -103,34 +103,35 @@ describe("thu tu nhom phu kien theo ten that", () => {
 describe("bo cuc demo Ban nhanh (phone)", () => {
   it("header20/700 sub12, search44 bo14 soft, chip 8x14 active trang", () => {
     expect(sales).toMatch(/mobileH1_50: \{[^}]*fontSize: 20[^}]*fontWeight: "700"/);
-    expect(sales).toMatch(/mobileEyebrow50: \{[^}]*color: "#94a3b8"[^}]*fontSize: 12/);
+    expect(sales).toContain("Phụ kiện · Dịch vụ thu đủ 100%");
+    expect(sales).toContain('testID="mobile-sales-overview"');
     expect(sales).not.toContain("Chạm + để thêm vào giỏ");
     expect(sales).toMatch(/mobileSearchBox50: \{[^}]*height: 44[^}]*borderRadius: 14[^}]*backgroundColor: "rgba\(255,255,255,0\.05\)"/);
     expect(sales).toContain('placeholder={demo50 ? "Tìm tên món, SKU…"');
     expect(sales).toMatch(/mobilePill50: \{[^}]*backgroundColor: "rgba\(255,255,255,0\.05\)"[^}]*paddingHorizontal: 14[^}]*paddingVertical: 8/);
     expect(sales).toMatch(/mobilePillActive50: \{ backgroundColor: "#f8fafc", borderColor: "#f8fafc" \}/);
     expect(sales).toMatch(/mobilePillText50: \{[^}]*fontSize: 12[^}]*fontWeight: "600"/);
-    expect(sales).toMatch(/mobileHeader50: \{[^}]*paddingHorizontal: 16[^}]*gap: 14/);
-    expect(sales).toMatch(/mobileCatalogContent50: \{[^}]*paddingHorizontal: 16[^}]*gap: 14/);
+    expect(sales).toMatch(/mobileHeader50: \{[^}]*paddingHorizontal: 16[^}]*gap: 8/);
+    expect(sales).toMatch(/mobileCatalogContent50: \{[^}]*paddingHorizontal: 16[^}]*gap: 10/);
   });
 
-  it("mot card nhom bo18 padding16, hang prod divider, icon42 bo13 sky, ten13/600 1 dong, sub11, gia13/700", () => {
-    expect(sales).toMatch(/mobileGroupCard50: \{[^}]*backgroundColor: "rgba\(18,25,41,0\.72\)"[^}]*borderRadius: 18[^}]*padding: 16/);
+  it("mot card nhom bo18 padding12, luoi 2 cot the mon, icon24 bo8 sky, ten13/600 2 dong, meta10, gia13/700", () => {
+    expect(sales).toMatch(/mobileGroupCard50: \{[^}]*backgroundColor: "rgba\(18,25,41,0\.72\)"[^}]*borderRadius: 18[^}]*padding: 12/);
     expect(sales).toMatch(/mobileGroupTitle50: \{[^}]*fontSize: 14[^}]*fontWeight: "600"/);
-    expect(sales).toMatch(/mobileProductRow50: \{[^}]*gap: 12[^}]*paddingHorizontal: 0[^}]*paddingVertical: 12[^}]*backgroundColor: "transparent"/);
-    expect(sales).not.toMatch(/mobileProductRow50: \{[^}]*borderRadius: 21/);
-    expect(sales).toMatch(/mobileThumb50: \{[^}]*width: 42[^}]*height: 42[^}]*borderRadius: 13[^}]*backgroundColor: "rgba\(56,189,248,0\.12\)"[^}]*borderColor: "rgba\(56,189,248,0\.25\)"/);
+    expect(sales).toMatch(/mobileGrid50: \{[^}]*flexDirection: "row"[^}]*flexWrap: "wrap"[^}]*gap: 8/);
+    expect(sales).toMatch(/mobileProductCard50: \{[^}]*padding: 6[^}]*borderRadius: 16/);
+    expect(sales).toMatch(/mobileThumb50: \{[^}]*width: 24[^}]*height: 24[^}]*borderRadius: 8[^}]*backgroundColor: "rgba\(56,189,248,0\.12\)"[^}]*borderColor: "rgba\(56,189,248,0\.25\)"/);
     expect(sales).toMatch(/mobileProductName50: \{[^}]*fontSize: 13[^}]*fontWeight: "600"/);
-    expect(sales).toContain("numberOfLines={demo50 ? 1 : 2}");
-    expect(sales).toMatch(/mobileMeta50: \{[^}]*fontSize: 11/);
+    expect(sales).toMatch(/mobileProductName50[^>]*numberOfLines=\{2\}/);
+    expect(sales).toMatch(/mobileMeta50: \{[^}]*fontSize: 10/);
     expect(sales).toMatch(/mobileProductPrice50: \{[^}]*fontSize: 13[^}]*fontWeight: "700"/);
     expect(sales).not.toContain("DEMO50_THUMB");
   });
 
-  it("stepper30 bo10 gap8 so min16, cartbar trang .97 bo16 padding12x16 cach nav", () => {
-    expect(sales).toMatch(/mobileStepBtn50: \{ width: 30, height: 30, borderRadius: 10/);
-    expect(sales).toMatch(/mobileStepper50: \{ gap: 8 \}/);
-    expect(sales).toMatch(/mobileStepQty50: \{ minWidth: 16[^}]*fontSize: 13[^}]*fontWeight: "700"/);
+  it("stepper25 bo8 gap4 so min11, cartbar trang .97 bo16 padding12x16 cach nav", () => {
+    expect(sales).toMatch(/mobileStepBtn50: \{ width: 25, height: 25, borderRadius: 8/);
+    expect(sales).toMatch(/mobileStepper50: \{ gap: 4 \}/);
+    expect(sales).toMatch(/mobileStepQty50: \{ minWidth: 11[^}]*fontSize: 13[^}]*fontWeight: "700"/);
     expect(sales).toMatch(/mobileCartBar50: \{[^}]*left: 14[^}]*right: 14[^}]*backgroundColor: "rgba\(248,250,252,0\.97\)"[^}]*borderRadius: 16[^}]*paddingLeft: 16[^}]*paddingRight: 16[^}]*paddingTop: 12[^}]*paddingBottom: 12/);
     expect(sales).toContain("cartBarBottomOffset(bottomInset)");
     expect(sales).toContain("floatingNavTopOffset(bottomInset)");
@@ -149,25 +150,25 @@ describe("bo cuc demo Kho hang (phone)", () => {
   it("header20/700 sub12 khong eyebrow, search44 bo14 soft, chip 8x14", () => {
     expect(inv).toMatch(/h1_50: \{[^}]*fontSize: 20[^}]*fontWeight: "700"/);
     expect(inv).not.toContain("eyebrow50");
-    expect(inv).toContain("Phụ kiện → Dịch vụ → Linh kiện → Điện thoại");
+    expect(inv).toContain('testID="inventory-overview"');
     expect(inv).toMatch(/searchBox50: \{[^}]*height: 44[^}]*borderRadius: 14/);
     expect(inv).toContain('placeholder={phoneUi ? "Tìm SKU, IMEI, tên món…"');
     expect(inv).toMatch(/chip50: \{[^}]*paddingHorizontal: 14[^}]*paddingVertical: 8/);
-    expect(inv).toMatch(/container50: \{[^}]*paddingHorizontal: 16[^}]*gap: 14/);
+    expect(inv).toMatch(/container50: \{[^}]*paddingHorizontal: 16[^}]*gap: 10/);
   });
 
-  it("card nhom bo18 padding16, hang prod divider icon42, ten13/600, sub11, gia13/700, von-loi ADMIN", () => {
-    expect(inv).toMatch(/group50: \{[^}]*backgroundColor: "rgba\(18,25,41,0\.72\)"[^}]*borderRadius: 18[^}]*padding: 16/);
+  it("card nhom bo18 padding12, hang gon divider icon34, ten13/600, meta10.5, gia13/700, von-loi ADMIN", () => {
+    expect(inv).toMatch(/group50: \{[^}]*backgroundColor: "rgba\(18,25,41,0\.72\)"[^}]*borderRadius: 18[^}]*padding: 12/);
     expect(inv).toMatch(/groupTitleText50: \{[^}]*fontSize: 14[^}]*fontWeight: "600"/);
-    expect(inv).toMatch(/card50: \{[^}]*gap: 12[^}]*paddingVertical: 12[^}]*paddingHorizontal: 0[^}]*backgroundColor: "transparent"/);
+    expect(inv).toMatch(/card50: \{[^}]*gap: 10[^}]*paddingVertical: 4[^}]*paddingHorizontal: 0[^}]*backgroundColor: "transparent"/);
     expect(inv).not.toMatch(/card50: \{[^}]*borderRadius: 21/);
-    expect(inv).toMatch(/thumb50: \{[^}]*width: 42[^}]*height: 42[^}]*borderRadius: 13[^}]*backgroundColor: "rgba\(56,189,248,0\.12\)"[^}]*borderColor: "rgba\(56,189,248,0\.25\)"/);
+    expect(inv).toMatch(/thumb50: \{[^}]*width: 34[^}]*height: 34[^}]*borderRadius: 11[^}]*backgroundColor: "rgba\(56,189,248,0\.12\)"[^}]*borderColor: "rgba\(56,189,248,0\.25\)"/);
     expect(inv).toMatch(/prodName50: \{[^}]*fontSize: 13[^}]*fontWeight: "600"/);
-    expect(inv).toMatch(/prodMeta50: \{[^}]*fontSize: 11/);
+    expect(inv).toMatch(/prodMeta50: \{[^}]*fontSize: 10\.5/);
     expect(inv).toMatch(/priceText50: \{[^}]*fontSize: 13[^}]*fontWeight: "700"/);
     expect(inv).toContain("AdminOnlyGate");
-    expect(inv).toContain("Vốn:");
-    expect(inv).toContain("Lời dự kiến:");
+    expect(inv).toContain("Vốn ");
+    expect(inv).toContain("Lời ");
     expect(inv).not.toContain("DEMO50_THUMB");
   });
 

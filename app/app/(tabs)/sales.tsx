@@ -49,6 +49,8 @@ import {
   isConfiguredStoreBank,
   isPhoneKind,
   isProductSellable,
+  isStockTracked,
+  lowStockCount,
   isYmd,
   isWarrantyEligible,
   cuongLucTypeLabel,
@@ -147,6 +149,7 @@ const MobileProductRow = React.memo(function MobileProductRow({
   qty,
   showCost,
   demo50,
+  cardWidth,
   onPress,
   onDecrement,
   onIncrement,
@@ -156,75 +159,258 @@ const MobileProductRow = React.memo(function MobileProductRow({
   qty: number;
   showCost: boolean;
   demo50?: boolean;
+  cardWidth?: number;
   onPress: (product: Product) => void;
   onDecrement: (product: Product) => void;
   onIncrement: (product: Product) => void;
 }) {
   const badges = mobileSalesBadges(product);
   const stockBadge = badges.find((b) => b.tone === "ok" || b.tone === "low" || b.tone === "one");
-  // Demo 17/12: sub = SKU · nhóm · tồn; dòng 2 = model/loại/IMEI/chưa giá
-  // + Gốc (chỉ showCost). SALES không thấy vốn như cũ.
-  const metaSecond = [
-    ...badges.filter((b) => b !== stockBadge).map((b) => b.label),
-    ...(showCost && product.price > 0 ? [`Gốc ${formatVnd(product.cost)}`] : []),
-  ].join(" · ");
+  const stepper = (
+    <View style={[styles.mobileStepper, demo50 && styles.mobileStepper50]}>
+      <Pressable
+        testID={`mobile-minus-${product.id}`}
+        accessibilityLabel={`Giảm ${product.name}`}
+        disabled={qty <= 0}
+        onPress={() => onDecrement(product)}
+        style={[
+          styles.mobileStepBtn,
+          qty <= 0 ? styles.mobileStepBtnDisabled : styles.mobileStepBtnMinus,
+          demo50 && styles.mobileStepBtn50,
+          demo50 && (qty <= 0 ? styles.mobileStepBtnDisabled50 : styles.mobileStepBtnMinus50),
+        ]}
+      >
+        <Text
+          style={[
+            styles.mobileStepBtnText,
+            qty <= 0 ? styles.mobileStepBtnTextDisabled : styles.mobileStepBtnTextMinus,
+            demo50 && (qty <= 0 ? styles.mobileStepBtnTextDisabled50 : styles.mobileStepBtnTextMinus50),
+          ]}
+        >
+          −
+        </Text>
+      </Pressable>
+      <Text
+        testID={`mobile-qty-${product.id}`}
+        style={[styles.mobileStepQty, demo50 && styles.mobileStepQty50]}
+      >
+        {qty}
+      </Text>
+      <Pressable
+        testID={`mobile-plus-${product.id}`}
+        accessibilityLabel={
+          product.price > 0 ? `Thêm ${product.name}` : `Sửa giá ${product.name}`
+        }
+        onPress={() => onIncrement(product)}
+        style={[
+          styles.mobileStepBtn,
+          qty > 0 ? styles.mobileStepBtnPlusSelected : styles.mobileStepBtnPlus,
+          demo50 && styles.mobileStepBtn50,
+          demo50 && styles.mobileStepBtnPlus50,
+          demo50 && qty > 0 && styles.mobileStepBtnPlusSelected50,
+        ]}
+      >
+        <Text
+          style={[
+            styles.mobileStepBtnText,
+            qty > 0 ? styles.mobileStepBtnTextPlusSelected : styles.mobileStepBtnTextPlus,
+            demo50 && styles.mobileStepBtnTextPlus50,
+            demo50 && qty > 0 && styles.mobileStepBtnTextPlusSelected50,
+          ]}
+        >
+          +
+        </Text>
+      </Pressable>
+    </View>
+  );
+  if (demo50) {
+    // Đợt gọn 17/12 (anh báo 1806 "như cũ"): thẻ lưới 2 cột kiểu
+    // dashboard — icon + chip tồn, tên 2 dòng, meta 2 dòng (SKU riêng
+    // 1 dòng, loại/Gốc dòng dưới; bỏ lặp tên nhóm), thanh tồn ở đáy
+    // thẻ, giá + stepper hàng cuối. Vòng 2 (checker V1/V2): giá và
+    // SKU không bao giờ bị cắt — font tự co theo độ dài + bề ngang
+    // thẻ, stepper thu gọn 25. Cường lực chip = model, máy chip =
+    // IMEI, SIM/dịch vụ chip "Không quản tồn" (luật cũ). SALES ẩn Gốc.
+    // Món chưa giá vẫn hiện tồn trên chip + thanh tồn (N1), dòng meta
+    // dưới ghi "Chưa có giá · Sửa giá".
+    const noStockKind = product.kind === "sim" || product.kind === "dich_vu";
+    const chipBadge = stockBadge ?? badges[0];
+    const hasStockChip =
+      !!stockBadge ||
+      (product.price <= 0 && (product.kind === "phu_kien" || product.kind === "linh_kien"));
+    const chipLabel = hasStockChip
+      ? product.qty <= 0
+        ? "Hết hàng"
+        : product.qty <= 5
+          ? `Sắp hết · ${product.qty}`
+          : `Tồn ${product.qty}`
+      : noStockKind
+        ? "Không quản tồn"
+        : product.price <= 0
+          ? "Chưa có giá"
+          : (chipBadge?.label ?? "");
+    const chipTone = hasStockChip
+      ? product.qty <= 5
+        ? { backgroundColor: "rgba(248,113,113,0.16)", color: "#f87171" }
+        : { backgroundColor: "rgba(52,211,153,0.14)", color: "#34d399" }
+      : chipBadge?.tone === "warn"
+        ? { backgroundColor: "rgba(251,191,36,0.16)", color: "#fbbf24" }
+        : { backgroundColor: "rgba(56,189,248,0.12)", color: "#7dd3fc" };
+    const metaExtra =
+      product.price <= 0
+        ? "Chưa có giá · Sửa giá"
+        : badges
+            .filter((b) => b !== chipBadge && b.tone !== "warn")
+            .map((b) => b.label)
+            .join(" · ");
+    const stockPct = hasStockChip
+      ? Math.max(product.qty > 0 ? 6 : 0, Math.min(100, (product.qty / 20) * 100))
+      : 0;
+    // Bề ngang chữ trong thẻ = cardWidth - padding 6x2 - viền 1x2.
+    const cardInner = (cardWidth ?? 173) - 14;
+    const priceText = product.price > 0 ? formatVnd(product.price) : "Chưa có giá";
+    // Giá cạnh stepper 25x2 + số 11 + gap 4x2 = 69, gap giá-stepper 5:
+    // font co để giá trọn (ước lượng bề ngang chữ ở font 13 ~7,4px/ký tự).
+    const priceAvail = cardInner - 74;
+    const priceFontSize = Math.max(
+      9.5,
+      Math.min(13, Math.floor(((13 * priceAvail) / (priceText.length * 7.4)) * 2) / 2),
+    );
+    // SKU riêng 1 dòng trọn bề ngang: font co khi SKU dài.
+    const skuText = product.sku || " ";
+    const skuFontSize = Math.max(
+      8.5,
+      Math.min(11, Math.floor((cardInner / (skuText.length * 0.62)) * 2) / 2),
+    );
+    // Dòng meta dưới (loại cường lực + Gốc) cũng trọn: font co khi dài.
+    const gocText = showCost && product.price > 0 ? `Gốc ${formatVnd(product.cost)}` : "";
+    const meta2Est = (metaExtra.length + gocText.length) * 5.7 + (gocText ? 6 : 0);
+    const meta2FontSize = Math.max(
+      8.5,
+      Math.min(10, Math.floor(((10 * cardInner) / Math.max(1, meta2Est)) * 2) / 2),
+    );
+    // Tên thẻ tự co font (vòng 3, checker V2 còn sót): ước lượng xuống
+    // dòng theo từng từ trên bề ngang trong thẻ (bề ngang ký tự
+    // ~0,56×font, thận trọng hơn đo thật) — tên cần >2 dòng ở font 13
+    // thì giảm dần 0,5 tới khi vừa 2 dòng (sàn 9). lineHeight/minHeight
+    // giữ nguyên nên thẻ vẫn 117px, hết cắt dọc ở 360
+    // ("Kính cường lực KingKong iPhone 14/15" cần 3 dòng ở font 13).
+    const nameLinesAt = (font: number) => {
+      const charW = font * 0.56;
+      let lines = 1;
+      let cur = 0;
+      for (const word of product.name.split(/\s+/).filter(Boolean)) {
+        const wordW = word.length * charW;
+        if (cur === 0) cur = wordW;
+        else if (cur + charW + wordW <= cardInner) cur += charW + wordW;
+        else {
+          lines += 1;
+          cur = wordW;
+        }
+        while (cur > cardInner) {
+          lines += 1;
+          cur -= cardInner;
+        }
+      }
+      return lines;
+    };
+    let nameFontSize = 13;
+    while (nameFontSize > 9 && nameLinesAt(nameFontSize) > 2) nameFontSize -= 0.5;
+    return (
+      <Pressable
+        testID={`mobile-product-${product.id}`}
+        onPress={() => onPress(product)}
+        style={({ pressed }) => [
+          styles.mobileProductCard50,
+          cardWidth ? { width: cardWidth } : null,
+          qty > 0 && styles.mobileProductRowSelected50,
+          pressed && styles.mobilePressed,
+        ]}
+      >
+        <View style={styles.mobileCardTop50}>
+          <View style={styles.mobileThumb50}>
+            <AndroidNavIcon name={productKindIcon(product.kind)} size={15} color="#38bdf8" />
+          </View>
+          {chipLabel ? (
+            <View style={[styles.mobileStockChip50, { backgroundColor: chipTone.backgroundColor }]}>
+              <Text style={[styles.mobileStockChipText50, { color: chipTone.color }]} numberOfLines={1}>
+                {chipLabel}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <Text style={[styles.mobileProductName50, { fontSize: nameFontSize }]} numberOfLines={2}>
+          {product.name}
+        </Text>
+        <View style={styles.mobileMetaBlock50}>
+          <Text
+            style={[styles.mobileMeta50, { fontSize: skuFontSize, flexShrink: 0 }]}
+            numberOfLines={1}
+          >
+            {skuText}
+          </Text>
+          <View style={styles.mobileCardMetaRow50}>
+            <Text
+              style={[
+                styles.mobileMeta50,
+                { flexShrink: 1, minWidth: 0, fontSize: meta2FontSize },
+                product.price <= 0 && { color: "#fbbf24", fontWeight: "700" },
+              ]}
+              numberOfLines={1}
+            >
+              {metaExtra || " "}
+            </Text>
+            {showCost && product.price > 0 ? (
+              <Text
+                style={[styles.mobileMeta50, { flexShrink: 0, fontSize: meta2FontSize }]}
+                numberOfLines={1}
+              >
+                {gocText}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        <View style={styles.mobileCardBottom50}>
+          <Text
+            style={[styles.mobileProductPrice50, { fontSize: priceFontSize }]}
+            numberOfLines={1}
+          >
+            {priceText}
+          </Text>
+          {stepper}
+        </View>
+        {hasStockChip ? (
+          <View style={styles.mobileStockBar50}>
+            <View
+              style={[
+                styles.mobileStockFill50,
+                {
+                  width: `${stockPct}%`,
+                  backgroundColor: product.qty <= 5 ? "#f87171" : "#34d399",
+                },
+              ]}
+            />
+          </View>
+        ) : null}
+      </Pressable>
+    );
+  }
   return (
     <Pressable
       testID={`mobile-product-${product.id}`}
       onPress={() => onPress(product)}
       style={({ pressed }) => [
         styles.mobileProductRow,
-        demo50 && styles.mobileProductRow50,
         index > 0 && styles.mobileProductRowDivider,
         qty > 0 && styles.mobileProductRowSelected,
-        demo50 && qty > 0 && styles.mobileProductRowSelected50,
         pressed && styles.mobilePressed,
       ]}
     >
-      {demo50 ? (
-        <View style={styles.mobileThumb50}>
-          <AndroidNavIcon name={productKindIcon(product.kind)} size={20} color="#38bdf8" />
-        </View>
-      ) : (
-        <Text style={styles.mobileProductIndex}>{index + 1}</Text>
-      )}
+      <Text style={styles.mobileProductIndex}>{index + 1}</Text>
       <View style={styles.mobileProductInfo}>
-        <Text
-          style={[styles.mobileProductName, demo50 && styles.mobileProductName50]}
-          numberOfLines={demo50 ? 1 : 2}
-        >
+        <Text style={styles.mobileProductName} numberOfLines={2}>
           {product.name}
         </Text>
-        {demo50 ? (
-          <>
-            <Text style={styles.mobileMeta50} numberOfLines={1}>
-              {product.sku ? `${product.sku} · ` : ""}
-              {PRODUCT_KIND_LABELS[product.kind]}
-              {stockBadge ? (
-                <Text
-                  style={{
-                    color: stockBadge.tone === "ok" ? "#34d399" : "#f87171",
-                    fontWeight: "700",
-                  }}
-                >
-                  {` · ${stockBadge.label}`}
-                </Text>
-              ) : null}
-            </Text>
-            {metaSecond ? (
-              <Text
-                style={[
-                  styles.mobileMeta50,
-                  badges[0]?.tone === "warn" && { color: "#fbbf24", fontWeight: "700" },
-                ]}
-                numberOfLines={1}
-              >
-                {metaSecond}
-              </Text>
-            ) : null}
-          </>
-        ) : null}
-        {!demo50 ? (
         <View style={styles.mobileBadgeRow}>
           {badges.map((badge) => (
             <View
@@ -258,67 +444,12 @@ const MobileProductRow = React.memo(function MobileProductRow({
             </View>
           ) : null}
         </View>
-        ) : null}
       </View>
-      <View style={[styles.mobileProductRight, demo50 && styles.mobileProductRight50]}>
-        <Text style={[styles.mobileProductPrice, demo50 && styles.mobileProductPrice50]}>
+      <View style={styles.mobileProductRight}>
+        <Text style={styles.mobileProductPrice}>
           {product.price > 0 ? formatVnd(product.price) : "Chưa có giá"}
         </Text>
-        <View style={[styles.mobileStepper, demo50 && styles.mobileStepper50]}>
-          <Pressable
-            testID={`mobile-minus-${product.id}`}
-            accessibilityLabel={`Giảm ${product.name}`}
-            disabled={qty <= 0}
-            onPress={() => onDecrement(product)}
-            style={[
-              styles.mobileStepBtn,
-              qty <= 0 ? styles.mobileStepBtnDisabled : styles.mobileStepBtnMinus,
-              demo50 && styles.mobileStepBtn50,
-              demo50 && (qty <= 0 ? styles.mobileStepBtnDisabled50 : styles.mobileStepBtnMinus50),
-            ]}
-          >
-            <Text
-              style={[
-                styles.mobileStepBtnText,
-                qty <= 0 ? styles.mobileStepBtnTextDisabled : styles.mobileStepBtnTextMinus,
-                demo50 && (qty <= 0 ? styles.mobileStepBtnTextDisabled50 : styles.mobileStepBtnTextMinus50),
-              ]}
-            >
-              −
-            </Text>
-          </Pressable>
-          <Text
-            testID={`mobile-qty-${product.id}`}
-            style={[styles.mobileStepQty, demo50 && styles.mobileStepQty50]}
-          >
-            {qty}
-          </Text>
-          <Pressable
-            testID={`mobile-plus-${product.id}`}
-            accessibilityLabel={
-              product.price > 0 ? `Thêm ${product.name}` : `Sửa giá ${product.name}`
-            }
-            onPress={() => onIncrement(product)}
-            style={[
-              styles.mobileStepBtn,
-              qty > 0 ? styles.mobileStepBtnPlusSelected : styles.mobileStepBtnPlus,
-              demo50 && styles.mobileStepBtn50,
-              demo50 && styles.mobileStepBtnPlus50,
-              demo50 && qty > 0 && styles.mobileStepBtnPlusSelected50,
-            ]}
-          >
-            <Text
-              style={[
-                styles.mobileStepBtnText,
-                qty > 0 ? styles.mobileStepBtnTextPlusSelected : styles.mobileStepBtnTextPlus,
-                demo50 && styles.mobileStepBtnTextPlus50,
-                demo50 && qty > 0 && styles.mobileStepBtnTextPlusSelected50,
-              ]}
-            >
-              +
-            </Text>
-          </Pressable>
-        </View>
+        {stepper}
       </View>
     </Pressable>
   );
@@ -456,6 +587,21 @@ export default function SalesScreen() {
       ),
     [posBaseProducts, mobileTab, mobilePill, query],
   );
+
+  // Dải tổng quan dashboard (đợt gọn 17/12): số thật của danh sách đang
+  // hiện (đổi chip/tìm kiếm là số đổi theo, không trộn phạm vi). Tổng tồn
+  // chỉ món quản tồn; sắp hết chỉ phụ kiện/linh kiện (máy 1 chiếc, cường
+  // lực/SIM/dịch vụ không quản tồn nên không tính sắp hết).
+  const mobileOverview = useMemo(() => {
+    const visible = mobileCatalog.visible;
+    return {
+      items: visible.length,
+      stock: visible
+        .filter((p) => isStockTracked(p.kind) && p.status !== "da_ban")
+        .reduce((s, p) => s + Math.max(0, p.qty), 0),
+      low: lowStockCount(visible.filter((p) => p.kind === "phu_kien" || p.kind === "linh_kien")),
+    };
+  }, [mobileCatalog.visible]);
 
   const sellableProducts = useMemo(() => {
     const sellable = posBaseProducts
@@ -1592,10 +1738,24 @@ export default function SalesScreen() {
         <StaggerRise active={staggerActive} index={0} testID="stagger-sales-0">
         <View style={styles.mobileTitleRow}>
           {demo50 ? (
-            <View style={styles.mobileTitleWrap50}>
-              <Text style={styles.mobileH1_50}>Bán nhanh</Text>
-              <Text style={styles.mobileEyebrow50}>Phụ kiện · Dịch vụ · Linh kiện · thu đủ 100%</Text>
-            </View>
+            <>
+              <Text style={[styles.mobileH1_50, { flex: 1 }]}>Bán nhanh</Text>
+              <View style={styles.mobileThuDuPill50}>
+                {/* Vòng 2 V3: pill ghi rõ phạm vi theo chip đang xem —
+                    máy được nợ, phụ kiện/dịch vụ/linh kiện thu đủ. */}
+                <Text style={styles.mobileThuDuPillText50} numberOfLines={1}>
+                  {mobilePill === "may"
+                    ? "Điện thoại được nợ"
+                    : mobileTab === "phu_kien"
+                      ? "Phụ kiện thu đủ 100%"
+                      : mobilePill === "dich_vu" || mobileTab === "cuong_luc"
+                        ? "Dịch vụ thu đủ 100%"
+                        : mobilePill === "linh_kien"
+                          ? "Linh kiện thu đủ 100%"
+                          : "Phụ kiện · Dịch vụ thu đủ 100%"}
+                </Text>
+              </View>
+            </>
           ) : (
             <View style={styles.mobileTitleWrap}>
               <Text style={styles.mobileTitle}>Bán nhanh</Text>
@@ -1620,7 +1780,29 @@ export default function SalesScreen() {
             Đang hiện {mobileCatalog.visible.length}/{mobileCatalog.base.length} mục · Chạm dòng
             hoặc + để chọn
           </Text>
-        ) : null}
+        ) : (
+          <View testID="mobile-sales-overview" style={styles.mobileOverview50}>
+            <View style={styles.mobileOverviewCell50}>
+              <Text style={styles.mobileOverviewLabel50}>Tổng món</Text>
+              <Text style={styles.mobileOverviewValue50}>{mobileOverview.items}</Text>
+            </View>
+            <View style={styles.mobileOverviewCell50}>
+              <Text style={styles.mobileOverviewLabel50}>Tổng tồn</Text>
+              <Text style={styles.mobileOverviewValue50}>{mobileOverview.stock}</Text>
+            </View>
+            <View style={styles.mobileOverviewCell50}>
+              <Text style={styles.mobileOverviewLabel50}>Sắp hết</Text>
+              <Text
+                style={[
+                  styles.mobileOverviewValue50,
+                  mobileOverview.low > 0 && { color: "#f87171" },
+                ]}
+              >
+                {mobileOverview.low}
+              </Text>
+            </View>
+          </View>
+        )}
         <StaggerRise active={staggerActive} index={1} testID="stagger-sales-1">
         <View
           testID="mobile-sales-search-box"
@@ -1732,9 +1914,24 @@ export default function SalesScreen() {
                   {group.label}
                 </Text>
                 <Text style={[styles.mobileGroupCount, demo50 && styles.mobileGroupCount50]}>
-                  {group.products.length} mục
+                  {demo50
+                    ? (() => {
+                        const tracked = group.products.filter(
+                          (p) => isStockTracked(p.kind) && p.status !== "da_ban",
+                        );
+                        const low = lowStockCount(
+                          group.products.filter(
+                            (p) => p.kind === "phu_kien" || p.kind === "linh_kien",
+                          ),
+                        );
+                        return tracked.length === 0
+                          ? `${group.products.length} món · Không quản tồn`
+                          : `${group.products.length} món · Tồn ${tracked.reduce((s, p) => s + Math.max(0, p.qty), 0)}${low > 0 ? ` · ${low} sắp hết` : ""}`;
+                      })()
+                    : `${group.products.length} mục`}
                 </Text>
               </View>
+              <View style={demo50 ? styles.mobileGrid50 : undefined}>
               {group.products.map((product, index) => (
                 <MobileProductRow
                   key={product.id}
@@ -1743,11 +1940,13 @@ export default function SalesScreen() {
                   qty={cartQtyByProductId.get(product.id) ?? 0}
                   showCost={showCost}
                   demo50={demo50}
+                  cardWidth={demo50 ? Math.floor((width - 32 - 24 - 8) / 2) - 1 : undefined}
                   onPress={handleMobileProductPress}
                   onDecrement={handleMobileDecrement}
                   onIncrement={handleMobileProductPress}
                 />
               ))}
+              </View>
             </StaggerRise>
           ))
         )}
@@ -2786,12 +2985,10 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
     borderBottomWidth: 0,
     paddingHorizontal: 16,
-    paddingTop: 14,
+    paddingTop: 10,
     paddingBottom: 0,
-    gap: 14,
+    gap: 8,
   },
-  mobileTitleWrap50: { flex: 1, minWidth: 0, gap: 2 },
-  mobileEyebrow50: { color: "#94a3b8", fontSize: 12, lineHeight: 16 },
   mobileH1_50: { color: "#f8fafc", fontSize: 20, lineHeight: 24, fontWeight: "700", letterSpacing: -0.3 },
   mobileResetBtn50: {
     borderColor: "rgba(255,255,255,0.09)",
@@ -2814,7 +3011,7 @@ const styles = StyleSheet.create({
   mobileSearchInput50: { height: 42, fontSize: 14, color: "#f8fafc" },
   mobileSearchClearText50: { color: "#94a3b8" },
   mobilePill50: {
-    minHeight: 32,
+    minHeight: 36,
     borderColor: "rgba(255,255,255,0.09)",
     backgroundColor: "rgba(255,255,255,0.05)",
     paddingHorizontal: 14,
@@ -2831,14 +3028,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   mobileServicePillText50: { color: "#38bdf8", fontSize: 12, fontWeight: "600" },
-  mobileCatalogContent50: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 188, gap: 14 },
+  mobileCatalogContent50: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 188, gap: 10 },
   mobileGroupCard50: {
     backgroundColor: "rgba(18,25,41,0.72)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.09)",
     borderRadius: 18,
     overflow: "visible",
-    padding: 16,
+    padding: 12,
     gap: 0,
   },
   mobileGroupHeader50: {
@@ -2848,24 +3045,39 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingVertical: 0,
     marginTop: 0,
-    marginBottom: 12,
+    marginBottom: 8,
   },
   mobileGroupTitle50: { fontSize: 14, fontWeight: "600", color: "#f8fafc" },
   mobileGroupCount50: { color: "#94a3b8", fontSize: 11 },
-  mobileProductRow50: {
-    minHeight: 0,
-    gap: 12,
-    paddingHorizontal: 0,
-    paddingVertical: 12,
-    backgroundColor: "transparent",
-    borderWidth: 0,
-    borderRadius: 0,
+  // Luoi 2 cot the mon (dot gon 17/12, vong 2 meta 2 dong): the cao
+  // ~117px, 4 hang luoi = 8 mon tron ven o 412x880. Thanh ton day the.
+  mobileGrid50: { flexDirection: "row", flexWrap: "wrap", gap: 8, width: "100%" },
+  mobileProductCard50: {
+    flexDirection: "column",
+    gap: 2,
+    padding: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.09)",
+    backgroundColor: "rgba(255,255,255,0.045)",
+    overflow: "hidden",
   },
-  mobileProductRowSelected50: { backgroundColor: "rgba(56,189,248,0.08)" },
+  mobileProductRowSelected50: {
+    backgroundColor: "rgba(56,189,248,0.10)",
+    borderColor: "rgba(56,189,248,0.55)",
+  },
+  mobileCardTop50: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
+  },
+  mobileMetaBlock50: { minHeight: 22, justifyContent: "center" },
+  mobileCardMetaRow50: { flexDirection: "row", alignItems: "center", gap: 6 },
   mobileThumb50: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
+    width: 24,
+    height: 24,
+    borderRadius: 8,
     backgroundColor: "rgba(56,189,248,0.12)",
     borderWidth: 1,
     borderColor: "rgba(56,189,248,0.25)",
@@ -2873,12 +3085,46 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  mobileProductName50: { color: "#f8fafc", fontSize: 13, lineHeight: 16, fontWeight: "600" },
-  mobileMeta50: { color: "#94a3b8", fontSize: 11, lineHeight: 14 },
-  mobileProductRight50: { gap: 6 },
-  mobileProductPrice50: { color: "#f8fafc", fontSize: 13, lineHeight: 16, fontWeight: "700", textAlign: "right" },
-  mobileStepper50: { gap: 8 },
-  mobileStepBtn50: { width: 30, height: 30, borderRadius: 10 },
+  mobileStockChip50: {
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  mobileStockChipText50: { fontSize: 10.5, lineHeight: 13, fontWeight: "700" },
+  mobileProductName50: {
+    color: "#f8fafc",
+    fontSize: 13,
+    lineHeight: 13,
+    fontWeight: "600",
+    minHeight: 26,
+  },
+  mobileMeta50: { color: "#94a3b8", fontSize: 10, lineHeight: 11 },
+  mobileCardBottom50: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 5,
+  },
+  mobileProductPrice50: {
+    color: "#f8fafc",
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: "700",
+    flexShrink: 0,
+  },
+  mobileStockBar50: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 3,
+    backgroundColor: "rgba(255,255,255,0.08)",
+  },
+  mobileStockFill50: { height: 3, borderRadius: 2 },
+  mobileStepper50: { gap: 4 },
+  mobileStepBtn50: { width: 25, height: 25, borderRadius: 8 },
   mobileStepBtnMinus50: {
     backgroundColor: "rgba(255,255,255,0.05)",
     borderColor: "rgba(255,255,255,0.09)",
@@ -2897,7 +3143,30 @@ const styles = StyleSheet.create({
   mobileStepBtnTextDisabled50: { color: "#94a3b8", fontSize: 16, lineHeight: 19, fontWeight: "600" },
   mobileStepBtnTextPlus50: { color: "#f8fafc", fontSize: 16, lineHeight: 19, fontWeight: "600" },
   mobileStepBtnTextPlusSelected50: { color: "#0b0f19" },
-  mobileStepQty50: { minWidth: 16, color: "#f8fafc", fontSize: 13, fontWeight: "700" },
+  mobileStepQty50: { minWidth: 11, color: "#f8fafc", fontSize: 13, fontWeight: "700", textAlign: "center" },
+  mobileThuDuPill50: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: "rgba(56,189,248,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(56,189,248,0.25)",
+    flexShrink: 0,
+  },
+  mobileThuDuPillText50: { color: "#7dd3fc", fontSize: 11, fontWeight: "700" },
+  mobileOverview50: {
+    flexDirection: "row",
+    gap: 8,
+    backgroundColor: "rgba(18,25,41,0.72)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.09)",
+    borderRadius: 16,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  mobileOverviewCell50: { flex: 1, minWidth: 0, gap: 1 },
+  mobileOverviewLabel50: { color: "#94a3b8", fontSize: 10, fontWeight: "600", letterSpacing: 0.4 },
+  mobileOverviewValue50: { color: "#f8fafc", fontSize: 16, lineHeight: 19, fontWeight: "700" },
   mobileEmptyCard50: {
     backgroundColor: "rgba(18,25,41,0.72)",
     borderColor: "rgba(255,255,255,0.09)",
