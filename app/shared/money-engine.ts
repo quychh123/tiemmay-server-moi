@@ -3721,6 +3721,23 @@ export function shouldShowProfitLine(
   return isAdmin && timeline.hasRealizedProfit && timeline.latestProfitThisPayment !== null;
 }
 
+// Lãi dự kiến khi thu đủ phần còn nợ (17/12, vụ đơn 6tr/vốn 4,5tr/trả
+// trước 3,5tr): luật phân bổ 10/12 giữ nguyên — lần thu thật đầu ôm trọn
+// vốn nên lãi lũy kế tạm âm (−1tr) dù lãi tổng của đơn là +1,5tr. Thẻ
+// chỉ hiện số âm đỏ thì đọc thành lỗ; hiện thêm số này (= lũy kế + còn
+// nợ, vì vốn đã kết chuyển hết ở lần thu đầu, phần thu sau lãi trọn)
+// để phân biệt lãi tạm với lãi tổng. Null khi chưa kết chuyển lãi
+// (phiếu chưa trả máy, chưa thu) hoặc đã thu đủ (lũy kế là lãi cuối).
+export function expectedProfitWhenPaidInFull(
+  timeline: PaymentProfitTimeline,
+  balanceDue: number,
+): number | null {
+  if (!timeline.hasRealizedProfit) return null;
+  const debt = Math.max(0, toIntVnd(balanceDue));
+  if (debt <= 0) return null;
+  return timeline.cumulativeProfit + debt;
+}
+
 // ============================================================================
 // 8. TỔNG HỢP CÔNG NỢ TOÀN CỬA HÀNG (KHÔNG ĐẾM TRÙNG PHIẾU ↔ ĐƠN)
 // ============================================================================

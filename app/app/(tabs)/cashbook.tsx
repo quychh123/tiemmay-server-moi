@@ -552,9 +552,11 @@ export default function CashbookScreen() {
               {/* 10/12 (hien-lai-lan-thu-1012): "Lời" mỗi dòng = lãi của lần thu
                   đó (lần thu thật đầu ôm trọn vốn nên có thể âm) — không phải
                   lãi cuối đơn; lãi lũy kế cả đơn xem ở Đơn hàng. */}
-              {isPhone && showCost ? (
-                <Text style={{ color: DEMO.muted, fontSize: 12, marginBottom: 8 }}>
-                  Lời mỗi dòng = lãi của lần thu đó; lãi lũy kế cả đơn xem ở Đơn hàng.
+              {/* 17/12: dòng giải thích này trước chỉ hiện trên điện thoại;
+                  Windows cũng hiện "Gốc · Lời" âm nên phải có cả 2 nền. */}
+              {showCost ? (
+                <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 12, marginBottom: 8 }}>
+                  Lời mỗi dòng = lãi của lần thu đó (lần thu đầu ôm trọn vốn nên có thể âm); lãi lũy kế + lời dự kiến khi thu đủ xem ở Đơn hàng.
                 </Text>
               ) : null}
               {/* Đợt v2.0 (Giai đoạn 4): chip lọc Tất cả/Khoản thu/Khoản chi + đếm. */}
@@ -891,7 +893,7 @@ export default function CashbookScreen() {
                   ) : null}
                   {showCost && txDetail.profit !== null ? (
                     <Text style={{ color: colors.muted, fontSize: 13 }}>
-                      Gốc: {txDetail.cost === null ? "—" : formatVnd(txDetail.cost)} · Lời: {formatVnd(txDetail.profit)}
+                      Gốc: {txDetail.cost === null ? "—" : formatVnd(txDetail.cost)} · Lời lần thu này: {formatVnd(txDetail.profit)}
                     </Text>
                   ) : null}
                   <Text style={{ color: colors.muted, fontSize: 12 }}>Mã dòng: {txDetail.id}</Text>

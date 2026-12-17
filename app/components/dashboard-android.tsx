@@ -363,7 +363,7 @@ export function DashboardAndroid({
                   style={styles.heroValue}
                 />
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
-                  {showCost ? <Text style={styles.heroBadge}>Lời {formatVnd(dash.netProfit)}</Text> : null}
+                  {showCost ? <Text style={styles.heroBadge}>Lời ròng {formatVnd(dash.netProfit)}</Text> : null}
                   <Text style={styles.heroBadge}>Số dư quỹ {formatVnd(cashbook.allTimeBalance)}</Text>
                 </View>
                 <View testID="liquid-progress" style={styles.progressTrack}>

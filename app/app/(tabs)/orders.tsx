@@ -47,6 +47,7 @@ import {
   orderOriginYmd,
   orderRefundableAmount,
   paidDebtPercent,
+  expectedProfitWhenPaidInFull,
   paymentProfitTimeline,
   shouldShowProfitLine,
   type PaymentProfitTimeline,
@@ -1220,7 +1221,7 @@ export default function OrdersScreen() {
                       >
                         {formatVnd(row.profitTimeline.latestProfitThisPayment)}
                       </Text>{" "}
-                      · Lãi lũy kế{" "}
+                      · {row.balanceDue > 0 ? "Lãi lũy kế tới giờ" : "Lãi lũy kế"}{" "}
                       <Text
                         style={{
                           color:
@@ -1230,6 +1231,25 @@ export default function OrdersScreen() {
                       >
                         {formatVnd(row.profitTimeline.cumulativeProfit)}
                       </Text>
+                      {/* 17/12 (vụ đơn 6tr/trả trước 3,5tr): còn nợ thì hiện
+                          thêm lãi tổng dự kiến khi thu đủ, không để số lũy
+                          kế tạm âm đứng một mình đọc thành lỗ. */}
+                      {expectedProfitWhenPaidInFull(row.profitTimeline, row.balanceDue) !== null ? (
+                        <>
+                          {" "}· Lời dự kiến khi thu đủ{" "}
+                          <Text
+                            style={{
+                              color:
+                                (expectedProfitWhenPaidInFull(row.profitTimeline, row.balanceDue) ?? 0) >= 0
+                                  ? colors.success
+                                  : colors.error,
+                              fontWeight: "800",
+                            }}
+                          >
+                            {formatVnd(expectedProfitWhenPaidInFull(row.profitTimeline, row.balanceDue) ?? 0)}
+                          </Text>
+                        </>
+                      ) : null}
                     </Text>
                   ) : null}
 

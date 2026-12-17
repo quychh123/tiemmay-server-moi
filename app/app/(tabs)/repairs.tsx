@@ -1154,7 +1154,7 @@ export default function RepairsScreen() {
                         ADMIN-only; giá từng linh kiện hiện ở dưới cho cả 2. */}
                     {showCost ? (
                       <Text style={{ color: colors.muted, fontSize: 11 }}>
-                        Giá gốc: {formatVnd(partsCost)} · Lời: {formatVnd(expectedProfit)}
+                        Giá gốc: {formatVnd(partsCost)} · Lời dự kiến: {formatVnd(expectedProfit)}
                       </Text>
                     ) : null}
                     {/* V13 (09/12): "Đã thu đủ" chỉ khi total > 0 && balanceDue === 0;
@@ -1209,7 +1209,7 @@ export default function RepairsScreen() {
                     </View>
                     {showCost ? (
                       <Text style={{ color: DEMO.muted, fontSize: 11, textAlign: "right" }}>
-                        Giá gốc: {formatVnd(partsCost)} · Lời: {formatVnd(expectedProfit)}
+                        Giá gốc: {formatVnd(partsCost)} · Lời dự kiến: {formatVnd(expectedProfit)}
                       </Text>
                     ) : null}
                   </>
