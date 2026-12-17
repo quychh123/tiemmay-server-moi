@@ -8,15 +8,15 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", () => {
   it("chuẩn demo Android: screen/lens/seg/stagger/count/chart/cart/sheet", () => {
-    expect(DEMO_MOTION.screenMs).toBe(180);
+    expect(DEMO_MOTION.screenMs).toBe(260);
     expect(DEMO_MOTION.screenShiftPx).toBe(14);
     expect(DEMO_MOTION.easeOut).toEqual([0.22, 1, 0.36, 1]);
     expect(DEMO_MOTION.navLensMs).toBe(320);
     expect(DEMO_MOTION.easeLens).toEqual([0.22, 1, 0.36, 1]);
     expect(DEMO_MOTION.segLensMs).toBe(320);
-    expect(DEMO_MOTION.staggerMs).toBe(340);
-    expect(DEMO_MOTION.staggerStepMs).toBe(22);
-    expect(DEMO_MOTION.countMs).toBe(650);
+    expect(DEMO_MOTION.staggerMs).toBe(420);
+    expect(DEMO_MOTION.staggerStepMs).toBe(30);
+    expect(DEMO_MOTION.countMs).toBe(950);
     expect(DEMO_MOTION.chartMs).toBe(500);
     expect(DEMO_MOTION.chartDelayMs).toBe(0);
     expect(DEMO_MOTION.chartAreaMs).toBe(500);
@@ -76,7 +76,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
 
   it("dashboard Android count 900 + chart area fade 800/750; Windows count 780/bar/rise", () => {
     const a = read("components/dashboard-android.tsx");
-    expect(a).toContain("duration: 900"); // count hero giu 900ms
+    expect(a).toContain("duration: 950"); // count hero demo toi 950ms
     expect(a).toContain("StaggerRise as Rise");
     // Rise dùng chung StaggerRise ở liquid-glass (một implementation)
     expect(a).toContain("StaggerRise as Rise");

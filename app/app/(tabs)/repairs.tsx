@@ -65,13 +65,13 @@ import {
 // Demo Android 5.0 (15/12, anh chốt): tông kính tối + vàng cho điện thoại/
 // màn hẹp; Windows màn rộng giữ Sáng Coban qua useColors() như cũ.
 const DEMO = {
-  gold: "#3157d5",
-  gold2: "#5b7fe8",
-  text: "#172033",
-  muted: "rgba(55,65,85,0.64)",
-  card: "rgba(255,255,255,0.62)",
-  cardSoft: "rgba(255,255,255,0.46)",
-  line: "rgba(100,116,139,0.18)",
+  gold: "#f8fafc",
+  gold2: "#38bdf8",
+  text: "#f8fafc",
+  muted: "#94a3b8",
+  card: "rgba(18,25,41,0.72)",
+  cardSoft: "rgba(18,25,41,0.55)",
+  line: "rgba(255,255,255,0.09)",
   dark: "#FFFFFF",
 };
 
@@ -79,11 +79,11 @@ const DEMO = {
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const BADGE_TONES = {
-  blue: { bg: "rgba(96,165,250,0.17)", fg: "#1d4ed8" },
-  orange: { bg: "rgba(251,146,60,0.17)", fg: "#b45309" },
-  green: { bg: "rgba(52,211,153,0.16)", fg: "#047857" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#be123c" },
-  violet: { bg: "rgba(167,139,250,0.18)", fg: "#6d28d9" },
+  blue: { bg: "rgba(96,165,250,0.17)", fg: "#38bdf8" },
+  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fbbf24" },
+  green: { bg: "rgba(52,211,153,0.16)", fg: "#34d399" },
+  red: { bg: "rgba(251,113,133,0.16)", fg: "#f87171" },
+  violet: { bg: "rgba(167,139,250,0.18)", fg: "#a78bfa" },
 } as const;
 type BadgeTone = keyof typeof BADGE_TONES;
 
@@ -819,7 +819,7 @@ export default function RepairsScreen() {
         value={query}
         onChangeText={setQuery}
         placeholder="Tìm đời máy, IMEI, khách, linh kiện, lỗi tiếp nhận..."
-        placeholderTextColor={isPhone ? "rgba(55,65,85,0.50)" : colors.muted}
+        placeholderTextColor={isPhone ? "rgba(148,163,184,0.70)" : colors.muted}
         style={[styles.searchInput, { color: isPhone ? DEMO.text : colors.foreground, backgroundColor: isWide ? "transparent" : undefined }]}
       />
     </View>
@@ -883,7 +883,7 @@ export default function RepairsScreen() {
                 : [styles.primaryBtn, isWide && styles.primaryBtnWide, { backgroundColor: isWide ? colors.accent2 : colors.primary }]
             }
           >
-            <AndroidNavIcon name="plus" size={isPhone ? 20 : 16} color={isPhone ? DEMO.dark : isWide ? colors.onAccent : "#FFFFFF"} />
+            <AndroidNavIcon name="plus" size={isPhone ? 20 : 16} color={isPhone ? "#0b0f19" : isWide ? colors.onAccent : "#FFFFFF"} />
           </Pressable>
         </StaggerRise>
         ) : null}
@@ -916,7 +916,7 @@ export default function RepairsScreen() {
               style={[
                 styles.chipText,
                 isPhone
-                  ? { color: statusFilter === "all" ? DEMO.dark : DEMO.muted, fontWeight: "700" }
+                  ? { color: statusFilter === "all" ? "#0b0f19" : DEMO.muted, fontWeight: "700" }
                   : { color: statusFilter === "all" ? "#35101F" : colors.foreground },
               ]}
             >
@@ -948,7 +948,7 @@ export default function RepairsScreen() {
                   style={[
                     styles.chipText,
                     isPhone
-                      ? { color: active ? DEMO.dark : DEMO.muted, fontWeight: "700" }
+                      ? { color: active ? "#0b0f19" : DEMO.muted, fontWeight: "700" }
                       : { color: active ? "#35101F" : colors.foreground },
                   ]}
                 >
@@ -1358,7 +1358,7 @@ export default function RepairsScreen() {
                           : { backgroundColor: colors.primary },
                       ]}
                     >
-                      <Text style={[styles.actBtnWhite, isPhone && { color: DEMO.dark }]}>Trả máy & kết sổ</Text>
+                      <Text style={[styles.actBtnWhite, isPhone && { color: "#0b0f19" }]}>Trả máy & kết sổ</Text>
                     </Pressable>
                   ) : null}
 
@@ -1943,14 +1943,14 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 6 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   // Demo Android 5.0 điện thoại (15/12).
-  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#3157d5", fontWeight: "800", textTransform: "uppercase" },
+  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#38bdf8", fontWeight: "800", textTransform: "uppercase" },
   demoAddBtn: {
     width: 38,
     height: 38,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#3157d5",
+    shadowColor: "#38bdf8",
     shadowOpacity: 0.25,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 6 },
@@ -1958,7 +1958,7 @@ const styles = StyleSheet.create({
   },
   demoStatusGrid: { flexDirection: "row", gap: 10 },
   demoStatusCell: { flex: 1, borderWidth: 1, borderRadius: 20, paddingVertical: 13, paddingHorizontal: 8, alignItems: "center" },
-  demoStatusNum: { color: "#172033", fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  demoStatusNum: { color: "#f8fafc", fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
   demoStatusLabel: { fontSize: 11, fontWeight: "700", marginTop: 2, textAlign: "center" },
   demoChip: { paddingHorizontal: 13, paddingVertical: 8 },
   demoAvatar: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },

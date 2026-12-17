@@ -12,7 +12,7 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 // nen su trang -> chu man cu/moi nhin nhu mang trang chong ghost.
 describe("fix ghost trang khi chuyen tab (16/12)", () => {
   it("panel chuyen tab: opacity luon 1, chi truot 14px .18s nhu demo", () => {
-    expect(DEMO_MOTION.screenMs).toBe(180);
+    expect(DEMO_MOTION.screenMs).toBe(260);
     expect(DEMO_MOTION.screenShiftPx).toBe(14);
     expect("screenOpacityMs" in DEMO_MOTION).toBe(false);
     expect("screenScaleFrom" in DEMO_MOTION).toBe(false);
@@ -27,8 +27,8 @@ describe("fix ghost trang khi chuyen tab (16/12)", () => {
     const rise = g.slice(g.indexOf("export function StaggerRise"), g.indexOf("export type GlassSegmentOption"));
     expect(rise).not.toContain("opacity: v");
     expect(rise).toContain("outputRange: [motion?.shiftPx ?? 8, 0]"); // mac dinh 8 Android, Windows 12
-    expect(DEMO_MOTION.staggerMs).toBe(340);
-    expect(DEMO_MOTION.staggerStepMs).toBe(22);
+    expect(DEMO_MOTION.staggerMs).toBe(420);
+    expect(DEMO_MOTION.staggerStepMs).toBe(30);
   });
 
   it("sheet/modal materialize: chi truot, khong fade trang .6->1", () => {

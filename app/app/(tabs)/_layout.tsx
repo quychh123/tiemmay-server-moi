@@ -216,16 +216,16 @@ export default function TabLayout() {
               bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP,
               height: FLOATING_NAV_HEIGHT,
               maxHeight: FLOATING_NAV_HEIGHT,
-              borderRadius: 26,
+              borderRadius: 999,
               // Demo nav: kinh rgba(255,255,255,.78) bo26 vien trang
               // .90. Elevation 0: nen mo + elevation = khoi trang
               // chu nhat trong pill (anh 1812); bong slate chi web.
-              backgroundColor: "rgba(255,255,255,0.78)",
+              backgroundColor: "rgba(11,15,25,0.85)",
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.90)",
-              shadowColor: "#334155",
+              borderColor: "rgba(255,255,255,0.09)",
+              shadowColor: "#000000",
               shadowOffset: { width: 0, height: 14 },
-              shadowOpacity: 0.14,
+              shadowOpacity: 0.45,
               shadowRadius: 34,
               elevation: 0,
             }}
@@ -241,17 +241,17 @@ export default function TabLayout() {
               height: 58,
               maxHeight: 58,
               overflow: "hidden",
-              borderRadius: 20,
+              borderRadius: 999,
               // Lens indigo NHAT 17/12: lens dac + icon trang mat tren
               // may that khi lens khong hien. Nay icon+nhan active
-              // indigo #3157d5 tren lens nhat, lens lo/hong van doc ro.
-              backgroundColor: "rgba(49,87,213,0.14)",
+              // toi #0b0f19 tren lens trang demo, lens lo van doc ro.
+              backgroundColor: "#f8fafc",
               borderWidth: 1,
-              borderColor: "rgba(49,87,213,0.28)",
+              borderColor: "#f8fafc",
               elevation: 0,
-              shadowColor: "#334155",
+              shadowColor: "#000000",
               shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.08,
+              shadowOpacity: 0.25,
               shadowRadius: 12,
               transform: [{ translateX: navLensX }],
             }}
@@ -288,11 +288,11 @@ export default function TabLayout() {
         // Web giu mac dinh cu (Windows khong doi hanh vi).
         detachInactiveScreens={Platform.OS === "web"}
         screenOptions={{
-        tabBarActiveTintColor: liquid ? "#3157d5" : windowsSales ? "#FACC15" : colors.primary,
+        tabBarActiveTintColor: liquid ? "#0b0f19" : windowsSales ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
         tabBarActiveBackgroundColor: liquid || windowsSales ? "transparent" : colors.selectedBg,
         tabBarItemStyle: { borderRadius: liquid ? 21 : windowsSales ? 999 : 12, marginHorizontal: liquid || windowsSales ? 0 : 2 },
-        tabBarInactiveTintColor: liquid ? "rgba(55,65,85,0.64)" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
+        tabBarInactiveTintColor: liquid ? "#94a3b8" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
         headerShown: false,
         // lazy: false — nạp sẵn cả 5 tab ngay khi vào app. Mặc định lazy
         // (chỉ mount tab khi bấm lần đầu) khiến lần bấm đầu phải tải chunk

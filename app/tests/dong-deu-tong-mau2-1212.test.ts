@@ -138,8 +138,8 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
   });
 
   it("palette Dashboard Android là Liquid Glass Demo 8 (anh chốt 22:21 14/12, thay Sáng Coban riêng màn này)", () => {
-    expect(ANDROID_SRC).toContain('bg: "#f7f9fc"');
-    expect(ANDROID_SRC).toContain('accent: "#3157d5"');
+    expect(ANDROID_SRC).toContain('bg: "#0b0f19"');
+    expect(ANDROID_SRC).toContain('accent: "#38bdf8"');
     expect(ANDROID_SRC).toContain("liquid-chart");
     expect(ANDROID_SRC).not.toContain("SchemeColors.light");
     for (const hex of ["#101517", "#192225", "#243033", "#334144", "#b18be8", "#81d4bd", "#e9c16e", "#9aa9a5", "#eff5f2"]) {
@@ -154,7 +154,7 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
     // Bán nhanh màn hẹp theo demo 6.67" 14/12 dùng thẻ trắng/nền
     // #F1F5F9/thanh giỏ #0F172A có chủ đích; các màn còn lại giữ theme.
     const sales = read("app/(tabs)/sales.tsx");
-    expect(sales).toContain('backgroundColor: "rgba(255,255,255,0.62)"');
+    expect(sales).toContain('backgroundColor: "rgba(18,25,41,0.72)"');
     expect(sales).toContain('backgroundColor: "rgba(30,38,48,0.92)"');
     expect(sales).not.toContain('backgroundColor: "#1C2026"');
     expect(sales).not.toContain('backgroundColor: "#101517"');
@@ -182,8 +182,8 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
 
   it("tab bar theo theme (nền surface sáng, tab chọn coban, tab thường mờ)", () => {
     // Tab thường theo theme; riêng route Tổng quan Liquid Glass tint vàng.
-    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? "#3157d5" : windowsSales ? "#FACC15" : colors.primary');
-    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? "rgba(55,65,85,0.64)" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? "#0b0f19" : windowsSales ? "#FACC15" : colors.primary');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? "#94a3b8" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
     expect(TAB_LAYOUT_SRC).toContain("backgroundColor: colors.surface");
     expect(TAB_LAYOUT_SRC).toContain("borderTopColor: colors.border");
   });

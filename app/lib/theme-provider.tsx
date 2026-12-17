@@ -3,7 +3,7 @@ import { Appearance, Platform, useWindowDimensions, View } from "react-native";
 import { colorScheme as nativewindColorScheme, vars } from "nativewind";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { Colors, SchemeColors, type ColorScheme, type ThemeColorPalette } from "@/constants/theme";
 import { LUMELLE_ACCENTS, parseStoredAccent, serializeAccent, ThemeContext, type GlassDensity, type LumelleAccent, type WinTheme } from "@/lib/theme-context";
 
@@ -80,39 +80,42 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const colors = useMemo<ThemeColorPalette>(() => {
     const base = Colors[colorScheme];
-    // Demo trang cao cap (anh chot 16/12): dien thoai/man hep ao trang su
-    // + kinh trang trong + muc #172033 + accent indigo #3157d5. Windows
-    // rong giu nguyen palette dark Vitrea (khong doi 1 mau). background
-    // van "transparent" de nhanh liquid (press/lens/segmented) chay nhu cu.
+    // Ao toi Gemini+Magnific (anh chot 15:46 17/12, demo-android-toi):
+    // dien thoai/man hep nen #0b0f19 aurora sky/slate, the
+    // rgba(18,25,41,.72) vien trang .09, chu #f8fafc muted #94a3b8
+    // accent sky #38bdf8. Windows rong giu nguyen Lumelle o duoi.
+    // background van "transparent" de nhanh liquid chay nhu cu.
     if (isPhone && colorScheme === "dark") {
       const solid = glassDensity === "regular";
       return {
         ...base,
-        primary: "#3157d5",
+        primary: "#38bdf8",
         background: "transparent",
-        surface: solid ? "rgba(255,255,255,0.90)" : "rgba(255,255,255,0.62)",
-        surface2: solid ? "rgba(255,255,255,0.82)" : "rgba(255,255,255,0.46)",
-        modalSurface: "rgba(252,253,255,0.97)",
-        foreground: "#172033",
-        muted: "rgba(55,65,85,0.64)",
-        border: "rgba(100,116,139,0.18)",
-        success: "#047857",
-        warning: "#b45309",
-        error: "#be123c",
-        info: "#3157d5",
-        primarySoft: "rgba(49,87,213,0.10)",
-        selectedBg: "rgba(49,87,213,0.12)",
-        selectedBorder: "rgba(49,87,213,0.35)",
-        successSoft: "rgba(5,150,105,0.12)",
-        errorSoft: "rgba(225,29,72,0.10)",
-        warningSoft: "rgba(217,119,6,0.12)",
-        infoSoft: "rgba(49,87,213,0.10)",
-        glassRegular: solid ? "rgba(255,255,255,0.94)" : "rgba(255,255,255,0.76)",
-        glassClear: solid ? "rgba(255,255,255,0.82)" : "rgba(255,255,255,0.55)",
+        surface: solid ? "rgba(18,25,41,0.92)" : "rgba(18,25,41,0.72)",
+        surface2: solid ? "rgba(18,25,41,0.82)" : "rgba(18,25,41,0.55)",
+        modalSurface: "rgba(16,23,38,0.97)",
+        foreground: "#f8fafc",
+        muted: "#94a3b8",
+        border: "rgba(255,255,255,0.09)",
+        success: "#34d399",
+        warning: "#fbbf24",
+        error: "#f87171",
+        info: "#38bdf8",
+        primarySoft: "rgba(56,189,248,0.14)",
+        selectedBg: "rgba(56,189,248,0.14)",
+        selectedBorder: "rgba(56,189,248,0.35)",
+        successSoft: "rgba(52,211,153,0.14)",
+        errorSoft: "rgba(248,113,113,0.14)",
+        warningSoft: "rgba(251,191,36,0.14)",
+        infoSoft: "rgba(56,189,248,0.14)",
+        glassRegular: solid ? "rgba(18,25,41,0.94)" : "rgba(18,25,41,0.72)",
+        glassClear: solid ? "rgba(18,25,41,0.82)" : "rgba(255,255,255,0.05)",
         glassIdentity: "#FFFFFF",
-        glassProminent: "#3157d5",
-        glassBorderDark: "rgba(100,116,139,0.22)",
-        glassSpecular: "rgba(255,255,255,0.96)",
+        glassProminent: "#f8fafc",
+        glassBorderDark: "rgba(255,255,255,0.09)",
+        glassSpecular: "rgba(255,255,255,0.35)",
+        accent2: "#38bdf8",
+        onAccent: "#0b0f19",
       };
     }
     if (!isPhone) {
@@ -218,7 +221,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       // kịp render (đang tải chunk) thì phần hiện ra là body/html — mặc
       // định trắng nên lóe trắng chói trên nền tối của app (VC10.1).
       // Nay nền theme đã sáng (#F1F5F9) nên phần hiện ra vẫn khớp tông.
-      const pageBg = isPhone ? (scheme === "dark" ? "#f7f9fc" : palette.background) : winTheme === "light" ? "#FFF4EC" : "#160D16";
+      const pageBg = isPhone ? (scheme === "dark" ? "#0b0f19" : palette.background) : winTheme === "light" ? "#FFF4EC" : "#160D16";
       root.style.backgroundColor = pageBg;
       document.body.style.backgroundColor = pageBg;
     }
@@ -278,7 +281,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     <ThemeContext.Provider value={value}>
       <View
         style={[
-          { flex: 1, backgroundColor: isPhone ? (colorScheme === "dark" ? "#f7f9fc" : undefined) : winTheme === "light" ? "#FFF4EC" : "#160D16" },
+          { flex: 1, backgroundColor: isPhone ? (colorScheme === "dark" ? "#0b0f19" : undefined) : winTheme === "light" ? "#FFF4EC" : "#160D16" },
           themeVariables,
         ]}
       >
@@ -287,35 +290,24 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           // cong trên Android/Windows, demo là gradient mềm). Nền phẳng
           // tối demo: phone #0B1020, Windows #05070C, không đốm trang trí.
           isPhone ? (
-            // Nen su trang demo: lop trang #ffffff->#f7f9fc->#eef2f7 mo
-            // phong bang nen dac + 3 vet aurora xanh/lavender/cyan rat
-            // nhat (View tron lon, khong blur/gradient native, frame nhe).
+            // Nen toi demo: #0b0f19 + aurora sky rgba(56,189,248,.12)
+            // goc tren phai, slate rgba(148,163,184,.08) duoi trai
+            // (SVG radial mem, khong blur native, frame nhe).
             <View pointerEvents="none" style={liquidBackdrop}>
               <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <Defs>
-                  <LinearGradient id="trang-bg" x1="0" y1="0" x2="0.35" y2="1">
-                    <Stop offset="0" stopColor="#ffffff" />
-                    <Stop offset="0.42" stopColor="#f7f9fc" />
-                    <Stop offset="0.72" stopColor="#eef2f7" />
-                    <Stop offset="1" stopColor="#fbfcfe" />
-                  </LinearGradient>
-                  <RadialGradient id="trang-aurora-blue" cx="0.82" cy="-0.06" r="0.55">
-                    <Stop offset="0" stopColor="#93c5fd" stopOpacity={0.28} />
-                    <Stop offset="1" stopColor="#93c5fd" stopOpacity={0} />
+                  <RadialGradient id="toi-aurora-sky" cx="0.85" cy="0" r="0.55">
+                    <Stop offset="0" stopColor="#38bdf8" stopOpacity={0.12} />
+                    <Stop offset="1" stopColor="#38bdf8" stopOpacity={0} />
                   </RadialGradient>
-                  <RadialGradient id="trang-aurora-lav" cx="0.04" cy="0.84" r="0.6">
-                    <Stop offset="0" stopColor="#c4b5fd" stopOpacity={0.22} />
-                    <Stop offset="1" stopColor="#c4b5fd" stopOpacity={0} />
-                  </RadialGradient>
-                  <RadialGradient id="trang-aurora-cyan" cx="0.92" cy="0.68" r="0.45">
-                    <Stop offset="0" stopColor="#a5f3fc" stopOpacity={0.18} />
-                    <Stop offset="1" stopColor="#a5f3fc" stopOpacity={0} />
+                  <RadialGradient id="toi-aurora-slate" cx="0.1" cy="1" r="0.6">
+                    <Stop offset="0" stopColor="#94a3b8" stopOpacity={0.08} />
+                    <Stop offset="1" stopColor="#94a3b8" stopOpacity={0} />
                   </RadialGradient>
                 </Defs>
-                <Rect x={0} y={0} width={100} height={100} fill="url(#trang-bg)" />
-                <Rect x={0} y={0} width={100} height={100} fill="url(#trang-aurora-blue)" />
-                <Rect x={0} y={0} width={100} height={100} fill="url(#trang-aurora-lav)" />
-                <Rect x={0} y={0} width={100} height={100} fill="url(#trang-aurora-cyan)" />
+                <Rect x={0} y={0} width={100} height={100} fill="#0b0f19" />
+                <Rect x={0} y={0} width={100} height={100} fill="url(#toi-aurora-sky)" />
+                <Rect x={0} y={0} width={100} height={100} fill="url(#toi-aurora-slate)" />
               </Svg>
             </View>
           ) : (

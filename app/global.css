@@ -53,27 +53,27 @@ html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textare
    Windows rong scene inert cung an (truoc day bi che, khong doi hinh). */
 [inert] { visibility: hidden !important; }
 
-/* Input phone trang cao cap (man hep): kinh trang, muc slate, caret
-   indigo. Windows rong giu input kinh toi o tren. */
+/* Input phone ao toi Gemini (man hep): nen soft trang .05, chu
+   #f8fafc, caret sky. Windows rong giu input Lumelle o duoi. */
 @media (max-width: 699px) {
   html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
-    background-color: rgba(255,255,255,0.62) !important;
-    color: #172033 !important;
-    caret-color: #3157d5;
-    color-scheme: light;
+    background-color: rgba(255,255,255,0.05) !important;
+    color: #f8fafc !important;
+    caret-color: #38bdf8;
+    color-scheme: dark;
   }
-  html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: rgba(55,65,85,0.50) !important; }
+  html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: #94a3b8 !important; }
   html[data-theme="dark"] input:focus, html[data-theme="dark"] select:focus, html[data-theme="dark"] textarea:focus {
-    background-color: rgba(255,255,255,0.76) !important;
-    color: #172033 !important;
-    border-color: rgba(49,87,213,0.55) !important;
-    box-shadow: 0 0 0 3px rgba(49,87,213,0.14);
+    background-color: rgba(255,255,255,0.08) !important;
+    color: #f8fafc !important;
+    border-color: rgba(56,189,248,0.55) !important;
+    box-shadow: 0 0 0 3px rgba(56,189,248,0.16);
   }
   html[data-theme="dark"] input:-webkit-autofill, html[data-theme="dark"] input:-webkit-autofill:hover, html[data-theme="dark"] input:-webkit-autofill:focus,
   html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textarea:-webkit-autofill {
-    -webkit-text-fill-color: #172033 !important;
-    -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
-    box-shadow: 0 0 0 1000px #ffffff inset !important;
+    -webkit-text-fill-color: #f8fafc !important;
+    -webkit-box-shadow: 0 0 0 1000px #101726 inset !important;
+    box-shadow: 0 0 0 1000px #101726 inset !important;
   }
 }
 

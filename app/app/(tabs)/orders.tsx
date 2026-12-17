@@ -239,26 +239,26 @@ export function countRowsByGroup(
 // Demo Android 5.0 (15/12, anh chốt): màn phụ của Giao dịch đổi áo cùng
 // tông kính tối + vàng trên điện thoại/màn hẹp; Windows giữ Sáng Coban.
 const DEMO = {
-  gold: "#3157d5",
-  gold2: "#5b7fe8",
-  text: "#172033",
-  muted: "rgba(55,65,85,0.64)",
-  card: "rgba(255,255,255,0.62)",
-  cardSoft: "rgba(255,255,255,0.46)",
-  line: "rgba(100,116,139,0.18)",
+  gold: "#f8fafc",
+  gold2: "#38bdf8",
+  text: "#f8fafc",
+  muted: "#94a3b8",
+  card: "rgba(18,25,41,0.72)",
+  cardSoft: "rgba(18,25,41,0.55)",
+  line: "rgba(255,255,255,0.09)",
   dark: "#FFFFFF",
-  green: "#047857",
-  red: "#be123c",
+  green: "#34d399",
+  red: "#f87171",
 };
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const BADGE_TONES = {
-  green: { bg: "rgba(52,211,153,0.16)", fg: "#047857" },
-  orange: { bg: "rgba(251,146,60,0.17)", fg: "#b45309" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#be123c" },
-  violet: { bg: "rgba(167,139,250,0.18)", fg: "#6d28d9" },
+  green: { bg: "rgba(52,211,153,0.16)", fg: "#34d399" },
+  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fbbf24" },
+  red: { bg: "rgba(251,113,133,0.16)", fg: "#f87171" },
+  violet: { bg: "rgba(167,139,250,0.18)", fg: "#a78bfa" },
 } as const;
 
 // Thanh tiến độ gradient demo (blue -> gold), vẽ đoạn nội suy thay native
@@ -643,7 +643,7 @@ export default function OrdersScreen() {
       >
         <View style={styles.sumHead}>
           <View style={[styles.sumNum, isWide && styles.sumNumWide, { backgroundColor: isPhone ? DEMO.gold : isWide ? colors.accent2 : colors.primary }]}>
-            <Text style={[styles.sumNumText, (isPhone || isWide) && { color: DEMO.dark }]}>{cfg.num}</Text>
+            <Text style={[styles.sumNumText, { color: isPhone ? "#0b0f19" : DEMO.dark }]}>{cfg.num}</Text>
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.sumTitle, { color: isPhone ? DEMO.text : colors.foreground }]}>{cfg.title}</Text>
@@ -674,7 +674,7 @@ export default function OrdersScreen() {
               <Text
                 style={[
                   styles.sumPillText,
-                  { color: isPhone ? (p.active ? DEMO.dark : DEMO.muted) : p.active ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
+                  { color: isPhone ? (p.active ? "#0b0f19" : DEMO.muted) : p.active ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
                 ]}
               >
                 {p.label}
@@ -831,7 +831,7 @@ export default function OrdersScreen() {
             value={query}
             onChangeText={setQuery}
             placeholder="Tìm mã / khách"
-            placeholderTextColor={isPhone ? "rgba(55,65,85,0.50)" : colors.muted}
+            placeholderTextColor={isPhone ? "rgba(148,163,184,0.70)" : colors.muted}
             style={[styles.searchInput, { color: isPhone ? DEMO.text : colors.foreground, backgroundColor: isWide ? "transparent" : undefined }]}
           />
         </View>
@@ -861,7 +861,7 @@ export default function OrdersScreen() {
                 <Text
                   style={[
                     styles.chipText,
-                    { color: isPhone ? (active ? DEMO.dark : DEMO.muted) : active ? "#35101F" : colors.foreground },
+                    { color: isPhone ? (active ? "#0b0f19" : DEMO.muted) : active ? "#35101F" : colors.foreground },
                     isPhone && { fontWeight: "700" },
                   ]}
                 >
@@ -897,7 +897,7 @@ export default function OrdersScreen() {
                 <Text
                   style={[
                     styles.chipText,
-                    { color: isPhone ? (active ? DEMO.dark : DEMO.muted) : active ? "#35101F" : colors.foreground },
+                    { color: isPhone ? (active ? "#0b0f19" : DEMO.muted) : active ? "#35101F" : colors.foreground },
                     isPhone && { fontWeight: "700" },
                   ]}
                 >
@@ -965,7 +965,7 @@ export default function OrdersScreen() {
                   adjustsFontSizeToFit={isPhone}
                   style={[
                     styles.groupTabText,
-                    { color: isPhone ? (active ? DEMO.dark : DEMO.muted) : active ? "#35101F" : colors.foreground },
+                    { color: isPhone ? (active ? "#0b0f19" : DEMO.muted) : active ? "#35101F" : colors.foreground },
                   ]}
                 >
                   {g === 1 ? `Phụ kiện & dịch vụ (${n})` : `Điện thoại & phiếu (${n})`}
@@ -1369,7 +1369,7 @@ export default function OrdersScreen() {
                             : { backgroundColor: colors.primary },
                         ]}
                       >
-                        <Text style={[styles.actBtnTextWhite, isPhone && { color: DEMO.dark }]}>+ Thu thêm tiền</Text>
+                        <Text style={[styles.actBtnTextWhite, isPhone && { color: "#0b0f19" }]}>+ Thu thêm tiền</Text>
                       </Pressable>
                     ) : null}
 
@@ -1388,7 +1388,7 @@ export default function OrdersScreen() {
                             : { backgroundColor: colors.primary },
                         ]}
                       >
-                        <Text style={[styles.actBtnTextWhite, isPhone && { color: DEMO.dark }]}>+ Thu thêm tiền</Text>
+                        <Text style={[styles.actBtnTextWhite, isPhone && { color: "#0b0f19" }]}>+ Thu thêm tiền</Text>
                       </Pressable>
                     ) : null}
 
@@ -2172,8 +2172,8 @@ const styles = StyleSheet.create({
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   qtyBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   // Demo Android 5.0 điện thoại (15/12).
-  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#3157d5", fontWeight: "800", textTransform: "uppercase" },
-  demoH1: { color: "#172033", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
+  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#38bdf8", fontWeight: "800", textTransform: "uppercase" },
+  demoH1: { color: "#f8fafc", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
   demoChip: { paddingHorizontal: 13, paddingVertical: 8 },
   demoBadge: { borderRadius: 999, borderWidth: 0, paddingHorizontal: 8, paddingVertical: 5 },
   demoBadgeText: { fontSize: 10, fontWeight: "800" },

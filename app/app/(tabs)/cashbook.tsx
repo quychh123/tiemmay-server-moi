@@ -119,24 +119,24 @@ export function cashbookPeriodLabel(period: PeriodFilter): string {
 // Demo Android 5.0 (15/12, anh chốt): màn phụ của Giao dịch đổi áo cùng
 // tông kính tối + vàng trên điện thoại/màn hẹp; Windows giữ Sáng Coban.
 const DEMO = {
-  gold: "#3157d5",
-  gold2: "#5b7fe8",
-  text: "#172033",
-  muted: "rgba(55,65,85,0.64)",
-  card: "rgba(255,255,255,0.62)",
-  line: "rgba(100,116,139,0.18)",
+  gold: "#f8fafc",
+  gold2: "#38bdf8",
+  text: "#f8fafc",
+  muted: "#94a3b8",
+  card: "rgba(18,25,41,0.72)",
+  line: "rgba(255,255,255,0.09)",
   dark: "#FFFFFF",
-  green: "#047857",
-  red: "#be123c",
+  green: "#34d399",
+  red: "#f87171",
 };
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const AVATAR_TONES = {
-  green: { bg: "rgba(52,211,153,0.16)", fg: "#047857" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#be123c" },
-  orange: { bg: "rgba(251,146,60,0.17)", fg: "#b45309" },
+  green: { bg: "rgba(52,211,153,0.16)", fg: "#34d399" },
+  red: { bg: "rgba(251,113,133,0.16)", fg: "#f87171" },
+  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fbbf24" },
 } as const;
 
 export default function CashbookScreen() {
@@ -305,8 +305,8 @@ export default function CashbookScreen() {
                 : { backgroundColor: isWide ? colors.accent2 : colors.primary },
             ]}
           >
-            <IconSymbol name="plus" size={16} color={isPhone ? DEMO.dark : isWide ? colors.onAccent : "#FFFFFF"} />
-            <Text numberOfLines={1} style={[styles.primaryBtnText, (isPhone || isWide) && { color: DEMO.dark }]}>Ghi thu / chi</Text>
+            <IconSymbol name="plus" size={16} color={isPhone ? "#0b0f19" : isWide ? colors.onAccent : "#FFFFFF"} />
+            <Text numberOfLines={1} style={[styles.primaryBtnText, { color: isPhone ? "#0b0f19" : DEMO.dark }]}>Ghi thu / chi</Text>
           </Pressable>
           ) : null}
         </View>
@@ -330,7 +330,7 @@ export default function CashbookScreen() {
                 backgroundColor:
                   cashbookMode === "collect"
                     ? isPhone
-                      ? "rgba(255,255,255,0.22)"
+                      ? "#f8fafc"
                       : "#FFF1F2"
                     : "transparent",
               },
@@ -343,7 +343,7 @@ export default function CashbookScreen() {
                   color:
                     cashbookMode === "collect"
                       ? isPhone
-                        ? DEMO.text
+                        ? "#0b0f19"
                         : "#35101F"
                       : isPhone
                         ? DEMO.muted
@@ -363,7 +363,7 @@ export default function CashbookScreen() {
                 backgroundColor:
                   cashbookMode === "order"
                     ? isPhone
-                      ? "rgba(255,255,255,0.22)"
+                      ? "#f8fafc"
                       : "#FFF1F2"
                     : "transparent",
               },
@@ -376,7 +376,7 @@ export default function CashbookScreen() {
                   color:
                     cashbookMode === "order"
                       ? isPhone
-                        ? DEMO.text
+                        ? "#0b0f19"
                         : "#35101F"
                       : isPhone
                         ? DEMO.muted
@@ -595,7 +595,7 @@ export default function CashbookScreen() {
                         style={{
                           color: isPhone
                             ? active
-                              ? DEMO.dark
+                              ? "#0b0f19"
                               : DEMO.muted
                             : active
                               ? isWide ? "#FFFFFF" : colors.primary
@@ -939,7 +939,7 @@ export default function CashbookScreen() {
               styles.modalCard,
               styles.reconcileCard,
               {
-                backgroundColor: isPhone ? "rgba(252,253,255,0.97)" : colors.modalSurface,
+                backgroundColor: isPhone ? "rgba(16,23,38,0.97)" : colors.modalSurface,
                 borderColor: isPhone ? DEMO.line : colors.border,
               },
             ]}
@@ -954,8 +954,8 @@ export default function CashbookScreen() {
                   const red = isPhone ? DEMO.red : colors.error;
                   const orange = isPhone ? AVATAR_TONES.orange.fg : colors.warning;
                   const badgeBg = isPhone ? DEMO.gold : colors.primary;
-                  const badgeFg = isPhone ? DEMO.dark : "#FFFFFF";
-                  const rowBg = isPhone ? "rgba(100,116,139,0.08)" : colors.background;
+                  const badgeFg = isPhone ? "#0b0f19" : "#FFFFFF";
+                  const rowBg = isPhone ? "rgba(255,255,255,0.05)" : colors.background;
                   const signed = (v: number) =>
                     v > 0 ? `+${formatVnd(v)}` : v < 0 ? `−${formatVnd(-v)}` : formatVnd(0);
                   const neg = (v: number) => (v > 0 ? `−${formatVnd(v)}` : formatVnd(0));
@@ -1143,7 +1143,7 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   // Demo Android 5.0 điện thoại (15/12).
-  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#3157d5", fontWeight: "800", textTransform: "uppercase" },
-  demoH1: { color: "#172033", fontSize: 23, lineHeight: 27, letterSpacing: -0.6, fontWeight: "800", marginTop: 5 },
+  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#38bdf8", fontWeight: "800", textTransform: "uppercase" },
+  demoH1: { color: "#f8fafc", fontSize: 23, lineHeight: 27, letterSpacing: -0.6, fontWeight: "800", marginTop: 5 },
   demoAvatar: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },
 });

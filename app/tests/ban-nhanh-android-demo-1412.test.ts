@@ -180,7 +180,7 @@ describe("Bán nhanh Android demo 6.67 — áo mới, luật cũ", () => {
       "Chi tiết đơn tạm tính ({cartQtyCount} món)",
       "Đặt lại tất cả bộ lọc",
       "+ Dịch vụ nhanh",
-      'backgroundColor: "rgba(255,255,255,0.62)"',
+      'backgroundColor: "rgba(18,25,41,0.72)"',
       'backgroundColor: "#0F766E"',
       'backgroundColor: "rgba(94,234,212,0.16)"',
       'color: "#93C5FD"',

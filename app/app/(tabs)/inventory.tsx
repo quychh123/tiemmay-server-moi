@@ -47,13 +47,13 @@ const INVENTORY_KINDS = (Object.keys(PRODUCT_KIND_LABELS) as ProductKind[]).filt
 // phone/narrow. Cường lực vẫn ẩn khỏi Kho theo luật live; SIM xếp nhóm
 // Dịch vụ, pin xếp Linh kiện, máy giữ nhóm Điện thoại riêng.
 const DEMO50 = {
-  gold: "#3157d5",
-  gold2: "#5b7fe8",
-  goldText: "#FFFFFF",
-  muted: "rgba(55,65,85,0.64)",
-  line: "rgba(100,116,139,0.18)",
-  glass: "rgba(255,255,255,0.62)",
-  glassSoft: "rgba(255,255,255,0.46)",
+  gold: "#f8fafc",
+  gold2: "#38bdf8",
+  goldText: "#0b0f19",
+  muted: "#94a3b8",
+  line: "rgba(255,255,255,0.09)",
+  glass: "rgba(18,25,41,0.72)",
+  glassSoft: "rgba(18,25,41,0.55)",
 } as const;
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
@@ -454,7 +454,7 @@ export default function InventoryScreen() {
             phoneUi && styles.searchBox50,
             isWide && styles.searchBoxWide,
             {
-              backgroundColor: phoneUi ? "rgba(255,255,255,0.62)" : colors.surface,
+              backgroundColor: phoneUi ? "rgba(18,25,41,0.72)" : colors.surface,
               borderColor: phoneUi ? DEMO50.line : colors.border,
             },
           ]}
@@ -468,7 +468,7 @@ export default function InventoryScreen() {
             style={[
               styles.searchInput,
               phoneUi && styles.searchInput50,
-              { color: phoneUi ? "#172033" : colors.foreground, backgroundColor: isWide ? "transparent" : undefined },
+              { color: phoneUi ? "#f8fafc" : colors.foreground, backgroundColor: isWide ? "transparent" : undefined },
             ]}
           />
         </StaggerRise>
@@ -800,7 +800,7 @@ export default function InventoryScreen() {
                 styles.modalCard,
                 phoneUi && styles.modalCard50,
                 {
-                  backgroundColor: phoneUi ? "rgba(252,253,255,0.97)" : colors.modalSurface,
+                  backgroundColor: phoneUi ? "rgba(16,23,38,0.97)" : colors.modalSurface,
                   borderColor: phoneUi ? DEMO50.line : colors.border,
                 },
               ]}
@@ -809,7 +809,7 @@ export default function InventoryScreen() {
                 style={[
                   styles.modalTitle,
                   phoneUi && styles.modalTitle50,
-                  { color: phoneUi ? "#172033" : colors.foreground },
+                  { color: phoneUi ? "#f8fafc" : colors.foreground },
                 ]}
               >
                 {editorMode === "restock"
@@ -834,7 +834,7 @@ export default function InventoryScreen() {
                     styles.textInput,
                     phoneUi && styles.textInput50,
                     {
-                      color: phoneUi ? "#172033" : colors.foreground,
+                      color: phoneUi ? "#f8fafc" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
                       backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
                     },
@@ -936,7 +936,7 @@ export default function InventoryScreen() {
                     styles.textInput,
                     phoneUi && styles.textInput50,
                     {
-                      color: phoneUi ? "#172033" : colors.foreground,
+                      color: phoneUi ? "#f8fafc" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
                       backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
                     },
@@ -958,7 +958,7 @@ export default function InventoryScreen() {
                     styles.textInput,
                     phoneUi && styles.textInput50,
                     {
-                      color: phoneUi ? "#172033" : colors.foreground,
+                      color: phoneUi ? "#f8fafc" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
                       backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
                     },
@@ -978,7 +978,7 @@ export default function InventoryScreen() {
                     styles.textInput,
                     phoneUi && styles.textInput50,
                     {
-                      color: phoneUi ? "#172033" : colors.foreground,
+                      color: phoneUi ? "#f8fafc" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
                       backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
                     },
@@ -996,7 +996,7 @@ export default function InventoryScreen() {
                     styles.textInput,
                     phoneUi && styles.textInput50,
                     {
-                      color: phoneUi ? "#172033" : colors.foreground,
+                      color: phoneUi ? "#f8fafc" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
                       backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
                     },
@@ -1023,7 +1023,7 @@ export default function InventoryScreen() {
                     styles.textInput,
                     phoneUi && styles.textInput50,
                     {
-                      color: phoneUi ? "#172033" : colors.foreground,
+                      color: phoneUi ? "#f8fafc" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
                       backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
                     },
@@ -1073,7 +1073,7 @@ export default function InventoryScreen() {
                     { borderColor: phoneUi ? DEMO50.line : colors.border },
                   ]}
                 >
-                  <Text style={{ color: phoneUi ? "#172033" : colors.foreground, fontWeight: "600" }}>
+                  <Text style={{ color: phoneUi ? "#f8fafc" : colors.foreground, fontWeight: "600" }}>
                     Hủy
                   </Text>
                 </Pressable>
@@ -1199,21 +1199,21 @@ const styles = StyleSheet.create({
   container50: { paddingHorizontal: 16, paddingTop: 4, gap: 12 },
   headerRow50: { alignItems: "flex-start", gap: 12 },
   eyebrow50: {
-    color: "#3157d5",
+    color: "#38bdf8",
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 1.8,
     textTransform: "uppercase",
   },
   h1_50: {
-    color: "#172033",
+    color: "#f8fafc",
     fontSize: 27,
     lineHeight: 30,
     fontWeight: "800",
     letterSpacing: -0.8,
     marginTop: 5,
   },
-  pageSub50: { color: "rgba(55,65,85,0.64)", fontSize: 13, lineHeight: 17, marginTop: 4 },
+  pageSub50: { color: "#94a3b8", fontSize: 13, lineHeight: 17, marginTop: 4 },
   primaryBtn50: {
     width: 38,
     height: 38,
@@ -1228,28 +1228,28 @@ const styles = StyleSheet.create({
   kpiCard50: {
     flex: 1,
     minWidth: 0,
-    backgroundColor: "rgba(255,255,255,0.62)",
+    backgroundColor: "rgba(18,25,41,0.72)",
     borderWidth: 1,
-    borderColor: "rgba(100,116,139,0.18)",
+    borderColor: "rgba(255,255,255,0.09)",
     borderRadius: 21,
     padding: 13,
   },
   kpiLabel50: {
-    color: "rgba(55,65,85,0.64)",
+    color: "#94a3b8",
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.7,
     textTransform: "uppercase",
   },
   kpiVal50: {
-    color: "#172033",
+    color: "#f8fafc",
     fontSize: 19,
     fontWeight: "800",
     letterSpacing: -0.5,
     marginTop: 3,
     fontVariant: ["tabular-nums"],
   },
-  kpiSub50: { color: "rgba(55,65,85,0.64)", fontSize: 11, marginTop: 2 },
+  kpiSub50: { color: "#94a3b8", fontSize: 11, marginTop: 2 },
   searchBox50: {
     height: 50,
     borderRadius: 17,
@@ -1268,12 +1268,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
     marginTop: 2,
   },
-  groupTitleText50: { color: "#172033", fontSize: 17, fontWeight: "800", letterSpacing: -0.2 },
-  groupCount50: { color: "rgba(55,65,85,0.64)", fontSize: 12 },
-  empty50: { color: "rgba(55,65,85,0.64)", fontSize: 13, paddingVertical: 14 },
+  groupTitleText50: { color: "#f8fafc", fontSize: 17, fontWeight: "800", letterSpacing: -0.2 },
+  groupCount50: { color: "#94a3b8", fontSize: 12 },
+  empty50: { color: "#94a3b8", fontSize: 13, paddingVertical: 14 },
   card50: {
-    backgroundColor: "rgba(255,255,255,0.62)",
-    borderColor: "rgba(100,116,139,0.18)",
+    backgroundColor: "rgba(18,25,41,0.72)",
+    borderColor: "rgba(255,255,255,0.09)",
     borderRadius: 21,
     paddingHorizontal: 14,
     paddingVertical: 14,
@@ -1288,24 +1288,24 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   thumbText50: { fontSize: 12, fontWeight: "900", letterSpacing: 0.5 },
-  prodName50: { color: "#172033", fontSize: 14, lineHeight: 17, fontWeight: "800" },
-  sku50: { color: "#3157d5", fontSize: 11, lineHeight: 14, fontFamily: "monospace" },
-  prodMeta50: { color: "rgba(55,65,85,0.64)", fontSize: 12, lineHeight: 15 },
+  prodName50: { color: "#f8fafc", fontSize: 14, lineHeight: 17, fontWeight: "800" },
+  sku50: { color: "#38bdf8", fontSize: 11, lineHeight: 14, fontFamily: "monospace" },
+  prodMeta50: { color: "#94a3b8", fontSize: 12, lineHeight: 15 },
   priceText50: {
-    color: "#172033",
+    color: "#f8fafc",
     fontSize: 14,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
   stockText50: { fontSize: 11, fontWeight: "800" },
   restockBtn50: {
-    backgroundColor: "#3157d5",
-    borderColor: "#3157d5",
+    backgroundColor: "#f8fafc",
+    borderColor: "#38bdf8",
     borderRadius: 10,
     paddingHorizontal: 9,
     paddingVertical: 6,
   },
-  restockBtnText50: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
+  restockBtnText50: { color: "#0b0f19", fontSize: 11, fontWeight: "800" },
   modalBackdrop50: { backgroundColor: "rgba(2,6,14,0.58)", padding: 14 },
   modalCard50: { borderRadius: 30, padding: 20, gap: 12 },
   modalTitle50: { fontSize: 18 },
@@ -1315,7 +1315,7 @@ const styles = StyleSheet.create({
   regenBtn50: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
   restockSummary50: {
     borderTopWidth: 1,
-    borderTopColor: "rgba(100,116,139,0.18)",
+    borderTopColor: "rgba(255,255,255,0.09)",
     paddingTop: 10,
     gap: 6,
   },
@@ -1325,9 +1325,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-  restockSummaryLabel50: { color: "rgba(55,65,85,0.64)", fontSize: 12 },
+  restockSummaryLabel50: { color: "#94a3b8", fontSize: 12 },
   restockSummaryVal50: {
-    color: "#172033",
+    color: "#f8fafc",
     fontSize: 13,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],

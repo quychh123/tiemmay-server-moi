@@ -8,10 +8,10 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 describe("Trang cao cap Android + Lumelle Windows 16/12", () => {
   it("palette trang phone: muc #172033, indigo #3157d5, kinh trang .62, modal .96", () => {
     const s = read("lib/theme-provider.tsx");
-    for (const x of ['foreground: "#172033"', 'primary: "#3157d5"', 'surface: solid ? "rgba(255,255,255,0.90)" : "rgba(255,255,255,0.62)"', 'modalSurface: "rgba(252,253,255,0.97)"', "#f7f9fc"]) expect(s).toContain(x);
+    for (const x of ['foreground: "#f8fafc"', 'primary: "#38bdf8"', 'surface: solid ? "rgba(18,25,41,0.92)" : "rgba(18,25,41,0.72)"', 'modalSurface: "rgba(16,23,38,0.97)"', "#0b0f19"]) expect(s).toContain(x);
   });
   it("motion lens .32 panel .26 ease (.22,1,.36,1) ca 2 nen tang", () => {
-    expect(DEMO_MOTION.navLensMs).toBe(320); expect(DEMO_MOTION.screenMs).toBe(180);
+    expect(DEMO_MOTION.navLensMs).toBe(320); expect(DEMO_MOTION.screenMs).toBe(260);
     expect(WIN_MOTION.lensMs).toBe(320); expect(WIN_MOTION.easeLens).toEqual([0.22, 1, 0.36, 1]);
   });
   it("Windows sidebar Lumelle 11 muc 3 nhom, xoa top pill + rail Vitrea", () => {

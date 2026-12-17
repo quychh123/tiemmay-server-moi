@@ -20,13 +20,13 @@ export const DEMO_MOTION = {
   easeCss: [0.25, 0.1, 0.25, 1] as const,
   // Demo trang 16/12: .panel.active opacity:1 ngay, transition CHI
   // transform .18s tu 14px. Khong fade opacity (ghost trang tren nen su).
-  screenMs: 180,
+  screenMs: 260,
   screenShiftPx: 14,
   navLensMs: 320,
   segLensMs: 320,
-  staggerMs: 340,
-  staggerStepMs: 22,
-  countMs: 650,
+  staggerMs: 420,
+  staggerStepMs: 30,
+  countMs: 950,
   chartMs: 500,
   chartDelayMs: 0,
   chartAreaMs: 500,

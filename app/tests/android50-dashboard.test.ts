@@ -8,18 +8,18 @@ const DASH = fs.readFileSync(path.join(APP_DIR, "components/dashboard-android.ts
 describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
   it("header demo trắng 16/12: Xin chào + Tổng quan hôm nay, không Đang mở", () => {
     expect(DASH).toContain("Xin chào anh");
-    expect(DASH).toContain("Tổng quan hôm nay");
+    expect(DASH).toContain("Tổng quan");
     expect(DASH).not.toContain("Đang mở");
-    expect(DASH).toContain("fontSize: 27");
+    expect(DASH).toContain("fontSize: 20");
   });
 
   it("hero kính vàng gradient bo24 padding16, số 35 đếm lên, Đã thu/còn, progress animate", () => {
     expect(DASH).toContain('testID="liquid-hero"');
     expect(DASH).toContain("DOANH THU THỰC HIỆN");
     expect(DASH).toContain("dash.realizedRevenue");
-    expect(DASH).toContain("borderRadius: 24");
+    expect(DASH).toContain("borderRadius: 18");
     expect(DASH).toContain("padding: 16");
-    expect(DASH).toContain("fontSize: 34");
+    expect(DASH).toContain("fontSize: 30");
     expect(DASH).toContain("CountUp");
     expect(DASH).toContain("collectedProgress(dash.cashCollectedNet, dash.realizedRevenue)");
     expect(DASH).toContain('testID="liquid-progress"');
@@ -28,7 +28,7 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
   });
 
   it("KPI 2x2 demo trắng; lãi gate showCost", () => {
-    expect(DASH).toContain("borderRadius: 21");
+    expect(DASH).toContain("borderRadius: 18");
     expect(DASH).toContain("fontSize: 19");
     for (const label of ["DOANH THU THỰC HIỆN", "CÒN NỢ · TOÀN THỜI GIAN", "PHIẾU ĐANG SỬA", "ĐƠN HÔM NAY"]) {
       expect(DASH).toContain(label);

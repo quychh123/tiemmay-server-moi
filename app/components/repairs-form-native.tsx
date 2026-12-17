@@ -61,14 +61,14 @@ import { machineSummaryDetailRows } from "./repairs-form-summary";
 // Demo Android 5.0 (15/12): form phiếu native chỉ chạy phone nên áp thẳng
 // tông demo — vàng #f5c518, thẻ kính rgba, viền .16, muted #aeb8c8,
 // devicebox bo22, input bo16, chip linh kiện/BH, sheet bo30 + grab.
-const GOLD = "#3157d5";
+const GOLD = "#38bdf8";
 const GOLD_TEXT = "#FFFFFF";
-const MUTED = "rgba(55,65,85,0.64)";
-const LINE = "rgba(100,116,139,0.18)";
-const GLASS = "rgba(255,255,255,0.62)";
-const GLASS2 = "rgba(255,255,255,0.46)";
-const INPUT_BG = "rgba(255,255,255,0.55)";
-const SHEET_BG = "rgba(252,253,255,0.97)";
+const MUTED = "#94a3b8";
+const LINE = "rgba(255,255,255,0.09)";
+const GLASS = "rgba(18,25,41,0.72)";
+const GLASS2 = "rgba(18,25,41,0.55)";
+const INPUT_BG = "rgba(255,255,255,0.05)";
+const SHEET_BG = "rgba(16,23,38,0.97)";
 
 export interface WarrantyPreset {
   label: string;
@@ -331,7 +331,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       <View
         style={[
           nativeStyles.metaBar,
-          { backgroundColor: "rgba(49,87,213,0.17)", borderColor: GOLD },
+          { backgroundColor: "rgba(56,189,248,0.17)", borderColor: GOLD },
         ]}
       >
         <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700", flex: 1 }}>
@@ -437,7 +437,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               setKhoModalSearch("");
               setKhoModalOpen(true);
             }}
-            style={[nativeStyles.btnAddDev, { backgroundColor: "rgba(49,87,213,0.17)", borderColor: GOLD }]}
+            style={[nativeStyles.btnAddDev, { backgroundColor: "rgba(56,189,248,0.17)", borderColor: GOLD }]}
           >
             <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700", textAlign: "center" }}>
               + Thêm linh kiện trong kho
@@ -700,7 +700,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       </View>
 
       <View style={{ borderWidth: 1, borderColor: "rgba(91,127,232,0.3)", backgroundColor: "rgba(91,127,232,0.12)", borderRadius: 16, paddingHorizontal: 13, paddingVertical: 11 }}>
-        <Text style={{ color: "#1d4ed8", fontSize: 12, lineHeight: 17 }}>
+        <Text style={{ color: "#38bdf8", fontSize: 12, lineHeight: 17 }}>
           Form phiếu chỉ ghi giá, không đặt trạng thái thanh toán. Thu tiền khi bấm Đã trả máy &amp; kết sổ.
         </Text>
       </View>
@@ -710,8 +710,8 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           list dài). Chọn xong đóng modal → card "Đã chọn kho" + dòng compact. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={khoModalOpen} transparent animationType="slide" onRequestClose={() => setKhoModalOpen(false)}>
         <View style={nativeStyles.sheetBackdrop}>
-          <View style={[nativeStyles.sheet, { backgroundColor: SHEET_BG, borderColor: "rgba(100,116,139,0.22)" }]}>
-            <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(100,116,139,0.28)", alignSelf: "center" }} />
+          <View style={[nativeStyles.sheet, { backgroundColor: SHEET_BG, borderColor: "rgba(255,255,255,0.14)" }]}>
+            <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.14)", alignSelf: "center" }} />
             <View style={nativeStyles.sheetHead}>
               <Text style={{ color: colors.foreground, fontSize: 22, fontWeight: "800", letterSpacing: -0.5 }}>Chọn linh kiện trong kho</Text>
               <Pressable onPress={() => setKhoModalOpen(false)} style={{ padding: 4 }}>
@@ -743,7 +743,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                       style={[
                         nativeStyles.stockItem,
                         {
-                          backgroundColor: active ? "rgba(49,87,213,0.17)" : cardBg,
+                          backgroundColor: active ? "rgba(56,189,248,0.17)" : cardBg,
                           borderColor: active ? GOLD : LINE,
                         },
                       ]}
@@ -943,8 +943,8 @@ const nativeStyles = StyleSheet.create({
   // 13/12 fix cuộn §6: footer cố định đáy màn hình form (tối mẫu 2).
   footerBar: { borderTopWidth: 1, paddingTop: 12, paddingBottom: 14, paddingHorizontal: 16, gap: 10 },
   footerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  footerCancel: { paddingHorizontal: 16, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.62)" },
+  footerCancel: { paddingHorizontal: 16, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(18,25,41,0.72)" },
   footerSave: { paddingHorizontal: 16, paddingVertical: 14, borderRadius: 17 },
-  footerMenu: { paddingHorizontal: 13, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.62)" },
+  footerMenu: { paddingHorizontal: 13, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(18,25,41,0.72)" },
   footerSaveNext: { paddingVertical: 13, borderRadius: 17 },
 });

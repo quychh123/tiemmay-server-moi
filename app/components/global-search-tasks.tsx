@@ -69,13 +69,13 @@ export function GlobalSearchTasks({ compact = false, hideSearchButton = false }:
           onPress={() => setMode("search")} style={{ width: 0, height: 0, opacity: 0, position: "absolute" }} />
       ) : (
       <Pressable testID="global-search-open" accessibilityRole="button" accessibilityLabel="Tìm kiếm toàn cục"
-        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.46)" : colors.glassClear, borderColor: compact ? "rgba(100,116,139,0.18)" : colors.border }]}>
-        <AndroidNavIcon name="search" size={compact ? 19 : 16} color={compact ? "#172033" : colors.foreground} />
+        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(18,25,41,0.55)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.09)" : colors.border }]}>
+        <AndroidNavIcon name="search" size={compact ? 19 : 16} color={compact ? "#f8fafc" : colors.foreground} />
       </Pressable>
       )}
       <Pressable testID="tasks-open" accessibilityRole="button" accessibilityLabel="Việc cần làm"
-        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.46)" : colors.glassClear, borderColor: compact ? "rgba(100,116,139,0.18)" : colors.border }]}>
-        <AndroidNavIcon name="bell" size={compact ? 19 : 16} color={compact ? "#172033" : colors.foreground} />
+        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(18,25,41,0.55)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.09)" : colors.border }]}>
+        <AndroidNavIcon name="bell" size={compact ? 19 : 16} color={compact ? "#f8fafc" : colors.foreground} />
         {tasks.length > 0 ? <View testID="tasks-badge-dot" accessibilityLabel={`${tasks.length} việc cần làm`} style={styles.badgeDot} /> : null}
       </Pressable>
       <Modal statusBarTranslucent navigationBarTranslucent visible={mode !== null} transparent animationType="none" onRequestClose={() => setMode(null)}>

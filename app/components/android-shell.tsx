@@ -68,7 +68,7 @@ export function AndroidHeader() {
             tiny && { width: 38, height: 38, borderRadius: 12 },
           ]}
         >
-          <Text style={styles.logoText}>TM</Text>
+          <Text style={styles.logoText}>HQ</Text>
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text
@@ -121,27 +121,27 @@ const styles = StyleSheet.create({
   logo: {
     width: 42,
     height: 42,
-    borderRadius: 15,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    backgroundColor: "#3157d5",
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.75)",
-    shadowColor: "#3157d5",
+    backgroundColor: "rgba(18,25,41,0.72)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.09)",
+    shadowColor: "#000000",
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.28,
     shadowRadius: 16,
-    elevation: 6,
+    elevation: 0,
   },
-  logoText: { color: "#FFFFFF", fontWeight: "800", fontSize: 15, letterSpacing: -0.5 },
-  brandName: { fontSize: 16, fontWeight: "800", letterSpacing: -0.2, color: "#172033" },
+  logoText: { color: "#38bdf8", fontWeight: "800", fontSize: 15, letterSpacing: -0.5 },
+  brandName: { fontSize: 16, fontWeight: "800", letterSpacing: -0.2, color: "#f8fafc" },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 1 },
   liveDot: { width: 6, height: 6, borderRadius: 999, flexShrink: 0 },
   brandMeta: {
     fontSize: 10,
     flex: 1,
-    color: "rgba(55,65,85,0.64)",
+    color: "#94a3b8",
     letterSpacing: 1.1,
     textTransform: "uppercase",
   },
@@ -152,9 +152,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    backgroundColor: "rgba(255,255,255,0.62)",
-    borderColor: "rgba(100,116,139,0.18)",
+    backgroundColor: "rgba(18,25,41,0.72)",
+    borderColor: "rgba(255,255,255,0.09)",
   },
-  chipText: { fontSize: 11, fontWeight: "700", color: "#172033" },
+  chipText: { fontSize: 11, fontWeight: "700", color: "#f8fafc" },
   periodWrap: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 2, backgroundColor: "transparent" },
 });
