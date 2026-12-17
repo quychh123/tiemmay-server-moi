@@ -1,11 +1,10 @@
 // Vụ anh thắc mắc 17/12: đơn 6.000.000đ, vốn 4.500.000đ, lãi tổng
 // 1.500.000đ, khách trả trước 3.500.000đ → còn nợ phải 2.500.000đ.
-// Luật phân bổ lãi anh chốt 10/12 GIỮ NGUYÊN: lần thu thật đầu ôm trọn
-// vốn (lãi tạm 3,5−4,5 = −1,0tr), thu nốt lãi lần đó +2,5tr, lũy kế
-// 1,5tr. Lỗi là cách HIỆN: thẻ Đơn hàng chỉ hiện −1tr đỏ, không hiện
-// lãi tổng dự kiến khi thu đủ nên đọc thành "lỗ 1tr"; phiếu hiện
-// "Lời: 1,5tr" (dự kiến) cùng chữ "Lời" với lãi lũy kế −1tr ở Đơn
-// hàng; dòng giải thích Sổ quỹ chỉ có trên điện thoại, Windows không.
+// Luật phân bổ lãi TỶ LỆ tiền đã thu thật (anh chốt đổi triệt để
+// 17/12, đợt lai-ty-le-1712): trả trước 3,5tr lời 875.000đ
+// (1,5tr × 3,5/6), thu nốt 2,5tr lời +625.000đ, lũy kế 1,5tr.
+// Thẻ hiện thêm lãi tổng dự kiến khi thu đủ; phiếu ghi "Lời dự kiến";
+// dòng giải thích Sổ quỹ có cả điện thoại + Windows.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -56,7 +55,7 @@ const orderPrepaid = mkOrder({
 } as Partial<Order>);
 const cashPrepaid = [mkCash({ id: "c1", amount: 3_500_000, orderId: "o6", orderPaymentId: "pe1" })];
 
-describe("vụ 6tr/vốn 4,5tr/trả trước 3,5tr — số đúng luật, hiện không gây hiểu sai", () => {
+describe("vụ 6tr/vốn 4,5tr/trả trước 3,5tr — lãi tỷ lệ tiền đã thu thật", () => {
   it("Đơn hàng: Đã thu 3,5tr, Còn nợ 2,5tr (không phải 3,5tr)", () => {
     const s = computeOrderPaymentState(orderPrepaid, cashPrepaid);
     expect(s.cardPaidAmount).toBe(3_500_000);
@@ -64,15 +63,15 @@ describe("vụ 6tr/vốn 4,5tr/trả trước 3,5tr — số đúng luật, hi�
     expect(computeDebtSummary([orderPrepaid], [], cashPrepaid).totalDebt).toBe(2_500_000);
   });
 
-  it("lãi lần thu này −1tr, lũy kế −1tr, NHƯNG lãi dự kiến khi thu đủ = 1,5tr", () => {
+  it("lãi lần thu này 875k, lũy kế 875k, lãi dự kiến khi thu đủ = 1,5tr", () => {
     const journal = buildJournalEntries([orderPrepaid], [], cashPrepaid);
     const tl = paymentProfitTimeline("o6", journal);
-    expect(tl.latestProfitThisPayment).toBe(-1_000_000);
-    expect(tl.cumulativeProfit).toBe(-1_000_000);
+    expect(tl.latestProfitThisPayment).toBe(875_000);
+    expect(tl.cumulativeProfit).toBe(875_000);
     expect(expectedProfitWhenPaidInFull(tl, 2_500_000)).toBe(1_500_000);
   });
 
-  it("thu nốt 2,5tr: lãi lần đó +2,5tr, lũy kế 1,5tr, không còn dòng dự kiến", () => {
+  it("thu nốt 2,5tr: lãi lần đó +625k, lũy kế 1,5tr, không còn dòng dự kiến", () => {
     const orderFull = mkOrder({
       status: "paid",
       paymentEvents: [
@@ -85,27 +84,28 @@ describe("vụ 6tr/vốn 4,5tr/trả trước 3,5tr — số đúng luật, hi�
       mkCash({ id: "c2", amount: 2_500_000, orderId: "o6", orderPaymentId: "pe2", date: "2027-01-05", createdAt: ts(2027, 1, 5) }),
     ];
     const tl = paymentProfitTimeline("o6", buildJournalEntries([orderFull], [], cashFull));
-    expect(tl.latestProfitThisPayment).toBe(2_500_000);
+    expect(tl.latestProfitThisPayment).toBe(625_000);
     expect(tl.cumulativeProfit).toBe(1_500_000);
     expect(expectedProfitWhenPaidInFull(tl, 0)).toBeNull();
     // Dashboard tháng gốc T12 chốt đủ 1,5tr dù thu nốt tháng 1.
     const dash = computeDashboardSummary([], [orderFull], [], cashFull, DEC);
     expect(dash.netProfit).toBe(1_500_000);
     expect(dash.debtTotal).toBe(0);
-    // Sổ quỹ Thu thật: T12 lãi −1tr, Theo đơn gốc T12 lãi 1,5tr.
-    expect(computeCashbookSummary([orderFull], [], cashFull, DEC, "collect").profitNet).toBe(-1_000_000);
+    // Sổ quỹ Thu thật: T12 lãi 875k (tỷ lệ phần thu T12), Theo đơn gốc
+    // T12 lãi đủ 1,5tr (cả 2 lần thu gán tháng gốc).
+    expect(computeCashbookSummary([orderFull], [], cashFull, DEC, "collect").profitNet).toBe(875_000);
     expect(computeCashbookSummary([orderFull], [], cashFull, DEC, "order").profitNet).toBe(1_500_000);
   });
 
-  it("Dashboard/Sổ quỹ lúc trả trước: lãi kỳ −1tr khớp nhau, nợ 2,5tr mọi màn", () => {
+  it("Dashboard/Sổ quỹ lúc trả trước: lãi kỳ 875k khớp nhau, nợ 2,5tr mọi màn", () => {
     const dash = computeDashboardSummary([], [orderPrepaid], [], cashPrepaid, DEC);
     expect(dash.cashCollectedNet).toBe(3_500_000);
-    expect(dash.netProfit).toBe(-1_000_000);
+    expect(dash.netProfit).toBe(875_000);
     expect(dash.debtTotal).toBe(2_500_000);
     for (const mode of ["collect", "order"] as const) {
       const cb = computeCashbookSummary([orderPrepaid], [], cashPrepaid, DEC, mode);
       expect(cb.thu).toBe(3_500_000);
-      expect(cb.profitNet).toBe(-1_000_000);
+      expect(cb.profitNet).toBe(875_000);
       expect(cb.debtTotal).toBe(2_500_000);
     }
     expect(computeDashboardSummary([], [orderPrepaid], [], cashPrepaid, NOV).netProfit).toBe(0);
@@ -129,7 +129,7 @@ describe("vụ 6tr/vốn 4,5tr/trả trước 3,5tr — số đúng luật, hi�
     const sum = summarizeTicketPayment(ticket, [], cash);
     expect(sum.balanceDue).toBe(2_500_000);
     const tl = paymentProfitTimeline("t6", buildJournalEntries([], [ticket], cash));
-    expect(tl.cumulativeProfit).toBe(-1_000_000);
+    expect(tl.cumulativeProfit).toBe(875_000);
     expect(expectedProfitWhenPaidInFull(tl, sum.balanceDue)).toBe(1_500_000);
   });
 
@@ -147,7 +147,7 @@ describe("vụ 6tr/vốn 4,5tr/trả trước 3,5tr — số đúng luật, hi�
     expect(s.cardPaidAmount).toBe(2_500_000);
     expect(s.debtAmount).toBe(3_500_000);
     const tl = paymentProfitTimeline("o6", buildJournalEntries([order], [], cash));
-    expect(tl.cumulativeProfit).toBe(-2_000_000);
+    expect(tl.cumulativeProfit).toBe(625_000); // đã thu ròng 2,5tr → 1,5tr × 2,5/6
     expect(expectedProfitWhenPaidInFull(tl, s.debtAmount)).toBe(1_500_000);
   });
 
@@ -167,6 +167,6 @@ describe("vụ 6tr/vốn 4,5tr/trả trước 3,5tr — số đúng luật, hi�
     expect(repairs.match(/Lời dự kiến: \{formatVnd\(expectedProfit\)\}/g)?.length).toBe(2);
     const cashbook = readFileSync("app/(tabs)/cashbook.tsx", "utf8");
     expect(cashbook).not.toContain("isPhone && showCost ? (\n                <Text style={{ color: DEMO.muted");
-    expect(cashbook).toContain("Lời mỗi dòng = lãi của lần thu đó");
+    expect(cashbook).toContain("Lời mỗi dòng = lãi theo tỷ lệ tiền đã thu thật");
   });
 });

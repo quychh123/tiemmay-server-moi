@@ -341,15 +341,15 @@ describe("financial mutation safety", () => {
     await expect(
       addTicketPayment({ ticketId: created.ticket.id, amount: 200_000, method: "tien_mat" }),
     ).rejects.toThrow("Đơn hàng");
-    // Journal: thu 1.500.000d + von 700.000d dung 1 lan (lan thu that dau
-    // om tron von) -> loi ky 800.000d, khong dem trung
+    // Journal: thu 1.500.000d, von/lai ty le tien da thu (17/12):
+    // lai trunc(1.000.000 x 1,5/1,7) = 882.352d, von 617.648d, dung 1 lan
     const entries = buildJournalEntries(result.state.orders, result.state.tickets, result.state.cash);
     const ticketEntries = entries.filter((e) => e.sourceId === created.ticket.id || e.sourceId === result.order.id);
     expect(ticketEntries.reduce((sum, e) => sum + e.thu, 0)).toBe(1_500_000);
-    expect(ticketEntries.reduce((sum, e) => sum + (e.cost ?? 0), 0)).toBe(700_000);
+    expect(ticketEntries.reduce((sum, e) => sum + (e.cost ?? 0), 0)).toBe(617_648);
     const dash = computeDashboardSummary(result.state.products, result.state.orders, result.state.tickets, result.state.cash, { year: 2026, month: 11 });
     expect(dash.revenue).toBe(1_500_000);
-    expect(dash.netProfit).toBe(800_000);
+    expect(dash.netProfit).toBe(882_352);
     // Thu not 200k o Don hang xong: don paid, phieu paidAt co ngay, het no
     const paid = await addOrderPayment({ orderId: result.order.id, amount: 200_000, method: "tien_mat" });
     expect(paid.state.orders.find((o) => o.id === result.order.id)?.status).toBe("paid");

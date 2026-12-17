@@ -22,6 +22,7 @@ import { SchemeColors } from "@/constants/theme";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { newIdemKey, useStore } from "@/lib/store-provider";
 import {
+  buildOrderDisplayPaymentStates,
   buildTicketOrderLinks,
   classifyOrderGroup,
   computeDebtSummary,
@@ -30,7 +31,6 @@ import {
   formatVnd,
   groupCustomers,
   matchesSearch,
-  summarizeOrderPayment,
   summarizeTicketPayment,
   type CustomerGroup,
   type PaymentMethod,
@@ -102,6 +102,9 @@ export default function CustomersScreen() {
     const map = new Map<string, DebtItem[]>();
     if (!dataset) return map;
     const linkMap = buildTicketOrderLinks(dataset.orders, dataset.tickets);
+    // Nợ từng đơn theo vị thế thành phần (17/12 vòng 3) — khớp thẻ đơn/
+    // tổng nợ khách, không thu trùng khoản đã thu lại qua phiếu/giỏ mới.
+    const displayStates = buildOrderDisplayPaymentStates(dataset.orders, dataset.tickets, dataset.cash);
     const push = (customerKey: string, item: DebtItem) => {
       const list = map.get(customerKey) ?? [];
       list.push(item);
@@ -110,7 +113,7 @@ export default function CustomersScreen() {
     for (const o of dataset.orders) {
       // Đơn Nhóm 1 phụ kiện/dịch vụ không nợ (15/12) — khớp groupCustomers.
       if (classifyOrderGroup(o) === 1) continue;
-      const sum = summarizeOrderPayment(o, dataset.cash);
+      const sum = { balanceDue: displayStates.get(o.id)?.balanceDue ?? 0 };
       if (sum.balanceDue > 0) {
         push(customerKeyOf(o.customerPhone, o.customerName), {
           key: `order:${o.id}`,

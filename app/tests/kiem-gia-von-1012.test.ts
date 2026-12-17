@@ -1,15 +1,11 @@
 /**
- * kiem-gia-von-1012.test.ts — Kiểm quy tắc giá vốn + ca 60%/40% (10/12).
- * Dữ liệu MẪU (không dữ liệu thật). Mục đích: PHÂN BIỆT 2 quy tắc:
- *   (a) LUẬT ĐANG CHẠY (allocateCostAcrossPayments, money-engine.ts:2164):
- *       lần thu thật ĐẦU TIÊN mang TOÀN BỘ giá vốn, lần sau vốn = 0.
- *   (b) PHÂN BỔ THEO TỶ LỆ (quy tắc đối chứng — KHÔNG phải luật hiện hành):
- *       lần thu i mang vốn = tỷ lệ thu_i × tổng vốn.
- * Ca 60/40 (đơn 4.500.000đ, vốn 3.000.000đ, thu 2.700.000đ rồi 1.800.000đ):
- *   (a) lần 1: vốn 3.000.000đ, lời −300.000đ (LÃI ÂM); lần 2: vốn 0, lời 1.800.000đ.
- *   (b) lần 1: vốn 1.800.000đ, lời 900.000đ;      lần 2: vốn 1.200.000đ, lời 600.000đ.
- * Tổng lãi cuối cả 2 quy tắc đều = 1.500.000đ nên CHỈ assert từng lần thu
- * mới phân biệt được — test này assert TỪNG DÒNG journal, không chỉ tổng.
+ * kiem-gia-von-1012.test.ts — Kiểm quy tắc giá vốn + ca 60%/40%.
+ * Luật hiện hành (anh chốt đổi triệt để 17/12, lai-ty-le-1712): lãi
+ * phân bổ TỶ LỆ tiền đã thu thật — vốn mỗi lần thu = số thu − lãi tỷ
+ * lệ của lần đó. Ca 60/40 (đơn 4.500.000đ, vốn 3.000.000đ, lãi tổng
+ * 1.500.000đ): lần 1 thu 2.700.000đ → vốn 1.800.000đ, lời 900.000đ;
+ * lần 2 thu 1.800.000đ → vốn 1.200.000đ, lời 600.000đ. Tổng vốn/lãi
+ * khớp từng đồng. Test assert TỪNG DÒNG journal, không chỉ tổng.
  */
 import { describe, expect, it } from "vitest";
 import { addOrderPayment, checkoutOrder, loadStoreState, upsertProduct } from "../server/tiemmay-store";
@@ -67,18 +63,16 @@ function mkCash6040(id: string, amount: number, date = "2026-12-10"): CashEntry 
   return { id, kind: "thu", amount, method: "tien_mat", note: `Thu đơn DH-6040`, date, orderId: "o_6040", createdAt: 1765324800000 };
 }
 
-describe("kiểm giá vốn 10/12 — ca 60/40 (đơn 4.500.000đ, vốn 3.000.000đ)", () => {
-  it("(a) phân biệt trực tiếp: lần thu đầu ôm trọn vốn, lần sau vốn = 0", () => {
+describe("kiểm giá vốn tỷ lệ 17/12 — ca 60/40 (đơn 4.500.000đ, vốn 3.000.000đ)", () => {
+  it("phân biệt trực tiếp: vốn chia tỷ lệ từng lần thu", () => {
     const alloc = allocateCostAcrossPayments([{ amount: 2_700_000 }, { amount: 1_800_000 }], 4_500_000, 3_000_000);
-    expect(alloc).toEqual([3_000_000, 0]);
+    expect(alloc).toEqual([1_800_000, 1_200_000]);
     expect(alloc.reduce((s, x) => s + x, 0)).toBe(3_000_000);
-    // Quy tắc (b) tỷ lệ sẽ cho [1.800.000, 1.200.000] — khẳng định KHÔNG phải luật đang chạy:
-    expect(alloc).not.toEqual([1_800_000, 1_200_000]);
-    // Dòng thu 0đ (ghi nợ) không ôm vốn — vốn dồn vào lần thu thật đầu tiên.
-    expect(allocateCostAcrossPayments([{ amount: 0 }, { amount: 2_700_000 }], 4_500_000, 3_000_000)).toEqual([0, 3_000_000]);
+    // Dòng thu 0đ (ghi nợ) vốn 0, lời 0.
+    expect(allocateCostAcrossPayments([{ amount: 0 }, { amount: 2_700_000 }], 4_500_000, 3_000_000)).toEqual([0, 1_800_000]);
   });
 
-  it("BƯỚC 1 — thu 2.700.000đ (60%): thẻ đơn 60%/nợ 1.800.000đ; journal lời ÂM −300.000đ", () => {
+  it("BƯỚC 1 — thu 2.700.000đ (60%): thẻ đơn 60%/nợ 1.800.000đ; journal lời tỷ lệ 900.000đ", () => {
     const order = mkOrder6040();
     const cash = [mkCash6040("c6040_1", 2_700_000)];
 
@@ -92,41 +86,41 @@ describe("kiểm giá vốn 10/12 — ca 60/40 (đơn 4.500.000đ, vốn 3.000.0
     expect(orderDisplayStatus(order, cash)).toBe("partial"); // badge "Còn nợ"
     expect(st.realizedRevenue).toBe(4_500_000); // v6: đơn bán rồi vẫn tính đủ doanh thu
 
-    // Journal: đúng 1 dòng thu — vốn 3.000.000đ ôm trọn, LỜI ÂM −300.000đ.
-    // Quy tắc (b) tỷ lệ sẽ cho cost 1.800.000đ / profit 900.000đ → FAIL ở 2 assert dưới.
+    // Journal: đúng 1 dòng thu — vốn tỷ lệ 1.800.000đ, lời 900.000đ
+    // (= lãi tổng 1.500.000đ × 60% đã thu).
     const entries = buildJournalEntries([order], [], cash).filter((e) => e.sourceType === "order");
     expect(entries).toHaveLength(1);
     expect(entries[0].thu).toBe(2_700_000);
-    expect(entries[0].cost).toBe(3_000_000);
-    expect(entries[0].profit).toBe(-300_000);
+    expect(entries[0].cost).toBe(1_800_000);
+    expect(entries[0].profit).toBe(900_000);
 
     // Chuỗi Dashboard T12: Thu thực tế → Giá vốn → Lãi gộp → Chi phí → Lãi ròng.
     const dash = computeDashboardSummary([], [order], [], cash, DEC);
     expect(dash.revenue).toBe(2_700_000); // Thu thực tế
-    expect(dash.costOfGoods).toBe(3_000_000); // Giá vốn
-    expect(dash.grossProfit).toBe(-300_000); // Lãi gộp ÂM
+    expect(dash.costOfGoods).toBe(1_800_000); // Giá vốn tỷ lệ phần đã thu
+    expect(dash.grossProfit).toBe(900_000); // Lãi gộp tỷ lệ
     expect(dash.expenses).toBe(0); // Chi phí
-    expect(dash.netProfit).toBe(-300_000); // Lãi ròng ÂM
+    expect(dash.netProfit).toBe(900_000); // Lãi ròng tỷ lệ
     expect(dash.realizedRevenue).toBe(4_500_000); // Doanh thu thực hiện vẫn đủ 4,5M
     expect(dash.debtTotal).toBe(1_800_000); // Công nợ chưa thu toàn thời gian
 
-    // Sổ quỹ T12 (mode collect): dòng thu 2,7M; số dư 2,7M; vốn 3M; lời −300k.
+    // Sổ quỹ T12 (mode collect): dòng thu 2,7M; số dư 2,7M; vốn 1,8M; lời 900k.
     const cb = computeCashbookSummary([order], [], cash, DEC, "collect");
     expect(cb.thu).toBe(2_700_000);
-    expect(cb.vonBan).toBe(3_000_000);
-    expect(cb.profitGross).toBe(-300_000);
-    expect(cb.profitNet).toBe(-300_000);
+    expect(cb.vonBan).toBe(1_800_000);
+    expect(cb.profitGross).toBe(900_000);
+    expect(cb.profitNet).toBe(900_000);
     expect(cb.endBalance).toBe(2_700_000);
     expect(cb.reconciled).toBe(true);
 
     // Hàm vận hành: row đơn mang đúng vốn/lời lần 1.
     const flow = computeOperatingFlowSummary([], [order], [], cash, DEC);
-    expect(flow.orders[0].realizedCost).toBe(3_000_000);
-    expect(flow.orders[0].realizedProfit).toBe(-300_000);
+    expect(flow.orders[0].realizedCost).toBe(1_800_000);
+    expect(flow.orders[0].realizedProfit).toBe(900_000);
     expect(flow.orders[0].balanceDue).toBe(1_800_000);
   });
 
-  it("BƯỚC 2 — thu nốt 1.800.000đ (40%): đủ 100%, tổng lãi = 1.500.000đ, lãi dồn vào lần 2", () => {
+  it("BƯỚC 2 — thu nốt 1.800.000đ (40%): đủ 100%, tổng lãi = 1.500.000đ, lãi lần 2 = 600.000đ", () => {
     const order = mkOrder6040({ status: "paid" });
     const cash = [mkCash6040("c6040_1", 2_700_000), mkCash6040("c6040_2", 1_800_000)];
 
@@ -137,12 +131,11 @@ describe("kiểm giá vốn 10/12 — ca 60/40 (đơn 4.500.000đ, vốn 3.000.0
     expect(st.debtPercent).toBe(0);
     expect(orderDisplayStatus(order, cash)).toBe("paid"); // badge "Đã thu đủ"
 
-    // Journal: dòng 1 vốn 3M lời −300k; dòng 2 vốn 0 lời 1,8M (toàn bộ là lời).
-    // Quy tắc (b) tỷ lệ sẽ cho dòng 2 cost 1.200.000đ / profit 600.000đ → FAIL.
+    // Journal tỷ lệ: dòng 1 vốn 1,8M lời 900k; dòng 2 vốn 1,2M lời 600k.
     const entries = buildJournalEntries([order], [], cash).filter((e) => e.sourceType === "order");
     expect(entries).toHaveLength(2);
-    expect([entries[0].thu, entries[0].cost, entries[0].profit]).toEqual([2_700_000, 3_000_000, -300_000]);
-    expect([entries[1].thu, entries[1].cost, entries[1].profit]).toEqual([1_800_000, 0, 1_800_000]);
+    expect([entries[0].thu, entries[0].cost, entries[0].profit]).toEqual([2_700_000, 1_800_000, 900_000]);
+    expect([entries[1].thu, entries[1].cost, entries[1].profit]).toEqual([1_800_000, 1_200_000, 600_000]);
     expect(entries.reduce((s, e) => s + e.thu, 0)).toBe(4_500_000);
     expect(entries.reduce((s, e) => s + (e.cost ?? 0), 0)).toBe(3_000_000);
     expect(entries.reduce((s, e) => s + (e.profit ?? 0), 0)).toBe(1_500_000); // tổng lãi cuối
@@ -191,20 +184,20 @@ describe("kiểm giá vốn 10/12 — ca 60/40 (đơn 4.500.000đ, vốn 3.000.0
     expect(after.order.status).toBe("paid");
     expect(computeOrderPaymentState(after.order, []).debtAmount).toBe(0);
 
-    // Journal trên cash thật của store: dòng 1 vốn 3M lời −300k; dòng 2 vốn 0 lời 1,8M.
+    // Journal trên cash thật của store: dòng 1 vốn 1,8M lời 900k; dòng 2 vốn 1,2M lời 600k.
     const state = await loadStoreState();
     const stored = state.orders.find((o) => o.id === order1.id)!;
     const orderCash = state.cash.filter((c) => c.orderId === order1.id && c.kind === "thu");
     expect(orderCash).toHaveLength(2);
     const entries = buildJournalEntries([stored], [], state.cash).filter((e) => e.sourceId === order1.id && e.kind === "thu");
     expect(entries).toHaveLength(2);
-    expect([entries[0].thu, entries[0].cost, entries[0].profit]).toEqual([2_700_000, 3_000_000, -300_000]);
-    expect([entries[1].thu, entries[1].cost, entries[1].profit]).toEqual([1_800_000, 0, 1_800_000]);
+    expect([entries[0].thu, entries[0].cost, entries[0].profit]).toEqual([2_700_000, 1_800_000, 900_000]);
+    expect([entries[1].thu, entries[1].cost, entries[1].profit]).toEqual([1_800_000, 1_200_000, 600_000]);
     expect(entries.reduce((s, e) => s + (e.profit ?? 0), 0)).toBe(1_500_000);
   });
 });
 
-describe("kiểm giá vốn 10/12 — phiếu liên kết đơn: thu/vốn/lời đếm đúng 1 lần", () => {
+describe("kiểm giá vốn tỷ lệ 17/12 — phiếu liên kết đơn: thu/vốn/lời đếm đúng 1 lần", () => {
   function mkTicketN5b(): RepairTicket {
     return {
       id: "tk_6040",
@@ -280,18 +273,22 @@ describe("kiểm giá vốn 10/12 — phiếu liên kết đơn: thu/vốn/lời
     expect(entries.reduce((s, e) => s + (e.cost ?? 0), 0)).toBe(700_000);
     expect(entries.reduce((s, e) => s + (e.profit ?? 0), 0)).toBe(1_000_000);
 
-    // Vốn ôm ở dòng phiếu (lần thu thật đầu của phiếu), dòng đơn vốn 0:
+    // Vốn/lời chia tỷ lệ ở cả 2 dòng, cộng lại đúng 1 lần: phiếu thu
+    // 500k/1,7tr → lời trunc(1tr × 500/1700) = 294.117, vốn 205.883;
+    // đơn thu phần còn lại 1,2tr mang vốn còn lại 494.117, lời 705.883.
     const ticketEntry = entries.find((e) => e.sourceId === "tk_6040")!;
     const orderEntry = entries.find((e) => e.sourceId === "o_link_6040")!;
-    expect([ticketEntry.thu, ticketEntry.cost, ticketEntry.profit]).toEqual([500_000, 700_000, -200_000]);
-    expect([orderEntry.thu, orderEntry.cost, orderEntry.profit]).toEqual([1_200_000, 0, 1_200_000]);
+    expect([ticketEntry.thu, ticketEntry.cost, ticketEntry.profit]).toEqual([500_000, 205_883, 294_117]);
+    expect([orderEntry.thu, orderEntry.cost, orderEntry.profit]).toEqual([1_200_000, 494_117, 705_883]);
 
-    // Hàm vận hành: phiếu mang vốn/lời, đơn mang 0 — cộng lại vẫn đúng 1 lần.
+    // Hàm vận hành (17/12 vòng 3, vị thế thành phần): lãi/vốn thành phần
+    // nằm ở đơn đại diện, phiếu link = 0 — cộng phiếu + đơn vẫn đúng 1 lần
+    // (journal từng dòng ở trên vẫn chia tỷ lệ theo nguồn như cũ).
     const flow = computeOperatingFlowSummary([], [order], [ticket], cash, DEC);
-    expect(flow.tickets[0].realizedCost).toBe(700_000);
-    expect(flow.tickets[0].realizedProfit).toBe(-200_000);
-    expect(flow.orders[0].realizedCost).toBe(0);
-    expect(flow.orders[0].realizedProfit).toBe(1_200_000);
+    expect(flow.tickets[0].realizedCost).toBe(0);
+    expect(flow.tickets[0].realizedProfit).toBe(0);
+    expect(flow.orders[0].realizedCost).toBe(700_000);
+    expect(flow.orders[0].realizedProfit).toBe(1_000_000);
     expect(flow.orders[0].realizedCost + flow.tickets[0].realizedCost).toBe(700_000);
     expect(flow.orders[0].realizedProfit + flow.tickets[0].realizedProfit).toBe(1_000_000);
     expect(computeDebtSummary([order], [ticket], cash).totalDebt).toBe(0);

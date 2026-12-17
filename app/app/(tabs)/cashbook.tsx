@@ -549,14 +549,12 @@ export default function CashbookScreen() {
                 Chi tiết sổ cái ({summary.entries.length} dòng)
               </Text>
               ) : null}
-              {/* 10/12 (hien-lai-lan-thu-1012): "Lời" mỗi dòng = lãi của lần thu
-                  đó (lần thu thật đầu ôm trọn vốn nên có thể âm) — không phải
-                  lãi cuối đơn; lãi lũy kế cả đơn xem ở Đơn hàng. */}
-              {/* 17/12: dòng giải thích này trước chỉ hiện trên điện thoại;
-                  Windows cũng hiện "Gốc · Lời" âm nên phải có cả 2 nền. */}
+              {/* 17/12 (lai-ty-le-1712): "Lời" mỗi dòng = lãi tỷ lệ tiền đã
+                  thu thật của lần thu đó; dòng hoàn trừ lời theo tỷ lệ.
+                  Hiện cả điện thoại + Windows. */}
               {showCost ? (
                 <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 12, marginBottom: 8 }}>
-                  Lời mỗi dòng = lãi của lần thu đó (lần thu đầu ôm trọn vốn nên có thể âm); lãi lũy kế + lời dự kiến khi thu đủ xem ở Đơn hàng.
+                  Lời mỗi dòng = lãi theo tỷ lệ tiền đã thu thật của lần thu đó; lãi lũy kế + lời dự kiến khi thu đủ xem ở Đơn hàng.
                 </Text>
               ) : null}
               {/* Đợt v2.0 (Giai đoạn 4): chip lọc Tất cả/Khoản thu/Khoản chi + đếm. */}

@@ -228,7 +228,7 @@ describe("1 — giỏ trộn: phụ kiện/dịch vụ thu đủ 100%, chỉ má
   });
 });
 
-describe("2 — hoàn tiền một phần trừ lãi gộp/ròng (Dashboard + Sổ quỹ 2 chế độ)", () => {
+describe("2 — hoàn tiền một phần trừ lãi tỷ lệ (Dashboard + Sổ quỹ 2 chế độ)", () => {
   const order = mkOrder({
     paymentEvents: [{ paymentId: "pe1", orderId: "o_ftn", amount: 2_000_000, paymentMethod: "tien_mat", timestamp: TS_NOV }],
     refundEvents: [{ refundId: "re1", orderId: "o_ftn", amount: 500_000, timestamp: TS_DEC, kind: "cash", linkedReturnedItemId: null }],
@@ -239,14 +239,14 @@ describe("2 — hoàn tiền một phần trừ lãi gộp/ròng (Dashboard + S�
     { id: "c2", kind: "chi", amount: 500_000, method: "tien_mat", note: "Hoàn một phần", date: "2026-12-09", orderId: "o_ftn", createdAt: TS_DEC },
   ];
 
-  it("dòng hoàn đơn sống mang profit âm đúng số hoàn, két giảm", () => {
+  it("dòng hoàn đơn sống mang profit âm theo tỷ lệ lãi (500k × 70%), két giảm", () => {
     const journal = buildJournalEntries([order], [], cash);
     const refund = journal.find((e) => e.sourceType === "order_refund");
     expect(refund?.chi).toBe(500_000);
-    expect(refund?.profit).toBe(-500_000);
+    expect(refund?.profit).toBe(-350_000);
     const all = computeCashbookSummary([order], [], cash, { year: 2026, month: "all" }, "collect");
-    expect(all.profitGross).toBe(900_000); // 2tr − 600k vốn − 500k hoàn
-    expect(all.profitNet).toBe(900_000);
+    expect(all.profitGross).toBe(1_050_000); // lãi tổng 1,4tr × đã thu ròng 1,5/2tr
+    expect(all.profitNet).toBe(1_050_000);
     expect(all.allTimeBalance).toBe(1_500_000);
     expect(all.reconciled).toBe(true);
   });
@@ -255,13 +255,13 @@ describe("2 — hoàn tiền một phần trừ lãi gộp/ròng (Dashboard + S�
     const collectNov = computeCashbookSummary([order], [], cash, NOV, "collect");
     const collectDec = computeCashbookSummary([order], [], cash, DEC, "collect");
     expect(collectNov.profitGross).toBe(1_400_000);
-    expect(collectDec.profitGross).toBe(-500_000);
-    expect(collectDec.profitNet).toBe(-500_000);
+    expect(collectDec.profitGross).toBe(-350_000);
+    expect(collectDec.profitNet).toBe(-350_000);
     expect(collectDec.endBalance).toBe(1_500_000);
     const orderNov = computeCashbookSummary([order], [], cash, NOV, "order");
     const orderDec = computeCashbookSummary([order], [], cash, DEC, "order");
-    expect(orderNov.profitGross).toBe(900_000);
-    expect(orderNov.profitNet).toBe(900_000);
+    expect(orderNov.profitGross).toBe(1_050_000);
+    expect(orderNov.profitNet).toBe(1_050_000);
     expect(orderDec.profitGross).toBe(0);
     // So giữa các kỳ: lãi tháng gốc ≠ lãi thu thật tháng 11 (hoàn gán gốc).
     expect(orderNov.profitGross).not.toBe(collectNov.profitGross);
@@ -269,8 +269,8 @@ describe("2 — hoàn tiền một phần trừ lãi gộp/ròng (Dashboard + S�
 
   it("Dashboard tháng gốc: lãi gộp/ròng đã trừ hoàn, Đã thu ròng 1,5tr", () => {
     const dashNov = computeDashboardSummary([], [order], [], cash, NOV);
-    expect(dashNov.grossProfit).toBe(900_000);
-    expect(dashNov.netProfit).toBe(900_000);
+    expect(dashNov.grossProfit).toBe(1_050_000);
+    expect(dashNov.netProfit).toBe(1_050_000);
     expect(dashNov.cashCollectedNet).toBe(1_500_000);
     const dashDec = computeDashboardSummary([], [order], [], cash, DEC);
     expect(dashDec.cashCollectedNet).toBe(0);
@@ -283,8 +283,8 @@ describe("2 — hoàn tiền một phần trừ lãi gộp/ròng (Dashboard + S�
       { id: "cl1", kind: "chi", amount: 500_000, method: "tien_mat", note: "Hoàn", date: "2026-12-09", orderId: "o_legacy", createdAt: TS_DEC },
     ];
     const cb = computeCashbookSummary([legacy], [], legacyCash, { year: 2026, month: "all" }, "order");
-    expect(cb.profitGross).toBe(900_000);
-    expect(cb.entries.find((e) => e.sourceType === "order_refund")?.profit).toBe(-500_000);
+    expect(cb.profitGross).toBe(1_050_000);
+    expect(cb.entries.find((e) => e.sourceType === "order_refund")?.profit).toBe(-350_000);
   });
 
   it("đơn hủy/hoàn đủ: lãi gộp 0, không âm khống (cặp thu gốc + hoàn đều null)", () => {
@@ -305,13 +305,13 @@ describe("2 — hoàn tiền một phần trừ lãi gộp/ròng (Dashboard + S�
       { id: "ct2", kind: "chi", amount: 500_000, method: "tien_mat", note: "Hoàn phiếu", date: "2026-12-09", ticketId: "t_ftn", createdAt: TS_DEC },
     ];
     const journal = buildJournalEntries([], [ticket], tCash);
-    expect(journal.find((e) => e.sourceType === "ticket_refund")?.profit).toBe(-500_000);
+    expect(journal.find((e) => e.sourceType === "ticket_refund")?.profit).toBe(-266_667);
     const cb = computeCashbookSummary([], [ticket], tCash, { year: 2026, month: "all" }, "order");
-    expect(cb.profitGross).toBe(300_000); // 1,5tr − 700k vốn − 500k hoàn
+    expect(cb.profitGross).toBe(533_333); // lãi tổng 800k × đã thu ròng 1/1,5tr
     expect(cb.allTimeBalance).toBe(1_000_000);
     const dash = computeDashboardSummary([], [], [ticket], tCash, NOV);
     expect(dash.cashCollectedNet).toBe(1_000_000);
-    expect(dash.grossProfit).toBe(300_000);
+    expect(dash.grossProfit).toBe(533_333);
   });
 
   it("phiếu chưa trả máy hoàn trả trước: chưa kết chuyển lãi nên không trừ lãi", () => {
@@ -329,7 +329,7 @@ describe("2 — hoàn tiền một phần trừ lãi gộp/ròng (Dashboard + S�
   it("lãi lũy kế trên thẻ đơn trừ hoàn, lãi lần thu gần nhất giữ nguyên", () => {
     const tl = paymentProfitTimeline("o_ftn", buildJournalEntries([order], [], cash));
     expect(tl.latestProfitThisPayment).toBe(1_400_000);
-    expect(tl.cumulativeProfit).toBe(900_000);
+    expect(tl.cumulativeProfit).toBe(1_050_000);
   });
 
   it("shared + server money-engine một implementation (2 file giống hệt)", () => {
@@ -426,13 +426,13 @@ describe("5 — vòng sửa NO-GO checker: chi hoàn gắn phiếu/đơn link + 
     const journal = buildJournalEntries([linkedOrder()], [linkedTicket()], cash);
     const refunds = journal.filter((e) => e.cashEntryId === "c_ref");
     expect(refunds).toHaveLength(1);
-    expect(refunds[0].profit).toBe(-500_000);
+    expect(refunds[0].profit).toBe(-266_667);
     const cb = computeCashbookSummary([linkedOrder()], [linkedTicket()], cash, { year: 2026, month: "all" }, "order");
-    expect(cb.profitGross).toBe(300_000); // 1,5tr − 700k vốn − 500k hoàn (1 lần)
+    expect(cb.profitGross).toBe(533_333); // lãi tổng 800k × 1/1,5tr, trừ đúng 1 lần
     expect(cb.allTimeBalance).toBe(1_000_000);
     const dash = computeDashboardSummary([], [linkedOrder()], [linkedTicket()], cash, NOV);
     expect(dash.cashCollectedNet).toBe(1_000_000);
-    expect(dash.grossProfit).toBe(300_000);
+    expect(dash.grossProfit).toBe(533_333);
   });
 
   it("chi cả 2 id ở nhánh hủy: đơn voided + phiếu cancelled cũng chỉ emit 1 lần, lãi 0", () => {
@@ -459,7 +459,7 @@ describe("5 — vòng sửa NO-GO checker: chi hoàn gắn phiếu/đơn link + 
     expect(journal.filter((e) => e.cashEntryId === "c_ref")).toHaveLength(1);
     const cb = computeCashbookSummary([linkedOrder()], [ticket], cash, { year: 2026, month: "all" }, "order");
     expect(cb.allTimeBalance).toBe(1_000_000);
-    expect(cb.profitGross).toBe(300_000);
+    expect(cb.profitGross).toBe(533_333);
   });
 
   it("chi chỉ gắn ticketId trên phiếu có đơn link: Dashboard Đã thu ròng khớp Sổ quỹ", () => {
@@ -469,7 +469,7 @@ describe("5 — vòng sửa NO-GO checker: chi hoàn gắn phiếu/đơn link + 
     ];
     const dashNov = computeDashboardSummary([], [linkedOrder()], [linkedTicket()], cash, NOV);
     expect(dashNov.cashCollectedNet).toBe(1_000_000); // không phải 1.500.000 gộp
-    expect(dashNov.grossProfit).toBe(300_000);
+    expect(dashNov.grossProfit).toBe(533_333);
     const dashDec = computeDashboardSummary([], [linkedOrder()], [linkedTicket()], cash, DEC);
     expect(dashDec.cashCollectedNet).toBe(0); // gán tháng gốc phiếu/đơn T11
     expect(dashDec.grossProfit).toBe(0);
@@ -491,7 +491,7 @@ describe("5 — vòng sửa NO-GO checker: chi hoàn gắn phiếu/đơn link + 
     ];
     const dash = computeDashboardSummary([], [order], [linkedTicket()], cash, NOV);
     expect(dash.cashCollectedNet).toBe(1_000_000);
-    expect(dash.grossProfit).toBe(300_000);
+    expect(dash.grossProfit).toBe(533_333);
   });
 
   it("đối chứng chống trừ trùng: RefundEvent đơn + chi phiếu cùng 1 khoản hoàn thì trừ 1 lần", () => {
@@ -506,7 +506,7 @@ describe("5 — vòng sửa NO-GO checker: chi hoàn gắn phiếu/đơn link + 
     ];
     const dash = computeDashboardSummary([], [order], [linkedTicket()], cash, NOV);
     expect(dash.cashCollectedNet).toBe(1_000_000);
-    expect(dash.grossProfit).toBe(300_000);
+    expect(dash.grossProfit).toBe(533_333);
   });
 
   it("phiếu legacy refundAmount không dòng tiền: lãi/két/Đã thu đều trừ hoàn", () => {
@@ -515,13 +515,13 @@ describe("5 — vòng sửa NO-GO checker: chi hoàn gắn phiếu/đơn link + 
     const derived = journal.filter((e) => e.sourceType === "ticket_refund");
     expect(derived).toHaveLength(1);
     expect(derived[0].chi).toBe(500_000);
-    expect(derived[0].profit).toBe(-500_000);
+    expect(derived[0].profit).toBe(-266_667);
     const cb = computeCashbookSummary([], [ticket], [], { year: 2026, month: "all" }, "order");
-    expect(cb.profitGross).toBe(300_000); // không phải 800.000
+    expect(cb.profitGross).toBe(533_333); // không phải 800.000 (chưa trừ hoàn)
     expect(cb.allTimeBalance).toBe(1_000_000);
     const dash = computeDashboardSummary([], [], [ticket], [], NOV);
     expect(dash.cashCollectedNet).toBe(1_000_000);
-    expect(dash.grossProfit).toBe(300_000);
+    expect(dash.grossProfit).toBe(533_333);
   });
 
   it("phiếu legacy refundAmount có dòng thu nhưng không dòng chi: vẫn trừ hoàn đủ", () => {
@@ -530,21 +530,21 @@ describe("5 — vòng sửa NO-GO checker: chi hoàn gắn phiếu/đơn link + 
       { id: "ct1", kind: "thu", amount: 1_500_000, method: "tien_mat", note: "", date: "2026-11-15", ticketId: "t_ftn", ticketPaymentId: "tp1", createdAt: TS_NOV },
     ];
     const cb = computeCashbookSummary([], [ticket], cash, { year: 2026, month: "all" }, "order");
-    expect(cb.profitGross).toBe(300_000);
+    expect(cb.profitGross).toBe(533_333);
     expect(cb.allTimeBalance).toBe(1_000_000);
     const dash = computeDashboardSummary([], [], [ticket], cash, NOV);
     expect(dash.cashCollectedNet).toBe(1_000_000);
-    expect(dash.grossProfit).toBe(300_000);
+    expect(dash.grossProfit).toBe(533_333);
   });
 
   it("phiếu link đơn legacy refundAmount không dòng chi: Đã thu/lãi trừ hoàn 1 lần", () => {
     const ticket = linkedTicket({ refundAmount: 500_000 });
     const dash = computeDashboardSummary([], [linkedOrder()], [ticket], [thuOrder], NOV);
     expect(dash.cashCollectedNet).toBe(1_000_000);
-    expect(dash.grossProfit).toBe(300_000);
+    expect(dash.grossProfit).toBe(533_333);
     const cb = computeCashbookSummary([linkedOrder()], [ticket], [thuOrder], { year: 2026, month: "all" }, "order");
     expect(cb.allTimeBalance).toBe(1_000_000);
-    expect(cb.profitGross).toBe(300_000);
+    expect(cb.profitGross).toBe(533_333);
   });
 
   it("đối chứng chống derived trùng: hoàn đã có chi gắn đơn + refundAmount phiếu gương thì trừ 1 lần", () => {
@@ -560,7 +560,7 @@ describe("5 — vòng sửa NO-GO checker: chi hoàn gắn phiếu/đơn link + 
     ];
     const dash = computeDashboardSummary([], [order], [ticket], cash, NOV);
     expect(dash.cashCollectedNet).toBe(1_000_000);
-    expect(dash.grossProfit).toBe(300_000);
+    expect(dash.grossProfit).toBe(533_333);
     const cb = computeCashbookSummary([order], [ticket], cash, { year: 2026, month: "all" }, "order");
     expect(cb.allTimeBalance).toBe(1_000_000);
   });
@@ -602,7 +602,7 @@ describe("6 — vòng sửa NO-GO 2: Đã thu ròng khớp két/lãi ở hình d
     ];
     const dashNov = computeDashboardSummary([], [], [ticket], cash, NOV);
     expect(dashNov.cashCollectedNet).toBe(1_000_000); // không kẹp về 0, không gộp 1,5tr
-    expect(dashNov.grossProfit).toBe(300_000);
+    expect(dashNov.grossProfit).toBe(533_333);
     const dashDec = computeDashboardSummary([], [], [ticket], cash, DEC);
     expect(dashDec.cashCollectedNet).toBe(0);
     expect(dashDec.grossProfit).toBe(0);
@@ -615,11 +615,11 @@ describe("6 — vòng sửa NO-GO 2: Đã thu ròng khớp két/lãi ở hình d
     expect(cbNov.profitGross).toBe(800_000);
     const cbDec = computeCashbookSummary([], [ticket], cash, DEC, "collect");
     expect(cbDec.chiCash).toBe(500_000);
-    expect(cbDec.profitGross).toBe(-500_000);
+    expect(cbDec.profitGross).toBe(-266_667);
     expect(cbDec.endBalance).toBe(1_000_000);
   });
 
-  it("biến thể refundAmount 500k + chi phiếu 200k, không dòng thu: Đã thu/két/lãi vẫn 1tr/1tr/300k", () => {
+  it("biến thể refundAmount 500k + chi phiếu 200k, không dòng thu: Đã thu/két/lãi vẫn 1tr/1tr/533.333", () => {
     const ticket = mkTicket({ refundAmount: 500_000 });
     const cash: CashEntry[] = [
       { id: "c_ref", kind: "chi", amount: 200_000, method: "tien_mat", note: "Hoàn phiếu", date: "2026-12-09", ticketId: "t_ftn", createdAt: TS_DEC },
@@ -630,10 +630,10 @@ describe("6 — vòng sửa NO-GO 2: Đã thu ròng khớp két/lãi ở hình d
     expect(derived[0].chi).toBe(300_000); // phần thiếu, không trừ quá tay
     const dash = computeDashboardSummary([], [], [ticket], cash, NOV);
     expect(dash.cashCollectedNet).toBe(1_000_000);
-    expect(dash.grossProfit).toBe(300_000);
+    expect(dash.grossProfit).toBe(533_333);
     const cb = computeCashbookSummary([], [ticket], cash, { year: 2026, month: "all" }, "order");
     expect(cb.allTimeBalance).toBe(1_000_000);
-    expect(cb.profitGross).toBe(300_000);
+    expect(cb.profitGross).toBe(533_333);
   });
 
   it("chi gắn orderId đơn KHÁC + ticketId phiếu link: Đã thu không trừ hoàn 2 lần", () => {
@@ -647,7 +647,7 @@ describe("6 — vòng sửa NO-GO 2: Đã thu ròng khớp két/lãi ở hình d
     expect(journal.filter((e) => e.cashEntryId === "c_ref")).toHaveLength(1);
     const dash = computeDashboardSummary([], orders, [linkedTicket()], cash, NOV);
     expect(dash.cashCollectedNet).toBe(2_500_000); // 1,5tr phiếu-link + (1,5tr − 500k) đơn kia
-    expect(dash.grossProfit).toBe(1_100_000);
+    expect(dash.grossProfit).toBe(1_333_333);
     const cb = computeCashbookSummary(orders, [linkedTicket()], cash, { year: 2026, month: "all" }, "order");
     expect(cb.allTimeBalance).toBe(dash.cashCollectedNet);
     expect(cb.profitGross).toBe(dash.grossProfit);
@@ -675,7 +675,7 @@ describe("6 — vòng sửa NO-GO 2: Đã thu ròng khớp két/lãi ở hình d
     ];
     const dash = computeDashboardSummary([], [linkedOrder()], [linkedTicket()], cash, NOV);
     expect(dash.cashCollectedNet).toBe(1_000_000);
-    expect(dash.grossProfit).toBe(300_000);
+    expect(dash.grossProfit).toBe(533_333);
     const cb = computeCashbookSummary([linkedOrder()], [linkedTicket()], cash, { year: 2026, month: "all" }, "order");
     expect(cb.allTimeBalance).toBe(1_000_000);
   });
@@ -742,7 +742,7 @@ describe("6 — vòng sửa NO-GO 2: Đã thu ròng khớp két/lãi ở hình d
     ];
     const dashThu = computeDashboardSummary([], [other], [mkTicket()], cashThu, NOV);
     expect(dashThu.cashCollectedNet).toBe(2_500_000);
-    expect(dashThu.grossProfit).toBe(1_100_000);
+    expect(dashThu.grossProfit).toBe(1_333_333);
     // Không dòng thu phiếu (thu legacy suy ra).
     const cashNoThu: CashEntry[] = [thu("c_thu_other", "o_other"), chi2id];
     const dashNoThu = computeDashboardSummary([], [other], [mkTicket()], cashNoThu, NOV);
@@ -760,7 +760,7 @@ describe("6 — vòng sửa NO-GO 2: Đã thu ròng khớp két/lãi ở hình d
     ];
     const dash = computeDashboardSummary([], [otherOrder()], [ticket], cash, NOV);
     expect(dash.cashCollectedNet).toBe(2_500_000);
-    expect(dash.grossProfit).toBe(300_000);
+    expect(dash.grossProfit).toBe(533_333);
     const cb = computeCashbookSummary([otherOrder()], [ticket], cash, { year: 2026, month: "all" }, "order");
     expect(cb.allTimeBalance).toBe(2_500_000);
   });

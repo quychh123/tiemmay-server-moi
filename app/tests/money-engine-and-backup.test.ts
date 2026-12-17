@@ -30,23 +30,21 @@ import {
 import { decodeOrDecryptHqBackupNode, encryptHqBackupNode } from "../server/backup-crypto-node";
 
 describe("Tiệm Máy — Lõi tính tiền mới (Single Source of Truth)", () => {
-  it("giá vốn ghi đủ vào lần thu thật đầu tiên, các lần sau vốn = 0 (không chia tỷ lệ)", () => {
-    // Tổng 1.000.000đ, vốn 333.333đ, thu 3 đợt: 300k + 300k + 400k.
-    // Linh kiện đã dùng hết lúc trả máy nên lần thu đầu ôm trọn vốn;
-    // thu nốt sau này toàn bộ là lời. Tổng vốn vẫn đúng 333.333đ.
+  it("giá vốn chia tỷ lệ theo từng lần thu thật (17/12)", () => {
+    // Tổng 1.000.000đ, vốn 333.333đ, lãi tổng 666.667đ, thu 3 đợt
+    // 300k + 300k + 400k: lãi lũy kế 200.000 → 400.000 → 666.667 nên
+    // vốn từng đợt 100.000 + 100.000 + 133.333, tổng đúng 333.333đ.
     const alloc = allocateCostAcrossPayments(
       [{ amount: 300_000 }, { amount: 300_000 }, { amount: 400_000 }],
       1_000_000,
       333_333,
     );
+    expect(alloc).toEqual([100_000, 100_000, 133_333]);
     expect(alloc.reduce((s, x) => s + x, 0)).toBe(333_333);
-    expect(alloc[0]).toBe(333_333); // Lần thu đầu ôm trọn vốn thật
-    expect(alloc[1]).toBe(0); // Thu nốt: toàn bộ là lời, không thêm vốn
-    expect(alloc[2]).toBe(0);
-    // Dòng thu 0đ (ghi công nợ) không ôm vốn — vốn dồn vào lần thu thật đầu.
+    // Dòng thu 0đ (ghi công nợ) vốn 0, lời 0.
     expect(
       allocateCostAcrossPayments([{ amount: 0 }, { amount: 300_000 }], 1_000_000, 333_333),
-    ).toEqual([0, 333_333]);
+    ).toEqual([0, 100_000]);
   });
 
   it("chỉ áp giảm giá lên máy điện thoại và chặn bảo hành cho mặt hàng <150k hoặc cường lực", () => {

@@ -1,16 +1,11 @@
 /**
- * hien-lai-lan-thu-1012.test.ts — Hiện "lãi lần thu này" + "lãi lũy kế" (10/12).
- * Dữ liệu MẪU (không dữ liệu thật). Q1 anh chốt: GIỮ LUẬT VỐN v6
- * (allocateCostAcrossPayments: lần thu thật đầu ôm trọn vốn, lần sau vốn 0)
- * — đợt này CHỈ HIỂN THỊ rõ 2 số, không đổi công thức.
- * Hàm mới duy nhất: paymentProfitTimeline (money-engine.ts) — chỉ CỘNG LẠI
- * journal đã có (profit từng dòng thu đã = thu − vốn phân bổ).
- *
- * Ca của anh: đơn 4.500.000đ, vốn 3.000.000đ.
- *   Sau thu 60% (2.700.000đ): lãi lần thu này −300.000đ, lãi lũy kế −300.000đ,
- *   Còn nợ 1.800.000đ, badge "Còn nợ".
- *   Sau thu nốt 40% (1.800.000đ): lãi lần thu này +1.800.000đ,
- *   lãi lũy kế +1.500.000đ, Còn nợ 0đ, badge "Đã thanh toán".
+ * hien-lai-lan-thu-1012.test.ts — Hiện "lãi lần thu này" + "lãi lũy kế".
+ * Luật lãi TỶ LỆ tiền đã thu thật (anh chốt đổi triệt để 17/12):
+ * paymentProfitTimeline chỉ cộng lại journal (profit từng dòng thu đã
+ * là lãi tỷ lệ của lần thu đó, dòng hoàn trừ lời tỷ lệ).
+ * Ca của anh: đơn 4.500.000đ, vốn 3.000.000đ, lãi tổng 1.500.000đ.
+ *   Thu 60% (2.700.000đ): lãi lần thu = lũy kế = 900.000đ, nợ 1.800.000đ.
+ *   Thu nốt 40% (1.800.000đ): lãi lần thu +600.000đ, lũy kế 1.500.000đ.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -102,17 +97,17 @@ function mkTicketCash(id: string, amount: number, date = "2026-12-10"): CashEntr
   return { id, kind: "thu", amount, method: "tien_mat", note: "Thu phiếu", date, ticketId: "t_hllt_1", createdAt: 1765324800000 };
 }
 
-describe("hiện lãi lần thu + lãi lũy kế 10/12 — ca của anh (đơn 4,5M/vốn 3M)", () => {
-  it("BƯỚC 1 — thu 60% (2.700.000đ): lãi lần thu này −300.000đ, lãi lũy kế −300.000đ, Còn nợ 1.800.000đ", () => {
+describe("hiện lãi lần thu + lãi lũy kế tỷ lệ 17/12 — ca của anh (đơn 4,5M/vốn 3M)", () => {
+  it("BƯỚC 1 — thu 60% (2.700.000đ): lãi lần thu này 900.000đ, lãi lũy kế 900.000đ, Còn nợ 1.800.000đ", () => {
     const order = mkOrder6040();
     const cash = [mkCash6040("c6040_1", 2_700_000)];
     const journal = buildJournalEntries([order], [], cash);
 
     const tl = paymentProfitTimeline(order.id, journal);
     expect(tl.lines).toHaveLength(1);
-    expect(tl.lines[0]).toMatchObject({ thu: 2_700_000, cost: 3_000_000, profitThisPayment: -300_000, cumulativeProfit: -300_000 });
-    expect(tl.latestProfitThisPayment).toBe(-300_000);
-    expect(tl.cumulativeProfit).toBe(-300_000);
+    expect(tl.lines[0]).toMatchObject({ thu: 2_700_000, cost: 1_800_000, profitThisPayment: 900_000, cumulativeProfit: 900_000 });
+    expect(tl.latestProfitThisPayment).toBe(900_000);
+    expect(tl.cumulativeProfit).toBe(900_000);
     expect(tl.hasRealizedProfit).toBe(true);
 
     const st = computeOrderPaymentState(order, cash);
@@ -123,17 +118,17 @@ describe("hiện lãi lần thu + lãi lũy kế 10/12 — ca của anh (đơn 4
     expect(orderDisplayStatus(order, cash)).toBe("partial"); // badge "Còn nợ"
   });
 
-  it("BƯỚC 2 — thu nốt 40% (1.800.000đ): lãi lần thu này +1.800.000đ, lãi lũy kế +1.500.000đ, Còn nợ 0đ, Đã thanh toán", () => {
+  it("BƯỚC 2 — thu nốt 40% (1.800.000đ): lãi lần thu này +600.000đ, lãi lũy kế +1.500.000đ, Còn nợ 0đ, Đã thanh toán", () => {
     const order = mkOrder6040({ status: "paid" });
     const cash = [mkCash6040("c6040_1", 2_700_000), mkCash6040("c6040_2", 1_800_000)];
     const journal = buildJournalEntries([order], [], cash);
 
     const tl = paymentProfitTimeline(order.id, journal);
     expect(tl.lines).toHaveLength(2);
-    expect(tl.lines[0]).toMatchObject({ thu: 2_700_000, cost: 3_000_000, profitThisPayment: -300_000, cumulativeProfit: -300_000 });
-    // Lần thu thứ 2 vốn 0 → toàn bộ 1.800.000đ vào lãi; lũy kế = −300.000 + 1.800.000.
-    expect(tl.lines[1]).toMatchObject({ thu: 1_800_000, cost: 0, profitThisPayment: 1_800_000, cumulativeProfit: 1_500_000 });
-    expect(tl.latestProfitThisPayment).toBe(1_800_000);
+    expect(tl.lines[0]).toMatchObject({ thu: 2_700_000, cost: 1_800_000, profitThisPayment: 900_000, cumulativeProfit: 900_000 });
+    // Lần thu thứ 2 vốn tỷ lệ 1.200.000đ, lãi 600.000đ; lũy kế 1.500.000đ.
+    expect(tl.lines[1]).toMatchObject({ thu: 1_800_000, cost: 1_200_000, profitThisPayment: 600_000, cumulativeProfit: 1_500_000 });
+    expect(tl.latestProfitThisPayment).toBe(600_000);
     expect(tl.cumulativeProfit).toBe(1_500_000);
     expect(tl.hasRealizedProfit).toBe(true);
 
@@ -192,26 +187,25 @@ describe("hiện lãi lần thu + lãi lũy kế 10/12 — ca của anh (đơn 4
     expect(tl.hasRealizedProfit).toBe(false); // UI ẩn — không hiện "lãi lũy kế 0đ"
   });
 
-  it("Phiếu đã trả máy thu 2 lần (1.200.000đ + 300.000đ, vốn 700.000đ): lần đầu lãi 500.000đ, lũy kế 800.000đ", () => {
+  it("Phiếu đã trả máy thu 2 lần (1.200.000đ + 300.000đ, vốn 700.000đ): lần đầu lãi tỷ lệ 640.000đ, lũy kế 800.000đ", () => {
     const ticket = mkTicket({ status: "da_tra" });
     const cash = [mkTicketCash("ct1", 1_200_000), mkTicketCash("ct2", 300_000)];
     const tl = paymentProfitTimeline(ticket.id, buildJournalEntries([], [ticket], cash));
     expect(tl.lines).toHaveLength(2);
-    expect(tl.lines[0]).toMatchObject({ thu: 1_200_000, cost: 700_000, profitThisPayment: 500_000, cumulativeProfit: 500_000 });
-    expect(tl.lines[1]).toMatchObject({ thu: 300_000, cost: 0, profitThisPayment: 300_000, cumulativeProfit: 800_000 });
-    expect(tl.latestProfitThisPayment).toBe(300_000);
+    expect(tl.lines[0]).toMatchObject({ thu: 1_200_000, cost: 560_000, profitThisPayment: 640_000, cumulativeProfit: 640_000 });
+    expect(tl.lines[1]).toMatchObject({ thu: 300_000, cost: 140_000, profitThisPayment: 160_000, cumulativeProfit: 800_000 });
+    expect(tl.latestProfitThisPayment).toBe(160_000);
     expect(tl.cumulativeProfit).toBe(800_000);
     expect(tl.hasRealizedProfit).toBe(true);
   });
 
-  it("Số kỳ Dashboard/Sổ quỹ KHÔNG đổi (chỉ nhãn đổi): bước 1 lãi kỳ −300.000đ, bước 2 +1.500.000đ", () => {
+  it("Số kỳ Dashboard/Sổ quỹ theo tỷ lệ: bước 1 lãi kỳ 900.000đ, bước 2 +1.500.000đ", () => {
     const order = mkOrder6040();
     const step1 = [mkCash6040("c6040_1", 2_700_000)];
     const step2 = [mkCash6040("c6040_1", 2_700_000), mkCash6040("c6040_2", 1_800_000)];
-    // "Hôm nay" ở Dashboard = profitToday — số này đúng là lãi KỲ, nhãn mới ghi rõ "(lãi kỳ)".
-    expect(computeDashboardSummary([], [order], [], step1, DEC).profitToday).toBe(-300_000);
-    expect(computeDashboardSummary([], [order], [], step2, DEC).profitToday).toBe(1_500_000);
-    expect(computeCashbookSummary([order], [], step1, DEC, "collect").profitNet).toBe(-300_000);
+    expect(computeDashboardSummary([], [order], [], step1, DEC).netProfit).toBe(900_000);
+    expect(computeDashboardSummary([], [order], [], step2, DEC).netProfit).toBe(1_500_000);
+    expect(computeCashbookSummary([order], [], step1, DEC, "collect").profitNet).toBe(900_000);
     expect(computeCashbookSummary([order], [], step2, DEC, "collect").profitNet).toBe(1_500_000);
   });
 
@@ -219,7 +213,7 @@ describe("hiện lãi lần thu + lãi lũy kế 10/12 — ca của anh (đơn 4
     const order = mkOrder6040();
     const cash = [mkCash6040("c6040_1", 2_700_000)];
     const tl = paymentProfitTimeline(order.id, buildJournalEntries([order], [], cash));
-    expect(tl.hasRealizedProfit).toBe(true); // đơn có lãi thực hiện −300.000đ
+    expect(tl.hasRealizedProfit).toBe(true); // đơn có lãi thực hiện 900.000đ
     // SALES: ẩn — kể cả khi timeline có lãi thật.
     expect(shouldShowProfitLine(false, tl)).toBe(false);
     // ADMIN: hiện.
@@ -236,13 +230,13 @@ describe("hiện lãi lần thu + lãi lũy kế 10/12 — ca của anh (đơn 4
     const salesOrder = mkOrder6040({ items: [{ ...mkOrder6040().items[0], cost: 0 }] });
     const cash = [mkCash6040("c6040_1", 2_700_000)];
     const tlSales = paymentProfitTimeline(salesOrder.id, buildJournalEntries([salesOrder], [], cash));
-    // Vốn 0 → lãi = thu − 0 = 2.700.000đ — SAI tuyệt đối so với −300.000đ của ADMIN.
+    // Vốn 0 → lãi = thu − 0 = 2.700.000đ — SAI tuyệt đối so với 900.000đ của ADMIN.
     expect(tlSales.lines[0]).toMatchObject({ thu: 2_700_000, cost: 0, profitThisPayment: 2_700_000, cumulativeProfit: 2_700_000 });
     // Nên cổng role phải chặn: SALES không được thấy dòng này dù timeline có số.
     expect(shouldShowProfitLine(false, tlSales)).toBe(false);
-    // ADMIN trên state đầy đủ vẫn thấy đúng −300.000đ.
+    // ADMIN trên state đầy đủ vẫn thấy đúng 900.000đ.
     const tlAdmin = paymentProfitTimeline("o_6040", buildJournalEntries([mkOrder6040()], [], cash));
-    expect(tlAdmin.latestProfitThisPayment).toBe(-300_000);
+    expect(tlAdmin.latestProfitThisPayment).toBe(900_000);
     expect(shouldShowProfitLine(true, tlAdmin)).toBe(true);
   });
 });

@@ -418,7 +418,7 @@ export function normalizeBackupToDataset(payload: HqBackupPayload): {
   // 09/12 (sửa full): migration A + chuẩn hóa status đơn sống lúc import
   // (cùng luật loadStoreState).
   normalizeLegacyFullyRefundedOrders(orders, cash);
-  normalizeOrderPaymentStatusForDataset(orders, cash);
+  normalizeOrderPaymentStatusForDataset(orders, cash, tickets);
   const rawBank = payload.data.bank
     ? {
         bin: str(payload.data.bank.bin).trim(),

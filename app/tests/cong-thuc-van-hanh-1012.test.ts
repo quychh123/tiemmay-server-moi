@@ -163,9 +163,9 @@ describe("công thức vận hành 10/12 — 10 test bắt buộc của prompt",
     expect(row.paidPercent).toBe(60);
     expect(row.debtPercent).toBe(40);
     expect(row.status).toBe("partial");
-    // Luật v6 (không chia tỷ lệ vốn): lần thu thật đầu tiên mang toàn bộ vốn.
-    expect(row.realizedCost).toBe(1_000_000);
-    expect(row.realizedProfit).toBe(1_700_000);
+    // Luật tỷ lệ 17/12: thu 60% → vốn 60% × 1tr, lãi 60% × 3,5tr.
+    expect(row.realizedCost).toBe(600_000);
+    expect(row.realizedProfit).toBe(2_100_000);
   });
 
   it("3. thu tiếp 1.800.000đ qua store → 100%, nợ 0đ, tự sang Đã thu đủ", async () => {

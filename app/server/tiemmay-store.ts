@@ -6,6 +6,7 @@ import { getDb } from "./db";
 import {
   addDaysYmd,
   addMonthsYmd,
+  buildOrderDisplayPaymentStates,
   buildTicketOrderLinks,
   buildJournalEntries,
   calcCartDiscount,
@@ -536,14 +537,14 @@ export async function loadStoreState(storeKey = DEFAULT_STORE_KEY): Promise<Stor
         // → refunded + RefundEvent + dòng chi hoàn; chuẩn hóa status đơn sống
         // theo PaymentEvent. Chỉ memory; persist ở lần save sau.
         normalizeLegacyFullyRefundedOrders(parsed.orders, parsed.cash);
-        normalizeOrderPaymentStatusForDataset(parsed.orders, parsed.cash);
+        normalizeOrderPaymentStatusForDataset(parsed.orders, parsed.cash, parsed.tickets);
         memoryState = parsed;
         return parsed;
       }
       const seeded = createInitialSeedDataset();
       ensureOrderPaymentEventsForDataset(seeded.orders, seeded.cash);
       normalizeLegacyFullyRefundedOrders(seeded.orders, seeded.cash);
-      normalizeOrderPaymentStatusForDataset(seeded.orders, seeded.cash);
+      normalizeOrderPaymentStatusForDataset(seeded.orders, seeded.cash, seeded.tickets);
       await db.insert(tmStoreState).values({
         storeKey,
         rev: seeded.rev,
@@ -559,7 +560,7 @@ export async function loadStoreState(storeKey = DEFAULT_STORE_KEY): Promise<Stor
     memoryState = createInitialSeedDataset();
     ensureOrderPaymentEventsForDataset(memoryState.orders, memoryState.cash);
     normalizeLegacyFullyRefundedOrders(memoryState.orders, memoryState.cash);
-    normalizeOrderPaymentStatusForDataset(memoryState.orders, memoryState.cash);
+    normalizeOrderPaymentStatusForDataset(memoryState.orders, memoryState.cash, memoryState.tickets);
   }
   return memoryState;
 }
@@ -1420,17 +1421,28 @@ export async function addOrderPayment(input: {
   const state = structuredClone(await loadStoreState());
   const order = state.orders.find((o) => o.id === input.orderId);
   if (!order) throw new Error("Không tìm thấy đơn hàng.");
-  if (order.status !== "partial") throw new Error("Chỉ đơn còn nợ mới cần thu thêm.");
+  if (order.status === "cancelled" || order.status === "refunded") {
+    throw new Error("Chỉ đơn còn nợ mới cần thu thêm.");
+  }
 
-  // v6: nợ tính từ PaymentEvent (debtAmount); không sửa đè khoản thu cũ —
-  // mỗi lần thu là 1 PaymentEvent mới + 1 dòng INCOME mới từ event đó.
-  const st = computeOrderPaymentState(order, state.cash);
+  // Nợ thu thêm theo vị thế thành phần phiếu↔đơn (17/12 vòng 3): hoàn gắn
+  // orderId rồi thu lại đủ qua phiếu/giỏ mới thì nợ thành phần = 0, thu
+  // thêm qua đơn là thu trùng — chặn như thu vượt (chỉ ADMIN + ghi chú
+  // điều chỉnh mới qua). Hoàn gắn phiếu chưa thu lại thì nợ thành phần
+  // hiện trên thẻ đơn và thu qua đơn được dù PaymentEvent riêng đơn đã
+  // đủ. Gross/refundable riêng đơn không đổi.
+  const displayDebt =
+    buildOrderDisplayPaymentStates(state.orders, state.tickets, state.cash).get(order.id)
+      ?.balanceDue ?? computeOrderPaymentState(order, state.cash).debtAmount;
+  if (order.status !== "partial" && displayDebt <= 0 && !(input.isAdmin && input.adjustmentNote?.trim())) {
+    throw new Error("Chỉ đơn còn nợ mới cần thu thêm.");
+  }
   const amt = toIntVnd(input.amount);
   if (amt <= 0) throw new Error("Số tiền thu thêm phải lớn hơn 0.");
-  const isOver = amt > st.debtAmount;
+  const isOver = amt > displayDebt;
   if (isOver && !(input.isAdmin && input.adjustmentNote?.trim())) {
     throw new Error(
-      `Số tiền thu vượt quá công nợ còn lại (${st.debtAmount.toLocaleString("vi-VN")}đ). Chỉ Quản trị viên mới được thu vượt khi có ghi chú điều chỉnh riêng.`,
+      `Số tiền thu vượt quá công nợ còn lại (${displayDebt.toLocaleString("vi-VN")}đ). Chỉ Quản trị viên mới được thu vượt khi có ghi chú điều chỉnh riêng.`,
     );
   }
 
@@ -1447,10 +1459,12 @@ export async function addOrderPayment(input: {
         : `Thu nợ đơn ${order.ref}${order.customerName ? ` · ${order.customerName}` : ""}`),
   });
 
-  // Khi netCashHeld >= adjustedTotal tự chuyển sang "Đã thu đủ".
-  const after = computeOrderPaymentState(order, state.cash);
-  if (after.debtAmount === 0) {
-    order.status = "paid";
+  // Status lưu theo nợ thành phần sau thu (17/12 vòng 3).
+  const afterDebt =
+    buildOrderDisplayPaymentStates(state.orders, state.tickets, state.cash).get(order.id)
+      ?.balanceDue ?? 0;
+  order.status = afterDebt > 0 ? "partial" : "paid";
+  if (afterDebt === 0) {
     order.dueDate = null;
   }
   order.rev += 1;
@@ -1798,9 +1812,11 @@ export async function returnOrderItems(input: {
   // N1 (09/12): set status theo debtAmount như addOrderPayment — còn nợ →
   // "partial", hết nợ → "paid" (trước đây chỉ set paid, đơn còn nợ kẹt paid
   // nên không thu thêm được, không thấy ở lọc "Còn nợ"/Dashboard).
-  const after = computeOrderPaymentState(order, state.cash);
-  order.status = after.debtAmount > 0 ? "partial" : "paid";
-  if (after.debtAmount === 0) {
+  const afterDebt =
+    buildOrderDisplayPaymentStates(state.orders, state.tickets, state.cash).get(order.id)
+      ?.balanceDue ?? computeOrderPaymentState(order, state.cash).debtAmount;
+  order.status = afterDebt > 0 ? "partial" : "paid";
+  if (afterDebt === 0) {
     order.dueDate = null;
   }
   order.rev += 1;
@@ -2831,8 +2847,10 @@ export async function updateRepairTicketStatus(input: {
         const linkedOrderId = linkMap.get(ticket.id);
         const linkedOrder = linkedOrderId ? state.orders.find((o) => o.id === linkedOrderId) : undefined;
         if (linkedOrder && linkedOrder.status !== "cancelled" && linkedOrder.status !== "refunded") {
-          const orderSt = computeOrderPaymentState(linkedOrder, state.cash);
-          const toOrder = Math.min(payNow, orderSt.debtAmount);
+          const orderDisplayDebt =
+            buildOrderDisplayPaymentStates(state.orders, state.tickets, state.cash).get(linkedOrder.id)
+              ?.balanceDue ?? computeOrderPaymentState(linkedOrder, state.cash).debtAmount;
+          const toOrder = Math.min(payNow, orderDisplayDebt);
           if (toOrder > 0) {
             recordOrderPayment(state, linkedOrder, {
               amount: toOrder,
@@ -2844,9 +2862,11 @@ export async function updateRepairTicketStatus(input: {
               sourceType: "repair_ticket",
               ticketId: ticket.id,
             });
-            const afterOrder = computeOrderPaymentState(linkedOrder, state.cash);
-            linkedOrder.status = afterOrder.debtAmount === 0 ? "paid" : "partial";
-            if (afterOrder.debtAmount === 0) linkedOrder.dueDate = null;
+            const afterOrderDebt =
+              buildOrderDisplayPaymentStates(state.orders, state.tickets, state.cash).get(linkedOrder.id)
+                ?.balanceDue ?? 0;
+            linkedOrder.status = afterOrderDebt === 0 ? "paid" : "partial";
+            if (afterOrderDebt === 0) linkedOrder.dueDate = null;
             linkedOrder.rev += 1;
             ticketOnlyAmount = payNow - toOrder;
           }
@@ -2936,7 +2956,11 @@ export async function addTicketPayment(
   const linkedOrderId = linkMap.get(ticket.id);
   if (linkedOrderId) {
     const linkedOrder = state.orders.find((o) => o.id === linkedOrderId);
-    if (linkedOrder && linkedOrder.status === "partial") {
+    const linkedDisplayDebt = linkedOrder
+      ? buildOrderDisplayPaymentStates(state.orders, state.tickets, state.cash).get(linkedOrder.id)
+          ?.balanceDue ?? 0
+      : 0;
+    if (linkedOrder && linkedOrder.status === "partial" && linkedDisplayDebt > 0) {
       throw new Error(
         `Phiếu này đang gắn với đơn trả một phần ${linkedOrder.ref}. Vui lòng thu nốt công nợ tại tab Đơn hàng để không lệch sổ.`,
       );

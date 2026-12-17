@@ -7,8 +7,9 @@
  * qua chúng + store thật, không tính tiền riêng.
  *
  * Đối chứng âm: mỗi fixture then chốt có 1 assert "sai" đi kèm trong comment
- * (vd F2: vốn chia 60/40 = 1.800.000đ thì lãi lần thu = +900.000đ, KHÁC
- * −300.000đ của luật v6) — xem `tests/cong-thuc-van-hanh-1012.test.ts` và
+ * (vd F2: luật cũ ghi trọn vốn 3.000.000đ lần đầu thì lãi lần thu =
+ * −300.000đ, KHÁC +900.000đ của luật tỷ lệ 17/12) — xem
+ * `tests/cong-thuc-van-hanh-1012.test.ts` và
  * `tests/hien-lai-lan-thu-1012.test.ts` đã chứng minh probe/test bắt được
  * lỗi thật bằng đối chứng âm dist cũ / filter tắt.
  */
@@ -177,7 +178,7 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
     expect(flow.orders[0].paidTotal).toBe(0);
   });
 
-  it("F2. trả 60% (2.700.000đ, vốn 3.000.000đ): nợ 1.800.000đ (40%), lãi lần thu −300.000đ, lãi lũy kế −300.000đ", async () => {
+  it("F2. trả 60% (2.700.000đ, vốn 3.000.000đ): nợ 1.800.000đ (40%), lãi lần thu tỷ lệ 900.000đ, lãi lũy kế 900.000đ", async () => {
     const prod = await upsertProduct({
       name: `TEST-HTC-F2-${Date.now()}`,
       kind: "may_iphone",
@@ -201,18 +202,18 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
     const tl = paymentProfitTimeline(order.id, journal);
     expect(tl.lines).toHaveLength(1);
     expect(tl.lines[0].thu).toBe(2_700_000);
-    expect(tl.lines[0].cost).toBe(3_000_000); // v6: lần thu đầu ôm TRỌN vốn
-    expect(tl.lines[0].profitThisPayment).toBe(-300_000);
-    expect(tl.cumulativeProfit).toBe(-300_000);
-    expect(tl.latestProfitThisPayment).toBe(-300_000);
+    expect(tl.lines[0].cost).toBe(1_800_000); // vốn tỷ lệ 60% đã thu (17/12)
+    expect(tl.lines[0].profitThisPayment).toBe(900_000);
+    expect(tl.cumulativeProfit).toBe(900_000);
+    expect(tl.latestProfitThisPayment).toBe(900_000);
     expect(shouldShowProfitLine(true, tl)).toBe(true);
     expect(shouldShowProfitLine(false, tl)).toBe(false); // SALES không thấy dòng lãi
-    // Đối chứng âm (luật 60/40 bị bác): vốn chia 60/40 = 1.800.000đ thì lãi
-    // lần thu = +900.000đ — KHÁC −300.000đ, nên test này FAIL nếu ai đổi luật.
-    expect(tl.lines[0].cost).not.toBe(1_800_000);
+    // Đối chứng âm (luật cũ ghi trọn vốn lần đầu): vốn 3.000.000đ thì lãi
+    // lần thu = −300.000đ — KHÁC 900.000đ, nên test này FAIL nếu ai quay luật cũ.
+    expect(tl.lines[0].cost).not.toBe(3_000_000);
   });
 
-  it("F3. thu nốt 40% (1.800.000đ): nợ 0đ, lãi lần thu +1.800.000đ, lãi lũy kế +1.500.000đ", async () => {
+  it("F3. thu nốt 40% (1.800.000đ): nợ 0đ, lãi lần thu +600.000đ, lãi lũy kế +1.500.000đ", async () => {
     const prod = await upsertProduct({
       name: `TEST-HTC-F3-${Date.now()}`,
       kind: "may_iphone",
@@ -235,10 +236,10 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
     const tl = paymentProfitTimeline(paid.order.id, journal);
     expect(tl.lines).toHaveLength(2);
     expect(tl.lines[1].thu).toBe(1_800_000);
-    expect(tl.lines[1].cost).toBe(0); // lần thu sau vốn 0 (v6)
-    expect(tl.lines[1].profitThisPayment).toBe(1_800_000);
+    expect(tl.lines[1].cost).toBe(1_200_000); // vốn tỷ lệ phần thu nốt
+    expect(tl.lines[1].profitThisPayment).toBe(600_000);
     expect(tl.cumulativeProfit).toBe(1_500_000);
-    expect(tl.latestProfitThisPayment).toBe(1_800_000);
+    expect(tl.latestProfitThisPayment).toBe(600_000);
   });
 
   it("F4. tới ngày hẹn chưa trả: không Payment mới, nợ không giảm, quá hạn 9 ngày", () => {

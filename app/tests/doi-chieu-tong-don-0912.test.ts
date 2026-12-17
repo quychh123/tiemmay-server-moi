@@ -364,7 +364,8 @@ describe("Đối chiếu liên màn — cùng dataset, số phải khớp nhau",
     // Doanh thu tiền thu (cash-based) = Σ dòng thu kinh doanh trong kỳ.
     expect(dash.revenue).toBe(1_850_000);
     expect(dash.netProfit).toBe(cb.profitNet);
-    expect(cb.profitNet).toBe(770_000);
+    // Lãi tỷ lệ 17/12: B 70k (thu đủ) + F trunc(250k×200/550)=90.909 + N trunc(1tr×1,5/1,7)=882.352.
+    expect(cb.profitNet).toBe(1_043_261);
     expect(dash.cashBalance).toBe(cb.allTimeBalance);
     expect(dash.cashBalance).toBe(cb.endBalance);
     expect(cb.endBalance).toBe(7_170_000);

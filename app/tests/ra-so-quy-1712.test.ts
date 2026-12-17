@@ -257,7 +257,7 @@ describe("Đối chiếu liên màn/liên kỳ T10–T12", () => {
     const dec = computeDashboardSummary([], orders, tickets, cash, DEC);
     expect(dec.realizedRevenue).toBe(1_700_000 + 800_000);
     expect(dec.cashCollectedNet).toBe(1_700_000 + 800_000);
-    expect(dec.netProfit).toBe(1_000_000 + 400_000);
+    expect(dec.netProfit).toBe(1_000_000 + 480_000); // I: lãi 600k × đã thu ròng 800/1.000 (tỷ lệ 17/12)
     expect(dec.debtTotal).toBe(200_000);
     // Biểu đồ = thu gộp ngày gốc: T12 gồm C 1,7 + I thu gộp 1,0.
     expect(dec.chart.reduce((s, b) => s + b.revenue, 0)).toBe(2_700_000);

@@ -27,6 +27,7 @@ import { useShowCost } from "@/lib/counter-mode";
 import { useStore } from "@/lib/store-provider";
 import {
   buildJournalEntries,
+  buildOrderDisplayPaymentStates,
   buildTicketOnlyOrderRows,
   classifyOrderGroup,
   computeDebtSummary,
@@ -42,7 +43,6 @@ import {
   isStockTracked,
   matchesSearch,
   ORDER_STATUS_LABELS,
-  orderDisplayStatus,
   orderLifecycleTag,
   orderOriginYmd,
   orderRefundableAmount,
@@ -389,6 +389,20 @@ export default function OrdersScreen() {
     kindCounts: OrderGroupKindCounts;
   };
 
+  // Vị thế hiển thị thành phần phiếu↔đơn (17/12 vòng 3): thẻ đơn/status/
+  // %/chip/tổng nhóm/modal thu thêm/hóa đơn đọc cùng một map này — hoàn
+  // gắn orderId thu lại qua phiếu/giỏ mới thì thẻ hết nợ như tổng nợ,
+  // không còn nút Thu thêm thu trùng.
+  const displayStates = useMemo(
+    () =>
+      buildOrderDisplayPaymentStates(
+        dataset?.orders ?? [],
+        dataset?.tickets ?? [],
+        dataset?.cash ?? [],
+      ),
+    [dataset?.orders, dataset?.tickets, dataset?.cash],
+  );
+
   const allRowVms = useMemo(() => {
     const allOrders = dataset?.orders ?? [];
     const cash = dataset?.cash ?? [];
@@ -399,32 +413,35 @@ export default function OrdersScreen() {
     const vms: OrderRowVM[] = [
       ...allOrders.map((o) => {
         const st = computeOrderPaymentState(o, cash);
+        const d = displayStates.get(o.id)!;
         return {
           key: `order:${o.id}`,
           ref: o.ref,
-          // N1/V6 (09/12): badge đọc trạng thái hiển thị suy từ PaymentEvent,
-          // không đọc o.status thô (đơn còn nợ kẹt "paid" không hiện nợ).
-          status: orderDisplayStatus(o, cash),
+          // Badge theo vị thế thành phần phiếu↔đơn (17/12 vòng 3), không
+          // đọc o.status thô cũng không đọc nợ riêng đơn.
+          status: d.status,
           customerName: o.customerName,
           customerPhone: o.customerPhone,
           originYmd: orderOriginYmd(o),
           createdAt: o.createdAt,
-          total: st.adjustedTotal,
-          // 09/12 (đợt da-thu-don-huy-hoan): thẻ đọc cardPaidAmount — đơn
-          // hủy/hoàn hiện tổng thu (tiền khách đã trả), đơn sống giữ nguyên
-          // tiền giữ ròng. "Đã thu" vẽ ở orders.tsx:404 từ row.paidTotal.
-          paidTotal: st.cardPaidAmount,
-          balanceDue: st.debtAmount,
-          refundAmount: o.refundAmount ?? 0,
-          paidPercent: st.paidPercent,
-          debtPercent: st.debtPercent,
+          total: d.totalDue,
+          // "Đã thu" theo thành phần: thu lại chéo nhánh đủ thì đã thu đủ
+          // tổng thẻ; đơn hủy/hoàn giữ luật tổng thu 09/12 trong builder.
+          paidTotal: d.paidTotal,
+          balanceDue: d.balanceDue,
+          refundAmount: d.refundAmount,
+          paidPercent: d.paidPercent,
+          debtPercent: d.debtPercent,
           dueDate: o.dueDate ?? null,
           daysOverdue: daysOverdue(o.dueDate),
-          adjustedTotal: st.adjustedTotal,
+          adjustedTotal: d.totalDue,
           returnedItemAmount: st.returnedItemAmount,
           overpaymentAmount: st.overpaymentAmount,
-          isPartialRefund: st.isPartialRefund,
-          profitTimeline: paymentProfitTimeline(o.id, journal),
+          isPartialRefund: d.isPartialRefund,
+          profitTimeline: paymentProfitTimeline(o.id, journal, {
+            sourceIds: d.profitSourceIds,
+            expectedProfitTotal: d.expectedProfitTotal,
+          }),
           items: o.items.map((it) => ({
             name: it.name,
             qty: it.qty,
@@ -487,7 +504,7 @@ export default function OrdersScreen() {
       }),
     ];
     return vms;
-  }, [dataset?.orders, dataset?.tickets, dataset?.cash]);
+  }, [dataset?.orders, dataset?.tickets, dataset?.cash, displayStates]);
 
   // Đợt v2.0 (lọc Tháng/Tuần): tập dòng trong kỳ đang chọn (ngày đơn) —
   // số đếm pill/chip + bảng tổng hợp đều tính trên tập này, khớp đúng số
@@ -1198,11 +1215,10 @@ export default function OrdersScreen() {
                     ) : null}
                   </View>
 
-                  {/* Lãi lần thu này + lãi lũy kế (10/12, hien-lai-lan-thu-1012):
-                      "lãi lần thu này" = lãi của lần thu gần nhất (lần thu thật
-                      đầu ôm trọn vốn nên có thể âm — KHÔNG phải lãi cuối đơn);
-                      "lãi lũy kế" = lãi cộng dồn của toàn đơn tới giờ (thu đủ
-                      mới là lãi cuối đơn). Ẩn khi chưa có lãi thực hiện (đơn
+                  {/* Lãi lần thu này + lãi lũy kế (17/12 tỷ lệ tiền đã thu thật):
+                      "lãi lần thu này" = lãi tỷ lệ của lần thu gần nhất;
+                      "lãi lũy kế tới giờ" = lãi tổng × đã thu/tổng phải thu
+                      (thu đủ mới là lãi cuối đơn). Ẩn khi chưa có lãi thực hiện (đơn
                       hủy/hoàn, phiếu chưa trả máy, đơn chưa thu đồng nào).
                       CHỈ ADMIN thấy (sửa lỗi Nặng 10/12): SALES không được
                       thấy vốn/lời (luật 08/12) — journal client-side của
@@ -1231,9 +1247,8 @@ export default function OrdersScreen() {
                       >
                         {formatVnd(row.profitTimeline.cumulativeProfit)}
                       </Text>
-                      {/* 17/12 (vụ đơn 6tr/trả trước 3,5tr): còn nợ thì hiện
-                          thêm lãi tổng dự kiến khi thu đủ, không để số lũy
-                          kế tạm âm đứng một mình đọc thành lỗ. */}
+                      {/* Còn nợ thì hiện thêm lãi tổng dự kiến khi thu đủ
+                          cạnh lãi lũy kế tỷ lệ tới giờ. */}
                       {expectedProfitWhenPaidInFull(row.profitTimeline, row.balanceDue) !== null ? (
                         <>
                           {" "}· Lời dự kiến khi thu đủ{" "}
@@ -1579,7 +1594,7 @@ export default function OrdersScreen() {
                 Còn nợ{" "}
                 {formatVnd(
                   payOrder
-                    ? computeOrderPaymentState(payOrder, dataset?.cash ?? []).debtAmount
+                    ? displayStates.get(payOrder.id)?.balanceDue ?? 0
                     : payTicketRow?.balanceDue ?? 0,
                 )}
               </Text>
@@ -1592,8 +1607,7 @@ export default function OrdersScreen() {
             ) : null}
             <MoneyInput label="Số tiền thu" value={payAmt} onChangeValue={setPayAmt} />
             {payOrder &&
-            payAmt >
-              computeOrderPaymentState(payOrder, dataset?.cash ?? []).debtAmount ? (
+            payAmt > (displayStates.get(payOrder.id)?.balanceDue ?? 0) ? (
               <View style={{ gap: 6 }}>
                 <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>
                   Số tiền thu vượt quá công nợ còn lại. Chỉ Quản trị viên mới được thu vượt khi có ghi chú

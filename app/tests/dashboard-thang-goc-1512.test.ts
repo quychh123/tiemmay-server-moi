@@ -82,7 +82,7 @@ describe("Dashboard tháng gốc 15/12 — nợ T11 thu T12", () => {
     expect(nov.realizedRevenue).toBe(3_200_000);
     expect(nov.cashCollectedNet).toBe(3_000_000);
     expect(nov.revenue).toBe(3_000_000);
-    expect(nov.netProfit).toBe(460_000 + 300_000);
+    expect(nov.netProfit).toBe(460_000 + 441_176); // Nhung: lãi 500k × đã thu 1,5/1,7tr (tỷ lệ 17/12)
     expect(nov.debtTotal).toBe(200_000);
   });
   it("Sổ quỹ 2 chế độ giữ đúng, số dư toàn thời gian bằng nhau", () => {
