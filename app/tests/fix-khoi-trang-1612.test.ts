@@ -50,10 +50,10 @@ describe("fix khoi trang + refresh + chart 16/12 (anh may that 1812)", () => {
   });
 
   it("the KPI/chart/seg/nav native nen dac composite, lens tren pill, tabBar khong bong chu nhat", () => {
-    expect(DASH).toContain("#fcfdfe");
-    expect(GLASS).toContain("#fcfdfe");
-    expect(LAYOUT).toContain("#fdfdfe");
-    expect(LAYOUT).toMatch(/glass-nav-lens[\s\S]{0,1200}elevation: Platform\.OS === \"web\" \? 0 : 13/);
+    expect(DASH).toContain('panel: "rgba(255,255,255,0.62)"'); // kinh trong suot 17/12
+    expect(GLASS).not.toContain("#fcfdfe");
+    expect(LAYOUT).toContain('backgroundColor: "rgba(255,255,255,0.78)"');
+    expect(LAYOUT).toMatch(/glass-nav-lens[\s\S]{0,1200}elevation: 0/);
     expect(LAYOUT).toContain('shadowColor: "rgba(0,0,0,0)"');
     expect(PERIOD).toContain('shadowColor: "rgba(0,0,0,0)"');
   });

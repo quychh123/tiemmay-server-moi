@@ -92,7 +92,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         background: "transparent",
         surface: solid ? "rgba(255,255,255,0.90)" : "rgba(255,255,255,0.62)",
         surface2: solid ? "rgba(255,255,255,0.82)" : "rgba(255,255,255,0.46)",
-        modalSurface: "rgba(255,255,255,0.96)",
+        modalSurface: "rgba(252,253,255,0.97)",
         foreground: "#172033",
         muted: "rgba(55,65,85,0.64)",
         border: "rgba(100,116,139,0.18)",

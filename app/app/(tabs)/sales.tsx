@@ -2820,7 +2820,7 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 6,
   },
-  mobileSearchInput50: { height: 48, fontSize: 14, fontWeight: "600" },
+  mobileSearchInput50: { height: 48, fontSize: 14, fontWeight: "600", color: "#172033" },
   mobileSearchClearText50: { color: "rgba(55,65,85,0.64)" },
   mobilePill50: {
     minHeight: 34,
@@ -2938,7 +2938,7 @@ const styles = StyleSheet.create({
   mobileCartCountPill50: { backgroundColor: "rgba(27,20,3,0.16)" },
   mobileCartCountText50: { color: "#FFFFFF" },
   mobileSheet50: {
-    backgroundColor: "rgba(255,255,255,0.96)",
+    backgroundColor: "rgba(252,253,255,0.97)",
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     borderTopWidth: 1,

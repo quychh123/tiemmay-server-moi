@@ -43,16 +43,18 @@ function NavigationThemeBridge({ phoneNav, hydrated }: { phoneNav: boolean; hydr
   const colors = theme?.colors;
   const winLight = theme?.winTheme === "light";
   const navTheme = phoneNav
-    ? { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: Platform.OS === "web" ? "transparent" : "#f7f9fc", card: "rgba(255,255,255,0.76)", text: "#172033", border: "rgba(100,116,139,0.18)", primary: "#3157d5" } }
+    ? { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: "transparent", card: "rgba(255,255,255,0.76)", text: "#172033", border: "rgba(100,116,139,0.18)", primary: "#3157d5" } }
     : hydrated && colors
       ? { ...(winLight ? DefaultTheme : DarkTheme), colors: { ...(winLight ? DefaultTheme.colors : DarkTheme.colors), background: "transparent", card: colors.modalSurface, text: colors.foreground, border: colors.border, primary: colors.primary } }
       : DefaultTheme;
   return (
     <NavigationThemeProvider value={navTheme}>
-      {/* Ghost trang vong 2: native nen su dac o moi lop navigator de
-          frame gap attach/detach la mau su demo, khong trong/trang.
-          Web trong suot nhu cu (aurora phone + gradient Lumelle). */}
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Platform.OS === "web" ? "transparent" : "#f7f9fc" } }}>
+      {/* Kinh trong suot 17/12: moi lop navigator trong suot de
+          aurora ThemeProvider xuyen qua (nen dac #f7f9fc cu che het
+          aurora tren may that). Man khong active an that (display
+          none) nen khong chong hinh; frame gap chi con nen su+aurora
+          cua ThemeProvider, khong trang thuan. */}
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="oauth/callback" />
       </Stack>

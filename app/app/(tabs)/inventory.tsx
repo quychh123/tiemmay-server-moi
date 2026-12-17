@@ -800,7 +800,7 @@ export default function InventoryScreen() {
                 styles.modalCard,
                 phoneUi && styles.modalCard50,
                 {
-                  backgroundColor: phoneUi ? "rgba(255,255,255,0.96)" : colors.modalSurface,
+                  backgroundColor: phoneUi ? "rgba(252,253,255,0.97)" : colors.modalSurface,
                   borderColor: phoneUi ? DEMO50.line : colors.border,
                 },
               ]}

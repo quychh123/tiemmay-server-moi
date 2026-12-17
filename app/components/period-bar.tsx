@@ -425,11 +425,12 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     zIndex: 9999,
-    // Wrapper trong suot: giu elevation xep lop, bo bong chu nhat.
+    // Wrapper trong suot: elevation 0 (nen mo + elevation = khoi
+    // trang/ghost), xep lop bang zIndex 9999 o tren.
     shadowColor: "rgba(0,0,0,0)",
     shadowOpacity: 0,
     shadowRadius: 0,
-    elevation: 12,
+    elevation: 0,
   },
   toast: {
     paddingHorizontal: 14,

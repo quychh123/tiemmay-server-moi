@@ -81,8 +81,8 @@ export function VietQrModal({
   return (
     <Modal statusBarTranslucent navigationBarTranslucent visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View style={[styles.backdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
-        <View style={[styles.card, { backgroundColor: isPhone ? "rgba(255,255,255,0.96)" : colors.modalSurface, borderColor: isPhone ? "rgba(100,116,139,0.22)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
-          {isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.35)" }} /> : null}
+        <View style={[styles.card, { backgroundColor: isPhone ? "rgba(252,253,255,0.97)" : colors.modalSurface, borderColor: isPhone ? "rgba(100,116,139,0.22)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
+          {isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(100,116,139,0.22)" }} /> : null}
           <Text style={[styles.title, { color: colors.foreground, ...(isPhone ? { fontSize: 22, letterSpacing: -0.5 } : null) }]}>Mã VietQR chuyển khoản</Text>
           <Text style={[styles.amount, { color: isPhone ? "#3157d5" : colors.primary }]}>{formatVnd(amount)}</Text>
           {shownQr ? (

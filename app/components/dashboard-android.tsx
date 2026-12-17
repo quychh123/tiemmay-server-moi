@@ -50,13 +50,11 @@ import { buildDebtTaskRows, formatVnd, todayYmd, weeksOfMonth } from "@/shared/m
 // hero navy->indigo->teal, chart indigo/lavender, badge pastel giam bao hoa.
 const C = {
   bg: "#f7f9fc",
-  // Fix khoi trang 16/12 (anh may that 1812): Android elevation 10
-  // bong lo qua nen kinh mo .62 thanh khoi trang chu nhat trong the
-  // KPI/chart. Native nen dac composite dung mau demo tren scene su
-  // #f7f9fc (.62 trang = #fcfdfe), giu elevation bong ngoai the;
-  // web giu kinh mo + shadow CSS nhu demo.
-  panel: Platform.OS === "android" ? "#fcfdfe" : "rgba(255,255,255,0.62)",
-  panel2: Platform.OS === "android" ? "#2447a8" : "rgba(255,255,255,0.46)",
+  // Kinh trong suot 17/12 (demo .glass .68->.46): the kinh mo that
+  // moi nen tang, aurora xuyen qua; elevation 0 o glassShadow duoi
+  // de bong khong lo qua nen mo thanh khoi trang (anh 1812).
+  panel: "rgba(255,255,255,0.62)",
+  panel2: "rgba(255,255,255,0.46)",
   line: "rgba(100,116,139,0.18)",
   text: "#172033",
   muted: "rgba(55,65,85,0.64)",
@@ -77,7 +75,8 @@ const glassShadow = {
   shadowOffset: { width: 0, height: 12 },
   shadowOpacity: 0.10,
   shadowRadius: 32,
-  elevation: 10,
+  // Nen kinh mo: elevation 0 (Android), bong slate chi con web/iOS.
+  elevation: 0,
 } as const;
 
 /** Số đếm lên (demo data-count); reducedMotion thì hiện số thật ngay. */
@@ -579,7 +578,7 @@ const styles = StyleSheet.create({
   grid2: { flexDirection: "row", flexWrap: "wrap", gap: 11 },
   kpiWrap: { flexGrow: 1, flexBasis: "45%", minWidth: 0 },
   kpiCard: {
-    backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
+    backgroundColor: C.panel, borderWidth: 1, borderColor: "rgba(255,255,255,0.82)",
     borderRadius: 21, padding: 13, ...glassShadow,
   },
   kpiIcon: {
@@ -593,7 +592,7 @@ const styles = StyleSheet.create({
   },
   kpiSub: { color: C.muted, fontSize: 11, marginTop: 1 },
   card: {
-    backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
+    backgroundColor: C.panel, borderWidth: 1, borderColor: "rgba(255,255,255,0.82)",
     borderRadius: 24, padding: 16, ...glassShadow,
   },
   cardHeadRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
@@ -618,7 +617,7 @@ const styles = StyleSheet.create({
   actionsRow: { flexDirection: "row", gap: 10 },
   actionWrap: { flex: 1, minWidth: 0 },
   actionCard: {
-    borderWidth: 1, borderColor: C.line, borderRadius: 20,
+    borderWidth: 1, borderColor: "rgba(255,255,255,0.82)", borderRadius: 20,
     paddingVertical: 13, paddingHorizontal: 4, alignItems: "center", gap: 7,
     ...glassShadow,
   },
@@ -639,7 +638,7 @@ const styles = StyleSheet.create({
   list: { gap: 10 },
   itemCard: {
     flexDirection: "row", alignItems: "center", gap: 12,
-    backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
+    backgroundColor: C.panel, borderWidth: 1, borderColor: "rgba(255,255,255,0.82)",
     borderRadius: 21, padding: 14, ...glassShadow,
   },
   avatar: {

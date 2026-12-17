@@ -939,7 +939,7 @@ export default function CashbookScreen() {
               styles.modalCard,
               styles.reconcileCard,
               {
-                backgroundColor: isPhone ? "rgba(255,255,255,0.96)" : colors.modalSurface,
+                backgroundColor: isPhone ? "rgba(252,253,255,0.97)" : colors.modalSurface,
                 borderColor: isPhone ? DEMO.line : colors.border,
               },
             ]}

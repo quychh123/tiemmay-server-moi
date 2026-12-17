@@ -29,18 +29,18 @@ describe("fix ghost trang vong 2 — native Android (16/12)", () => {
     // Chi native doi hanh vi; web (Windows + hep) giu mac dinh cu.
     expect(s).toContain("detachInactiveScreens={Platform.OS === \"web\"}");
     expect(s).toContain("sceneStyle:");
-    expect(s).toContain('backgroundColor: "#f7f9fc"');
+    expect(s).toContain('sceneStyle: { backgroundColor: "transparent" }'); // kinh trong suot 17/12 thay scene dac
     expect(s).toContain("freezeOnBlur: false");
     expect(s).not.toContain("freezeOnBlur: true");
     // Wrapper truot co nen dac mau su (dai 14px khi truot khong trong).
     const wrap = s.slice(s.indexOf('testID="screen-enter"'), s.indexOf("<Tabs"));
-    expect(wrap).toContain('backgroundColor: Platform.OS === "web" ? "transparent" : "#f7f9fc"');
+    expect(wrap).toContain('backgroundColor: "transparent"');
   });
 
   it("root native: Stack content + nav theme nen su dac, StatusBar chu toi", () => {
     const s = read("app/_layout.tsx");
-    expect(s).toContain('background: Platform.OS === "web" ? "transparent" : "#f7f9fc"');
-    expect(s).toContain('contentStyle: { backgroundColor: Platform.OS === "web" ? "transparent" : "#f7f9fc" }');
+    expect(s).toContain('background: "transparent"');
+    expect(s).toContain('contentStyle: { backgroundColor: "transparent" }');
     expect(s).toContain('<StatusBar style={Platform.OS === "web" ? "auto" : "dark"} />');
   });
 
@@ -73,7 +73,7 @@ describe("fix ghost trang vong 2 — native Android (16/12)", () => {
     const inv = read("app/(tabs)/inventory.tsx");
     expect(cash).not.toContain('"#141a26"');
     expect(inv).not.toContain("rgba(24,31,46,0.96)");
-    expect(cash).toContain('backgroundColor: isPhone ? "rgba(255,255,255,0.96)" : colors.modalSurface');
-    expect(inv).toContain('backgroundColor: phoneUi ? "rgba(255,255,255,0.96)" : colors.modalSurface');
+    expect(cash).toContain('backgroundColor: isPhone ? "rgba(252,253,255,0.97)" : colors.modalSurface');
+    expect(inv).toContain('backgroundColor: phoneUi ? "rgba(252,253,255,0.97)" : colors.modalSurface');
   });
 });

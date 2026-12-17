@@ -57,7 +57,7 @@ html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textare
    indigo. Windows rong giu input kinh toi o tren. */
 @media (max-width: 699px) {
   html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
-    background-color: rgba(255,255,255,0.55) !important;
+    background-color: rgba(255,255,255,0.62) !important;
     color: #172033 !important;
     caret-color: #3157d5;
     color-scheme: light;

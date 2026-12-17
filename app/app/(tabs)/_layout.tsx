@@ -134,13 +134,14 @@ export default function TabLayout() {
           borderTopWidth: 0,
           borderWidth: 0,
           zIndex: 3,
-          // Fix khoi trang 16/12: giu elevation 14 de xep tren
-          // pill/lens/scene, nhung bong trong suot — tabBar trong
-          // suot + bong elevation thanh dai trang hang nhan (anh 1812).
+          // Kinh trong suot 17/12: elevation 0 moi nen mo Android
+          // (elevation tren nen trong suot = dai trang/ghost). Xep
+          // lop theo thu tu ve pill < lens < tabBar, khong can
+          // elevation de de len nhau.
           shadowColor: "rgba(0,0,0,0)",
           shadowOpacity: 0,
           shadowRadius: 0,
-          elevation: 14,
+          elevation: 0,
         }
       : baseTabBarStyle;
 
@@ -215,17 +216,18 @@ export default function TabLayout() {
               bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP,
               height: FLOATING_NAV_HEIGHT,
               maxHeight: FLOATING_NAV_HEIGHT,
-              borderRadius: 27,
-              // Native nen dac composite .78 trang tren su = #fdfdfe;
-              // nen mo + elevation 12 = khoi trang trong pill.
-              backgroundColor: Platform.OS === "android" ? "#fdfdfe" : "rgba(255,255,255,0.78)",
+              borderRadius: 26,
+              // Demo nav: kinh rgba(255,255,255,.78) bo26 vien trang
+              // .90. Elevation 0: nen mo + elevation = khoi trang
+              // chu nhat trong pill (anh 1812); bong slate chi web.
+              backgroundColor: "rgba(255,255,255,0.78)",
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.82)",
+              borderColor: "rgba(255,255,255,0.90)",
               shadowColor: "#334155",
-              shadowOffset: { width: 0, height: 18 },
-              shadowOpacity: 0.18,
-              shadowRadius: 30,
-              elevation: 12,
+              shadowOffset: { width: 0, height: 14 },
+              shadowOpacity: 0.14,
+              shadowRadius: 34,
+              elevation: 0,
             }}
           />
           <Animated.View
@@ -239,18 +241,18 @@ export default function TabLayout() {
               height: 58,
               maxHeight: 58,
               overflow: "hidden",
-              borderRadius: 21,
-              backgroundColor: "#3157d5",
+              borderRadius: 20,
+              // Lens indigo NHAT 17/12: lens dac + icon trang mat tren
+              // may that khi lens khong hien. Nay icon+nhan active
+              // indigo #3157d5 tren lens nhat, lens lo/hong van doc ro.
+              backgroundColor: "rgba(49,87,213,0.14)",
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.55)",
-              // Lens phai tren pill elevation 12, duoi tabBar 14;
-              // truoc day khong elevation nen pill phu mo lens indigo,
-              // icon trang active tren nen xam (anh 1812).
-              elevation: Platform.OS === "web" ? 0 : 13,
-              shadowColor: "#3157d5",
-              shadowOffset: { width: 0, height: 8 },
-              shadowOpacity: 0.32,
-              shadowRadius: 18,
+              borderColor: "rgba(49,87,213,0.28)",
+              elevation: 0,
+              shadowColor: "#334155",
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.08,
+              shadowRadius: 12,
               transform: [{ translateX: navLensX }],
             }}
           />
@@ -263,11 +265,10 @@ export default function TabLayout() {
         testID="screen-enter"
         style={{
           flex: 1, minHeight: 0,
-          // Ghost trang vong 2 (16/12, 1737 tren Xiaomi): wrapper truot
-          // +-14px ma trong suot thi dai mep + frame gap attach/detach
-          // chi con nen su trong. Native nen dac mau su demo #f7f9fc
-          // (moc 42% gradient demo); web giu trong suot de aurora hien.
-          backgroundColor: Platform.OS === "web" ? "transparent" : "#f7f9fc",
+          // Kinh trong suot 17/12: wrapper trong suot de aurora
+          // xuyen qua; dai mep +-14px khi truot la nen su+aurora cua
+          // ThemeProvider (khong trang thuan), man duoi an that.
+          backgroundColor: "transparent",
           transform: [
             { translateX: screenEnter.interpolate({ inputRange: [0, 1], outputRange: [enterDir.current * DEMO_MOTION.screenShiftPx, 0] }) },
           ],
@@ -287,7 +288,7 @@ export default function TabLayout() {
         // Web giu mac dinh cu (Windows khong doi hanh vi).
         detachInactiveScreens={Platform.OS === "web"}
         screenOptions={{
-        tabBarActiveTintColor: liquid ? "#FFFFFF" : windowsSales ? "#FACC15" : colors.primary,
+        tabBarActiveTintColor: liquid ? "#3157d5" : windowsSales ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
         tabBarActiveBackgroundColor: liquid || windowsSales ? "transparent" : colors.selectedBg,
         tabBarItemStyle: { borderRadius: liquid ? 21 : windowsSales ? 999 : 12, marginHorizontal: liquid || windowsSales ? 0 : 2 },
@@ -305,10 +306,11 @@ export default function TabLayout() {
         // de ban sau khong freeze/unfreeze gay frame trang. Panel dung
         // san + khong detach o tren moi la co che chong ghost native.
         freezeOnBlur: false,
-        // Scene dac mau su demo tren native: man active che kin man xep
-        // duoi (khong detach) + frame gap nao cung la mau su demo, khong
-        // trang thuan/trong. Web trong suot nhu cu (aurora + Lumelle).
-        sceneStyle: Platform.OS === "web" ? undefined : { backgroundColor: "#f7f9fc" },
+        // Kinh trong suot 17/12: scene trong suot moi nen tang de
+        // aurora xuyen qua the kinh. Man khong active an that native
+        // (Screen fallback display:none khi khong detach) + web
+        // [inert] an, nen khong chong hinh/ghost.
+        sceneStyle: { backgroundColor: "transparent" },
         tabBarButton: HapticTab,
         tabBarLabelStyle: {
           fontSize: liquid ? 10 : windowsSales ? 10.5 : 11,

@@ -182,7 +182,7 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
 
   it("tab bar theo theme (nền surface sáng, tab chọn coban, tab thường mờ)", () => {
     // Tab thường theo theme; riêng route Tổng quan Liquid Glass tint vàng.
-    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? "#FFFFFF" : windowsSales ? "#FACC15" : colors.primary');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? "#3157d5" : windowsSales ? "#FACC15" : colors.primary');
     expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? "rgba(55,65,85,0.64)" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
     expect(TAB_LAYOUT_SRC).toContain("backgroundColor: colors.surface");
     expect(TAB_LAYOUT_SRC).toContain("borderTopColor: colors.border");

@@ -68,7 +68,7 @@ const LINE = "rgba(100,116,139,0.18)";
 const GLASS = "rgba(255,255,255,0.62)";
 const GLASS2 = "rgba(255,255,255,0.46)";
 const INPUT_BG = "rgba(255,255,255,0.55)";
-const SHEET_BG = "rgba(255,255,255,0.96)";
+const SHEET_BG = "rgba(252,253,255,0.97)";
 
 export interface WarrantyPreset {
   label: string;
