@@ -139,7 +139,7 @@ describe("ap ao toi Gemini Android 17/12", () => {
     expect(footer).toContain('backgroundColor: "rgba(16,23,38,0.97)"');
     expect(footer).not.toContain("rgba(255,255,255,0.92)");
     expect(footer).toContain('mobileSheetFooterAmount50: { color: "#f8fafc" }');
-    expect(footer).toContain('mobileCheckoutBtn50: { minHeight: 52, borderRadius: 16, backgroundColor: "#f8fafc" }');
+    expect(footer).toContain('mobileCheckoutBtn50: { minHeight: 48, borderRadius: 14, backgroundColor: "#f8fafc" }'); // demo btn-main 48/14 (Kho/Ban nhanh 17/12)
     // Nut Xem gio phan biet cartbar trang .97: nen toi + vien + chu sang.
     const view = SALES.slice(SALES.indexOf("mobileCartView50: {"), SALES.indexOf("mobileCartCountPill50: {"));
     expect(view).toContain('backgroundColor: "#0b0f19"');

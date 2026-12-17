@@ -49,13 +49,13 @@ describe("V2 helper accessoryGroupOf", () => {
     }
   });
 
-  it("V2-1: khong phan biet hoa/thuong, bo dau; sac du phong; bo sac dang cu/adapter", () => {
+  it("V2-1: khong phan biet hoa/thuong, bo dau; sac du phong; cu sac/adapter tach khoi bo sac (17/12)", () => {
     expect(accessoryGroupOf(prod("DÂY SẠC NHANH"))).toBe("Dây/Cáp");
-    expect(accessoryGroupOf(prod("Củ sạc nhanh Apple 20W PD"))).toBe("Bộ sạc");
+    expect(accessoryGroupOf(prod("Củ sạc nhanh Apple 20W PD"))).toBe("Củ sạc");
     expect(accessoryGroupOf(prod("Sạc dự phòng 10000mAh"))).toBe("Sạc dự phòng");
     expect(accessoryGroupOf(prod("Pin dự phòng Baseus"))).toBe("Sạc dự phòng");
     expect(accessoryGroupOf(prod("Power Bank Anker"))).toBe("Sạc dự phòng");
-    expect(accessoryGroupOf(prod("Adapter sạc 20W"))).toBe("Bộ sạc");
+    expect(accessoryGroupOf(prod("Adapter sạc 20W"))).toBe("Củ sạc");
     expect(accessoryGroupOf(prod("Cáp Type-C 1m"))).toBe("Dây/Cáp");
     expect(accessoryGroupOf(prod("Ốp lưng iPhone"))).toBe("Khác");
   });

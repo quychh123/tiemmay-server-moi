@@ -1,6 +1,5 @@
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { GlassPressable as Pressable, StaggerRise } from "@/components/liquid-glass";
-import { CountUp } from "@/components/dashboard-android";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
@@ -31,7 +30,6 @@ import {
   formatVnd,
   generateUniqueShortSku,
   isStockCounted,
-  lowStockCount,
   matchesSearch,
   PRODUCT_KIND_LABELS,
   productUnitCost,
@@ -53,22 +51,12 @@ const DEMO50 = {
   muted: "#94a3b8",
   line: "rgba(255,255,255,0.09)",
   glass: "rgba(18,25,41,0.72)",
-  glassSoft: "rgba(18,25,41,0.55)",
 } as const;
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 
-const DEMO50_THUMB: Record<string, { bg: string; color: string; label: string }> = {
-  may_iphone: { bg: "rgba(96,165,250,0.17)", color: "#93c5fd", label: "MÁY" },
-  may_android: { bg: "rgba(96,165,250,0.17)", color: "#93c5fd", label: "MÁY" },
-  phu_kien: { bg: "rgba(245,197,24,0.18)", color: "#ffdf6b", label: "PK" },
-  sim: { bg: "rgba(251,146,60,0.17)", color: "#fdba74", label: "SIM" },
-  dich_vu: { bg: "rgba(167,139,250,0.18)", color: "#c4b5fd", label: "DV" },
-  linh_kien: { bg: "rgba(52,211,153,0.16)", color: "#6ee7b7", label: "LK" },
-  pin: { bg: "rgba(52,211,153,0.16)", color: "#6ee7b7", label: "PIN" },
-};
 
 type InventoryGroupKey = "may" | "phu_kien" | "dich_vu" | "linh_kien";
 // Vong 3 (A5): dung demo/luat kho Phu kien -> Dich vu -> Linh kien,
@@ -205,16 +193,6 @@ export default function InventoryScreen() {
     };
   }, [dataset?.products]);
 
-  // KPI demo 5.0 (chỉ hiển thị phone): tổng mặt hàng + sắp hết theo
-  // định nghĩa lowStockCount sẵn có; nhóm giữ nguyên thứ tự products.
-  const phoneKpi = useMemo(() => {
-    const all = (dataset?.products ?? []).filter((p) => p.kind !== "cuong_luc");
-    return {
-      total: all.length,
-      low: lowStockCount(all),
-      groupCount: INVENTORY_GROUPS.filter((g) => all.some((p) => inventoryGroupKey(p) === g.key)).length,
-    };
-  }, [dataset?.products]);
 
   const phoneGroups = useMemo(
     () =>
@@ -385,9 +363,8 @@ export default function InventoryScreen() {
           <View style={{ flex: 1, minWidth: 0 }}>
             {phoneUi ? (
               <>
-                <Text style={styles.eyebrow50}>Kho hàng</Text>
                 <Text style={styles.h1_50}>Kho hàng</Text>
-                <Text style={styles.pageSub50}>Phụ kiện → Dịch vụ → Linh kiện</Text>
+                <Text style={styles.pageSub50}>Phụ kiện → Dịch vụ → Linh kiện → Điện thoại</Text>
               </>
             ) : isWindows ? (
               <LumelleHead
@@ -405,12 +382,12 @@ export default function InventoryScreen() {
               </>
             )}
           </View>
+          {!phoneUi ? (
           <Pressable
             onPress={openNew}
             accessibilityLabel="Nhập hàng"
             style={[
               styles.primaryBtn,
-              phoneUi && styles.primaryBtn50,
               isWide && styles.primaryBtnWide,
               { backgroundColor: phoneUi ? DEMO50.gold : isWide ? colors.accent2 : colors.primary },
             ]}
@@ -420,12 +397,11 @@ export default function InventoryScreen() {
               size={phoneUi ? 20 : 16}
               color={phoneUi ? DEMO50.goldText : isWide ? colors.onAccent : "#FFFFFF"}
             />
-            {!phoneUi ? (
-              <Text numberOfLines={1} style={[styles.primaryBtnText, isWide && { color: colors.onAccent, flexShrink: 0 }]}>
-                {isWindows ? "+ Thêm món" : "+ Nhập hàng"}
-              </Text>
-            ) : null}
+            <Text numberOfLines={1} style={[styles.primaryBtnText, isWide && { color: colors.onAccent, flexShrink: 0 }]}>
+              {isWindows ? "+ Thêm món" : "+ Nhập hàng"}
+            </Text>
           </Pressable>
+          ) : null}
         </StaggerRise>
 
         {isWindows ? null : phoneUi ? null : (
@@ -454,17 +430,18 @@ export default function InventoryScreen() {
             phoneUi && styles.searchBox50,
             isWide && styles.searchBoxWide,
             {
-              backgroundColor: phoneUi ? "rgba(18,25,41,0.72)" : colors.surface,
+              backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.surface,
               borderColor: phoneUi ? DEMO50.line : colors.border,
             },
           ]}
         >
           <IconSymbol name="magnifyingglass" size={18} color={phoneUi ? DEMO50.muted : colors.muted} />
           <TextInput
+            testID="inventory-search"
             value={query}
             onChangeText={setQuery}
-            placeholder={phoneUi ? "Tìm tên món, SKU, IMEI…" : "Tìm tên, SKU, IMEI, đời máy..."}
-            placeholderTextColor={phoneUi ? "#8f9bb0" : colors.muted}
+            placeholder={phoneUi ? "Tìm SKU, IMEI, tên món…" : "Tìm tên, SKU, IMEI, đời máy..."}
+            placeholderTextColor={phoneUi ? "#94a3b8" : colors.muted}
             style={[
               styles.searchInput,
               phoneUi && styles.searchInput50,
@@ -485,7 +462,7 @@ export default function InventoryScreen() {
                 backgroundColor: phoneUi
                   ? kindFilter === "all"
                     ? DEMO50.gold
-                    : DEMO50.glassSoft
+                    : "rgba(255,255,255,0.05)"
                   : kindFilter === "all"
                     ? "#FFF1F2"
                     : colors.surface2,
@@ -540,7 +517,7 @@ export default function InventoryScreen() {
                     backgroundColor: phoneUi
                       ? active
                         ? DEMO50.gold
-                        : DEMO50.glassSoft
+                        : "rgba(255,255,255,0.05)"
                       : active
                         ? colors.selectedBg
                         : colors.surface,
@@ -602,10 +579,9 @@ export default function InventoryScreen() {
                       {group.key === "dich_vu" ? "Không quản tồn" : `${group.items.length} món`}
                     </Text>
                   </View>
-                  {group.items.map((p) => {
+                  {group.items.map((p, itemIndex) => {
                     const uCost = productUnitCost(p);
                     const margin = p.price - uCost;
-                    const thumb = DEMO50_THUMB[p.kind] ?? DEMO50_THUMB.dich_vu;
                     const stockColor =
                       p.status === "da_ban"
                         ? DEMO50.muted
@@ -616,23 +592,20 @@ export default function InventoryScreen() {
                       <Pressable
                         key={p.id}
                         onPress={() => openEdit(p)}
-                        style={[styles.card, styles.card50]}
+                        style={[styles.card, styles.card50, itemIndex > 0 && styles.cardDivider50]}
                       >
-                        <View style={[styles.thumb50, { backgroundColor: thumb.bg }]}>
-<AndroidNavIcon name={productKindIcon(p.kind)} size={21} color={thumb.color} />
+                        <View style={styles.thumb50}>
+                          <AndroidNavIcon name={productKindIcon(p.kind)} size={20} color="#38bdf8" />
                         </View>
-                        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                          <Text style={styles.prodName50} numberOfLines={2}>
+                        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                          <Text style={styles.prodName50} numberOfLines={1}>
                             {p.name}
                           </Text>
-                          <Text style={styles.sku50} numberOfLines={1}>
-                            {p.sku}
-                            {p.model || p.imei ? (
-                              <Text style={styles.prodMeta50}>
-                                {p.model ? ` · ${p.model}` : ""}
-                                {p.imei ? ` · IMEI ${p.imei}` : ""}
-                              </Text>
-                            ) : null}
+                          <Text style={styles.prodMeta50} numberOfLines={1}>
+                            {p.sku ? `${p.sku} · ` : ""}
+                            {group.label}
+                            {p.model ? ` · ${p.model}` : ""}
+                            {p.imei ? ` · IMEI ${p.imei}` : ""}
                           </Text>
                           <Text style={styles.prodMeta50} numberOfLines={1}>
                             Vốn: {formatVnd(uCost)} · Lời dự kiến:{" "}
@@ -646,7 +619,7 @@ export default function InventoryScreen() {
                             </Text>
                           </Text>
                         </View>
-                        <View style={{ alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
+                        <View style={{ alignItems: "flex-end", gap: 4, flexShrink: 0, minWidth: 0 }}>
                           <Text style={styles.priceText50}>{formatVnd(p.price)}</Text>
                           <Text style={[styles.stockText50, { color: stockColor }]}>
                             {p.status === "da_ban"
@@ -669,6 +642,14 @@ export default function InventoryScreen() {
                 </StaggerRise>
               ))
             )}
+            <Pressable
+              testID="inventory-import-bottom"
+              onPress={openNew}
+              accessibilityLabel="Nhập hàng"
+              style={styles.importBtn50}
+            >
+              <Text style={styles.importBtnText50}>+ Nhập hàng</Text>
+            </Pressable>
           </View>
         ) : isWide ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14, alignItems: "flex-start" }}>
@@ -836,7 +817,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi ? "#f8fafc" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
+                      backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.background,
                     },
                   ]}
                 />
@@ -855,7 +836,7 @@ export default function InventoryScreen() {
                           backgroundColor: phoneUi
                             ? kind === k
                               ? DEMO50.gold
-                              : DEMO50.glassSoft
+                              : "rgba(255,255,255,0.05)"
                             : kind === k
                               ? colors.selectedBg
                               : colors.background,
@@ -938,7 +919,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi ? "#f8fafc" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
+                      backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.background,
                     },
                   ]}
                   />
@@ -960,7 +941,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi ? "#f8fafc" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
+                      backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.background,
                     },
                   ]}
                   />
@@ -980,7 +961,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi ? "#f8fafc" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
+                      backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.background,
                     },
                   ]}
                   />
@@ -998,7 +979,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi ? "#f8fafc" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
+                      backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.background,
                     },
                   ]}
                   />
@@ -1025,7 +1006,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi ? "#f8fafc" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? DEMO50.glassSoft : colors.background,
+                      backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.background,
                     },
                   ]}
                 />
@@ -1149,7 +1130,7 @@ const styles = StyleSheet.create({
   sumVal: { fontSize: 13.5, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
   searchBox: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, height: 42, gap: 8 },
   searchInput: { flex: 1, fontSize: 14 },
-  chipRow: { gap: 6, paddingVertical: 2 },
+  chipRow: { gap: 8, paddingVertical: 2, paddingBottom: 2 },
   chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   chipText: { fontSize: 12, fontWeight: "600" },
   list: { gap: 10 },
@@ -1196,121 +1177,102 @@ const styles = StyleSheet.create({
   // Thẻ kính rgba(255,255,255,.07-.10), viền .16, muted #aeb8c8,
   // vàng #f5c518 chữ đen. Row thẻ không flexGrow/width% (luật inner
   // measured width của GlassPressable giữ nguyên).
-  container50: { paddingHorizontal: 16, paddingTop: 4, gap: 12 },
-  headerRow50: { alignItems: "flex-start", gap: 12 },
-  eyebrow50: {
-    color: "#38bdf8",
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 1.8,
-    textTransform: "uppercase",
-  },
+  container50: { paddingHorizontal: 16, paddingTop: 14, gap: 14 },
+  headerRow50: { alignItems: "flex-start", gap: 12, paddingHorizontal: 2, paddingVertical: 4 },
   h1_50: {
     color: "#f8fafc",
-    fontSize: 27,
-    lineHeight: 30,
-    fontWeight: "800",
-    letterSpacing: -0.8,
-    marginTop: 5,
+    fontSize: 20,
+    lineHeight: 24,
+    fontWeight: "700",
+    letterSpacing: -0.3,
   },
-  pageSub50: { color: "#94a3b8", fontSize: 13, lineHeight: 17, marginTop: 4 },
-  primaryBtn50: {
-    width: 38,
-    height: 38,
+  pageSub50: { color: "#94a3b8", fontSize: 12, lineHeight: 16, marginTop: 2 },
+  searchBox50: {
+    height: 44,
     borderRadius: 14,
-    paddingHorizontal: 0,
-    paddingVertical: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 20,
+    paddingHorizontal: 14,
+    gap: 8,
   },
-  kpiRow50: { flexDirection: "row", gap: 11 },
-  kpiCard50: {
-    flex: 1,
-    minWidth: 0,
+  searchInput50: { fontSize: 14 },
+  chip50: { paddingHorizontal: 14, paddingVertical: 8, minHeight: 32 },
+  chipText50: { fontSize: 12, fontWeight: "600" },
+  list50: { gap: 14 },
+  group50: {
     backgroundColor: "rgba(18,25,41,0.72)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.09)",
-    borderRadius: 21,
-    padding: 13,
+    borderRadius: 18,
+    padding: 16,
+    gap: 0,
   },
-  kpiLabel50: {
-    color: "#94a3b8",
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 0.7,
-    textTransform: "uppercase",
-  },
-  kpiVal50: {
-    color: "#f8fafc",
-    fontSize: 19,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-    marginTop: 3,
-    fontVariant: ["tabular-nums"],
-  },
-  kpiSub50: { color: "#94a3b8", fontSize: 11, marginTop: 2 },
-  searchBox50: {
-    height: 50,
-    borderRadius: 17,
-    paddingHorizontal: 14,
-    gap: 9,
-  },
-  searchInput50: { fontSize: 14, fontWeight: "600" },
-  chip50: { paddingHorizontal: 13, paddingVertical: 8 },
-  chipText50: { fontWeight: "700" },
-  list50: { gap: 18 },
-  group50: { gap: 10 },
   groupTitle50: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 2,
-    marginTop: 2,
+    marginBottom: 12,
   },
-  groupTitleText50: { color: "#f8fafc", fontSize: 17, fontWeight: "800", letterSpacing: -0.2 },
-  groupCount50: { color: "#94a3b8", fontSize: 12 },
-  empty50: { color: "#94a3b8", fontSize: 13, paddingVertical: 14 },
-  card50: {
+  groupTitleText50: { color: "#f8fafc", fontSize: 14, fontWeight: "600" },
+  groupCount50: { color: "#94a3b8", fontSize: 11 },
+  empty50: {
+    color: "#94a3b8",
+    fontSize: 13,
     backgroundColor: "rgba(18,25,41,0.72)",
+    borderWidth: 1,
     borderColor: "rgba(255,255,255,0.09)",
-    borderRadius: 21,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    gap: 12,
+    borderRadius: 18,
+    padding: 16,
   },
+  card50: {
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 0,
+    backgroundColor: "transparent",
+    borderWidth: 0,
+    borderRadius: 0,
+  },
+  cardDivider50: { borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.09)" },
   thumb50: {
-    width: 52,
-    height: 52,
-    borderRadius: 17,
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    backgroundColor: "rgba(56,189,248,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(56,189,248,0.25)",
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
   },
-  thumbText50: { fontSize: 12, fontWeight: "900", letterSpacing: 0.5 },
-  prodName50: { color: "#f8fafc", fontSize: 14, lineHeight: 17, fontWeight: "800" },
-  sku50: { color: "#38bdf8", fontSize: 11, lineHeight: 14, fontFamily: "monospace" },
-  prodMeta50: { color: "#94a3b8", fontSize: 12, lineHeight: 15 },
+  prodName50: { color: "#f8fafc", fontSize: 13, lineHeight: 16, fontWeight: "600" },
+  prodMeta50: { color: "#94a3b8", fontSize: 11, lineHeight: 14 },
   priceText50: {
     color: "#f8fafc",
-    fontSize: 14,
-    fontWeight: "800",
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
-  stockText50: { fontSize: 11, fontWeight: "800" },
+  stockText50: { fontSize: 11, fontWeight: "600" },
   restockBtn50: {
-    backgroundColor: "#f8fafc",
-    borderColor: "#38bdf8",
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderColor: "rgba(255,255,255,0.09)",
     borderRadius: 10,
     paddingHorizontal: 9,
     paddingVertical: 6,
   },
-  restockBtnText50: { color: "#0b0f19", fontSize: 11, fontWeight: "800" },
+  restockBtnText50: { color: "#f8fafc", fontSize: 11, fontWeight: "600" },
+  importBtn50: {
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: "#f8fafc",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  importBtnText50: { color: "#0b0f19", fontSize: 14, fontWeight: "700" },
   modalBackdrop50: { backgroundColor: "rgba(2,6,14,0.58)", padding: 14 },
-  modalCard50: { borderRadius: 30, padding: 20, gap: 12 },
+  modalCard50: { borderRadius: 24, padding: 16, gap: 12 },
   modalTitle50: { fontSize: 18 },
   fieldLabel50: { fontSize: 11, letterSpacing: 0.8, textTransform: "uppercase" },
-  textInput50: { borderRadius: 14, height: 48, paddingHorizontal: 14 },
+  textInput50: { borderRadius: 12, height: 44, paddingHorizontal: 12 },
   catChip50: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999 },
   regenBtn50: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
   restockSummary50: {
@@ -1332,6 +1294,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
-  mBtn50: { borderRadius: 14, paddingVertical: 11 },
-  mBtnSave50: { borderRadius: 14, paddingVertical: 11, paddingHorizontal: 18 },
+  mBtn50: { borderRadius: 14, minHeight: 44, justifyContent: "center" },
+  mBtnSave50: { borderRadius: 14, minHeight: 48, justifyContent: "center", paddingHorizontal: 18 },
 });

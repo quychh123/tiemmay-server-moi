@@ -545,34 +545,31 @@ export function normalizeCuongLucType(type: string | undefined | null): "thuong"
   return t === "thuong" || t === "cnt" ? t : undefined;
 }
 
-// Việc 2 (08/12): nhóm con phụ kiện theo TÊN (không thêm trường nhóm,
-// không đổi dữ liệu). Dùng normalizeText sẵn có (không dấu, thường).
-// Thứ tự nhóm: 1 Dây/Cáp -> 2 Bộ sạc -> 3 Tai nghe -> 4 Sạc dự phòng -> 5 Khác.
-export type AccessoryGroup = "Dây/Cáp" | "Bộ sạc" | "Tai nghe" | "Sạc dự phòng" | "Khác";
+// Việc 2 (08/12, sửa 17/12 theo demo Kho/Bán nhanh): nhóm con phụ kiện
+// theo TÊN (không thêm trường nhóm, không đổi dữ liệu). Dùng
+// normalizeText sẵn có (không dấu, thường). Thứ tự nhóm: 1 Dây sạc ->
+// 2 Bộ sạc -> 3 Củ sạc -> 4 Tai nghe -> 5 Sạc dự phòng -> 6 SIM -> 7 Khác.
+export type AccessoryGroup =
+  | "Dây/Cáp"
+  | "Bộ sạc"
+  | "Củ sạc"
+  | "Tai nghe"
+  | "Sạc dự phòng"
+  | "SIM"
+  | "Khác";
 
 export const ACCESSORY_GROUP_ORDER: Record<AccessoryGroup, number> = {
   "Dây/Cáp": 1,
   "Bộ sạc": 2,
-  "Tai nghe": 3,
-  "Sạc dự phòng": 4,
-  "Khác": 5,
+  "Củ sạc": 3,
+  "Tai nghe": 4,
+  "Sạc dự phòng": 5,
+  SIM: 6,
+  "Khác": 7,
 };
 
 export function accessoryGroupOf(product: Pick<Product, "name">): AccessoryGroup {
   const n = normalizeText(product.name);
-  if (
-    n.includes("day") ||
-    n.startsWith("usb") ||
-    n.includes("lightning") ||
-    n.includes("type-c") ||
-    n.includes("type c")
-  ) {
-    return "Dây/Cáp";
-  }
-  if (n.includes("bo sac") || (n.includes("sac") && (n.includes("bo") || n.includes("cu") || n.includes("adapter")))) {
-    return "Bộ sạc";
-  }
-  if (n.includes("tai nghe")) return "Tai nghe";
   if (
     n.includes("sac du phong") ||
     n.includes("pin du phong") ||
@@ -581,11 +578,25 @@ export function accessoryGroupOf(product: Pick<Product, "name">): AccessoryGroup
   ) {
     return "Sạc dự phòng";
   }
+  if (
+    n.includes("day") ||
+    n.includes("cap sac") ||
+    n.startsWith("usb") ||
+    n.includes("lightning") ||
+    n.includes("type-c") ||
+    n.includes("type c")
+  ) {
+    return "Dây/Cáp";
+  }
+  if (n.includes("bo sac")) return "Bộ sạc";
+  if (n.includes("cu sac") || n.includes("adapter")) return "Củ sạc";
+  if (n.includes("tai nghe")) return "Tai nghe";
+  if (/(^|[^a-z0-9])sim(?=$|[^a-z0-9])/.test(n)) return "SIM";
   return "Khác";
 }
 
 // Sort dùng chung cho phụ kiện ở cả 2 màn (Bán nhanh + Kho): nhóm theo
-// thứ tự 1→5, trong nhóm sort theo tên (localeCompare vi, numeric) rồi SKU.
+// thứ tự 1→7, trong nhóm sort theo tên (localeCompare vi, numeric) rồi SKU.
 export function compareAccessories(a: Product, b: Product): number {
   return (
     ACCESSORY_GROUP_ORDER[accessoryGroupOf(a)] - ACCESSORY_GROUP_ORDER[accessoryGroupOf(b)] ||
@@ -601,7 +612,7 @@ export function compareAccessories(a: Product, b: Product): number {
 // kết quả phụ thuộc engine sort (V8 TimSort / Hermes merge sort) và thứ
 // tự dữ liệu, có thể lặng lẽ không đổi hoặc xáo trộn. Hàm này là thứ tự
 // toàn phần xác định trên mọi engine: món khác loại giữ nguyên vị trí
-// tuyệt đối, phụ kiện xếp nhóm 1→5 trong các vị trí đó.
+// tuyệt đối, phụ kiện xếp nhóm 1→7 trong các vị trí đó.
 export function sortAccessoriesInPlace<T extends Product>(list: T[]): T[] {
   const slots: number[] = [];
   const acc: T[] = [];

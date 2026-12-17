@@ -75,6 +75,18 @@ html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textare
     -webkit-box-shadow: 0 0 0 1000px #101726 inset !important;
     box-shadow: 0 0 0 1000px #101726 inset !important;
   }
+  /* Search Kho/Ban nhanh demo 17/12: hop ngoai da la nen soft .05 bo14,
+     input ben trong trong suot de khong chong hai lop nen. */
+  html[data-theme="dark"] input[data-testid="mobile-sales-search"],
+  html[data-theme="dark"] input[data-testid="inventory-search"] {
+    background-color: transparent !important;
+  }
+  html[data-theme="dark"] input[data-testid="mobile-sales-search"]:focus,
+  html[data-theme="dark"] input[data-testid="inventory-search"]:focus {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none;
+  }
 }
 
 /* Windows Lumelle Sang (vong 3): input kinh trang --field demo
