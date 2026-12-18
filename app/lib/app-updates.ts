@@ -464,18 +464,164 @@ export async function prepareForUpdateRestart(): Promise<void> {
   return Promise.resolve();
 }
 
+/**
+ * expo-updates có dùng được không (18/12, Android tự OTA): web/dev/
+ * APK thiếu runtime thì Updates.isEnabled=false hoặc method không có,
+ * truy cập còn có thể throw trên Hermes — mọi trường hợp đều coi là
+ * "disabled" để auto-check im lặng, không crash. Method cầu native
+ * LUÔN gọi trên chính object Updates (không destructure/tách hàm —
+ * luật bridge 02/12).
+ */
+function expoUpdatesUsable(): boolean {
+  try {
+    return (
+      Platform.OS !== "web" &&
+      Updates.isEnabled === true &&
+      typeof Updates.checkForUpdateAsync === "function" &&
+      typeof Updates.fetchUpdateAsync === "function"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Bản mới đã tải nền xong, đang chờ anh bấm Khởi động lại (18/12). */
+let pendingDownloadedUpdate = false;
+
+export function hasPendingDownloadedUpdate(): boolean {
+  return pendingDownloadedUpdate;
+}
+
+/**
+ * Helper CHUNG duy nhất check + tải OTA (auto nền lẫn nút thủ công
+ * Hệ thống→Cập nhật đều qua đây — một implementation, 18/12). Chỉ
+ * check + tải, KHÔNG reload: reload là quyết định riêng của anh
+ * (nút Khởi động lại trên banner, hoặc bấm Cập nhật thủ công).
+ * - "downloaded": đã tải xong, chờ khởi động lại.
+ * - "none": không có bản mới.
+ * - "disabled": web/dev/Updates không khả dụng.
+ * Lỗi mạng/server thì throw (auto-check nuốt thành im lặng, nút thủ
+ * công hiện câu tiếng Việt). Kết quả check lạ (không có isAvailable
+ * mà cũng không throw — lỗ hổng đã biết) cũng throw, không bao giờ
+ * bị hiểu thành "đang dùng bản mới nhất".
+ */
+let downloadInFlight: Promise<"downloaded" | "none" | "disabled"> | null = null;
+
+export function downloadAvailableExpoUpdate(
+  onPhase?: (phase: "checking" | "downloading") => void,
+): Promise<"downloaded" | "none" | "disabled"> {
+  // In-flight guard ở helper chung: auto-check nền và nút Cập nhật
+  // thủ công bấm chồng nhau chỉ check/tải 1 lần, cùng kết quả.
+  if (downloadInFlight) return downloadInFlight;
+  const promise = (async (): Promise<"downloaded" | "none" | "disabled"> => {
+    if (!expoUpdatesUsable()) return "disabled";
+    const result = await Updates.checkForUpdateAsync();
+    if (!result || typeof result.isAvailable !== "boolean") {
+      throw new Error("Máy chủ cập nhật (OTA) trả về kết quả không đọc được.");
+    }
+    if (!result.isAvailable) return "none";
+    onPhase?.("downloading");
+    await Updates.fetchUpdateAsync();
+    pendingDownloadedUpdate = true;
+    return "downloaded";
+  })();
+  downloadInFlight = promise;
+  // Xóa cờ sau khi gán xong mới đăng ký: nhánh "disabled" hoàn thành
+  // đồng bộ, finally trong thân async sẽ chạy TRƯỚC phép gán và cờ
+  // kẹt vĩnh viễn ở promise đã resolved (bắt được bằng test cũ).
+  const clear = () => {
+    if (downloadInFlight === promise) downloadInFlight = null;
+  };
+  promise.then(clear, clear);
+  return promise;
+}
+
+/**
+ * Khởi động lại để áp bản đã tải — CHỈ gọi khi anh bấm nút (banner
+ * "Khởi động lại" hoặc Cập nhật thủ công). Reload xong về màn PIN
+ * như luồng cũ (prepareForUpdateRestart giữ phiên).
+ */
+export async function reloadDownloadedExpoUpdate(): Promise<void> {
+  if (!expoUpdatesUsable() || typeof Updates.reloadAsync !== "function") {
+    throw new Error("Không khởi động lại được để áp bản mới. Bấm Hệ thống → Cập nhật để thử lại.");
+  }
+  await prepareForUpdateRestart();
+  await Updates.reloadAsync();
+  // Trên máy thật reload không trả về (app khởi động lại bản mới);
+  // dòng này chỉ chạy khi reload bị mock/trả về — xóa cờ chờ để
+  // không kẹt trạng thái "đã tải" sang lần check sau.
+  pendingDownloadedUpdate = false;
+}
+
 export async function applyAvailableExpoUpdate(
   onPhase?: (phase: "checking" | "downloading") => void,
 ): Promise<"updated" | "none" | "disabled"> {
-  if (Platform.OS === "web" || !Updates.isEnabled) return "disabled";
-  const result = await Updates.checkForUpdateAsync();
-  if (!result.isAvailable) return "none";
-  onPhase?.("downloading");
-  await Updates.fetchUpdateAsync();
-  // OTA xong cũng phải qua màn PIN như luồng cũ (xem prepareForUpdateRestart).
-  await prepareForUpdateRestart();
-  await Updates.reloadAsync();
+  const downloaded = await downloadAvailableExpoUpdate(onPhase);
+  if (downloaded !== "downloaded") return downloaded;
+  await reloadDownloadedExpoUpdate();
   return "updated";
+}
+
+/**
+ * Android TỰ kiểm tra OTA nền như Windows (18/12 — anh chốt "Android
+ * tự kiểm tra và nhận update như Windows"): mở app sau PIN + quay lại
+ * foreground thì check nền qua EAS Updates (channel production-moi,
+ * runtime 1.0.0 như APK VC19 đã cấu hình sẵn; checkAutomatically giữ
+ * NEVER để native không tự áp bản mới lén trước PIN — JS kiểm soát
+ * toàn bộ: tải nền xong chỉ hiện banner, anh bấm mới reload).
+ * - Throttle: tối thiểu 3 phút/lần (lần đầu sau mở app luôn check).
+ * - In-flight guard: đang check dở thì gọi chồng trả cùng promise.
+ * - Đã tải xong: trả "downloaded" ngay, không check/tải lại.
+ * - Lỗi mạng/server/kết quả lạ: "error" IM LẶNG, giữ bản cũ chạy
+ *   bình thường, không toast lỗi, không crash (R5).
+ * - Web/Windows/dev: "disabled" no-op (Windows tự OTA qua vỏ riêng).
+ */
+export const AUTO_UPDATE_MIN_INTERVAL_MS = 3 * 60_000;
+
+export type AutoUpdateCheckResult = {
+  status: "downloaded" | "none" | "disabled" | "error" | "throttled";
+};
+
+let autoUpdateInFlight: Promise<AutoUpdateCheckResult> | null = null;
+let autoUpdateLastCheckAt: number | null = null;
+
+/** Chỉ cho test: xóa trạng thái throttle/in-flight/đã-tải giữa các ca. */
+export function resetAutoUpdateStateForTests(): void {
+  autoUpdateInFlight = null;
+  autoUpdateLastCheckAt = null;
+  downloadInFlight = null;
+  pendingDownloadedUpdate = false;
+}
+
+export function runAutoUpdateCheck(options?: {
+  now?: number;
+  force?: boolean;
+}): Promise<AutoUpdateCheckResult> {
+  if (pendingDownloadedUpdate) return Promise.resolve({ status: "downloaded" });
+  if (autoUpdateInFlight) return autoUpdateInFlight;
+  if (!expoUpdatesUsable()) return Promise.resolve({ status: "disabled" });
+  const now = options?.now ?? Date.now();
+  if (
+    !options?.force &&
+    autoUpdateLastCheckAt !== null &&
+    now - autoUpdateLastCheckAt < AUTO_UPDATE_MIN_INTERVAL_MS
+  ) {
+    return Promise.resolve({ status: "throttled" });
+  }
+  autoUpdateLastCheckAt = now;
+  autoUpdateInFlight = (async (): Promise<AutoUpdateCheckResult> => {
+    try {
+      const result = await downloadAvailableExpoUpdate();
+      return { status: result };
+    } catch {
+      // Im lặng giữ bản cũ (R5): không toast, không crash. Throttle
+      // vẫn tính từ lần này nên mạng chập chờn không spam check.
+      return { status: "error" };
+    } finally {
+      autoUpdateInFlight = null;
+    }
+  })();
+  return autoUpdateInFlight;
 }
 
 /** 1 luật duy nhất chọn đường cập nhật Windows (09/12, Windows tự cập nhật). */
@@ -690,6 +836,15 @@ export async function performAutomaticUpdate(
     return { status: "web-update-available", server: checked.server };
   }
   onPhase?.("checking");
+  // Đã tải nền xong từ auto-check và anh bấm "Để sau" (18/12): bấm
+  // Cập nhật thủ công là khởi động lại áp luôn bản đã tải, không
+  // check/tải lại (check lại lúc này có thể trả isAvailable=false vì
+  // bản mới đã nằm sẵn trên máy).
+  if (pendingDownloadedUpdate) {
+    onPhase?.("downloading");
+    await reloadDownloadedExpoUpdate();
+    return { status: "updated" };
+  }
   // OTA lỗi (VD mất mạng, server OTA không tới được) thì GHI NHẬN lỗi
   // thay vì nuốt lặng (sửa 09/12 — lỗi OTA 2228): trước đây catch nuốt
   // thành ota="none" rồi manifest VC16 so với VC đã cài (16/17) ra
@@ -719,7 +874,12 @@ export async function performAutomaticUpdate(
   if (path === "native-required" && checked.server) {
     return { status: "native-required", server: checked.server };
   }
-  if (path === "up-to-date" && otaError) {
+  // Lỗ hổng đã biết (sửa 18/12): Updates không khả dụng mà không
+  // throw (isEnabled=false/method thiếu -> ota="disabled") trước đây
+  // rơi xuống "up-to-date" giả y như OTA lỗi. Chưa kiểm được OTA thì
+  // không được kết luận mới nhất — throw câu tiếng Việt như otaError.
+  // Manifest báo native-required ở trên vẫn ưu tiên hiện link tải.
+  if (path === "up-to-date" && (otaError || ota === "disabled")) {
     throw new Error("Không kiểm tra được bản cập nhật mới từ máy chủ cập nhật (OTA). Kiểm tra lại mạng rồi bấm Cập nhật lại.");
   }
   return { status: "up-to-date", installed };

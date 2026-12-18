@@ -18,6 +18,7 @@ import {
   type SavedAccount,
 } from "@/lib/account-switch";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
+import { AutoUpdateBanner } from "@/components/auto-update-banner";
 
 // Màn đăng nhập/PIN/đổi tài khoản: tông Sáng Coban (như toàn app) —
 // lấy từ token theme (SchemeColors.light) để không lệch với theme app;
@@ -399,6 +400,10 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
       <AuthSessionContext.Provider value={session}>
         <View style={{ flex: 1 }}>
           {/* N5: bo thanh auth tren cung; Doi tai khoan/Dang xuat o avatar topbar Windows + pane He thong. */}
+          {/* Android tu OTA (18/12): banner chi mount o day — da mo khoa
+              PIN, da vao app — khong bao gio de man PIN/dang nhap; web/
+              Windows no-op. Banner khong chan, anh bam moi khoi dong lai. */}
+          <AutoUpdateBanner />
           <View key={user.id} style={{ flex: 1 }}>{children}</View>
         </View>
       </AuthSessionContext.Provider>
