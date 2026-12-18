@@ -27,6 +27,16 @@ function pairedPreviewOrigin(packagerOrigin: string): string | null {
   return url.origin;
 }
 
+// Origin cố định của chính Tiệm Máy, luôn tin dù service Render thiếu
+// env CORS (api-2 dựng 18/12 thiếu EXPO_*_URL nên mọi Origin bị 403):
+// web tiemmay-web + vỏ Windows Electron (bundle local origin
+// app://tiemmay; vỏ cũ chỉ rewrite Origin cho api cũ, không cho api-2).
+// Đây chỉ là cổng CORS, xác thực vẫn bằng Bearer token phiên.
+export const BUILTIN_TRUSTED_ORIGINS = new Set([
+  "https://tiemmay-web.onrender.com",
+  "app://tiemmay",
+]);
+
 export function trustedExpoWebOrigins(): Set<string> {
   const origins = new Set<string>();
   const packager = configuredOrigin("EXPO_PACKAGER_PROXY_URL");
@@ -95,7 +105,7 @@ export function createCorsMiddleware(
     const allowedLocalOrigin =
       localApiRequest(req.hostname) && configuredLocalExpoWebOrigins().has(origin);
     const allowedConfiguredOrigin =
-      !loopbackOrigin && allowedOrigins.has(origin);
+      !loopbackOrigin && (allowedOrigins.has(origin) || BUILTIN_TRUSTED_ORIGINS.has(origin));
     if (!allowedConfiguredOrigin && !allowedLocalOrigin) {
       res.status(403).json({ error: "origin_not_allowed" });
       return;

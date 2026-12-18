@@ -26,9 +26,43 @@ export type ServerId = "real" | "demo";
 export const REAL_SERVER_ID: ServerId = "real";
 export const DEMO_SERVER_ID: ServerId = "demo";
 
-/** URL live của 2 máy chủ cố định. */
-export const REAL_SERVER_URL = "https://tiemmay-api.onrender.com";
+/** URL live của 2 máy chủ cố định. Máy chủ thật chính từ 18/12 là
+ * tiemmay-api-2 (workspace Render mới, cùng DB thật, code mới nhất);
+ * tiemmay-api cũ giữ làm đường lui khi api-2 lỗi mạng. */
+export const REAL_SERVER_URL = "https://tiemmay-api-2.onrender.com";
+export const REAL_SERVER_FALLBACK_URL = "https://tiemmay-api.onrender.com";
 export const DEMO_SERVER_URL = "https://tiemmay-demo-api.onrender.com";
+
+/**
+ * URL đường lui của 1 request tới máy chủ thật chính (api-2): đổi đúng
+ * host sang máy chủ cũ, giữ nguyên path/query. URL khác (demo, clone
+ * local, host lạ) -> null, không bao giờ fallback sang máy chủ thật.
+ */
+export function fallbackApiUrl(url: string): string | null {
+  return url.startsWith(`${REAL_SERVER_URL}/`) || url === REAL_SERVER_URL
+    ? REAL_SERVER_FALLBACK_URL + url.slice(REAL_SERVER_URL.length)
+    : null;
+}
+
+/**
+ * Fetch máy chủ thật chính; lỗi MẠNG (fetch throw: mất mạng, DNS, CORS
+ * chặn preflight) thì thử lại đúng 1 lần ở máy chủ cũ, cùng init.
+ * HTTP lỗi (4xx/5xx) là server đã trả lời -> trả nguyên, KHÔNG gửi lại
+ * (tránh mutation chạy 2 lần). Cùng DB thật nên token phiên dùng chung.
+ */
+export async function fetchWithApiFallback(
+  url: string,
+  init?: RequestInit,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Response> {
+  try {
+    return await fetchImpl(url, init);
+  } catch (error) {
+    const fallback = fallbackApiUrl(url);
+    if (!fallback) throw error;
+    return fetchImpl(fallback, init);
+  }
+}
 
 export type ServerEntry = { id: ServerId; label: string; url: string };
 

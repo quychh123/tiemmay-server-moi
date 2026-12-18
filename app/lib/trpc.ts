@@ -3,7 +3,7 @@ import { httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 import type { AppRouter } from "@/server/routers";
 import { getApiBaseUrlFor } from "@/constants/oauth";
-import { getSelectedServerId, type ServerId } from "@/lib/server-select";
+import { fetchWithApiFallback, getSelectedServerId, type ServerId } from "@/lib/server-select";
 import * as Auth from "@/lib/_core/auth";
 
 /**
@@ -35,7 +35,8 @@ export function createTRPCClient(serverId: ServerId = getSelectedServerId()) {
         },
         // Custom fetch to include credentials for cookie-based auth
         fetch(url, options) {
-          return fetch(url, {
+          // api-2 lỗi mạng -> thử lại 1 lần ở api cũ (cùng DB/token).
+          return fetchWithApiFallback(String(url), {
             ...options,
             credentials: "include",
           });

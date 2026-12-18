@@ -157,28 +157,28 @@ describe("URL theo lựa chọn — đúng 2 entry cố định, không ô nhậ
   });
 
   it("entry thật/demo đúng 2 URL live", () => {
-    expect(REAL_SERVER_URL).toBe("https://tiemmay-api.onrender.com");
+    expect(REAL_SERVER_URL).toBe("https://tiemmay-api-2.onrender.com");
     expect(DEMO_SERVER_URL).toBe("https://tiemmay-demo-api.onrender.com");
-    expect(getServerBaseUrl("real")).toBe("https://tiemmay-api.onrender.com");
+    expect(getServerBaseUrl("real")).toBe("https://tiemmay-api-2.onrender.com");
     expect(getServerBaseUrl("demo")).toBe("https://tiemmay-demo-api.onrender.com");
   });
 
   it("override build-time EXPO_PUBLIC_DEMO_API_BASE_URL chỉ đổi entry demo", () => {
     process.env.EXPO_PUBLIC_DEMO_API_BASE_URL = "https://demo-gia.example.com/";
     expect(getServerBaseUrl("demo")).toBe("https://demo-gia.example.com");
-    expect(getServerBaseUrl("real")).toBe("https://tiemmay-api.onrender.com");
+    expect(getServerBaseUrl("real")).toBe("https://tiemmay-api-2.onrender.com");
   });
 
   it("getApiBaseUrlFor('demo') -> URL demo; ('real') -> URL thật", () => {
     expect(getApiBaseUrlFor("demo")).toBe("https://tiemmay-demo-api.onrender.com");
-    expect(getApiBaseUrlFor("real")).toBe("https://tiemmay-api.onrender.com");
+    expect(getApiBaseUrlFor("real")).toBe("https://tiemmay-api-2.onrender.com");
   });
 
   it("getApiBaseUrl() bám lựa chọn đã lưu (đổi lựa chọn -> đổi URL)", async () => {
     await saveSelectedServer("demo");
     expect(getApiBaseUrl()).toBe("https://tiemmay-demo-api.onrender.com");
     await saveSelectedServer("real");
-    expect(getApiBaseUrl()).toBe("https://tiemmay-api.onrender.com");
+    expect(getApiBaseUrl()).toBe("https://tiemmay-api-2.onrender.com");
   });
 });
 
@@ -273,7 +273,7 @@ describe("createTRPCClient — URL theo lựa chọn, không bake 1 URL", () => 
     createTRPCClient("demo");
     createTRPCClient("real");
     expect(capturedLinks[0]?.url).toBe("https://tiemmay-demo-api.onrender.com/api/trpc");
-    expect(capturedLinks[1]?.url).toBe("https://tiemmay-api.onrender.com/api/trpc");
+    expect(capturedLinks[1]?.url).toBe("https://tiemmay-api-2.onrender.com/api/trpc");
   });
 
   it("không truyền serverId -> theo lựa chọn đã lưu lúc tạo client", async () => {
@@ -306,7 +306,7 @@ describe("ticket 03 — selector: đúng 2 lựa chọn cố định + URL", () 
     expect(entries.map((e) => e.id)).toEqual(["real", "demo"]);
     expect(entries.map((e) => e.label)).toEqual(["Máy chủ thật", "Máy chủ demo"]);
     expect(entries.map((e) => e.url)).toEqual([
-      "https://tiemmay-api.onrender.com",
+      "https://tiemmay-api-2.onrender.com",
       "https://tiemmay-demo-api.onrender.com",
     ]);
   });

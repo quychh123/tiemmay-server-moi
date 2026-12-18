@@ -42,7 +42,10 @@ export const APP_CODE_VERSION = "2026.12.18.2050";
 // cũ nuốt thành newer:false.) Manifest mới dùng đúng 1 dòng version cho
 // app native, có đủ url/versionCode/size/sha256.
 export const UPDATE_API_BASE_URL =
-  process.env.EXPO_PUBLIC_UPDATE_BASE_URL || "https://tiemmay-api.onrender.com";
+  process.env.EXPO_PUBLIC_UPDATE_BASE_URL || "https://tiemmay-api-2.onrender.com";
+// Đường lui kiểm phiên bản khi api-2 lỗi mạng/HTTP: máy chủ cũ (manifest
+// bên đó có thể cũ hơn, chỉ dùng khi chính không trả lời được).
+export const UPDATE_API_FALLBACK_URL = "https://tiemmay-api.onrender.com";
 
 const CHECK_TIMEOUT_MS = 30_000;
 
@@ -259,7 +262,23 @@ export async function checkRenderAppVersion(baseUrl?: string): Promise<{
   server: ServerAppVersion | null;
   newer: boolean;
 }> {
-  const root = normalizeRenderUrl(baseUrl || UPDATE_API_BASE_URL);
+  // Không chỉ định base: chính api-2, lỗi thì thử api cũ đúng 1 lần.
+  // Có chỉ định (test/clone): chỉ gọi đúng base đó như cũ.
+  if (!baseUrl && !process.env.EXPO_PUBLIC_UPDATE_BASE_URL) {
+    try {
+      return await checkRenderAppVersionAt(UPDATE_API_BASE_URL);
+    } catch {
+      return checkRenderAppVersionAt(UPDATE_API_FALLBACK_URL);
+    }
+  }
+  return checkRenderAppVersionAt(baseUrl || UPDATE_API_BASE_URL);
+}
+
+async function checkRenderAppVersionAt(baseUrl: string): Promise<{
+  server: ServerAppVersion | null;
+  newer: boolean;
+}> {
+  const root = normalizeRenderUrl(baseUrl);
   if (!root) throw new Error("Chưa cấu hình địa chỉ máy chủ cập nhật.");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);

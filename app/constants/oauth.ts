@@ -8,7 +8,7 @@ import { getSelectedServerId, getServerBaseUrl, type ServerId } from "@/lib/serv
 const bundleId = "space.manus.tiemmay.t261950802283976";
 // Fallback khi EXPO_PUBLIC_API_BASE_URL chưa được set lúc build: LUÔN trỏ về
 // máy chủ mới. App mới KHÔNG được phụ thuộc máy chủ cũ dưới bất kỳ hình thức nào.
-const DEFAULT_NATIVE_API_BASE_URL = "https://tiemmay-api.onrender.com";
+const DEFAULT_NATIVE_API_BASE_URL = "https://tiemmay-api-2.onrender.com";
 const timestamp = bundleId.split(".").pop()?.replace(/^t/, "") ?? "";
 const schemeFromBundleId = `manus${timestamp}`;
 
