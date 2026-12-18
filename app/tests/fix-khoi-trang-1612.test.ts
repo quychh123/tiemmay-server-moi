@@ -50,9 +50,9 @@ describe("fix khoi trang + refresh + chart 16/12 (anh may that 1812)", () => {
   });
 
   it("the KPI/chart/seg/nav native nen dac composite, lens tren pill, tabBar khong bong chu nhat", () => {
-    expect(DASH).toContain('panel: "rgba(18,25,41,0.72)"'); // ao toi Gemini 17/12
+    expect(DASH).toContain('panel: "rgba(255,255,255,0.10)"'); // ao toi Gemini 17/12
     expect(GLASS).not.toContain("#fcfdfe");
-    expect(LAYOUT).toContain('backgroundColor: "rgba(11,15,25,0.85)"');
+    expect(LAYOUT).toContain('backgroundColor: "rgba(255,255,255,0.08)"');
     expect(LAYOUT).toMatch(/glass-nav-lens[\s\S]{0,1200}elevation: 0/);
     expect(LAYOUT).toContain('shadowColor: "rgba(0,0,0,0)"');
     expect(PERIOD).toContain('shadowColor: "rgba(0,0,0,0)"');

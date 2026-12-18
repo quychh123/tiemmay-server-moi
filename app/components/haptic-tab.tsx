@@ -1,6 +1,7 @@
-import React, { useRef } from "react";
-import { Animated, Easing } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { Animated, Easing, useWindowDimensions } from "react-native";
 import { DEMO_MOTION } from "@/lib/motion";
+import { useThemeContextOptional } from "@/lib/theme-context";
 import type { BottomTabBarButtonProps } from "expo-router/js-tabs";
 import { PlatformPressable } from "expo-router/react-navigation";
 import * as Haptics from "expo-haptics";
@@ -10,9 +11,23 @@ import * as Haptics from "expo-haptics";
  *  (Animated wrapper làm mất flex — NO-GO V1 15/12), Animated.View
  *  ở trong chỉ scale nội dung icon+nhãn. */
 export function HapticTab(props: BottomTabBarButtonProps) {
-  const scale = useRef(new Animated.Value(1)).current;
-  const animate = (pressed: boolean) =>
-    Animated.timing(scale, { toValue: pressed ? DEMO_MOTION.navPressScale : 1, duration: pressed ? DEMO_MOTION.navPressMs : 220, easing: pressed ? Easing.bezier(...DEMO_MOTION.easeOut) : Easing.bezier(...DEMO_MOTION.easeIcon), useNativeDriver: true }).start();
+  const { width } = useWindowDimensions();
+  const narrow = width < 700;
+  const selected = !!(props as any).accessibilityState?.selected;
+  // Name Pill 18/12: tab active phong 1.07 spring .3s (demo .nav-it.on
+  // scale icon 1.08/ten 1.07), chi man hep; Windows rong giu nguyen.
+  // Vong 2: Giam chuyen dong tat phong/nay Name Pill (demo html.reduced).
+  const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
+  const restScale = narrow && selected && !reducedMotion ? 1.07 : 1;
+  const scale = useRef(new Animated.Value(restScale)).current;
+  useEffect(() => {
+    if (reducedMotion) { scale.setValue(restScale); return; }
+    Animated.timing(scale, { toValue: restScale, duration: DEMO_MOTION.navLensMs, easing: Easing.bezier(...DEMO_MOTION.easeLens), useNativeDriver: true }).start();
+  }, [restScale, scale, reducedMotion]);
+  const animate = (pressed: boolean) => {
+    if (reducedMotion) { scale.setValue(restScale); return; }
+    Animated.timing(scale, { toValue: pressed ? DEMO_MOTION.navPressScale : restScale, duration: pressed ? DEMO_MOTION.navPressMs : 220, easing: pressed ? Easing.bezier(...DEMO_MOTION.easeOut) : Easing.bezier(...DEMO_MOTION.easeIcon), useNativeDriver: true }).start();
+  };
   const { children, style, onPressIn, onPressOut, ...rest } = props as any;
   return (
     <PlatformPressable

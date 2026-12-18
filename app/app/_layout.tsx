@@ -43,14 +43,14 @@ function NavigationThemeBridge({ phoneNav, hydrated }: { phoneNav: boolean; hydr
   const colors = theme?.colors;
   const winLight = theme?.winTheme === "light";
   const navTheme = phoneNav
-    ? { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: "transparent", card: "rgba(11,15,25,0.85)", text: "#f8fafc", border: "rgba(255,255,255,0.09)", primary: "#38bdf8" } }
+    ? { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: "transparent", card: "rgba(7,11,18,0.85)", text: "#f4f7fb", border: "rgba(255,255,255,0.17)", primary: "#38bdf8" } }
     : hydrated && colors
       ? { ...(winLight ? DefaultTheme : DarkTheme), colors: { ...(winLight ? DefaultTheme.colors : DarkTheme.colors), background: "transparent", card: colors.modalSurface, text: colors.foreground, border: colors.border, primary: colors.primary } }
       : DefaultTheme;
   return (
     <NavigationThemeProvider value={navTheme}>
       {/* Kinh trong suot 17/12: moi lop navigator trong suot de
-          aurora ThemeProvider xuyen qua (nen dac #0b0f19 cu che het
+          aurora ThemeProvider xuyen qua (nen dac #0b1220 cu che het
           aurora tren may that). Man khong active an that (display
           none) nen khong chong hinh; frame gap chi con nen su+aurora
           cua ThemeProvider, khong trang thuan. */}

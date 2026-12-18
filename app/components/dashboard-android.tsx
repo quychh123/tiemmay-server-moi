@@ -49,20 +49,20 @@ import { buildDebtTaskRows, formatVnd, todayYmd, weeksOfMonth } from "@/shared/m
 // Demo trang cao cap 16/12: kinh trang trong, muc slate, accent indigo,
 // hero navy->indigo->teal, chart indigo/lavender, badge pastel giam bao hoa.
 const C = {
-  bg: "#0b0f19",
-  // Ao toi Gemini: the rgba(18,25,41,.72) vien trang .09 bo18,
+  bg: "#070b12",
+  // Kinh trong suot 18/12: the trang-alpha .10 vien .17 bo20,
   // elevation 0 o glassShadow (nen mo Android khong bong khoi).
-  panel: "rgba(18,25,41,0.72)",
-  panel2: "rgba(18,25,41,0.55)",
-  line: "rgba(255,255,255,0.09)",
-  text: "#f8fafc",
-  muted: "#94a3b8",
+  panel: "rgba(255,255,255,0.10)",
+  panel2: "rgba(255,255,255,0.07)",
+  line: "rgba(255,255,255,0.17)",
+  text: "#f4f7fb",
+  muted: "#9fb0c3",
   accent: "#38bdf8",
   gold2: "#38bdf8",
   good: "#34d399",
   goodText: "#34d399",
-  danger: "#f87171",
-  dangerText: "#f87171",
+  danger: "#fb7185",
+  dangerText: "#fb7185",
   blue: "#38bdf8",
   blueText: "#38bdf8",
   violet: "#a78bfa",
@@ -351,10 +351,10 @@ export function DashboardAndroid({
                 <View style={styles.ringWrap}>
                   <View testID="liquid-hero-ring" style={styles.ringBox}>
                     <Svg width={84} height={84} viewBox="0 0 84 84">
-                      <Circle cx={42} cy={42} r={36} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={9} />
+                      <Circle cx={42} cy={42} r={36} fill="none" stroke="rgba(255,255,255,0.13)" strokeWidth={9} />
                       <Circle
                         cx={42} cy={42} r={36} fill="none"
-                        stroke="#38bdf8" strokeWidth={9} strokeLinecap="round"
+                        stroke="#d9e64a" strokeWidth={9} strokeLinecap="round"
                         strokeDasharray={226}
                         strokeDashoffset={226 * (1 - Math.min(1, Math.max(0, fillRatio)))}
                         transform="rotate(-90 42 42)"
@@ -386,7 +386,7 @@ export function DashboardAndroid({
                       <Defs>
                         <LinearGradient id="dash-toi-progress" x1="0" y1="0" x2="1" y2="0">
                           <Stop offset="0" stopColor="#38bdf8" />
-                          <Stop offset="1" stopColor="#34d399" />
+                          <Stop offset="1" stopColor="#d9e64a" />
                         </LinearGradient>
                       </Defs>
                       <Rect x={0} y={0} width={100} height={8} fill="url(#dash-toi-progress)" />
@@ -430,7 +430,7 @@ export function DashboardAndroid({
                           <Defs>
                             <LinearGradient id={`dash-toi-kpi-${i}`} x1="0" y1="0" x2="1" y2="0">
                               <Stop offset="0" stopColor="#38bdf8" />
-                              <Stop offset="1" stopColor="#34d399" />
+                              <Stop offset="1" stopColor="#d9e64a" />
                             </LinearGradient>
                           </Defs>
                           <Rect x={0} y={0} width={100} height={6} fill={`url(#dash-toi-kpi-${i})`} />
@@ -563,7 +563,7 @@ const styles = StyleSheet.create({
     backgroundColor: C.panel,
     borderWidth: 1,
     borderColor: C.line,
-    borderRadius: 18,
+    borderRadius: 20,
     padding: 16,
     overflow: "hidden",
     ...glassShadow,
@@ -600,9 +600,9 @@ const styles = StyleSheet.create({
     flex: 1, minHeight: 40, borderRadius: 12, borderWidth: 1, borderColor: C.line,
     backgroundColor: "rgba(255,255,255,0.05)", alignItems: "center", justifyContent: "center",
   },
-  heroBtnPrimary: { backgroundColor: "#f8fafc", borderColor: "#f8fafc" },
+  heroBtnPrimary: { backgroundColor: "#ffffff", borderColor: "#f4f7fb" },
   heroBtnText: { color: C.text, fontSize: 12, fontWeight: "600" },
-  heroBtnPrimaryText: { color: "#0b0f19", fontSize: 12, fontWeight: "700" },
+  heroBtnPrimaryText: { color: "#0b1220", fontSize: 12, fontWeight: "700" },
   heroValue: {
     color: C.text, fontSize: 30, fontWeight: "700", letterSpacing: -0.8,
     fontVariant: ["tabular-nums"], marginTop: 8, marginBottom: 12,
@@ -621,7 +621,7 @@ const styles = StyleSheet.create({
   kpiWrap: { flexGrow: 1, flexBasis: "45%", minWidth: 0 },
   kpiCard: {
     backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
-    borderRadius: 18, padding: 14, ...glassShadow,
+    borderRadius: 20, padding: 14, ...glassShadow,
   },
   kpiIcon: {
     width: 31, height: 31, borderRadius: 12, alignItems: "center", justifyContent: "center",
@@ -637,7 +637,7 @@ const styles = StyleSheet.create({
   kpiSub: { color: C.muted, fontSize: 11, marginTop: 1 },
   card: {
     backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
-    borderRadius: 18, padding: 16, ...glassShadow,
+    borderRadius: 20, padding: 16, ...glassShadow,
   },
   cardHeadRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
   cardTitle: { color: C.text, fontSize: 14, fontWeight: "600" },
@@ -662,7 +662,7 @@ const styles = StyleSheet.create({
   actionsRow: { flexDirection: "row", gap: 10 },
   actionWrap: { flex: 1, minWidth: 0 },
   actionCard: {
-    borderWidth: 1, borderColor: C.line, borderRadius: 18,
+    borderWidth: 1, borderColor: C.line, borderRadius: 20,
     paddingVertical: 13, paddingHorizontal: 4, alignItems: "center", gap: 7,
     ...glassShadow,
   },
@@ -684,7 +684,7 @@ const styles = StyleSheet.create({
   itemCard: {
     flexDirection: "row", alignItems: "center", gap: 12,
     backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
-    borderRadius: 18, padding: 14, ...glassShadow,
+    borderRadius: 20, padding: 14, ...glassShadow,
   },
   avatar: {
     width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center",

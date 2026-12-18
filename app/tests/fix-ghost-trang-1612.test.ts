@@ -13,7 +13,7 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 describe("fix ghost trang khi chuyen tab (16/12)", () => {
   it("panel chuyen tab: opacity luon 1, chi truot 14px .18s nhu demo", () => {
     expect(DEMO_MOTION.screenMs).toBe(260);
-    expect(DEMO_MOTION.screenShiftPx).toBe(14);
+    expect(DEMO_MOTION.screenShiftPx).toBe(26);
     expect("screenOpacityMs" in DEMO_MOTION).toBe(false);
     expect("screenScaleFrom" in DEMO_MOTION).toBe(false);
     const s = read("app/(tabs)/_layout.tsx");

@@ -11,19 +11,19 @@ export const DEMO_MOTION = {
   /** cubic-bezier(.22,1,.36,1) — easing chính của demo. */
   easeOut: [0.22, 1, 0.36, 1] as const,
   /** cubic-bezier(.22,1.25,.36,1) — nav lens nảy nhẹ qua đích. */
-  easeLens: [0.22, 1, 0.36, 1] as const,
+  easeLens: [0.34, 1.35, 0.4, 1] as const,
   /** cubic-bezier(.22,1.15,.36,1) — sheet trượt lên. */
-  easeSheet: [0.22, 1, 0.36, 1] as const,
+  easeSheet: [0.34, 1.35, 0.4, 1] as const,
   /** cubic-bezier(.22,1.4,.36,1) — icon nav / thả nút nảy. */
-  easeIcon: [0.22, 1, 0.36, 1] as const,
+  easeIcon: [0.34, 1.35, 0.4, 1] as const,
   /** CSS `ease` của demo (chart draw / area fade / ticket bar). */
   easeCss: [0.25, 0.1, 0.25, 1] as const,
   // Demo trang 16/12: .panel.active opacity:1 ngay, transition CHI
   // transform .18s tu 14px. Khong fade opacity (ghost trang tren nen su).
   screenMs: 260,
-  screenShiftPx: 14,
-  navLensMs: 320,
-  segLensMs: 320,
+  screenShiftPx: 26,
+  navLensMs: 300,
+  segLensMs: 300,
   staggerMs: 420,
   staggerStepMs: 30,
   countMs: 950,
@@ -33,14 +33,14 @@ export const DEMO_MOTION = {
   chartAreaDelayMs: 0,
   progressMs: 500,
   progressDelayMs: 0,
-  cartMs: 280,
+  cartMs: 300,
   cartShiftPx: 26,
-  sheetMs: 280,
+  sheetMs: 320,
   scrimMs: 180,
-  pressMs: 180,
+  pressMs: 160,
   navPressMs: 180,
-  navPressScale: 0.93,
-  toastMs: 220,
+  navPressScale: 0.965,
+  toastMs: 300,
   toastShiftPx: -12,
 } as const;
 

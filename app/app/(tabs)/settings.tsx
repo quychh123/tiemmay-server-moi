@@ -64,7 +64,7 @@ export default function SettingsScreen() {
         <View style={styles.headerRow}>
           <Pressable
             onPress={() => router.back()}
-            style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.09)" : colors.border, backgroundColor: isPhone ? "rgba(18,25,41,0.72)" : colors.surface, ...(isPhone ? { borderRadius: 14 } : { width: 44, height: 44, borderRadius: 14 }) }]}>
+            style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.17)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.10)" : colors.surface, ...(isPhone ? { borderRadius: 14 } : { width: 44, height: 44, borderRadius: 14 }) }]}>
             <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
           </Pressable>
           <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1, fontSize: !isPhone ? 34 : isWide ? 21 : 22, letterSpacing: !isPhone ? -0.8 : 0, lineHeight: !isPhone ? 40 : undefined }]}>
@@ -81,7 +81,7 @@ export default function SettingsScreen() {
         {/* Bảng tự kiểm toán 5 bất biến toán học */}
         <View style={!isPhone ? { flexDirection: "row", flexWrap: "wrap", gap: 14, alignItems: "flex-start" } : undefined}>
         {audit ? (
-          <View style={[styles.panel, !isPhone && { flexGrow: 1, flexBasis: "46%", minWidth: 380 }, { backgroundColor: isPhone ? "rgba(18,25,41,0.72)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.09)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16 } : null) }]}>
+          <View style={[styles.panel, !isPhone && { flexGrow: 1, flexBasis: "46%", minWidth: 380 }, { backgroundColor: isPhone ? "rgba(255,255,255,0.10)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.17)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16 } : null) }]}>
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
               {isPhone ? "Kiểm toán tự động lõi tính tiền mới" : "Kiểm tra quỹ"}
             </Text>
@@ -107,7 +107,7 @@ export default function SettingsScreen() {
                 detail: "Cùng 1 mã nguồn Expo React Native + Web responsive, cùng 1 lõi money-engine.ts",
               }] : []),
             ].map((row, idx) => (
-              <View key={idx} style={[styles.auditRow, { borderBottomColor: isPhone ? "#94a3b8" : colors.border, ...(isPhone ? { paddingVertical: 11 } : null) }]}>
+              <View key={idx} style={[styles.auditRow, { borderBottomColor: isPhone ? "#9fb0c3" : colors.border, ...(isPhone ? { paddingVertical: 11 } : null) }]}>
                 <View style={!isPhone ? { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: row.ok ? "rgba(74,222,128,0.12)" : "rgba(251,113,133,0.14)", borderWidth: 1, borderColor: row.ok ? "rgba(74,222,128,0.4)" : "rgba(251,113,133,0.45)" } : undefined}>
                   <IconSymbol
                     name={row.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}
@@ -117,7 +117,7 @@ export default function SettingsScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.foreground, fontSize: isPhone ? 13 : 14, fontWeight: "700" }}>{row.label}</Text>
-                  <Text style={{ color: isPhone ? "#94a3b8" : colors.muted, fontSize: isPhone ? 12 : 12.5, marginTop: isPhone ? 2 : 4 }}>{row.detail}</Text>
+                  <Text style={{ color: isPhone ? "#9fb0c3" : colors.muted, fontSize: isPhone ? 12 : 12.5, marginTop: isPhone ? 2 : 4 }}>{row.detail}</Text>
                 </View>
               </View>
             ))}

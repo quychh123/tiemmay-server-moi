@@ -62,13 +62,16 @@ import { machineSummaryDetailRows } from "./repairs-form-summary";
 // tông demo — vàng #f5c518, thẻ kính rgba, viền .16, muted #aeb8c8,
 // devicebox bo22, input bo16, chip linh kiện/BH, sheet bo30 + grab.
 const GOLD = "#38bdf8";
-const GOLD_TEXT = "#FFFFFF";
-const MUTED = "#94a3b8";
-const LINE = "rgba(255,255,255,0.09)";
-const GLASS = "rgba(18,25,41,0.72)";
-const GLASS2 = "rgba(18,25,41,0.55)";
+// GOLD = colors.primary phone -> GlassPressable prominent doi nen trang
+// #ffffff (demo .btn.primary/.chip.on chu #0b1220). Chu trang = vo hinh
+// (checker vong 2 R7: Luu phieu/+LK/chip BH trang-trang).
+const GOLD_TEXT = "#0b1220";
+const MUTED = "#9fb0c3";
+const LINE = "rgba(255,255,255,0.17)";
+const GLASS = "rgba(255,255,255,0.10)";
+const GLASS2 = "rgba(255,255,255,0.07)";
 const INPUT_BG = "rgba(255,255,255,0.05)";
-const SHEET_BG = "rgba(16,23,38,0.97)";
+const SHEET_BG = "rgba(13,20,33,0.97)";
 
 export interface WarrantyPreset {
   label: string;
@@ -754,7 +757,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                           { borderColor: active ? GOLD : LINE, backgroundColor: active ? GOLD : "transparent" },
                         ]}
                       >
-                        {active ? <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "800" }}>✓</Text> : null}
+                        {active ? <Text style={{ color: GOLD_TEXT, fontSize: 10, fontWeight: "800" }}>✓</Text> : null}
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={{ color: colors.foreground, fontSize: 10.5, fontWeight: "700" }} numberOfLines={1}>
@@ -840,7 +843,7 @@ const nativeStyles = StyleSheet.create({
   sectionCard: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 11 },
   sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
   numBadge: { width: 24, height: 24, borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  numBadgeText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
+  numBadgeText: { color: GOLD_TEXT, fontSize: 11, fontWeight: "800" },
   sectionTitle: { fontSize: 10.5, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.3, flex: 1 },
   fieldLabel: { fontSize: 11, fontWeight: "800", letterSpacing: 0.77, textTransform: "uppercase", marginBottom: 6, marginHorizontal: 2 },
   textInput: {
@@ -943,8 +946,8 @@ const nativeStyles = StyleSheet.create({
   // 13/12 fix cuộn §6: footer cố định đáy màn hình form (tối mẫu 2).
   footerBar: { borderTopWidth: 1, paddingTop: 12, paddingBottom: 14, paddingHorizontal: 16, gap: 10 },
   footerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  footerCancel: { paddingHorizontal: 16, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(18,25,41,0.72)" },
+  footerCancel: { paddingHorizontal: 16, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.10)" },
   footerSave: { paddingHorizontal: 16, paddingVertical: 14, borderRadius: 17 },
-  footerMenu: { paddingHorizontal: 13, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(18,25,41,0.72)" },
+  footerMenu: { paddingHorizontal: 13, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.10)" },
   footerSaveNext: { paddingVertical: 13, borderRadius: 17 },
 });

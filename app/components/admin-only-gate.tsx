@@ -5,6 +5,7 @@ import { ActivityIndicator, Text, View } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
+import { useIsPhoneFrame } from "@/components/phone-frame";
 
 // Cổng chặn màn chỉ-ADMIN (08/12, đợt tổng thể Dashboard + quyền SALES):
 // Dashboard, Sổ quỹ, Kho, Đối chiếu, Sao lưu chứa giá vốn/lời/số dư két nên
@@ -17,6 +18,7 @@ export function AdminOnlyGate({ children }: { children: React.ReactNode }) {
   const colors = useColors();
   const router = useRouter();
   const { isAdmin, roleLoaded } = useIsAdmin();
+  const isPhone = useIsPhoneFrame();
 
   if (!roleLoaded) {
     return (
@@ -42,7 +44,7 @@ export function AdminOnlyGate({ children }: { children: React.ReactNode }) {
             onPress={() => router.replace("/(tabs)/sales")}
             style={{ marginTop: 8, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.primary }}
           >
-            <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 14 }}>Về Bán hàng</Text>
+            <Text style={{ color: isPhone ? "#0b1220" : "#FFFFFF", fontWeight: "800", fontSize: 14 }}>Về Bán hàng</Text>
           </Pressable>
         </View>
       </ScreenContainer>

@@ -10,9 +10,9 @@ describe("Trang Lumelle vong 2 (checker NO-GO)", () => {
     expect(s).not.toContain("rgba(17,22,34");
     expect(s).not.toContain("rgba(24,31,46");
     expect(s).toContain('mobileCartBar50');
-    expect(s).toContain('backgroundColor: "rgba(248,250,252,0.97)"');
+    expect(s).toContain('backgroundColor: "rgba(255,255,255,0.14)"');
     expect(s).not.toContain('backgroundColor: "rgba(255,255,255,0.92)"');
-    expect(s).toContain('backgroundColor: "rgba(16,23,38,0.97)"');
+    expect(s).toContain('backgroundColor: "rgba(13,20,33,0.97)"');
   });
   it("N2 Tong quan gon demo: hero Da thu giu rong, KPI demo, chart cot, di nhanh 4, khong Dang mo", () => {
     const s = read("components/dashboard-android.tsx");

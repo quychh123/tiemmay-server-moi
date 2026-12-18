@@ -32,22 +32,22 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
     expect(TAB).toContain('detachInactiveScreens={Platform.OS === "web"}');
     // Aurora demo con nguyen o ThemeProvider.
     expect(THEME).toContain('stopColor="#38bdf8"');
-    expect(THEME).toContain('stopColor="#94a3b8"');
-    expect(THEME).toContain('"#0b0f19"');
+    expect(THEME).toContain('stopColor="#a78bfa"');
+    expect(THEME).toContain('"#070b12"');
   });
 
   it("nav pill kinh .78 bo26 elevation 0, lens indigo nhat, icon+nhan active indigo ro", () => {
     const pill = TAB.slice(TAB.indexOf('testID="glass-nav-pill"'), TAB.indexOf('testID="glass-nav-lens"'));
-    expect(pill).toContain('backgroundColor: "rgba(11,15,25,0.85)"');
-    expect(pill).toContain("borderRadius: 999");
+    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.08)"');
+    expect(pill).toContain("borderRadius: 28");
     expect(pill).toContain("elevation: 0");
     expect(pill).not.toContain("#fdfdfe");
     const lens = TAB.slice(TAB.indexOf('testID="glass-nav-lens"'), TAB.indexOf('testID="screen-enter"'));
-    expect(lens).toContain('backgroundColor: "#f8fafc"');
+    expect(lens).toContain('backgroundColor: "rgba(217,230,74,0.30)"');
     expect(lens).toContain("elevation: 0");
-    expect(TAB).toContain('tabBarActiveTintColor: liquid ? "#0b0f19"');
+    expect(TAB).toContain('tabBarActiveTintColor: liquid ? "#f2f8b8"');
     expect(TAB).not.toContain('tabBarActiveTintColor: liquid ? "#FFFFFF"');
-    expect(TAB).toContain('tabBarInactiveTintColor: liquid ? "#94a3b8"');
+    expect(TAB).toContain('tabBarInactiveTintColor: liquid ? "#aebdd0"');
     // tabBar trong suot elevation 0 (khong dai trang/ghost), xep lop
     // theo thu tu ve pill < lens < tabBar.
     expect(TAB).not.toContain("elevation: 14");
@@ -56,8 +56,8 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
   });
 
   it("the dashboard kinh rgba demo + vien trang .82, elevation 0", () => {
-    expect(DASH).toContain('panel: "rgba(18,25,41,0.72)"');
-    expect(DASH).toContain('panel2: "rgba(18,25,41,0.55)"');
+    expect(DASH).toContain('panel: "rgba(255,255,255,0.10)"');
+    expect(DASH).toContain('panel2: "rgba(255,255,255,0.07)"');
     expect(DASH).not.toContain("#fcfdfe");
     expect(DASH).not.toContain('Platform.OS === "android" ? "#2447a8"');
     expect(DASH).toContain("elevation: 0");
@@ -67,18 +67,18 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
 
   it("segmented kinh .62 elevation 0 Android, lens indigo nhat, chu active indigo", () => {
     expect(GLASS).not.toContain("#fcfdfe");
-    expect(GLASS).toContain('"rgba(255,255,255,0.05)"');
+    expect(GLASS).toContain('"rgba(255,255,255,0.07)"');
     expect(GLASS).toMatch(/Platform\?\.OS === "android" && liquid \? \{ elevation: 0 \}/);
-    expect(GLASS).toContain('backgroundColor: liquid ? (phoneDark ? "#f8fafc"');
-    expect(GLASS).toContain('phoneDark ? "#0b0f19"');
+    expect(GLASS).toContain('backgroundColor: liquid ? (phoneDark ? "#ffffff"');
+    expect(GLASS).toContain('phoneDark ? "#0b1220"');
     // GlassPressable: nen mo Android elevation 0 giu nguyen.
     expect(GLASS).toContain("isTranslucentBg");
   });
 
   it("sheet/modal/input rgba demo, toast trong suot elevation 0", () => {
-    expect(THEME).toContain('modalSurface: "rgba(16,23,38,0.97)"');
-    expect(THEME).toContain('surface: solid ? "rgba(18,25,41,0.92)" : "rgba(18,25,41,0.72)"');
-    expect(CONFIRM).toContain('backgroundColor: isPhone ? "rgba(16,23,38,0.97)"');
+    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.97)"');
+    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.10)"');
+    expect(CONFIRM).toContain('backgroundColor: isPhone ? "rgba(13,20,33,0.97)"');
     expect(CONFIRM).toContain('backgroundColor: "rgba(255,255,255,0.14)"');
     // Input phone web kinh .62 demo (khong .55 dac hon/lech demo).
     const phoneCss = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));

@@ -61,11 +61,11 @@ describe("Ban nhanh luoi 2 cot + tong quan (phone)", () => {
     expect(rowFn).toContain("stockBadge");
   });
 
-  it("header nhom co tong: N mon - Ton X - K sap het; search44 chip>=36", () => {
+  it("header nhom co tong: N mon - Ton X - K sap het; search40 chip>=32 (vong2 nen 8 mon)", () => {
     expect(sales).toContain("món · Tồn");
     expect(sales).toContain("sắp hết");
-    expect(styleNum(sales50, "mobileSearchBox50", "height")).toBe(44);
-    expect(styleNum(sales50, "mobilePill50", "minHeight")).toBeGreaterThanOrEqual(36);
+    expect(styleNum(sales50, "mobileSearchBox50", "height")).toBe(40);
+    expect(styleNum(sales50, "mobilePill50", "minHeight")).toBeGreaterThanOrEqual(32);
   });
 
   it("giu luat: SALES an Goc (showCost), gia0 sua gia, thu du, pin loai o catalog", () => {
@@ -131,10 +131,10 @@ describe("vong2 V1-V3 gia/SKU tron + pill pham vi", () => {
     expect(styleNum(sales50, "mobileStepBtn50", "height")).toBe(25);
   });
 
-  it("V2 Ban nhanh meta 2 dong: SKU dong rieng font tu co, Goc dong duoi khong cat", () => {
-    expect(sales).toContain("mobileMetaBlock50");
-    expect(sales).toContain("skuFontSize");
-    expect(sales).toMatch(/mobileMetaBlock50: \{[^}]*minHeight: 22/);
+  it("V2 Ban nhanh meta 1 dong tron (vong2 8 mon): SKU/meta/Goc font tu co khong cat", () => {
+    expect(sales).toContain("mobileMetaLine50");
+    expect(sales).toContain("metaLineFontSize");
+    expect(sales).toMatch(/mobileMetaLine50: \{[^}]*minHeight: 12/);
     // Mon chua gia van hien ton tren chip (N1), khong an ton sau chip canh bao.
     expect(sales).toContain("hasStockChip");
     expect(sales).toContain("Chưa có giá · Sửa giá");

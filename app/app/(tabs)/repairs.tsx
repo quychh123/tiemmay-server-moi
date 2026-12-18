@@ -65,13 +65,13 @@ import {
 // Demo Android 5.0 (15/12, anh chốt): tông kính tối + vàng cho điện thoại/
 // màn hẹp; Windows màn rộng giữ Sáng Coban qua useColors() như cũ.
 const DEMO = {
-  gold: "#f8fafc",
+  gold: "#ffffff",
   gold2: "#38bdf8",
-  text: "#f8fafc",
-  muted: "#94a3b8",
-  card: "rgba(18,25,41,0.72)",
-  cardSoft: "rgba(18,25,41,0.55)",
-  line: "rgba(255,255,255,0.09)",
+  text: "#f4f7fb",
+  muted: "#9fb0c3",
+  card: "rgba(255,255,255,0.10)",
+  cardSoft: "rgba(255,255,255,0.07)",
+  line: "rgba(255,255,255,0.17)",
   dark: "#FFFFFF",
 };
 
@@ -82,7 +82,7 @@ const BADGE_TONES = {
   blue: { bg: "rgba(96,165,250,0.17)", fg: "#38bdf8" },
   orange: { bg: "rgba(251,146,60,0.17)", fg: "#fbbf24" },
   green: { bg: "rgba(52,211,153,0.16)", fg: "#34d399" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#f87171" },
+  red: { bg: "rgba(251,113,133,0.16)", fg: "#fb7185" },
   violet: { bg: "rgba(167,139,250,0.18)", fg: "#a78bfa" },
 } as const;
 type BadgeTone = keyof typeof BADGE_TONES;
@@ -419,6 +419,26 @@ export default function RepairsScreen() {
     choLinhKien: periodTickets.filter((t) => t.status === "cho_linh_kien").length,
     choTraMay: periodTickets.filter((t) => t.status === "sua_xong").length,
   };
+  // Strip thong ke demo (vong 2): so that toan thoi gian — Dang xu ly
+  // (nhan/kiem tra/dang sua/cho linh kien), Cho lay may (sua xong),
+  // No phieu = phieu DA TRA MAY con no (luat no: chua tra chua phai no),
+  // tinh bang summarizeTicketPayment san co, khong cong thuc moi.
+  const repairStrip = useMemo(() => {
+    const all = dataset?.tickets ?? [];
+    return {
+      processing: all.filter((t) =>
+        ["nhan_may", "dang_kiem_tra", "dang_sua", "cho_linh_kien"].includes(t.status),
+      ).length,
+      waiting: all.filter((t) => t.status === "sua_xong").length,
+      debt: all
+        .filter((t) => t.status === "da_tra")
+        .reduce(
+          (sum, t) =>
+            sum + summarizeTicketPayment(t, dataset?.orders ?? [], dataset?.cash ?? [], linkMap).balanceDue,
+          0,
+        ),
+    };
+  }, [dataset?.tickets, dataset?.orders, dataset?.cash, linkMap]);
 
   const tickets = useMemo(() => {
     return (dataset?.tickets ?? [])
@@ -854,9 +874,6 @@ export default function RepairsScreen() {
         {isPhone ? (
         <StaggerRise active={staggerActive} index={0} enabled={isPhone} testID="stagger-repairs-0" style={[styles.headerRow, { alignItems: "flex-start" }]}>
           <View style={{ flex: 1, minWidth: isPhone ? 170 : 0 }}>
-            {isPhone ? (
-              <Text style={styles.demoEyebrow}>Sửa chữa</Text>
-            ) : null}
             <Text
               style={[
                 styles.pageTitle,
@@ -876,15 +893,17 @@ export default function RepairsScreen() {
           {/* Quyền cũ POST /api/tickets (server.js:3358): nhân viên được
               tạo phiếu — nút Thêm phiếu hiện cho cả SALES lẫn ADMIN. */}
           <Pressable
+            testID="repairs-add-ticket"
             onPress={openCreateModal}
-            accessibilityLabel="+ Thêm phiếu"
+            accessibilityLabel="Tiếp nhận"
             style={
               isPhone
-                ? [styles.demoAddBtn, { backgroundColor: DEMO.gold }]
+                ? [styles.demoAddBtn, { backgroundColor: "#d9e64a" }]
                 : [styles.primaryBtn, isWide && styles.primaryBtnWide, { backgroundColor: isWide ? colors.accent2 : colors.primary }]
             }
           >
-            <AndroidNavIcon name="plus" size={isPhone ? 20 : 16} color={isPhone ? "#0b0f19" : isWide ? colors.onAccent : "#FFFFFF"} />
+            <AndroidNavIcon name="plus" size={isPhone ? 16 : 16} color={isPhone ? "#0b1220" : isWide ? colors.onAccent : "#FFFFFF"} />
+            {isPhone ? <Text numberOfLines={1} style={styles.demoAddBtnText}>Tiếp nhận</Text> : null}
           </Pressable>
         </StaggerRise>
         ) : null}
@@ -894,6 +913,23 @@ export default function RepairsScreen() {
 
         {!isPhone ? searchBoxEl : null}
 
+
+        {isPhone ? (
+          <StaggerRise active={staggerActive} index={2} enabled={isPhone} testID="stagger-repairs-strip" style={styles.demoStrip}>
+            <View style={styles.demoStripCell}>
+              <Text testID="repairs-strip-processing" style={styles.demoStripVal}>{repairStrip.processing}</Text>
+              <Text style={styles.demoStripLabel}>Đang xử lý</Text>
+            </View>
+            <View style={styles.demoStripCell}>
+              <Text testID="repairs-strip-waiting" style={[styles.demoStripVal, { color: "#d9e64a" }]}>{repairStrip.waiting}</Text>
+              <Text style={styles.demoStripLabel}>Chờ lấy máy</Text>
+            </View>
+            <View style={styles.demoStripCell}>
+              <Text testID="repairs-strip-debt" style={[styles.demoStripVal, { color: "#fbbf24" }]}>{formatVnd(repairStrip.debt)}</Text>
+              <Text style={styles.demoStripLabel}>Nợ phiếu</Text>
+            </View>
+          </StaggerRise>
+        ) : null}
 
         <StaggerRise active={staggerActive} index={4} enabled={isPhone} testID="stagger-repairs-4">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
@@ -917,7 +953,7 @@ export default function RepairsScreen() {
               style={[
                 styles.chipText,
                 isPhone
-                  ? { color: statusFilter === "all" ? "#0b0f19" : DEMO.muted, fontWeight: "700" }
+                  ? { color: statusFilter === "all" ? "#0b1220" : DEMO.muted, fontWeight: "700" }
                   : { color: statusFilter === "all" ? "#35101F" : colors.foreground },
               ]}
             >
@@ -949,7 +985,7 @@ export default function RepairsScreen() {
                   style={[
                     styles.chipText,
                     isPhone
-                      ? { color: active ? "#0b0f19" : DEMO.muted, fontWeight: "700" }
+                      ? { color: active ? "#0b1220" : DEMO.muted, fontWeight: "700" }
                       : { color: active ? "#35101F" : colors.foreground },
                   ]}
                 >
@@ -1359,7 +1395,7 @@ export default function RepairsScreen() {
                           : { backgroundColor: colors.primary },
                       ]}
                     >
-                      <Text style={[styles.actBtnWhite, isPhone && { color: "#0b0f19" }]}>Trả máy & kết sổ</Text>
+                      <Text style={[styles.actBtnWhite, isPhone && { color: "#0b1220" }]}>Trả máy & kết sổ</Text>
                     </Pressable>
                   ) : null}
 
@@ -1694,7 +1730,7 @@ export default function RepairsScreen() {
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
-                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>
+                <Text style={{ color: isPhone ? "#0b1220" : "#FFFFFF", fontWeight: "700" }}>
                   {returnTarget
                     ? returnConfirmLabel(
                         returnIntent,
@@ -1946,9 +1982,13 @@ const styles = StyleSheet.create({
   // Demo Android 5.0 điện thoại (15/12).
   demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#38bdf8", fontWeight: "800", textTransform: "uppercase" },
   demoAddBtn: {
-    width: 38,
+    width: 118,
     height: 38,
+    flexShrink: 0,
     borderRadius: 14,
+    flexDirection: "row",
+    gap: 5,
+    paddingHorizontal: 13,
     alignItems: "center",
     justifyContent: "center",
     shadowColor: "#38bdf8",
@@ -1957,9 +1997,24 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
   },
+  demoAddBtnText: { color: "#0b1220", fontSize: 13, fontWeight: "800" },
+  // Strip demo .strip/.cell: 3 o kinh, so 16/820, nhan 10.5 muted.
+  demoStrip: { flexDirection: "row", gap: 9 },
+  demoStripCell: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.17)",
+    backgroundColor: "rgba(255,255,255,0.10)",
+    borderRadius: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    alignItems: "center",
+  },
+  demoStripVal: { color: "#f4f7fb", fontSize: 16, lineHeight: 19, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  demoStripLabel: { color: "#9fb0c3", fontSize: 10.5, fontWeight: "600", marginTop: 2 },
   demoStatusGrid: { flexDirection: "row", gap: 10 },
   demoStatusCell: { flex: 1, borderWidth: 1, borderRadius: 20, paddingVertical: 13, paddingHorizontal: 8, alignItems: "center" },
-  demoStatusNum: { color: "#f8fafc", fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  demoStatusNum: { color: "#f4f7fb", fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
   demoStatusLabel: { fontSize: 11, fontWeight: "700", marginTop: 2, textAlign: "center" },
   demoChip: { paddingHorizontal: 13, paddingVertical: 8 },
   demoAvatar: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },

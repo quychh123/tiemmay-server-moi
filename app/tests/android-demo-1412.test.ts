@@ -91,7 +91,7 @@ describe("phiếu tiếp nhận demo Android 14/12", () => {
   it("danh sách thẻ đầu demo, lọc đủ 7 trạng thái thật", () => {
     const rep = read("app/(tabs)/repairs.tsx");
     expect(rep).toContain("Phiếu tiếp nhận · trạng thái máy khách"); // sub demo trắng
-    expect(rep).toContain('"+ Thêm phiếu"');
+    expect(rep).toContain('accessibilityLabel="Tiếp nhận"');
     expect(rep).toContain("TICKET_STATUS_LIST.map");
   });
 

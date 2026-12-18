@@ -9,11 +9,11 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", () => {
   it("chuẩn demo Android: screen/lens/seg/stagger/count/chart/cart/sheet", () => {
     expect(DEMO_MOTION.screenMs).toBe(260);
-    expect(DEMO_MOTION.screenShiftPx).toBe(14);
+    expect(DEMO_MOTION.screenShiftPx).toBe(26);
     expect(DEMO_MOTION.easeOut).toEqual([0.22, 1, 0.36, 1]);
-    expect(DEMO_MOTION.navLensMs).toBe(320);
-    expect(DEMO_MOTION.easeLens).toEqual([0.22, 1, 0.36, 1]);
-    expect(DEMO_MOTION.segLensMs).toBe(320);
+    expect(DEMO_MOTION.navLensMs).toBe(300);
+    expect(DEMO_MOTION.easeLens).toEqual([0.34, 1.35, 0.4, 1]);
+    expect(DEMO_MOTION.segLensMs).toBe(300);
     expect(DEMO_MOTION.staggerMs).toBe(420);
     expect(DEMO_MOTION.staggerStepMs).toBe(30);
     expect(DEMO_MOTION.countMs).toBe(950);
@@ -22,10 +22,10 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(DEMO_MOTION.chartAreaMs).toBe(500);
     expect(DEMO_MOTION.chartAreaDelayMs).toBe(0);
     expect(DEMO_MOTION.progressMs).toBe(500);
-    expect(DEMO_MOTION.cartMs).toBe(280);
-    expect(DEMO_MOTION.sheetMs).toBe(280);
-    expect(DEMO_MOTION.easeSheet).toEqual([0.22, 1, 0.36, 1]);
-    expect(DEMO_MOTION.navPressScale).toBe(0.93);
+    expect(DEMO_MOTION.cartMs).toBe(300);
+    expect(DEMO_MOTION.sheetMs).toBe(320);
+    expect(DEMO_MOTION.easeSheet).toEqual([0.34, 1.35, 0.4, 1]);
+    expect(DEMO_MOTION.navPressScale).toBe(0.965);
   });
 
   it("Windows Lumelle day du (17/12 anh bao bat ma khong thay): lens/panel/rise/chart/sidebar", () => {
@@ -67,7 +67,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
   it("liquid-glass: seg lens 420, sheet materialize 500 + reduced-motion", () => {
     const s = read("components/liquid-glass.tsx");
     expect(s).toContain("duration: DEMO_MOTION.segLensMs");
-    expect(s).toContain("duration: DEMO_MOTION.sheetMs");
+    expect(s).toContain("duration: phoneDark ? DEMO_MOTION.sheetMs : 280");
     expect(s).not.toContain("outputRange: [0.6, 1]"); // fix ghost trang 16/12
     expect(s).not.toContain("outputRange: [0.98, 1]");
     expect(s).not.toContain("speed: 30");
@@ -143,7 +143,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
   });
 
   it("toast trượt -12px .35s + opacity, reduced-motion tắt", () => {
-    expect(DEMO_MOTION.toastMs).toBe(220);
+    expect(DEMO_MOTION.toastMs).toBe(300);
     expect(DEMO_MOTION.toastShiftPx).toBe(-12);
     const s = read("components/period-bar.tsx");
     expect(s).toContain('testID="toast-banner"');

@@ -69,13 +69,13 @@ export function GlobalSearchTasks({ compact = false, hideSearchButton = false }:
           onPress={() => setMode("search")} style={{ width: 0, height: 0, opacity: 0, position: "absolute" }} />
       ) : (
       <Pressable testID="global-search-open" accessibilityRole="button" accessibilityLabel="Tìm kiếm toàn cục"
-        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(18,25,41,0.55)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.09)" : colors.border }]}>
-        <AndroidNavIcon name="search" size={compact ? 19 : 16} color={compact ? "#f8fafc" : colors.foreground} />
+        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.10)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.17)" : colors.border }]}>
+        <AndroidNavIcon name="search" size={compact ? 19 : 16} color={compact ? "#f4f7fb" : colors.foreground} />
       </Pressable>
       )}
       <Pressable testID="tasks-open" accessibilityRole="button" accessibilityLabel="Việc cần làm"
-        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(18,25,41,0.55)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.09)" : colors.border }]}>
-        <AndroidNavIcon name="bell" size={compact ? 19 : 16} color={compact ? "#f8fafc" : colors.foreground} />
+        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.10)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.17)" : colors.border }]}>
+        <AndroidNavIcon name="bell" size={compact ? 19 : 16} color={compact ? "#f4f7fb" : colors.foreground} />
         {tasks.length > 0 ? <View testID="tasks-badge-dot" accessibilityLabel={`${tasks.length} việc cần làm`} style={styles.badgeDot} /> : null}
       </Pressable>
       <Modal statusBarTranslucent navigationBarTranslucent visible={mode !== null} transparent animationType="none" onRequestClose={() => setMode(null)}>
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
   iconBtn: { width: 34, height: 34, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   // Demo Android 5.0 .iconbtn: kính 40 bo14 (màn 360 header vẫn vừa nhờ
   // brand flex co; nút giữ 40 đúng demo ở 412/393/360).
-  iconBtnPhone: { width: 40, height: 40, borderRadius: 14 },
+  iconBtnPhone: { width: 42, height: 42, borderRadius: 999 },
   badgeDot: { position: "absolute", top: -2, right: -2, width: 10, height: 10, borderRadius: 999, backgroundColor: "#FB7185", borderWidth: 2, borderColor: "#FFFFFF" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end", padding: 14 },
   sheet: { borderWidth: 1, borderRadius: 22, padding: 16, gap: 10, maxHeight: "82%", width: "100%", maxWidth: 560, alignSelf: "center" },

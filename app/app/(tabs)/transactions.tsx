@@ -23,15 +23,15 @@ import {
 // Demo Android 5.0 (15/12, anh chốt): tông kính tối + vàng cho điện thoại/
 // màn hẹp; Windows màn rộng giữ Sáng Coban qua useColors() như cũ.
 const DEMO = {
-  gold: "#f8fafc",
+  gold: "#ffffff",
   gold2: "#38bdf8",
-  text: "#f8fafc",
-  muted: "#94a3b8",
-  card: "rgba(18,25,41,0.72)",
-  line: "rgba(255,255,255,0.09)",
+  text: "#f4f7fb",
+  muted: "#9fb0c3",
+  card: "rgba(255,255,255,0.10)",
+  line: "rgba(255,255,255,0.17)",
   dark: "#FFFFFF",
   green: "#34d399",
-  red: "#f87171",
+  red: "#fb7185",
 };
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
@@ -40,7 +40,7 @@ const DEMO = {
 const AVATAR_TONES = {
   green: { bg: "rgba(52,211,153,0.16)", fg: "#34d399" },
   gold: { bg: "rgba(56,189,248,0.18)", fg: "#38bdf8" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#f87171" },
+  red: { bg: "rgba(251,113,133,0.16)", fg: "#fb7185" },
   violet: { bg: "rgba(167,139,250,0.18)", fg: "#a78bfa" },
   orange: { bg: "rgba(251,146,60,0.17)", fg: "#fbbf24" },
 } as const;
@@ -218,10 +218,14 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
         <GlassSegmented
           testID="transactions-segmented"
           value="orders"
-          onChange={(key) => { if (key === "cashbook") router.navigate("/(tabs)/cashbook"); }}
+          onChange={(key) => {
+            if (key === "cashbook") router.navigate("/(tabs)/cashbook");
+            if (key === "debt") router.navigate("/(tabs)/customers");
+          }}
           options={[
             { key: "orders", label: "Đơn hàng", testID: "transactions-seg-orders" },
             ...(showCashbook ? [{ key: "cashbook", label: "Sổ quỹ", testID: "transactions-seg-cashbook" }] : []),
+            { key: "debt", label: "Khách nợ", testID: "transactions-seg-debt" },
           ]}
         />
         </StaggerRise>
@@ -256,7 +260,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                       : { backgroundColor: colors.surface, borderColor: DEMO.line },
                   ]}
                 >
-                  <Text style={{ color: active ? "#0b0f19" : DEMO.muted, fontSize: 12, fontWeight: "700" }}>
+                  <Text style={{ color: active ? "#0b1220" : DEMO.muted, fontSize: 12, fontWeight: "700" }}>
                     {chip.label}
                   </Text>
                 </Pressable>
@@ -333,7 +337,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                       onPress={() => router.navigate("/(tabs)/orders")}
                       style={[styles.collectBtn, { backgroundColor: DEMO.gold, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 }]}
                     >
-                      <Text style={[styles.collectBtnText, { color: "#0b0f19" }]}>+ Thu</Text>
+                      <Text style={[styles.collectBtnText, { color: "#0b1220" }]}>+ Thu</Text>
                     </Pressable>
                   ) : (
                     <Text style={{ color: DEMO.muted, fontSize: 12 }}>Hoàn tất</Text>
@@ -525,7 +529,7 @@ export default function TransactionsScreen() {
         ) : (
           <StaggerRise active={staggerActive} index={0} testID="stagger-transactions-0">
             <Text style={styles.demoH1}>Giao dịch</Text>
-            <Text style={styles.demoSub}>Đơn hàng và sổ quỹ của tiệm</Text>
+            <Text style={styles.demoSub}>Đơn hàng · Sổ quỹ · Khách nợ</Text>
           </StaggerRise>
         )}
 
@@ -621,15 +625,15 @@ const styles = StyleSheet.create({
   collectBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   // Demo Android 5.0 điện thoại (15/12).
   demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#38bdf8", fontWeight: "800", textTransform: "uppercase" },
-  demoH1: { color: "#f8fafc", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
-  demoSub: { color: "#94a3b8", fontSize: 13, marginTop: 3 },
+  demoH1: { color: "#f4f7fb", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
+  demoSub: { color: "#9fb0c3", fontSize: 13, marginTop: 3 },
   demoSummaryRow: { flexDirection: "row", gap: 11 },
   demoSummaryCard: { flex: 1, borderWidth: 1, borderRadius: 21, padding: 15 },
   demoSummaryLabel: { fontSize: 13, fontWeight: "700" },
   demoSummaryVal: { fontSize: 20, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
   demoSummarySub: { fontSize: 13, marginTop: 2 },
   demoBalanceCard: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 10 },
-  demoBalanceVal: { color: "#f8fafc", fontSize: 32, fontWeight: "900", letterSpacing: -1, fontVariant: ["tabular-nums"] },
+  demoBalanceVal: { color: "#f4f7fb", fontSize: 32, fontWeight: "900", letterSpacing: -1, fontVariant: ["tabular-nums"] },
   demoPill: { fontSize: 11, fontWeight: "800", paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, borderWidth: 1, overflow: "hidden" },
   demoGroupTitle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4, paddingHorizontal: 2 },
   demoAvatar: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },

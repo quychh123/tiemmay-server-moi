@@ -1,6 +1,6 @@
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
-import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { GlassPressable as Pressable, GlassSegmented } from "@/components/liquid-glass";
 import {
   Modal,
   ScrollView,
@@ -119,15 +119,15 @@ export function cashbookPeriodLabel(period: PeriodFilter): string {
 // Demo Android 5.0 (15/12, anh chốt): màn phụ của Giao dịch đổi áo cùng
 // tông kính tối + vàng trên điện thoại/màn hẹp; Windows giữ Sáng Coban.
 const DEMO = {
-  gold: "#f8fafc",
+  gold: "#ffffff",
   gold2: "#38bdf8",
-  text: "#f8fafc",
-  muted: "#94a3b8",
-  card: "rgba(18,25,41,0.72)",
-  line: "rgba(255,255,255,0.09)",
+  text: "#f4f7fb",
+  muted: "#9fb0c3",
+  card: "rgba(255,255,255,0.10)",
+  line: "rgba(255,255,255,0.17)",
   dark: "#FFFFFF",
   green: "#34d399",
-  red: "#f87171",
+  red: "#fb7185",
 };
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
@@ -135,11 +135,12 @@ const DEMO = {
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const AVATAR_TONES = {
   green: { bg: "rgba(52,211,153,0.16)", fg: "#34d399" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#f87171" },
+  red: { bg: "rgba(251,113,133,0.16)", fg: "#fb7185" },
   orange: { bg: "rgba(251,146,60,0.17)", fg: "#fbbf24" },
 } as const;
 
 export default function CashbookScreen() {
+  const router = useRouter();
   const baseColors = useColors();
   const bottomInset = useBottomInset();
   const { width } = useWindowDimensions();
@@ -305,11 +306,27 @@ export default function CashbookScreen() {
                 : { backgroundColor: isWide ? colors.accent2 : colors.primary },
             ]}
           >
-            <IconSymbol name="plus" size={16} color={isPhone ? "#0b0f19" : isWide ? colors.onAccent : "#FFFFFF"} />
-            <Text numberOfLines={1} style={[styles.primaryBtnText, { color: isPhone ? "#0b0f19" : DEMO.dark }]}>Ghi thu / chi</Text>
+            <IconSymbol name="plus" size={16} color={isPhone ? "#0b1220" : isWide ? colors.onAccent : "#FFFFFF"} />
+            <Text numberOfLines={1} style={[styles.primaryBtnText, { color: isPhone ? "#0b1220" : DEMO.dark }]}>Ghi thu / chi</Text>
           </Pressable>
           ) : null}
         </View>
+
+        {isPhone ? (
+          <GlassSegmented
+            testID="cashbook-segmented"
+            value="cashbook"
+            onChange={(key) => {
+              if (key === "orders") router.navigate("/(tabs)/transactions");
+              if (key === "debt") router.navigate("/(tabs)/customers");
+            }}
+            options={[
+              { key: "orders", label: "Đơn hàng", testID: "cashbook-seg-orders" },
+              { key: "cashbook", label: "Sổ quỹ", testID: "cashbook-seg-cashbook" },
+              { key: "debt", label: "Khách nợ", testID: "cashbook-seg-debt" },
+            ]}
+          />
+        ) : null}
 
         {/* Chuyển đổi 2 chế độ tháng: Tháng thu thật vs Tháng đơn gốc */}
         <View
@@ -330,7 +347,7 @@ export default function CashbookScreen() {
                 backgroundColor:
                   cashbookMode === "collect"
                     ? isPhone
-                      ? "#f8fafc"
+                      ? "#ffffff"
                       : "#FFF1F2"
                     : "transparent",
               },
@@ -343,7 +360,7 @@ export default function CashbookScreen() {
                   color:
                     cashbookMode === "collect"
                       ? isPhone
-                        ? "#0b0f19"
+                        ? "#0b1220"
                         : "#35101F"
                       : isPhone
                         ? DEMO.muted
@@ -363,7 +380,7 @@ export default function CashbookScreen() {
                 backgroundColor:
                   cashbookMode === "order"
                     ? isPhone
-                      ? "#f8fafc"
+                      ? "#ffffff"
                       : "#FFF1F2"
                     : "transparent",
               },
@@ -376,7 +393,7 @@ export default function CashbookScreen() {
                   color:
                     cashbookMode === "order"
                       ? isPhone
-                        ? "#0b0f19"
+                        ? "#0b1220"
                         : "#35101F"
                       : isPhone
                         ? DEMO.muted
@@ -595,7 +612,7 @@ export default function CashbookScreen() {
                         style={{
                           color: isPhone
                             ? active
-                              ? "#0b0f19"
+                              ? "#0b1220"
                               : DEMO.muted
                             : active
                               ? isWide ? "#FFFFFF" : colors.primary
@@ -826,7 +843,7 @@ export default function CashbookScreen() {
                 onPress={handleAddCash}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
-                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Lưu sổ quỹ</Text>
+                <Text style={{ color: isPhone ? "#0b1220" : "#FFFFFF", fontWeight: "700" }}>Lưu sổ quỹ</Text>
               </Pressable>
             </View>
           </View>
@@ -912,7 +929,7 @@ export default function CashbookScreen() {
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
-                <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Sao chép mã đầy đủ</Text>
+                <Text style={{ color: isPhone ? "#0b1220" : "#FFFFFF", fontWeight: "700" }}>Sao chép mã đầy đủ</Text>
               </Pressable>
               <Pressable onPress={() => setTxDetail(null)} style={[styles.mBtn, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
@@ -939,7 +956,7 @@ export default function CashbookScreen() {
               styles.modalCard,
               styles.reconcileCard,
               {
-                backgroundColor: isPhone ? "rgba(16,23,38,0.97)" : colors.modalSurface,
+                backgroundColor: isPhone ? "rgba(13,20,33,0.97)" : colors.modalSurface,
                 borderColor: isPhone ? DEMO.line : colors.border,
               },
             ]}
@@ -954,7 +971,7 @@ export default function CashbookScreen() {
                   const red = isPhone ? DEMO.red : colors.error;
                   const orange = isPhone ? AVATAR_TONES.orange.fg : colors.warning;
                   const badgeBg = isPhone ? DEMO.gold : colors.primary;
-                  const badgeFg = isPhone ? "#0b0f19" : "#FFFFFF";
+                  const badgeFg = isPhone ? "#0b1220" : "#FFFFFF";
                   const rowBg = isPhone ? "rgba(255,255,255,0.05)" : colors.background;
                   const signed = (v: number) =>
                     v > 0 ? `+${formatVnd(v)}` : v < 0 ? `−${formatVnd(-v)}` : formatVnd(0);
@@ -1144,6 +1161,6 @@ const styles = StyleSheet.create({
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   // Demo Android 5.0 điện thoại (15/12).
   demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#38bdf8", fontWeight: "800", textTransform: "uppercase" },
-  demoH1: { color: "#f8fafc", fontSize: 23, lineHeight: 27, letterSpacing: -0.6, fontWeight: "800", marginTop: 5 },
+  demoH1: { color: "#f4f7fb", fontSize: 23, lineHeight: 27, letterSpacing: -0.6, fontWeight: "800", marginTop: 5 },
   demoAvatar: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },
 });

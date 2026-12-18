@@ -17,7 +17,7 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
     expect(DASH).toContain('testID="liquid-hero"');
     expect(DASH).toContain("DOANH THU THỰC HIỆN");
     expect(DASH).toContain("dash.realizedRevenue");
-    expect(DASH).toContain("borderRadius: 18");
+    expect(DASH).toContain("borderRadius: 20");
     expect(DASH).toContain("padding: 16");
     expect(DASH).toContain("fontSize: 30");
     expect(DASH).toContain("CountUp");
@@ -28,7 +28,7 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
   });
 
   it("KPI 2x2 demo trắng; lãi gate showCost", () => {
-    expect(DASH).toContain("borderRadius: 18");
+    expect(DASH).toContain("borderRadius: 20");
     expect(DASH).toContain("fontSize: 19");
     for (const label of ["DOANH THU THỰC HIỆN", "CÒN NỢ · TOÀN THỜI GIAN", "PHIẾU ĐANG SỬA", "ĐƠN HÔM NAY"]) {
       expect(DASH).toContain(label);

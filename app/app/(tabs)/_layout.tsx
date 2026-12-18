@@ -1,6 +1,6 @@
 import { Tabs, usePathname } from "expo-router";
 import React, { useEffect, useRef } from "react";
-import { Animated, Easing, Platform, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, Platform, Text, useWindowDimensions, View } from "react-native";
 import { ScrollEdgeFade } from "@/components/liquid-glass";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HapticTab } from "@/components/haptic-tab";
@@ -14,6 +14,7 @@ import { useIsPhoneFrame } from "@/components/phone-frame";
 import { FLOATING_NAV_BOTTOM_GAP, FLOATING_NAV_HEIGHT, floatingNavTopOffset } from "@/lib/floating-nav";
 import { DEMO_MOTION, tabDirection } from "@/lib/motion";
 import { useThemeContextOptional } from "@/lib/theme-context";
+import { useStore } from "@/lib/store-provider";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -82,7 +83,7 @@ export default function TabLayout() {
   // Giu nguyen hinh Android sau khi dua vao (tabs).
   const panelNoChrome =
     pathname.includes("backup") || pathname.includes("accounts") || pathname.includes("settings");
-  const panelRoute = panelNoChrome || pathname.includes("customers") || pathname.includes("system");
+  const panelRoute = panelNoChrome || (pathname.includes("customers") && width >= 700) || pathname.includes("system");
   const hideAdminTab = roleLoaded && !isAdmin;
   const windowsAdmin = Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin;
   // SALES màn rộng (checker 15/12): bar đáy full-width + khối vàng active
@@ -126,7 +127,7 @@ export default function TabLayout() {
           paddingBottom: 7,
           paddingHorizontal: 7,
           height: FLOATING_NAV_HEIGHT,
-          borderRadius: 27,
+          borderRadius: 28,
           // Demo lens dac indigo nam GIUA nen pill va icon/chu: nen pill
           // ve rieng duoi lens, tab bar trong suot tren cung de icon trang
           // active hien tren lens (lens trong mo vang cu khong can lop).
@@ -146,11 +147,18 @@ export default function TabLayout() {
       : baseTabBarStyle;
 
   const navKeys = hideAdminTab ? ["sales", "repairs", "transactions"] : ["index", "sales", "repairs", "transactions", "inventory"];
-  const navKey = pathname.includes("sales") ? "sales" : pathname.includes("repairs") ? "repairs" : pathname.includes("transactions") || pathname.includes("orders") || pathname.includes("cashbook") ? "transactions" : pathname.includes("inventory") ? "inventory" : "index";
+  const navKey = pathname.includes("sales") ? "sales" : pathname.includes("repairs") ? "repairs" : pathname.includes("transactions") || pathname.includes("orders") || pathname.includes("cashbook") || pathname.includes("customers") ? "transactions" : pathname.includes("inventory") ? "inventory" : "index";
   const navIndex = Math.max(0, navKeys.indexOf(navKey));
   const navLensWidth = Math.max(0, (width - navSide * 2 - 14) / navKeys.length);
   const navLensX = useRef(new Animated.Value(0)).current;
   const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
+  // Badge phieu nav demo (vong 2): so phieu can xu ly that (nhan may/
+  // kiem tra/dang sua/cho linh kien/xong cho lay), an khi 0. Da tra/
+  // huy khong dem. SALES cung thay (tab Sua chua cua SALES).
+  const { dataset } = useStore();
+  const repairBadgeCount = (dataset?.tickets ?? []).filter((t) =>
+    ["nhan_may", "dang_kiem_tra", "dang_sua", "cho_linh_kien", "sua_xong"].includes(t.status),
+  ).length;
   useEffect(() => {
     if (reducedMotion) { navLensX.setValue(navIndex * navLensWidth); return; }
     // Demo navlens: transform .5s cubic-bezier(.22,1.25,.36,1).
@@ -216,13 +224,13 @@ export default function TabLayout() {
               bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP,
               height: FLOATING_NAV_HEIGHT,
               maxHeight: FLOATING_NAV_HEIGHT,
-              borderRadius: 999,
-              // Demo nav: kinh rgba(255,255,255,.78) bo26 vien trang
-              // .90. Elevation 0: nen mo + elevation = khoi trang
-              // chu nhat trong pill (anh 1812); bong slate chi web.
-              backgroundColor: "rgba(11,15,25,0.85)",
+              borderRadius: 28,
+              // Kinh trong suot 18/12: nav kinh trang .08 vien .24
+              // bo28, aurora xuyen qua. Elevation 0: nen mo +
+              // elevation = khoi trang chu nhat trong pill (anh 1812).
+              backgroundColor: "rgba(255,255,255,0.08)",
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.09)",
+              borderColor: "rgba(255,255,255,0.24)",
               shadowColor: "#000000",
               shadowOffset: { width: 0, height: 14 },
               shadowOpacity: 0.45,
@@ -241,13 +249,13 @@ export default function TabLayout() {
               height: 58,
               maxHeight: 58,
               overflow: "hidden",
-              borderRadius: 999,
-              // Lens indigo NHAT 17/12: lens dac + icon trang mat tren
-              // may that khi lens khong hien. Nay icon+nhan active
-              // toi #0b0f19 tren lens trang demo, lens lo van doc ro.
-              backgroundColor: "#f8fafc",
+              borderRadius: 22,
+              // Glass Lens 18/12: lens vang chanh alpha .30 vien
+              // #eef6a0 .65 bo22 truot transform spring .3s, chu
+              // active #f2f8b8 (Name Pill). Elevation 0 nen mo.
+              backgroundColor: "rgba(217,230,74,0.30)",
               borderWidth: 1,
-              borderColor: "#f8fafc",
+              borderColor: "rgba(238,246,160,0.65)",
               elevation: 0,
               shadowColor: "#000000",
               shadowOffset: { width: 0, height: 4 },
@@ -288,11 +296,11 @@ export default function TabLayout() {
         // Web giu mac dinh cu (Windows khong doi hanh vi).
         detachInactiveScreens={Platform.OS === "web"}
         screenOptions={{
-        tabBarActiveTintColor: liquid ? "#0b0f19" : windowsSales ? "#FACC15" : colors.primary,
+        tabBarActiveTintColor: liquid ? "#f2f8b8" : windowsSales ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
         tabBarActiveBackgroundColor: liquid || windowsSales ? "transparent" : colors.selectedBg,
-        tabBarItemStyle: { borderRadius: liquid ? 21 : windowsSales ? 999 : 12, marginHorizontal: liquid || windowsSales ? 0 : 2 },
-        tabBarInactiveTintColor: liquid ? "#94a3b8" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
+        tabBarItemStyle: { borderRadius: liquid ? 22 : windowsSales ? 999 : 12, marginHorizontal: liquid || windowsSales ? 0 : 2 },
+        tabBarInactiveTintColor: liquid ? "#aebdd0" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
         headerShown: false,
         // lazy: false — nạp sẵn cả 5 tab ngay khi vào app. Mặc định lazy
         // (chỉ mount tab khi bấm lần đầu) khiến lần bấm đầu phải tải chunk
@@ -312,6 +320,14 @@ export default function TabLayout() {
         // [inert] an, nen khong chong hinh/ghost.
         sceneStyle: { backgroundColor: "transparent" },
         tabBarButton: HapticTab,
+        // Name Pill demo: nhan active weight 850, inactive 700 (chi phone).
+        tabBarLabel: liquid
+          ? ({ focused, color, children }: any) => (
+              <Text style={{ fontSize: 10, lineHeight: 12, marginTop: 1, color, fontWeight: focused ? "850" : "700" } as any}>
+                {children}
+              </Text>
+            )
+          : undefined,
         tabBarLabelStyle: {
           fontSize: liquid ? 10 : windowsSales ? 10.5 : 11,
           // lineHeight tường minh: thiếu nó nhãn nav pill bị cắt dọc
@@ -344,6 +360,17 @@ export default function TabLayout() {
         name="repairs"
         options={{
           title: "Sửa chữa",
+          tabBarBadge: liquid && repairBadgeCount > 0 ? repairBadgeCount : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: "#fb7185",
+            color: "#ffffff",
+            fontSize: 10,
+            fontWeight: "850",
+            minWidth: 16,
+            height: 16,
+            lineHeight: 16,
+            borderRadius: 999,
+          } as any,
           tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="repair" color={color as string} /> : <IconSymbol size={21} name="wrench.and.screwdriver.fill" color={color} />,
         }}
       />

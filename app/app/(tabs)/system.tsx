@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
-import React, { useEffect, useState } from "react";
-import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { ChangePinCard } from "@/components/change-pin-card";
 import { useAuthSession } from "@/components/internal-auth-gate";
@@ -26,6 +26,71 @@ import { useIsPhoneFrame } from "@/components/phone-frame";
  * và từng màn, chồng áo demo. SALES vào được phần phiên + cập nhật +
  * sao lưu của mình, không thấy mục ADMIN.
  */
+/** Switch demo .switch 52x31 thumb 23 truot .26s spring, on xanh la;
+ *  Giam chuyen dong thi thumb dung yen (demo html.reduced). */
+function GlassSwitch({
+  on,
+  onToggle,
+  testID,
+  label,
+  reducedMotion,
+}: {
+  on: boolean;
+  onToggle: () => void;
+  testID: string;
+  label: string;
+  reducedMotion: boolean;
+}) {
+  const x = useRef(new Animated.Value(on ? 21 : 0)).current;
+  useEffect(() => {
+    if (reducedMotion) { x.setValue(on ? 21 : 0); return; }
+    const a = Animated.timing(x, {
+      toValue: on ? 21 : 0,
+      duration: 260,
+      easing: Easing.bezier(0.34, 1.35, 0.4, 1),
+      useNativeDriver: true,
+    });
+    a.start();
+    return () => a.stop();
+  }, [on, reducedMotion, x]);
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: on }}
+      aria-checked={on}
+      onPress={onToggle}
+      style={{
+        width: 52,
+        height: 31,
+        borderRadius: 999,
+        flexShrink: 0,
+        backgroundColor: on ? "rgba(52,211,153,0.65)" : "rgba(255,255,255,0.14)",
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.10)",
+        justifyContent: "center",
+      }}
+    >
+      <Animated.View
+        style={{
+          width: 23,
+          height: 23,
+          borderRadius: 999,
+          marginLeft: 3,
+          backgroundColor: "#ffffff",
+          shadowColor: "#000000",
+          shadowOpacity: 0.4,
+          shadowRadius: 5,
+          shadowOffset: { width: 0, height: 4 },
+          elevation: 0,
+          transform: [{ translateX: x }],
+        }}
+      />
+    </Pressable>
+  );
+}
+
 export default function SystemScreen() {
   const colors = useColors();
   const { glassDensity, setGlassDensity, reducedMotion, setReducedMotion, winTheme, setWinTheme, accent, setAccent } = useThemeContext();
@@ -86,51 +151,51 @@ export default function SystemScreen() {
         <View style={styles.headerRow}>
               <Pressable
                 onPress={() => router.back()}
-                style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.09)" : colors.border, backgroundColor: isPhone ? "rgba(18,25,41,0.72)" : colors.surface, ...(isPhone ? { borderRadius: 14 } : { width: 44, height: 44, borderRadius: 14 }) }]}>
+                style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.17)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.10)" : colors.surface, ...(isPhone ? { borderRadius: 14 } : { width: 44, height: 44, borderRadius: 14 }) }]}>
                 <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
               </Pressable>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.pageTitle, { color: colors.foreground, ...(isPhone ? { fontSize: 22, letterSpacing: -0.5 } : { fontSize: 34, letterSpacing: -0.8, lineHeight: 40 }) }]}>Hệ thống</Text>
-                <Text style={{ color: isPhone ? "#94a3b8" : colors.muted, fontSize: isPhone ? 12 : 13.5, marginTop: isPhone ? 2 : 4 }}>
+                <Text style={{ color: isPhone ? "#9fb0c3" : colors.muted, fontSize: isPhone ? 12 : 13.5, marginTop: isPhone ? 2 : 4 }}>
                   Sao lưu, tài khoản và đối chiếu số liệu
                 </Text>
               </View>
             </View>
             ) : null}
 
-            <View style={[styles.card, !isPhone && styles.cardWide, { backgroundColor: isPhone ? "rgba(18,25,41,0.72)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.09)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 16 } : null), flexDirection: "column", alignItems: "stretch" }]}>
+            <View style={[styles.card, !isPhone && styles.cardWide, { backgroundColor: isPhone ? "rgba(255,255,255,0.10)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.17)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 16 } : null), flexDirection: "column", alignItems: "stretch" }]}>
               <Text style={[styles.cardTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.2 } : null) }]}>
                 {session.user ? `${session.user.displayName} · ${session.user.role}` : "Tài khoản"}
               </Text>
-              <Text style={[styles.cardSub, { color: isPhone ? "#94a3b8" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>
+              <Text style={[styles.cardSub, { color: isPhone ? "#9fb0c3" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>
                 {session.user ? session.user.username : ""}
               </Text>
               <View style={styles.sessionRow}>
                 <Pressable
                   testID="system-switch-account"
                   onPress={session.switchAccount}
-                  style={[styles.sessionBtn, { backgroundColor: isPhone ? "#f8fafc" : colors.accent2, borderColor: isPhone ? "#38bdf8" : colors.accent2, ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}>
-                  <Text style={[styles.sessionBtnText, { color: isPhone ? "#0b0f19" : colors.onAccent }]}>Đổi tài khoản</Text>
+                  style={[styles.sessionBtn, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, borderColor: isPhone ? "#38bdf8" : colors.accent2, ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}>
+                  <Text style={[styles.sessionBtnText, { color: isPhone ? "#0b1220" : colors.onAccent }]}>Đổi tài khoản</Text>
                 </Pressable>
                 <Pressable
                   testID="system-logout"
                   onPress={session.logout}
-                  style={[styles.sessionBtn, { backgroundColor: isPhone ? "rgba(18,25,41,0.72)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.09)" : colors.border, ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}
+                  style={[styles.sessionBtn, { backgroundColor: isPhone ? "rgba(255,255,255,0.10)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.17)" : colors.border, ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}
                 >
                   <Text style={[styles.sessionBtnText, { color: colors.error }]}>Đăng xuất</Text>
                 </Pressable>
               </View>
             </View>
 
-            <View style={[styles.card, !isPhone && styles.cardWide, { backgroundColor: isPhone ? "rgba(18,25,41,0.72)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.09)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 16 } : null), flexDirection: "column", alignItems: "stretch" }]}>
+            <View style={[styles.card, !isPhone && styles.cardWide, { backgroundColor: isPhone ? "rgba(255,255,255,0.10)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.17)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 16 } : null), flexDirection: "column", alignItems: "stretch" }]}>
               <View style={{ minWidth: 0 }}>
                 <Text style={[styles.cardTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.2 } : null) }]}>{isPhone ? "Phiên bản ứng dụng" : "Cập nhật"}</Text>
-                <Text style={[styles.cardSub, { color: isPhone ? "#94a3b8" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>
+                <Text style={[styles.cardSub, { color: isPhone ? "#9fb0c3" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>
                   Bản đang chạy {APP_CODE_VERSION} · Nhận bản mới nhất từ máy chủ
                 </Text>
               </View>
               <RefreshLatestButton
-                color={isPhone ? "#0b0f19" : colors.onAccent}
+                color={isPhone ? "#0b1220" : colors.onAccent}
                 borderColor={isPhone ? "#38bdf8" : colors.accent2}
                 backgroundColor={isPhone ? "#38bdf8" : colors.accent2}
                 syncing={syncing}
@@ -213,43 +278,43 @@ export default function SystemScreen() {
             ) : null}
 
             {roleLoaded && isAdmin ? (
-              <View style={[styles.card, !isPhone && styles.cardWide, { backgroundColor: isPhone ? "rgba(18,25,41,0.72)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.09)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 16 } : null) }]}>
+              <View style={[styles.card, !isPhone && styles.cardWide, { backgroundColor: isPhone ? "rgba(255,255,255,0.10)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.17)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 16 } : null) }]}>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={[styles.cardTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.2 } : null) }]}>Chế độ quầy</Text>
-                  <Text style={[styles.cardSub, { color: isPhone ? "#94a3b8" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>Ẩn vốn/lãi khi nhân viên xem máy</Text>
+                  <Text style={[styles.cardSub, { color: isPhone ? "#9fb0c3" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>Ẩn vốn/lãi khi nhân viên xem máy</Text>
                 </View>
                 <CounterModeToggle />
               </View>
             ) : null}
 
             {isPhone ? (
-              <View style={[styles.card, !isPhone && styles.cardWide, { backgroundColor: isPhone ? "rgba(18,25,41,0.72)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.09)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 16 } : null), flexDirection: "column", alignItems: "stretch" }]}>
-                <Text style={[styles.cardTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.2 } : null) }]}>Độ trong Liquid Glass</Text>
-                <Text style={[styles.cardSub, { color: isPhone ? "#94a3b8" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>Kính trong như bản 2359 hoặc Kính đặc dễ đọc chữ hơn</Text>
-                <GlassSegmented
-                  testID="glass-density-segmented"
-                  value={glassDensity}
-                  onChange={(key) => setGlassDensity(key as "clear" | "regular")}
-                  options={[
-                    { key: "clear", label: "Kính trong", testID: "glass-density-clear" },
-                    { key: "regular", label: "Kính đặc", testID: "glass-density-regular" },
-                  ]}
+              <View testID="glass-density-segmented" style={[styles.card, { backgroundColor: "rgba(255,255,255,0.10)", borderColor: "rgba(255,255,255,0.17)", borderRadius: 21, padding: 16 }]}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[styles.cardTitle, { color: colors.foreground }]}>Kính đặc</Text>
+                  <Text style={[styles.cardSub, { color: "#9fb0c3" }]}>Tắt kính trong, nền đặc dễ đọc</Text>
+                </View>
+                <GlassSwitch
+                  testID="glass-density-regular"
+                  label="Kính đặc"
+                  on={glassDensity === "regular"}
+                  reducedMotion={reducedMotion}
+                  onToggle={() => setGlassDensity(glassDensity === "regular" ? "clear" : "regular")}
                 />
               </View>
             ) : null}
 
             {isPhone ? (
-            <View style={[styles.card, !isPhone && styles.cardWide, { backgroundColor: isPhone ? "rgba(18,25,41,0.72)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.09)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 16 } : null), flexDirection: "column", alignItems: "stretch" }]}>
-              <Text style={[styles.cardTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.2 } : null) }]}>Giảm chuyển động</Text>
-              <Text style={[styles.cardSub, { color: isPhone ? "#94a3b8" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>Hạn chế trượt/nảy khi chuyển tab</Text>
-              <GlassSegmented
-                testID="reduced-motion-segmented"
-                value={reducedMotion ? "on" : "off"}
-                onChange={(key) => setReducedMotion(key === "on")}
-                options={[
-                  { key: "off", label: "Đầy đủ", testID: "reduced-motion-off" },
-                  { key: "on", label: "Giảm", testID: "reduced-motion-on" },
-                ]}
+            <View testID="reduced-motion-segmented" style={[styles.card, { backgroundColor: "rgba(255,255,255,0.10)", borderColor: "rgba(255,255,255,0.17)", borderRadius: 21, padding: 16 }]}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.cardTitle, { color: colors.foreground }]}>Giảm chuyển động</Text>
+                <Text style={[styles.cardSub, { color: "#9fb0c3" }]}>Lens/panel đứng yên</Text>
+              </View>
+              <GlassSwitch
+                testID="reduced-motion-on"
+                label="Giảm chuyển động"
+                on={reducedMotion}
+                reducedMotion={reducedMotion}
+                onToggle={() => setReducedMotion(!reducedMotion)}
               />
             </View>
             ) : null}
@@ -264,7 +329,7 @@ export default function SystemScreen() {
                 style={({ pressed }) => [
                   styles.card,
                   !isPhone && styles.cardWide,
-                  { backgroundColor: isPhone ? "rgba(18,25,41,0.72)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.09)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 16 } : null), opacity: pressed ? 0.78 : 1 },
+                  { backgroundColor: isPhone ? "rgba(255,255,255,0.10)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.17)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 16 } : null), opacity: pressed ? 0.78 : 1 },
                 ]}
               >
                 <View style={[styles.iconBox, { backgroundColor: isPhone ? "rgba(56,189,248,0.18)" : "rgba(250,204,21,0.14)", borderWidth: isPhone ? 0 : 1, borderColor: isPhone ? "rgba(56,189,248,0.35)" : "rgba(250,204,21,0.4)", ...(isPhone ? { width: 44, height: 44, borderRadius: 15 } : null) }]}>
@@ -272,7 +337,7 @@ export default function SystemScreen() {
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={[styles.cardTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.2 } : null) }]}>{item.title}</Text>
-                  <Text style={[styles.cardSub, { color: isPhone ? "#94a3b8" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>{item.sub}</Text>
+                  <Text style={[styles.cardSub, { color: isPhone ? "#9fb0c3" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>{item.sub}</Text>
                 </View>
                 <IconSymbol name="chevron.right" size={18} color={colors.muted} />
               </Pressable>
