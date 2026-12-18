@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 import { getApiBaseUrl } from "@/constants/oauth";
-import { fetchWithApiFallback } from "@/lib/server-select";
+import { bootTimeoutForUrl, fetchWithApiFallback } from "@/lib/server-select";
 import * as Auth from "./auth";
 
 type ApiResponse<T> = {
@@ -36,11 +36,12 @@ export async function apiCall<T>(endpoint: string, options: RequestInit = {}): P
   const url = baseUrl ? `${cleanBaseUrl}${cleanEndpoint}` : endpoint;
   try {
     console.log("[API] Making request...");
-    const response = await fetchWithApiFallback(url, {
-      ...options,
-      headers,
-      credentials: "include",
-    });
+    const response = await fetchWithApiFallback(
+      url,
+      { ...options, headers, credentials: "include" },
+      fetch,
+      { timeoutMs: bootTimeoutForUrl(url, options.method) },
+    );
 
     console.log("[API] Response received");
     if (!response.ok) {

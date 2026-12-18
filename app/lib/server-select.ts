@@ -49,18 +49,91 @@ export function fallbackApiUrl(url: string): string | null {
  * chặn preflight) thì thử lại đúng 1 lần ở máy chủ cũ, cùng init.
  * HTTP lỗi (4xx/5xx) là server đã trả lời -> trả nguyên, KHÔNG gửi lại
  * (tránh mutation chạy 2 lần). Cùng DB thật nên token phiên dùng chung.
+ *
+ * Mở app nhanh (18/12): opts.timeoutMs CHỈ áp cho request đọc (GET/HEAD)
+ * lúc mở app — Render free ngủ thì request đầu treo tới lúc server dậy
+ * (30-60s) và fallback không bao giờ kích hoạt vì fetch chưa throw.
+ * Quá timeout thì abort -> coi như lỗi mạng -> fallback api cũ 1 lần
+ * (cũng cùng timeout). Mutation (POST...) KHÔNG BAO GIỜ timeout/abort ở
+ * đây: abort giữa chừng rồi gửi lại máy chủ cũ có thể chạy mutation 2
+ * lần — giữ nguyên luật 2144. Caller tự abort (signal của caller) thì
+ * không fallback.
  */
 export async function fetchWithApiFallback(
   url: string,
   init?: RequestInit,
   fetchImpl: typeof fetch = fetch,
+  opts?: { timeoutMs?: number },
 ): Promise<Response> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  const timeoutMs = opts?.timeoutMs;
+  if (!timeoutMs || timeoutMs <= 0 || (method !== "GET" && method !== "HEAD")) {
+    try {
+      return await fetchImpl(url, init);
+    } catch (error) {
+      const fallback = fallbackApiUrl(url);
+      if (!fallback) throw error;
+      return fetchImpl(fallback, init);
+    }
+  }
+  const attempt = async (target: string): Promise<Response> => {
+    const ctl = new AbortController();
+    const callerSignal = init?.signal;
+    const onCallerAbort = () => ctl.abort();
+    if (callerSignal) {
+      if (callerSignal.aborted) ctl.abort();
+      else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+      return await fetchImpl(target, { ...init, signal: ctl.signal });
+    } finally {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", onCallerAbort);
+    }
+  };
   try {
-    return await fetchImpl(url, init);
+    return await attempt(url);
   } catch (error) {
+    if (init?.signal?.aborted) throw error;
     const fallback = fallbackApiUrl(url);
     if (!fallback) throw error;
-    return fetchImpl(fallback, init);
+    return attempt(fallback);
+  }
+}
+
+/**
+ * Timeout hợp lý cho request lúc mở app (18/12): setupStatus/meLocal là
+ * request nhỏ -> 8s (warm ~0,5-0,8s, quá 8s coi như server đang ngủ,
+ * chuyển api cũ); getState tải cả dataset -> 20s; GET khác 20s;
+ * mutation POST -> không timeout (undefined, giữ luật 2144).
+ */
+export function bootTimeoutForUrl(url: string, method?: string): number | undefined {
+  const m = (method ?? "GET").toUpperCase();
+  if (m !== "GET" && m !== "HEAD") return undefined;
+  if (url.includes("tiemmay.getState")) return 20000;
+  if (url.includes("auth.setupStatus") || url.includes("auth.meLocal")) return 8000;
+  return 20000;
+}
+
+/**
+ * Ping health sớm khi mở app (18/12): đánh thức Render free ngay lúc
+ * gate mount, song song với việc hiện PIN/login từ local — không await
+ * ở đường render, không throw. Api chính lỗi mạng thì ping luôn api cũ
+ * để đường fallback cũng ấm. Demo/clone chỉ ping đúng base của nó.
+ */
+export async function pingApiHealth(
+  baseUrl: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const base = baseUrl.replace(/\/$/, "");
+  if (!base) return;
+  try {
+    await fetchWithApiFallback(`${base}/api/health`, { method: "GET" }, fetchImpl, {
+      timeoutMs: 15000,
+    });
+  } catch {
+    // Chỉ là ping đánh thức; lỗi thật sẽ hiện ở request chính.
   }
 }
 

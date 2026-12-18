@@ -1,6 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
+import * as Auth from "@/lib/_core/auth";
+import { getSelectedServerId } from "@/lib/server-select";
+import {
+  datasetCacheStorage,
+  loadDatasetCache,
+  saveDatasetCache,
+} from "@/lib/dataset-cache";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import {
   buildTicketOrderLinks,
@@ -53,6 +60,9 @@ interface StoreContextValue {
    * khoản — dataset ADMIN (đầy vốn) không được ở lại cho SALES nếu
    * refreshState lỗi/chưa xong. */
   clearState: () => void;
+  /** Mở app nhanh 18/12: hiện dataset cache của đúng tài khoản này
+   * (nếu có) trước khi refreshState làm mới nền. Trả true nếu có cache. */
+  showCachedDataset: (username: string) => Promise<boolean>;
 
   // Nghiệp vụ cửa hàng
   checkout: (input: {
@@ -318,6 +328,40 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     // refreshState() ngay sau nạp dataset của tài khoản mới bằng token mới.
     void utils.tiemmay.getState.reset(undefined);
   }, [utils.tiemmay.getState]);
+
+  // Dataset lấy từ cache: không lưu lại (tránh gia hạn savedAt cho số cũ
+  // mỗi lần mở app khi refresh nền lỗi).
+  const cachedDatasetRef = useRef<StoreDataset | null>(null);
+  const showCachedDataset = useCallback(
+    async (username: string): Promise<boolean> => {
+      const cached = await loadDatasetCache(datasetCacheStorage, getSelectedServerId(), username);
+      if (!cached) return false;
+      // Chỉ hiện cache khi chưa có dataset tươi của phiên này; refresh
+      // nền ngay sau sẽ ghi đè bằng số mới nhất từ server.
+      if (!utils.tiemmay.getState.getData(undefined)) {
+        cachedDatasetRef.current = cached;
+        utils.tiemmay.getState.setData(undefined, cached);
+      }
+      return true;
+    },
+    [utils.tiemmay.getState],
+  );
+
+  // Lưu cache mỗi khi dataset tươi về (getState/mutation đều setData vào
+  // cùng query), key theo tài khoản đang đăng nhập trên máy chủ đang chọn.
+  // SALES lưu dataset đã lược vốn của chính SALES; đổi tài khoản gate đã
+  // purge cache tài khoản khác trước khi hiện cache.
+  useEffect(() => {
+    const data = stateQuery.data;
+    if (!data || data === cachedDatasetRef.current) return;
+    let alive = true;
+    void (async () => {
+      const user = await Auth.getLocalUserInfo();
+      if (!alive || !user) return;
+      await saveDatasetCache(datasetCacheStorage, getSelectedServerId(), user.username, data);
+    })();
+    return () => { alive = false; };
+  }, [stateQuery.data]);
 
   // Helper bọc mutation (chỉ còn chế độ tRPC máy chủ mới)
   // Đợt v2.0 (Bán nhanh): generic — trả về kết quả của fn để màn hình dùng
@@ -593,6 +637,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       clearToast: () => setToast(null),
       refreshState,
       clearState,
+      showCachedDataset,
       checkout,
       addOrderPayment,
       cancelOrder,
@@ -633,6 +678,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       notify,
       refreshState,
       clearState,
+      showCachedDataset,
       refundOrder,
       returnOrderItems,
       syncing,

@@ -3,7 +3,7 @@ import { httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 import type { AppRouter } from "@/server/routers";
 import { getApiBaseUrlFor } from "@/constants/oauth";
-import { fetchWithApiFallback, getSelectedServerId, type ServerId } from "@/lib/server-select";
+import { bootTimeoutForUrl, fetchWithApiFallback, getSelectedServerId, type ServerId } from "@/lib/server-select";
 import * as Auth from "@/lib/_core/auth";
 
 /**
@@ -36,10 +36,16 @@ export function createTRPCClient(serverId: ServerId = getSelectedServerId()) {
         // Custom fetch to include credentials for cookie-based auth
         fetch(url, options) {
           // api-2 lỗi mạng -> thử lại 1 lần ở api cũ (cùng DB/token).
-          return fetchWithApiFallback(String(url), {
-            ...options,
-            credentials: "include",
-          });
+          // Mở app nhanh 18/12: request đọc lúc mở app có timeout
+          // (setupStatus/meLocal 8s, getState 20s) để server ngủ không
+          // treo vô hạn; mutation POST không timeout, không gửi lại.
+          const target = String(url);
+          return fetchWithApiFallback(
+            target,
+            { ...options, credentials: "include" },
+            fetch,
+            { timeoutMs: bootTimeoutForUrl(target, options?.method) },
+          );
         },
       }),
     ],

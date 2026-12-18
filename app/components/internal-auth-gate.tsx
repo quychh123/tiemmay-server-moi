@@ -3,7 +3,8 @@ import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import { ActivityIndicator, AppState, Platform, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { trpc } from "@/lib/trpc";
-import { getServerEntries, useServerSelect, type ServerId } from "@/lib/server-select";
+import { getServerBaseUrl, getServerEntries, pingApiHealth, useServerSelect, type ServerId } from "@/lib/server-select";
+import { clearDatasetCache, datasetCacheKey, datasetCacheStorage, purgeDatasetCachesExcept } from "@/lib/dataset-cache";
 import { useStoreData } from "@/lib/store-provider";
 import * as Auth from "@/lib/_core/auth";
 import { useColors } from "@/hooks/use-colors";
@@ -123,6 +124,35 @@ export function shouldShowServerUnreachable(query: SetupStatusQueryState): boole
   return query.isError && !query.isFetching;
 }
 
+// Mở app nhanh (18/12): gate chỉ chặn quay vòng trong lúc đọc storage
+// local (mili giây). setupStatus/meLocal là request mạng (Render free
+// ngủ thì 30-60s) — KHÔNG được chặn màn PIN/đăng nhập; PIN/login hiện
+// ngay từ token + user info đã lưu, kiểm phiên chạy nền.
+export function shouldBlockBoot(readyLocal: boolean, _statusLoading: boolean): boolean {
+  return !readyLocal;
+}
+
+// Kết quả kiểm phiên nền (meLocal): server trả user = hợp lệ; trả null
+// (không lỗi) = token hết hạn thật, xóa phiên; lỗi mạng/timeout = giữ
+// nguyên phiên local + màn PIN (code cũ xóa token khi mạng lỗi, bắt
+// đăng nhập lại mỗi lần server ngủ — sai).
+export type MeLocalOutcome = "valid" | "invalid" | "keep-local";
+export function resolveMeLocalOutcome(
+  data: unknown,
+  error: unknown,
+): MeLocalOutcome {
+  if (error) return "keep-local";
+  return data ? "valid" : "invalid";
+}
+
+// PIN: lỗi mạng/timeout khác PIN sai — không đếm fail, không khóa 30s,
+// hiện câu kết nối thay vì "Mã PIN không đúng".
+export function isPinNetworkError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (/PIN không đúng|UNAUTHORIZED/i.test(message)) return false;
+  return /failed to fetch|network request failed|load failed|aborted|timeout|timed out|network/i.test(message);
+}
+
 export type ServerSwitchPlan = { mode: AuthGateMode; resetForm: boolean; error: string };
 
 /**
@@ -151,7 +181,7 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   const { width: winWidth } = useWindowDimensions();
   const isWideWeb = Platform.OS === "web" && winWidth >= 700;
   const isPhone = !isWideWeb;
-  const { refreshState, clearState } = useStoreData();
+  const { refreshState, clearState, showCachedDataset } = useStoreData();
   // Chọn máy chủ (ticket 03): lựa chọn + setter từ layout (context).
   // Đặt ở đây — trước mọi return sớm — vì là hook.
   const { selectedServer, setSelectedServer } = useServerSelect();
@@ -159,6 +189,11 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   const [serverError, setServerError] = useState("");
   const status = trpc.auth.setupStatus.useQuery(undefined);
   const meLocal = trpc.auth.meLocal.useQuery(undefined, { enabled: false, retry: false });
+  // Ping health sớm khi mở app (18/12): đánh thức Render free song song
+  // với màn PIN/login hiện từ local, không chặn render, không throw.
+  useEffect(() => {
+    void pingApiHealth(getServerBaseUrl(selectedServer));
+  }, [selectedServer]);
   const [user, setUser] = useState<Auth.InternalUser | null>(null);
   const [ready, setReady] = useState(false);
   const login = trpc.auth.login.useMutation();
@@ -186,40 +221,51 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   const userRef = useRef<Auth.InternalUser | null>(null);
   userRef.current = user;
 
+  // Mở app nhanh (18/12): đọc token + user info + tài khoản đã lưu từ
+  // storage local rồi hiện PIN/login NGAY; meLocal kiểm phiên chạy nền
+  // (server ngủ thì PIN vẫn hiện, nhập PIN xong switchByPin tự kiểm).
+  // Lỗi mạng khi kiểm nền KHÔNG xóa token (resolveMeLocalOutcome).
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const token = await Auth.getLocalSessionToken();
-      if (!token) {
-        setSavedAccounts(await Auth.getSavedAccounts());
-        if (!cancelled) setReady(true);
-        return;
+      const [token, localUser, accounts] = await Promise.all([
+        Auth.getLocalSessionToken(),
+        Auth.getLocalUserInfo(),
+        Auth.getSavedAccounts(),
+      ]);
+      if (cancelled) return;
+      setSavedAccounts(accounts);
+      if (token && localUser) {
+        setUser(localUser);
+        setLocked(true);
       }
+      setReady(true);
+      if (!token) return;
       const result = await meLocal.refetch();
-      if (!cancelled) {
-        if (result.data) {
-          await Auth.setLocalUserInfo(result.data);
-          setUser(result.data);
-          // Mở lại app (đóng hẳn / reload) -> về màn PIN: KHÔNG nạp dữ
-          // liệu khi còn khóa (y cổng `_unlocked` của app cũ); nạp sau
-          // khi mở khóa bằng PIN.
-          setLocked(true);
-          // Giữ tài khoản + token hiện tại vào danh sách đã lưu trên máy.
-          const accounts = upsertSavedAccount(await Auth.getSavedAccounts(), result.data);
-          await Auth.setSavedAccounts(accounts);
-          await Auth.setSavedTokens(setSavedToken(await Auth.getSavedTokens(), result.data.username, token));
-          setSavedAccounts(accounts);
-        } else {
-          await Auth.removeLocalSessionToken();
-          await Auth.clearLocalUserInfo();
+      if (cancelled) return;
+      // Token đã đổi (anh mở khóa/đổi tài khoản trong lúc kiểm nền)
+      // thì kết quả của token cũ không được đụng phiên mới.
+      if ((await Auth.getLocalSessionToken()) !== token) return;
+      const outcome = resolveMeLocalOutcome(result.data, result.error ?? null);
+      if (outcome === "valid" && result.data) {
+        await Auth.setLocalUserInfo(result.data);
+        setUser(result.data);
+        if (!localUser) setLocked(true);
+        const nextAccounts = upsertSavedAccount(await Auth.getSavedAccounts(), result.data);
+        await Auth.setSavedAccounts(nextAccounts);
+        await Auth.setSavedTokens(setSavedToken(await Auth.getSavedTokens(), result.data.username, token));
+        if (!cancelled) setSavedAccounts(nextAccounts);
+      } else if (outcome === "invalid") {
+        await Auth.removeLocalSessionToken();
+        await Auth.clearLocalUserInfo();
+        if (!cancelled) {
+          setUser(null);
           setSavedAccounts(await Auth.getSavedAccounts());
         }
-        setReady(true);
       }
-    })().catch(async () => {
-      await Auth.removeLocalSessionToken();
-      await Auth.clearLocalUserInfo();
-      setSavedAccounts(await Auth.getSavedAccounts());
+      // keep-local: giữ nguyên màn PIN/phiên local, thử lại lần mở sau.
+    })().catch(() => {
+      // Lỗi đọc storage local: hiện màn đăng nhập, không xóa token.
       if (!cancelled) setReady(true);
     });
     return () => { cancelled = true; };
@@ -280,11 +326,20 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
     const data = status.data;
     setMode((m) => nextAuthGateMode(m, data));
   }, [status.data]);
-  if (!ready || status.isLoading) return <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}><ActivityIndicator color={colors.primary} /></View>;
+  if (shouldBlockBoot(ready, status.isLoading)) return <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}><ActivityIndicator color={colors.primary} /></View>;
 
   // Đăng xuất 1 tài khoản: revoke token hiện tại + xóa tài khoản đó khỏi
   // danh sách/token đã lưu; tài khoản còn lại vẫn ở đó, vào lại bằng PIN.
   // Còn tài khoản khác đã lưu -> về switcher; hết -> về màn đăng nhập.
+  // Vào app (mở khóa PIN / đăng nhập): xóa cache dataset của tài khoản
+  // khác trên máy (SALES không bao giờ thấy cache ADMIN), hiện cache của
+  // đúng tài khoản này trước, rồi làm mới nền bằng getState.
+  const enterAppWithCache = async (username: string) => {
+    await purgeDatasetCachesExcept(datasetCacheStorage, datasetCacheKey(selectedServer, username));
+    await showCachedDataset(username);
+    void refreshState();
+  };
+
   const logoutCurrent = async () => {
     const current = userRef.current;
     try { await logout.mutateAsync(); } catch { /* token hết hạn rồi thì thôi */ }
@@ -294,6 +349,8 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
     await Auth.setSavedAccounts(remaining);
     await Auth.setSavedTokens(current ? removeSavedToken(tokens, current.username) : tokens);
     setSavedAccounts(remaining);
+    if (current) await clearDatasetCache(datasetCacheStorage, selectedServer, current.username);
+    clearState();
     await Auth.removeLocalSessionToken();
     await Auth.clearLocalUserInfo();
     setUser(null);
@@ -351,8 +408,13 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
       setPinTarget(null);
       setPinDigits("");
       setPinError("");
-      void refreshState();
+      void enterAppWithCache(result.user.username);
     } catch (e) {
+      if (isPinNetworkError(e)) {
+        setPinDigits("");
+        setPinError("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
+        return;
+      }
       const now = Date.now();
       const next = pinAfterFail(await Auth.getPinFailState(), now);
       await Auth.setPinFailState(next);
@@ -467,7 +529,7 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
     serverEntries.find((e) => e.id === selectedServer)?.label ?? "Máy chủ thật";
 
   const loginPending = submitting || login.isPending;
-  const submitLogin = async () => { if (loginPending) return; setSubmitting(true); try { setError(""); const result = await login.mutateAsync(form); await Auth.setLocalSessionToken(result.token); await Auth.setLocalUserInfo(result.user); const accounts = upsertSavedAccount(await Auth.getSavedAccounts(), result.user); await Auth.setSavedAccounts(accounts); await Auth.setSavedTokens(setSavedToken(await Auth.getSavedTokens(), result.user.username, result.token)); setSavedAccounts(accounts); clearState(); setUser(result.user); setLocked(false); setView("app"); setPinTarget(null); /* Token đã lưu xong mới nạp dữ liệu (header tRPC đọc token theo từng request) — không thì Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null. Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số. */ void refreshState(); } catch (e) { setError(toVietnameseErrorMessage(e, "Tên đăng nhập, mật khẩu hoặc PIN không đúng")); } finally { setSubmitting(false); } };
+  const submitLogin = async () => { if (loginPending) return; setSubmitting(true); try { setError(""); const result = await login.mutateAsync(form); await Auth.setLocalSessionToken(result.token); await Auth.setLocalUserInfo(result.user); const accounts = upsertSavedAccount(await Auth.getSavedAccounts(), result.user); await Auth.setSavedAccounts(accounts); await Auth.setSavedTokens(setSavedToken(await Auth.getSavedTokens(), result.user.username, result.token)); setSavedAccounts(accounts); clearState(); setUser(result.user); setLocked(false); setView("app"); setPinTarget(null); /* Token đã lưu xong mới nạp dữ liệu (header tRPC đọc token theo từng request) — không thì Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null. Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số. */ void enterAppWithCache(result.user.username); } catch (e) { setError(toVietnameseErrorMessage(e, "Tên đăng nhập, mật khẩu hoặc PIN không đúng")); } finally { setSubmitting(false); } };
   const submitSetup = async () => { try { setError(""); await setup.mutateAsync({ admin: { ...form, displayName: "Quản trị viên" }, sales }); setMode("login"); setForm({ username: form.username, password: "", pin: "" }); } catch (e) { setError(toVietnameseErrorMessage(e, "Không thể khởi tạo tài khoản")); } };
   // Chuyển tài khoản cũ qua máy chủ mới (08/12): nhập tài khoản + mật khẩu
   // cũ (máy chủ cũ) + PIN 4 số mới cho máy chủ mới. Thành công -> về màn
