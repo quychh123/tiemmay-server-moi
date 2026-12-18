@@ -180,23 +180,23 @@ describe("timeout request mở app + fallback an toàn", () => {
 
 describe("cache dataset phiên trước, tách tài khoản", () => {
   it("key tách theo máy chủ + tài khoản (SALES không đọc cache ADMIN)", async () => {
-    expect(datasetCacheKey("real", "HQ6393")).not.toBe(datasetCacheKey("real", "sales1"));
-    expect(datasetCacheKey("real", "hq6393")).not.toBe(datasetCacheKey("demo", "hq6393"));
+    expect(datasetCacheKey("real", "HQ6393", "ADMIN")).not.toBe(datasetCacheKey("real", "sales1", "SALES"));
+    expect(datasetCacheKey("real", "hq6393", "ADMIN")).not.toBe(datasetCacheKey("demo", "hq6393", "ADMIN"));
     const storage = memStorage();
-    await saveDatasetCache(storage, "real", "hq6393", dataset, 1000);
-    expect(await loadDatasetCache(storage, "real", "hq6393", 2000)).toEqual(dataset);
-    expect(await loadDatasetCache(storage, "real", "sales1", 2000)).toBeNull();
-    expect(await loadDatasetCache(storage, "demo", "hq6393", 2000)).toBeNull();
+    await saveDatasetCache(storage, "real", "hq6393", "ADMIN", dataset, 1000);
+    expect(await loadDatasetCache(storage, "real", "hq6393", "ADMIN", 2000)).toEqual(dataset);
+    expect(await loadDatasetCache(storage, "real", "sales1", "SALES", 2000)).toBeNull();
+    expect(await loadDatasetCache(storage, "demo", "hq6393", "ADMIN", 2000)).toBeNull();
   });
 
   it("đổi tài khoản: purge xóa cache tài khoản khác, giữ cache của mình + key lạ", async () => {
     const storage = memStorage();
-    await saveDatasetCache(storage, "real", "hq6393", dataset, 1000);
-    await saveDatasetCache(storage, "real", "sales1", dataset, 1000);
+    await saveDatasetCache(storage, "real", "hq6393", "ADMIN", dataset, 1000);
+    await saveDatasetCache(storage, "real", "sales1", "SALES", dataset, 1000);
     await storage.setItem("key-khac", "x");
-    await purgeDatasetCachesExcept(storage, datasetCacheKey("real", "sales1"));
-    expect(await loadDatasetCache(storage, "real", "hq6393", 2000)).toBeNull();
-    expect(await loadDatasetCache(storage, "real", "sales1", 2000)).toEqual(dataset);
+    await purgeDatasetCachesExcept(storage, datasetCacheKey("real", "sales1", "SALES"));
+    expect(await loadDatasetCache(storage, "real", "hq6393", "ADMIN", 2000)).toBeNull();
+    expect(await loadDatasetCache(storage, "real", "sales1", "SALES", 2000)).toEqual(dataset);
     expect(storage.map.get("key-khac")).toBe("x");
   });
 

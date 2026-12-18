@@ -45,8 +45,125 @@ export function fallbackApiUrl(url: string): string | null {
 }
 
 /**
+ * Procedure POST an toàn lặp lại (gửi 2 lần không nhân đôi tiền/kho):
+ * đăng nhập/session/unlock PIN + query đọc bị batch chung thành POST.
+ */
+const SAFE_REPEAT_PROCEDURES = new Set([
+  "auth.login",
+  "auth.switchByPin",
+  "auth.setupStatus",
+  "auth.meLocal",
+  "auth.me",
+  "auth.logout",
+  "auth.listUsers",
+  "tiemmay.getState",
+  "tiemmay.listSnapshots",
+  "bank.status",
+]);
+
+/**
+ * Mutation server dedup bằng idempotencyKey (kiểm code server 19/12:
+ * checkout/addOrderPayment/addTicketPayment/refundOrder/returnOrderItems/
+ * updateTicketStatus đều trả kết quả cũ khi retry cùng key trong cửa sổ
+ * dedup). Chỉ các procedure này mới được fallback khi body có key thật —
+ * procedure khác dù body chứa chữ idempotencyKey cũng không gửi lại,
+ * vì server bỏ qua key lạ (zod strip) nên không có dedup.
+ */
+const IDEMPOTENT_PROCEDURES = new Set([
+  "tiemmay.checkout",
+  "tiemmay.addOrderPayment",
+  "tiemmay.addTicketPayment",
+  "tiemmay.updateTicketStatus",
+  "tiemmay.refundOrder",
+  "tiemmay.returnOrderItems",
+]);
+
+/** Đường REST POST an toàn lặp: lập/hủy phiên đăng nhập. */
+const SAFE_REPEAT_PATHS = new Set(["/api/auth/session", "/api/auth/logout"]);
+
+function hasIdempotencyKey(input: unknown): boolean {
+  if (!input || typeof input !== "object") return false;
+  const key = (input as { idempotencyKey?: unknown }).idempotencyKey;
+  return typeof key === "string" && key.trim().length > 0;
+}
+
+/**
+ * Input từng procedure trong body tRPC (superjson): batch
+ * {"0":{"json":input},"1":{"json":input}}, không batch {"json":input}
+ * hoặc input trần. Parse hỏng / body không phải chuỗi -> null (fail
+ * closed: không fallback). Chữ "idempotencyKey" trong ghi chú không
+ * tính — chỉ trường thật của input mới tính.
+ */
+function trpcBodyInputs(body: unknown, procedureCount: number): unknown[] | null {
+  if (typeof body !== "string" || !body) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const obj = parsed as Record<string, unknown>;
+  const unwrap = (v: unknown): unknown =>
+    v && typeof v === "object" && "json" in (v as Record<string, unknown>)
+      ? (v as Record<string, unknown>).json
+      : v;
+  const batchKeys = Object.keys(obj).filter((k) => /^\d+$/.test(k));
+  if (batchKeys.length > 0) {
+    if (batchKeys.length !== procedureCount) return null;
+    return batchKeys.sort((a, b) => Number(a) - Number(b)).map((k) => unwrap(obj[k]));
+  }
+  return procedureCount === 1 ? [unwrap(obj)] : null;
+}
+
+/**
+ * Request này gửi lại sang api cũ có an toàn không (rà độc lập 19/12):
+ * lỗi mạng có thể là api-2 ĐÃ xử lý xong nhưng response mất giữa đường,
+ * nên chỉ fallback khi GET/HEAD, POST an toàn lặp (đăng nhập/session/
+ * setupStatus/meLocal/unlock PIN/query đọc), hoặc mọi mutation trong
+ * batch đều thuộc nhóm dedup và mang idempotencyKey thật. Còn lại
+ * (tạo phiếu, thu/chi tay, nhập kho...) -> KHÔNG gửi lại, ném lỗi gốc
+ * để đường lỗi sẵn có hiện câu tiếng Việt.
+ */
+export function isApiFallbackSafe(url: string, init?: RequestInit): boolean {
+  const method = (init?.method ?? "GET").toUpperCase();
+  if (method === "GET" || method === "HEAD") return true;
+  if (method !== "POST") return false;
+  let pathname: string;
+  try {
+    pathname = new URL(url).pathname;
+  } catch {
+    return false;
+  }
+  if (SAFE_REPEAT_PATHS.has(pathname)) return true;
+  const trpcPrefix = "/api/trpc/";
+  if (!pathname.startsWith(trpcPrefix)) {
+    // REST ngoài tRPC: chỉ khi body JSON mang idempotencyKey thật.
+    const inputs = trpcBodyInputs(init?.body, 1);
+    return inputs !== null && hasIdempotencyKey(inputs[0]);
+  }
+  const procedures = pathname
+    .slice(trpcPrefix.length)
+    .split(",")
+    .map((p) => decodeURIComponent(p).trim())
+    .filter(Boolean);
+  if (procedures.length === 0) return false;
+  if (procedures.every((p) => SAFE_REPEAT_PROCEDURES.has(p))) return true;
+  const inputs = trpcBodyInputs(init?.body, procedures.length);
+  if (!inputs) return false;
+  return procedures.every(
+    (p, i) =>
+      SAFE_REPEAT_PROCEDURES.has(p) ||
+      (IDEMPOTENT_PROCEDURES.has(p) && hasIdempotencyKey(inputs[i])),
+  );
+}
+
+/**
  * Fetch máy chủ thật chính; lỗi MẠNG (fetch throw: mất mạng, DNS, CORS
- * chặn preflight) thì thử lại đúng 1 lần ở máy chủ cũ, cùng init.
+ * chặn preflight) thì thử lại đúng 1 lần ở máy chủ cũ, cùng init — CHỈ
+ * khi request an toàn lặp (isApiFallbackSafe). Mutation không key lỗi
+ * mạng thì ném lỗi gốc, KHÔNG gửi lại: api-2 có thể đã ghi xong, gửi
+ * lại sang api cũ cùng DB sẽ nhân đôi tiền/kho/phiếu.
  * HTTP lỗi (4xx/5xx) là server đã trả lời -> trả nguyên, KHÔNG gửi lại
  * (tránh mutation chạy 2 lần). Cùng DB thật nên token phiên dùng chung.
  *
@@ -71,8 +188,9 @@ export async function fetchWithApiFallback(
     try {
       return await fetchImpl(url, init);
     } catch (error) {
+      if (init?.signal?.aborted) throw error;
       const fallback = fallbackApiUrl(url);
-      if (!fallback) throw error;
+      if (!fallback || !isApiFallbackSafe(url, init)) throw error;
       return fetchImpl(fallback, init);
     }
   }

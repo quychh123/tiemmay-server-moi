@@ -337,9 +337,11 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   // Vào app (mở khóa PIN / đăng nhập): xóa cache dataset của tài khoản
   // khác trên máy (SALES không bao giờ thấy cache ADMIN), hiện cache của
   // đúng tài khoản này trước, rồi làm mới nền bằng getState.
-  const enterAppWithCache = async (username: string) => {
-    await purgeDatasetCachesExcept(datasetCacheStorage, datasetCacheKey(selectedServer, username));
-    await showCachedDataset(username);
+  const enterAppWithCache = async (username: string, role: unknown) => {
+    // Key gắn role (19/12): purge xóa cả cache role cũ của cùng username
+    // (hạ ADMIN->SALES không còn đọc cache ADMIN chứa vốn/lời).
+    await purgeDatasetCachesExcept(datasetCacheStorage, datasetCacheKey(selectedServer, username, role));
+    await showCachedDataset(username, role);
     void refreshState();
   };
 
@@ -411,7 +413,7 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
       setPinTarget(null);
       setPinDigits("");
       setPinError("");
-      void enterAppWithCache(result.user.username);
+      void enterAppWithCache(result.user.username, result.user.role);
     } catch (e) {
       // Chỉ PIN sai thật (máy chủ xác nhận) mới đếm fail/khóa 30s. Lỗi
       // mạng/timeout/5xx/429: câu kết nối, không đếm. Phiên hết hạn:
@@ -537,7 +539,7 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
     serverEntries.find((e) => e.id === selectedServer)?.label ?? "Máy chủ thật";
 
   const loginPending = submitting || login.isPending;
-  const submitLogin = async () => { if (loginPending) return; setSubmitting(true); try { setError(""); const result = await login.mutateAsync(form); await Auth.setLocalSessionToken(result.token); await Auth.setLocalUserInfo(result.user); const accounts = upsertSavedAccount(await Auth.getSavedAccounts(), result.user); await Auth.setSavedAccounts(accounts); await Auth.setSavedTokens(setSavedToken(await Auth.getSavedTokens(), result.user.username, result.token)); setSavedAccounts(accounts); clearState(); setUser(result.user); setLocked(false); setView("app"); setPinTarget(null); /* Token đã lưu xong mới nạp dữ liệu (header tRPC đọc token theo từng request) — không thì Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null. Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số. */ void enterAppWithCache(result.user.username); } catch (e) { setError(toVietnameseErrorMessage(e, "Tên đăng nhập, mật khẩu hoặc PIN không đúng")); } finally { setSubmitting(false); } };
+  const submitLogin = async () => { if (loginPending) return; setSubmitting(true); try { setError(""); const result = await login.mutateAsync(form); await Auth.setLocalSessionToken(result.token); await Auth.setLocalUserInfo(result.user); const accounts = upsertSavedAccount(await Auth.getSavedAccounts(), result.user); await Auth.setSavedAccounts(accounts); await Auth.setSavedTokens(setSavedToken(await Auth.getSavedTokens(), result.user.username, result.token)); setSavedAccounts(accounts); clearState(); setUser(result.user); setLocked(false); setView("app"); setPinTarget(null); /* Token đã lưu xong mới nạp dữ liệu (header tRPC đọc token theo từng request) — không thì Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null. Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số. */ void enterAppWithCache(result.user.username, result.user.role); } catch (e) { setError(toVietnameseErrorMessage(e, "Tên đăng nhập, mật khẩu hoặc PIN không đúng")); } finally { setSubmitting(false); } };
   const submitSetup = async () => { try { setError(""); await setup.mutateAsync({ admin: { ...form, displayName: "Quản trị viên" }, sales }); setMode("login"); setForm({ username: form.username, password: "", pin: "" }); } catch (e) { setError(toVietnameseErrorMessage(e, "Không thể khởi tạo tài khoản")); } };
   // Chuyển tài khoản cũ qua máy chủ mới (08/12): nhập tài khoản + mật khẩu
   // cũ (máy chủ cũ) + PIN 4 số mới cho máy chủ mới. Thành công -> về màn

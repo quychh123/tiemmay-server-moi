@@ -62,7 +62,7 @@ interface StoreContextValue {
   clearState: () => void;
   /** Mở app nhanh 18/12: hiện dataset cache của đúng tài khoản này
    * (nếu có) trước khi refreshState làm mới nền. Trả true nếu có cache. */
-  showCachedDataset: (username: string) => Promise<boolean>;
+  showCachedDataset: (username: string, role: unknown) => Promise<boolean>;
 
   // Nghiệp vụ cửa hàng
   checkout: (input: {
@@ -333,8 +333,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // mỗi lần mở app khi refresh nền lỗi).
   const cachedDatasetRef = useRef<StoreDataset | null>(null);
   const showCachedDataset = useCallback(
-    async (username: string): Promise<boolean> => {
-      const cached = await loadDatasetCache(datasetCacheStorage, getSelectedServerId(), username);
+    async (username: string, role: unknown): Promise<boolean> => {
+      // Key gắn role (19/12): SALES cùng username không đọc cache ADMIN.
+      const cached = await loadDatasetCache(datasetCacheStorage, getSelectedServerId(), username, role);
       if (!cached) return false;
       // Chỉ hiện cache khi chưa có dataset tươi của phiên này; refresh
       // nền ngay sau sẽ ghi đè bằng số mới nhất từ server.
@@ -358,7 +359,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     void (async () => {
       const user = await Auth.getLocalUserInfo();
       if (!alive || !user) return;
-      await saveDatasetCache(datasetCacheStorage, getSelectedServerId(), user.username, data);
+      await saveDatasetCache(datasetCacheStorage, getSelectedServerId(), user.username, user.role, data);
     })();
     return () => { alive = false; };
   }, [stateQuery.data]);

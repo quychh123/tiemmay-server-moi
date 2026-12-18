@@ -3,11 +3,14 @@
 // trong APK VC19, không native module mới) rồi refreshState làm mới nền,
 // thay vì màn chính quay chờ getState (Render free ngủ thì rất lâu).
 //
-// An toàn tài khoản: key tách theo máy chủ + username; SALES chỉ đọc
-// được cache của chính SALES (dataset SALES do server đã lược vốn/lời
-// qua filterStateForRole), không bao giờ đọc cache ADMIN. Đổi/đăng nhập
-// tài khoản khác thì purgeDatasetCachesExcept xóa cache mọi tài khoản
-// khác trên máy; đăng xuất xóa cache của tài khoản đó.
+// An toàn tài khoản: key tách theo máy chủ + username + ROLE; SALES chỉ
+// đọc được cache của chính SALES (dataset SALES do server đã lược vốn/lời
+// qua filterStateForRole), không bao giờ đọc cache ADMIN — kể cả khi cùng
+// username bị hạ ADMIN->SALES (rà độc lập 19/12: key cũ chỉ theo username
+// nên SALES đọc cache ADMIN chứa vốn/lời tới khi refresh nền xong).
+// Đổi/đăng nhập tài khoản khác thì purgeDatasetCachesExcept xóa cache mọi
+// tài khoản/role khác trên máy (gồm key cũ không role); đăng xuất xóa
+// cache mọi role của tài khoản đó.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { StoreDataset } from "@/shared/money-engine";
 import type { ServerId } from "@/lib/server-select";
@@ -24,8 +27,15 @@ const CACHE_PREFIX = "tiemmay.dataset-cache.v1:";
 /** Cache quá 7 ngày thì bỏ (số quá cũ, thà chờ nạp mới). */
 export const DATASET_CACHE_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 
-export function datasetCacheKey(serverId: ServerId, username: string): string {
-  return `${CACHE_PREFIX}${serverId}:${username.trim().toLowerCase()}`;
+export type DatasetCacheRole = "ADMIN" | "SALES";
+
+/** Role lạ/thiếu -> SALES (quyền thấp nhất, không bao giờ đọc cache ADMIN). */
+export function normalizeDatasetCacheRole(role: unknown): DatasetCacheRole {
+  return typeof role === "string" && role.trim().toUpperCase() === "ADMIN" ? "ADMIN" : "SALES";
+}
+
+export function datasetCacheKey(serverId: ServerId, username: string, role: unknown): string {
+  return `${CACHE_PREFIX}${serverId}:${username.trim().toLowerCase()}:${normalizeDatasetCacheRole(role)}`;
 }
 
 export function serializeDatasetCache(dataset: StoreDataset, savedAt: number): string {
@@ -62,10 +72,11 @@ export async function loadDatasetCache(
   storage: DatasetCacheStorage,
   serverId: ServerId,
   username: string,
+  role: unknown,
   now: number = Date.now(),
 ): Promise<StoreDataset | null> {
   try {
-    return parseDatasetCache(await storage.getItem(datasetCacheKey(serverId, username)), now);
+    return parseDatasetCache(await storage.getItem(datasetCacheKey(serverId, username, role)), now);
   } catch {
     return null;
   }
@@ -75,17 +86,18 @@ export async function saveDatasetCache(
   storage: DatasetCacheStorage,
   serverId: ServerId,
   username: string,
+  role: unknown,
   dataset: StoreDataset,
   now: number = Date.now(),
 ): Promise<void> {
   try {
-    await storage.setItem(datasetCacheKey(serverId, username), serializeDatasetCache(dataset, now));
+    await storage.setItem(datasetCacheKey(serverId, username, role), serializeDatasetCache(dataset, now));
   } catch {
     // Cache chỉ để mở nhanh; lưu lỗi thì lần sau nạp mạng như cũ.
   }
 }
 
-/** Xóa cache dataset của MỌI tài khoản/máy chủ khác, giữ đúng keepKey. */
+/** Xóa cache dataset của MỌI tài khoản/máy chủ/role khác, giữ đúng keepKey. */
 export async function purgeDatasetCachesExcept(
   storage: DatasetCacheStorage,
   keepKey: string,
@@ -99,13 +111,18 @@ export async function purgeDatasetCachesExcept(
   }
 }
 
+/** Đăng xuất: xóa cache MỌI role (+ key cũ không role) của tài khoản. */
 export async function clearDatasetCache(
   storage: DatasetCacheStorage,
   serverId: ServerId,
   username: string,
 ): Promise<void> {
   try {
-    await storage.removeItem(datasetCacheKey(serverId, username));
+    await storage.multiRemove([
+      datasetCacheKey(serverId, username, "ADMIN"),
+      datasetCacheKey(serverId, username, "SALES"),
+      `${CACHE_PREFIX}${serverId}:${username.trim().toLowerCase()}`,
+    ]);
   } catch {}
 }
 
