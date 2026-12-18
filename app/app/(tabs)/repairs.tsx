@@ -69,9 +69,9 @@ const DEMO = {
   gold2: "#38bdf8",
   text: "#f4f7fb",
   muted: "#9fb0c3",
-  card: "rgba(255,255,255,0.10)",
-  cardSoft: "rgba(255,255,255,0.07)",
-  line: "rgba(255,255,255,0.17)",
+  card: "rgba(255,255,255,0.08)",
+  cardSoft: "rgba(255,255,255,0.05)",
+  line: "rgba(255,255,255,0.24)",
   dark: "#FFFFFF",
 };
 

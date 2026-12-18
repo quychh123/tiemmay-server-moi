@@ -91,12 +91,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         ...base,
         primary: "#38bdf8",
         background: "transparent",
-        surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.10)",
-        surface2: solid ? "rgba(30,41,59,0.92)" : "rgba(255,255,255,0.07)",
-        modalSurface: "rgba(13,20,33,0.97)",
+        surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.08)",
+        surface2: solid ? "rgba(30,41,59,0.92)" : "rgba(255,255,255,0.05)",
+        modalSurface: "rgba(13,20,33,0.92)",
         foreground: "#f4f7fb",
         muted: "#9fb0c3",
-        border: "rgba(255,255,255,0.17)",
+        border: "rgba(255,255,255,0.24)",
         success: "#34d399",
         warning: "#fbbf24",
         error: "#fb7185",
@@ -108,12 +108,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         errorSoft: "rgba(248,113,113,0.14)",
         warningSoft: "rgba(251,191,36,0.14)",
         infoSoft: "rgba(56,189,248,0.14)",
-        glassRegular: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.10)",
-        glassClear: solid ? "rgba(30,41,59,0.92)" : "rgba(255,255,255,0.07)",
+        glassRegular: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.08)",
+        glassClear: solid ? "rgba(30,41,59,0.92)" : "rgba(255,255,255,0.05)",
         glassIdentity: "#FFFFFF",
         glassProminent: "#ffffff",
-        glassBorderDark: "rgba(255,255,255,0.17)",
-        glassSpecular: "rgba(255,255,255,0.35)",
+        glassBorderDark: "rgba(255,255,255,0.24)",
+        glassSpecular: "rgba(255,255,255,0.45)",
         accent2: "#d9e64a",
         onAccent: "#1c2405",
       };
@@ -298,19 +298,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
               <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <Defs>
                   <RadialGradient id="trongsuot-aurora-sky" cx="0.88" cy="0" r="0.55">
-                    <Stop offset="0" stopColor="#38bdf8" stopOpacity={0.3} />
+                    <Stop offset="0" stopColor="#38bdf8" stopOpacity={0.42} />
                     <Stop offset="1" stopColor="#38bdf8" stopOpacity={0} />
                   </RadialGradient>
                   <RadialGradient id="trongsuot-aurora-violet" cx="0" cy="0.34" r="0.55">
-                    <Stop offset="0" stopColor="#a78bfa" stopOpacity={0.22} />
+                    <Stop offset="0" stopColor="#a78bfa" stopOpacity={0.38} />
                     <Stop offset="1" stopColor="#a78bfa" stopOpacity={0} />
                   </RadialGradient>
                   <RadialGradient id="trongsuot-aurora-lens" cx="1" cy="0.82" r="0.55">
-                    <Stop offset="0" stopColor="#d9e64a" stopOpacity={0.13} />
+                    <Stop offset="0" stopColor="#d9e64a" stopOpacity={0.2} />
                     <Stop offset="1" stopColor="#d9e64a" stopOpacity={0} />
                   </RadialGradient>
                   <RadialGradient id="trongsuot-aurora-ok" cx="0.08" cy="1" r="0.5">
-                    <Stop offset="0" stopColor="#34d399" stopOpacity={0.16} />
+                    <Stop offset="0" stopColor="#34d399" stopOpacity={0.26} />
                     <Stop offset="1" stopColor="#34d399" stopOpacity={0} />
                   </RadialGradient>
                 </Defs>

@@ -38,7 +38,7 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
 
   it("nav pill kinh .78 bo26 elevation 0, lens indigo nhat, icon+nhan active indigo ro", () => {
     const pill = TAB.slice(TAB.indexOf('testID="glass-nav-pill"'), TAB.indexOf('testID="glass-nav-lens"'));
-    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.08)"');
+    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.06)"');
     expect(pill).toContain("borderRadius: 28");
     expect(pill).toContain("elevation: 0");
     expect(pill).not.toContain("#fdfdfe");
@@ -56,8 +56,8 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
   });
 
   it("the dashboard kinh rgba demo + vien trang .82, elevation 0", () => {
-    expect(DASH).toContain('panel: "rgba(255,255,255,0.10)"');
-    expect(DASH).toContain('panel2: "rgba(255,255,255,0.07)"');
+    expect(DASH).toContain('panel: "rgba(255,255,255,0.08)"');
+    expect(DASH).toContain('panel2: "rgba(255,255,255,0.05)"');
     expect(DASH).not.toContain("#fcfdfe");
     expect(DASH).not.toContain('Platform.OS === "android" ? "#2447a8"');
     expect(DASH).toContain("elevation: 0");
@@ -76,9 +76,9 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
   });
 
   it("sheet/modal/input rgba demo, toast trong suot elevation 0", () => {
-    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.97)"');
-    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.10)"');
-    expect(CONFIRM).toContain('backgroundColor: isPhone ? "rgba(13,20,33,0.97)"');
+    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.92)"');
+    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.08)"');
+    expect(CONFIRM).toContain('backgroundColor: isPhone ? "rgba(13,20,33,0.92)"');
     expect(CONFIRM).toContain('backgroundColor: "rgba(255,255,255,0.14)"');
     // Input phone web kinh .62 demo (khong .55 dac hon/lech demo).
     const phoneCss = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));

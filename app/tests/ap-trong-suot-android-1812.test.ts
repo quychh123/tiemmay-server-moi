@@ -26,9 +26,9 @@ describe("áp kính trong suốt Android 18/12", () => {
     expect(THEME).toContain('muted: "#9fb0c3"');
     expect(THEME).toContain('accent2: "#d9e64a"');
     expect(THEME).toContain('"#070b12"');
-    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.10)"');
-    expect(THEME).toContain('border: "rgba(255,255,255,0.17)"');
-    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.97)"');
+    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.08)"');
+    expect(THEME).toContain('border: "rgba(255,255,255,0.24)"');
+    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.92)"');
   });
 
   it("aurora 4 màu demo sky/violet/lens/ok, không aurora slate cũ", () => {
@@ -40,7 +40,7 @@ describe("áp kính trong suốt Android 18/12", () => {
     expect(TAB).toContain('backgroundColor: "rgba(217,230,74,0.30)"');
     expect(TAB).toContain('borderColor: "rgba(238,246,160,0.65)"');
     expect(TAB).toContain('tabBarActiveTintColor: liquid ? "#f2f8b8"');
-    expect(TAB).toContain('backgroundColor: "rgba(255,255,255,0.08)"');
+    expect(TAB).toContain('backgroundColor: "rgba(255,255,255,0.06)"');
   });
 
   it("motion demo: panel 260ms/26px, lens/seg 300ms spring, sheet 320ms, press 160ms", () => {

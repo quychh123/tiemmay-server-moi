@@ -12,7 +12,7 @@ import { WindowsShell, type WindowsShellActive } from "@/components/windows-main
 import { AndroidHeader, AndroidPeriodBar } from "@/components/android-shell";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { FLOATING_NAV_BOTTOM_GAP, FLOATING_NAV_HEIGHT, floatingNavTopOffset } from "@/lib/floating-nav";
-import { DEMO_MOTION, tabDirection } from "@/lib/motion";
+import { DEMO_MOTION } from "@/lib/motion";
 import { useThemeContextOptional } from "@/lib/theme-context";
 import { useStore } from "@/lib/store-provider";
 
@@ -171,34 +171,13 @@ export default function TabLayout() {
     anim.start();
     return () => anim.stop();
   }, [navIndex, navLensWidth, navLensX, reducedMotion]);
-  // Chuyển tab theo demo trang go(): panel active hiện NGAY (opacity 1),
-  // chỉ trượt transform .18s từ ±14px. Fade opacity cũ (0->1) chồng
-  // stagger fade trên nền sứ trắng = mảng trắng/chữ màn cũ ghost trong
-  // video 1547 — đã xóa hẳn, không để hai hệ chồng lớp. Chỉ bọc Tabs
-  // (header/kỳ/nav đứng yên như demo); Windows rộng không chạy ở đây.
-  const screenEnter = useRef(new Animated.Value(1)).current;
-  const prevNavIndex = useRef(navIndex);
-  const enterDir = useRef<1 | -1>(1);
-  // Hướng phải chốt ngay trong render khi navIndex đổi: effect chạy sau
-  // render nên nếu chỉ set trong effect, interpolate vẫn dùng hướng cũ
-  // (probe frame 16/12: quay về Tổng quan vẫn trượt từ +26 như đi tới).
-  if (navIndex !== prevNavIndex.current) {
-    enterDir.current = tabDirection(prevNavIndex.current, navIndex);
-  }
-  useEffect(() => {
-    const dir = tabDirection(prevNavIndex.current, navIndex);
-    const changed = prevNavIndex.current !== navIndex;
-    prevNavIndex.current = navIndex;
-    if (!changed || windowsAdmin || reducedMotion) {
-      screenEnter.setValue(1); return;
-    }
-    screenEnter.setValue(0);
-    const a = Animated.timing(screenEnter, { toValue: 1, duration: DEMO_MOTION.screenMs, easing: Easing.bezier(...DEMO_MOTION.easeOut), useNativeDriver: true });
-    a.start();
-    return () => a.stop();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navIndex, windowsAdmin, reducedMotion]);
-
+  // Chuyen tab (video 1408 18/12: hoi giat, man cu chong man moi):
+  // panel dung san opacity 1 hien NGAY nhu demo (.panel.active), khong
+  // truot wrapper. Truot +-26px boc toan bo Tabs cu gay 3 loi: effect
+  // chay sau paint nen man moi hien o 0 roi nhay sang +-26 truot ve
+  // (ghost/nhay), tab bar trong Tabs bi keo lech khoi pill/lens dung
+  // yen, cay kinh alpha tren aurora raster lai moi frame -> rot frame.
+  // Chi lens nav truot transform native. Windows Lumelle khong doi.
   return (
       <WindowsShell
         active={shellActive}
@@ -228,9 +207,9 @@ export default function TabLayout() {
               // Kinh trong suot 18/12: nav kinh trang .08 vien .24
               // bo28, aurora xuyen qua. Elevation 0: nen mo +
               // elevation = khoi trang chu nhat trong pill (anh 1812).
-              backgroundColor: "rgba(255,255,255,0.08)",
+              backgroundColor: "rgba(255,255,255,0.06)",
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.24)",
+              borderColor: "rgba(255,255,255,0.30)",
               shadowColor: "#000000",
               shadowOffset: { width: 0, height: 14 },
               shadowOpacity: 0.45,
@@ -269,17 +248,13 @@ export default function TabLayout() {
           </View>
         </>
       ) : null}
-      <Animated.View
+      <View
         testID="screen-enter"
         style={{
           flex: 1, minHeight: 0,
           // Kinh trong suot 17/12: wrapper trong suot de aurora
-          // xuyen qua; dai mep +-14px khi truot la nen su+aurora cua
-          // ThemeProvider (khong trang thuan), man duoi an that.
+          // xuyen qua the kinh; panel dung san hien ngay opacity 1.
           backgroundColor: "transparent",
-          transform: [
-            { translateX: screenEnter.interpolate({ inputRange: [0, 1], outputRange: [enterDir.current * DEMO_MOTION.screenShiftPx, 0] }) },
-          ],
         }}
       >
       <Tabs
@@ -482,7 +457,7 @@ export default function TabLayout() {
         }}
       />
     </Tabs>
-      </Animated.View>
+      </View>
       </View>
       </WindowsShell>
   );

@@ -8,7 +8,7 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 describe("Trang cao cap Android + Lumelle Windows 16/12", () => {
   it("palette trang phone: muc #172033, indigo #3157d5, kinh trang .62, modal .96", () => {
     const s = read("lib/theme-provider.tsx");
-    for (const x of ['foreground: "#f4f7fb"', 'primary: "#38bdf8"', 'surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.10)"', 'modalSurface: "rgba(13,20,33,0.97)"', "#070b12"]) expect(s).toContain(x);
+    for (const x of ['foreground: "#f4f7fb"', 'primary: "#38bdf8"', 'surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.08)"', 'modalSurface: "rgba(13,20,33,0.92)"', "#070b12"]) expect(s).toContain(x);
   });
   it("motion lens .32 panel .26 ease (.22,1,.36,1) ca 2 nen tang", () => {
     expect(DEMO_MOTION.navLensMs).toBe(300); expect(DEMO_MOTION.screenMs).toBe(260);

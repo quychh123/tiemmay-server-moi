@@ -52,8 +52,8 @@ const DEMO50 = {
   gold2: "#38bdf8",
   goldText: "#0b1220",
   muted: "#9fb0c3",
-  line: "rgba(255,255,255,0.17)",
-  glass: "rgba(255,255,255,0.10)",
+  line: "rgba(255,255,255,0.24)",
+  glass: "rgba(255,255,255,0.08)",
 } as const;
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng

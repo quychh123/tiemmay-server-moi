@@ -52,9 +52,9 @@ const C = {
   bg: "#070b12",
   // Kinh trong suot 18/12: the trang-alpha .10 vien .17 bo20,
   // elevation 0 o glassShadow (nen mo Android khong bong khoi).
-  panel: "rgba(255,255,255,0.10)",
-  panel2: "rgba(255,255,255,0.07)",
-  line: "rgba(255,255,255,0.17)",
+  panel: "rgba(255,255,255,0.08)",
+  panel2: "rgba(255,255,255,0.05)",
+  line: "rgba(255,255,255,0.24)",
   text: "#f4f7fb",
   muted: "#9fb0c3",
   accent: "#38bdf8",

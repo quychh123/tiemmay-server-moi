@@ -46,8 +46,8 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
   it("Android _layout có chuyển cảnh theo hướng + lens timing, không spring lệch", () => {
     const s = read("app/(tabs)/_layout.tsx");
     expect(s).toContain('testID="screen-enter"');
-    expect(s).toContain("DEMO_MOTION.screenMs");
-    expect(s).toContain("enterDir.current * DEMO_MOTION.screenShiftPx");
+    expect(s).not.toContain("DEMO_MOTION.screenMs"); // 18/12 bo truot man, panel opacity1
+    expect(s).not.toContain("enterDir"); // 18/12 bo truot man
     expect(s).toContain("duration: DEMO_MOTION.navLensMs");
     expect(s).not.toContain("Animated.spring(navLensX");
     expect(s).toContain("reducedMotion");

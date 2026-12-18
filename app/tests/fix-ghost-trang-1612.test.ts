@@ -19,7 +19,7 @@ describe("fix ghost trang khi chuyen tab (16/12)", () => {
     const s = read("app/(tabs)/_layout.tsx");
     expect(s).not.toContain("screenOpacity");
     expect(s).toContain('testID="screen-enter"');
-    expect(s).toContain("enterDir.current * DEMO_MOTION.screenShiftPx");
+    expect(s).not.toContain("enterDir"); // 18/12 bo truot man
   });
 
   it("stagger rise: chi dich Y 8px .34s, khong fade opacity", () => {

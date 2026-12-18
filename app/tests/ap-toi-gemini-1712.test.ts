@@ -26,16 +26,16 @@ const REPAIRS_FORM = read("components/repairs-form-native.tsx");
 describe("ap ao toi Gemini Android 17/12", () => {
   it("theme phone: palette toi demo, nen #070b12 aurora sky/slate, khong ao trang", () => {
     expect(THEME).toContain('primary: "#38bdf8"');
-    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.10)"');
-    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.97)"');
+    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.08)"');
+    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.92)"');
     expect(THEME).toContain('foreground: "#f4f7fb"');
     expect(THEME).toContain('muted: "#9fb0c3"');
-    expect(THEME).toContain('border: "rgba(255,255,255,0.17)"');
+    expect(THEME).toContain('border: "rgba(255,255,255,0.24)"');
     expect(THEME).toContain('success: "#34d399"');
     expect(THEME).toContain('warning: "#fbbf24"');
     expect(THEME).toContain('error: "#fb7185"');
     expect(THEME).toContain('"#070b12"');
-    expect(THEME).toContain('stopColor="#38bdf8" stopOpacity={0.3}');
+    expect(THEME).toContain('stopColor="#38bdf8" stopOpacity={0.42}');
     expect(THEME).not.toContain("#f7f9fc");
     expect(THEME).not.toContain("#3157d5");
     expect(THEME).not.toContain("#172033");
@@ -46,7 +46,7 @@ describe("ap ao toi Gemini Android 17/12", () => {
   });
 
   it("dashboard narrow: hero 30/700 + ring % da thu + pill, stats 2x2 progress, chart pill max24 cao140 active sky", () => {
-    expect(DASH).toContain('panel: "rgba(255,255,255,0.10)"');
+    expect(DASH).toContain('panel: "rgba(255,255,255,0.08)"');
     expect(DASH).toContain('accent: "#38bdf8"');
     expect(DASH).toContain('testID="liquid-hero-ring"');
     expect(DASH).toContain("strokeDashoffset");
@@ -65,7 +65,7 @@ describe("ap ao toi Gemini Android 17/12", () => {
 
   it("nav narrow: pill toi blur, lens pill trang truot, active chu toi inactive muted, elevation 0", () => {
     const pill = TAB.slice(TAB.indexOf('testID="glass-nav-pill"'), TAB.indexOf('testID="glass-nav-lens"'));
-    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.08)"');
+    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.06)"');
     expect(pill).toContain("elevation: 0");
     const lens = TAB.slice(TAB.indexOf('testID="glass-nav-lens"'), TAB.indexOf('testID="screen-enter"'));
     expect(lens).toContain('backgroundColor: "rgba(217,230,74,0.30)"');
