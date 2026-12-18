@@ -129,7 +129,8 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
     // ca man moi lan doi tab (sua lag 16/12). Dien thoai giu nguyen.
     if (Platform.OS === "web" && Dimensions.get("window").width >= 700) return;
     setStaggerActive(true);
-    return () => setStaggerActive(false);
+    // Fix lag 18/12: khong tat khi blur — tat = rerender man an +
+    // stagger replay moi lan quay lai tab. Chi bat 1 lan dau.
   }, []));
   const baseColors = useColors();
   const { width } = useWindowDimensions();
@@ -469,7 +470,8 @@ export default function TransactionsScreen() {
     // ca man moi lan doi tab (sua lag 16/12). Dien thoai giu nguyen.
     if (Platform.OS === "web" && Dimensions.get("window").width >= 700) return;
     setStaggerActive(true);
-    return () => setStaggerActive(false);
+    // Fix lag 18/12: khong tat khi blur — tat = rerender man an +
+    // stagger replay moi lan quay lai tab. Chi bat 1 lan dau.
   }, []));
   const baseColors = useColors();
   const bottomInset = useBottomInset();

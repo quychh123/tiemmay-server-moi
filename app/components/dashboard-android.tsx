@@ -97,11 +97,16 @@ export function CountUp({
   const reduced = reducedMotion ?? themeReduced;
   const [shown, setShown] = useState(reduced ? value : 0);
   const anim = useRef(new Animated.Value(0)).current;
+  // Fix lag 18/12: chi dem len LAN DAU. Moi refresh/doi so lieu dem
+  // lai 950ms setState tung frame (useNativeDriver:false) x5 KPI chong
+  // len chuyen tab = giat. Gia tri sau nhay thang so that.
+  const countedRef = useRef(false);
   useEffect(() => {
-    if (reduced) {
+    if (reduced || countedRef.current) {
       setShown(value);
       return;
     }
+    countedRef.current = true;
     anim.setValue(0);
     const id = anim.addListener(({ value: t }) => setShown(Math.round(value * t)));
     const timing = Animated.timing(anim, {
@@ -184,7 +189,8 @@ export function DashboardAndroid({
   const [staggerActive, setStaggerActive] = useState(false);
   useFocusEffect(useCallback(() => {
     setStaggerActive(true);
-    return () => setStaggerActive(false);
+    // Fix lag 18/12: khong tat khi blur — tat = rerender man an +
+    // stagger replay moi lan quay lai tab. Chi bat 1 lan dau.
   }, []));
   const router = useRouter();
   // Chế độ quầy: ô Lãi ròng gate bằng showCost, tắt thì Thu tiền mặt.

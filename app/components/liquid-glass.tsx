@@ -192,9 +192,14 @@ export function GlassPressable({
         // Sua lag 16/12: be rong inner chi can cho liquid (dien thoai).
         // Windows rong moi hang/nut setState sau layout = rerender hang
         // loat khi mount panel; bo qua khi khong liquid.
+        // Fix lag 18/12: innerWidth chi dung khi outer ROW; the cot
+        // (luoi Ban nhanh/KPI) setState sau layout = rerender tung the
+        // moi lan man hien. Chi row moi do.
         if (liquid) {
-          const w = e.nativeEvent.layout.width;
-          if (w > 0 && Math.abs(w - outerWidth) > 0.5) setOuterWidth(w);
+          if (flat.flexDirection === "row") {
+            const w = e.nativeEvent.layout.width;
+            if (w > 0 && Math.abs(w - outerWidth) > 0.5) setOuterWidth(w);
+          }
         }
         onLayout?.(e);
       }}
@@ -328,15 +333,13 @@ export function StaggerRise({
   const motionMs = motion?.ms;
   const motionStepMs = motion?.stepMs;
   const v = useRef(new Animated.Value(reduced || !enabled ? 1 : 0)).current;
-  if (!enabled) {
-    return (
-      <View testID={testID} style={style}>
-        {children}
-      </View>
-    );
-  }
+  // Fix lag 18/12: rise chi chay LAN DAU man hien. Truoc day moi lan
+  // quay lai tab la replay transform hang loat the + rerender (do
+  // Chrome throttle 4x: longtask ~0,8-1,4s moi lan chuyen tab).
+  const playedRef = useRef(false);
   useEffect(() => {
-    if (!active) return;
+    if (!active || playedRef.current) return;
+    playedRef.current = true;
     if (reduced || !enabled) {
       v.setValue(1);
       return;
@@ -352,6 +355,13 @@ export function StaggerRise({
     anim.start();
     return () => anim.stop();
   }, [active, enabled, index, motionMs, motionStepMs, reduced, v]);
+  if (!enabled) {
+    return (
+      <View testID={testID} style={style}>
+        {children}
+      </View>
+    );
+  }
   return (
     <Animated.View
       testID={testID}
