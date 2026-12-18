@@ -62,3 +62,48 @@ export function pinAfterFail(lock: PinFailState, now: number): PinFailState {
   if (fails >= PIN_MAX_FAILS) return { fails: 0, lockedUntil: now + PIN_LOCK_MS };
   return { fails, lockedUntil: 0 };
 }
+
+// ---------- Phân loại lỗi khi gửi PIN (fix 18/12, PIN 5xx) ----------
+// Chỉ đếm fail khi máy chủ XÁC NHẬN PIN sai. Lỗi mạng/timeout/5xx/429/
+// CORS/parse/lỗi lạ không phải sai PIN: không tăng fail, không khóa 30s,
+// hiện câu kết nối. Trước đây gate chỉ soi chữ "network" trong message
+// nên server trả 500 (DB hỏng — router ném plain Error, tRPC gói thành
+// INTERNAL_SERVER_ERROR) hay 429/502/503 đều bị đếm sai PIN + hiện
+// "Mã PIN không đúng".
+//
+// Nhận diện sai PIN bằng CÂU server trả ("Tên đăng nhập hoặc PIN không
+// đúng") chứ không chỉ mã HTTP: server mới trả 401 UNAUTHORIZED, server
+// cũ + api cũ fallback trả 500 cùng câu đó — cả hai đều phải đếm, không
+// thì đường fallback thành lỗ hổng khóa PIN. Ngược lại 403
+// origin_not_allowed (CORS) / 429 / 5xx không kèm câu PIN sai thì là
+// lỗi máy chủ. 401 "login required" là phiên hết hạn: về đăng nhập,
+// không đếm sai PIN.
+export const PIN_WRONG_MESSAGE = "PIN không đúng";
+export const PIN_SERVER_ERROR_MESSAGE = "Không kết nối được máy chủ, thử lại";
+
+export type PinErrorKind = "wrong-pin" | "session-expired" | "server";
+
+function pinErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object" && typeof (error as { message?: unknown }).message === "string") {
+    return (error as { message: string }).message;
+  }
+  return "";
+}
+
+function pinErrorCode(error: unknown): string {
+  if (!error || typeof error !== "object") return "";
+  const e = error as { data?: { code?: unknown }; shape?: { data?: { code?: unknown } } };
+  const code = e.data?.code ?? e.shape?.data?.code;
+  return typeof code === "string" ? code : "";
+}
+
+export function classifyPinError(error: unknown): PinErrorKind {
+  const message = pinErrorMessage(error);
+  if (/PIN không đúng/i.test(message)) return "wrong-pin";
+  if (/login required/i.test(message) || pinErrorCode(error) === "UNAUTHORIZED" || /^UNAUTHORIZED$/i.test(message.trim())) {
+    return "session-expired";
+  }
+  return "server";
+}

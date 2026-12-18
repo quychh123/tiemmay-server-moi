@@ -126,6 +126,11 @@ export async function revokeInternalSession(token: string | null | undefined) {
 //   danh sách tài khoản trên server); danh sách "đã đăng nhập trên máy"
 //   chỉ lưu ở client.
 // =========================================================================
+/** Câu chung khi PIN sai/tài khoản không tồn tại/bị khóa. Router dựa
+ *  vào đúng câu này để trả UNAUTHORIZED (401); mọi lỗi khác (DB hỏng)
+ *  là INTERNAL_SERVER_ERROR — client chỉ đếm fail khi thấy câu này. */
+export const WRONG_PIN_MESSAGE = "Tên đăng nhập hoặc PIN không đúng";
+
 export type SwitchAccountByPinDeps = {
   findUser?: (username: string) => Promise<{
     id: number;
@@ -155,7 +160,7 @@ export async function switchAccountByPin(
   const account = await findUser(username);
   // PIN trim cho khớp cái đã trim lúc tạo (y authenticateInternal).
   if (!account || !account.active || !verifySecret(input.pin.trim(), account.pinHash)) {
-    throw new Error("Tên đăng nhập hoặc PIN không đúng");
+    throw new Error(WRONG_PIN_MESSAGE);
   }
   const token = await issueSession(account.id);
   return {

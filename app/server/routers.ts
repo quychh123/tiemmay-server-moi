@@ -44,7 +44,7 @@ import {
   listTransactions,
   matchIncomingTransaction,
 } from "./bankopenapi";
-import { authenticateInternal, changeInternalCredentials, changeInternalUserRole, createInternalUser, createInitialInternalUsers, deleteInternalUser, getInternalUserCount, isAuthConfigured, issueInternalSession, LegacyServerUnreachableError, listInternalUsers, migrateLegacyAccount, revokeInternalSession, switchAccountByPin } from "./internal-auth";
+import { authenticateInternal, changeInternalCredentials, changeInternalUserRole, createInternalUser, createInitialInternalUsers, deleteInternalUser, getInternalUserCount, isAuthConfigured, issueInternalSession, LegacyServerUnreachableError, listInternalUsers, migrateLegacyAccount, revokeInternalSession, switchAccountByPin, WRONG_PIN_MESSAGE } from "./internal-auth";
 
 const paymentMethodEnum = z.enum(["tien_mat", "chuyen_khoan"]);
 const productKindEnum = z.enum([
@@ -159,8 +159,15 @@ export const appRouter = router({
       try {
         return await switchAccountByPin(input);
       } catch (error) {
+        // Đúng mã lỗi (fix PIN 5xx 18/12): PIN sai thật -> 401
+        // UNAUTHORIZED + câu chung (client đếm fail/khóa 30s); DB/máy
+        // chủ hỏng -> 500 + câu kết nối tiếng Việt, không lộ câu thô
+        // (trước đây cả hai đều plain Error -> 500, client đếm oan).
+        if (error instanceof Error && error.message === WRONG_PIN_MESSAGE) {
+          throw new TRPCError({ code: "UNAUTHORIZED", message: WRONG_PIN_MESSAGE });
+        }
         console.error("[InternalAuth] Switch account failed", error);
-        throw new Error(error instanceof Error ? error.message : "Không thể đổi tài khoản");
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Không kết nối được máy chủ, thử lại" });
       }
     }),
     me: publicProcedure.query(async ({ ctx }) => {

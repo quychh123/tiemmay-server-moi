@@ -9,8 +9,11 @@ import { useStoreData } from "@/lib/store-provider";
 import * as Auth from "@/lib/_core/auth";
 import { useColors } from "@/hooks/use-colors";
 import {
+  classifyPinError,
   pinAfterFail,
   pinLockRemainingMs,
+  PIN_SERVER_ERROR_MESSAGE,
+  PIN_WRONG_MESSAGE,
   removeSavedAccount,
   removeSavedToken,
   setSavedToken,
@@ -145,12 +148,12 @@ export function resolveMeLocalOutcome(
   return data ? "valid" : "invalid";
 }
 
-// PIN: lỗi mạng/timeout khác PIN sai — không đếm fail, không khóa 30s,
-// hiện câu kết nối thay vì "Mã PIN không đúng".
+// PIN: lỗi mạng/timeout/5xx/429 khác PIN sai — không đếm fail, không
+// khóa 30s, hiện câu kết nối thay vì "PIN không đúng". Luật phân loại
+// nằm ở classifyPinError (lib/account-switch, dùng chung + test thuần);
+// hàm này giữ tên cũ cho test/caller sẵn có.
 export function isPinNetworkError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error ?? "");
-  if (/PIN không đúng|UNAUTHORIZED/i.test(message)) return false;
-  return /failed to fetch|network request failed|load failed|aborted|timeout|timed out|network/i.test(message);
+  return classifyPinError(error) === "server";
 }
 
 export type ServerSwitchPlan = { mode: AuthGateMode; resetForm: boolean; error: string };
@@ -410,29 +413,34 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
       setPinError("");
       void enterAppWithCache(result.user.username);
     } catch (e) {
-      if (isPinNetworkError(e)) {
-        setPinDigits("");
-        setPinError("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
+      // Chỉ PIN sai thật (máy chủ xác nhận) mới đếm fail/khóa 30s. Lỗi
+      // mạng/timeout/5xx/429: câu kết nối, không đếm. Phiên hết hạn:
+      // về đăng nhập, không đếm sai PIN.
+      const kind = classifyPinError(e);
+      setPinDigits("");
+      if (kind === "server") {
+        setPinError(PIN_SERVER_ERROR_MESSAGE);
+        return;
+      }
+      if (kind === "session-expired") {
+        setPinError("");
+        setUser(null);
+        setMode("login");
+        setForm({ username: target.username, password: "", pin: "" });
+        setPinTarget(null);
+        setNotice("Phiên đã lưu hết hạn. Đăng nhập lại bằng mật khẩu.");
         return;
       }
       const now = Date.now();
       const next = pinAfterFail(await Auth.getPinFailState(), now);
       await Auth.setPinFailState(next);
-      setPinDigits("");
       const lockedLeft = pinLockRemainingMs(next, now);
       if (lockedLeft > 0) {
         pinLockedUntilRef.current = next.lockedUntil;
         setPinLockedUntil(next.lockedUntil);
         setPinError(`Nhập sai nhiều lần. Thử lại sau ${Math.ceil(lockedLeft / 1000)} giây`);
       } else {
-        setPinError("Mã PIN không đúng");
-      }
-      if (e instanceof Error && /UNAUTHORIZED|Internal Tiệm Máy login required/i.test(e.message)) {
-        setUser(null);
-        setMode("login");
-        setForm({ username: target.username, password: "", pin: "" });
-        setPinTarget(null);
-        setNotice("Phiên đã lưu hết hạn. Đăng nhập lại bằng mật khẩu.");
+        setPinError(PIN_WRONG_MESSAGE);
       }
     } finally {
       pinBusyRef.current = false;
