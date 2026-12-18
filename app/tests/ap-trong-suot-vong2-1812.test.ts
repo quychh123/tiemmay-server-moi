@@ -96,7 +96,7 @@ describe("áp kính trong suốt vòng 2 — 5 Vừa checker", () => {
     const base = CSS.slice(0, CSS.indexOf("@media (max-width: 699px)"));
     expect(base).toContain("input::placeholder, textarea::placeholder { color: #94a3b8 !important; opacity: 1; }");
     const narrow = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
-    expect(narrow).toContain("color: #9fb0c3 !important");
+    expect(narrow).toContain("color: #c3d0e2 !important");
     expect(MOTION).toContain("navPressScale: 0.965");
   });
 });

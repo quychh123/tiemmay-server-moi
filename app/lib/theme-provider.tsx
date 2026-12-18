@@ -80,9 +80,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const colors = useMemo<ThemeColorPalette>(() => {
     const base = Colors[colorScheme];
-    // Kinh trong suot 18/12 (demo da toi uu lag, anh uy quyen ap tong):
-    // nen #070b12 aurora sky/violet/lens/ok, the trang-alpha .10 vien
-    // .17, chu #f4f7fb muted #9fb0c3, lens #d9e64a. Kinh dac (regular)
+    // Kinh trong hon 18/12 (anh uy quyen theo anh dashboard kinh):
+    // nen #070b12 aurora sky/violet .46, the trang-alpha .045 vien
+    // .30, chu #f4f7fb muted #c3d0e2, lens #d9e64a. Kinh dac (regular)
     // = slate .96 nhu html.solid demo. Windows rong giu Lumelle.
     // background van "transparent" de nhanh liquid chay nhu cu.
     if (isPhone && colorScheme === "dark") {
@@ -91,29 +91,29 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         ...base,
         primary: "#38bdf8",
         background: "transparent",
-        surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.08)",
-        surface2: solid ? "rgba(30,41,59,0.92)" : "rgba(255,255,255,0.05)",
-        modalSurface: "rgba(13,20,33,0.92)",
+        surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.045)",
+        surface2: solid ? "rgba(30,41,59,0.92)" : "rgba(255,255,255,0.03)",
+        modalSurface: "rgba(13,20,33,0.88)",
         foreground: "#f4f7fb",
-        muted: "#9fb0c3",
-        border: "rgba(255,255,255,0.24)",
+        muted: "#c3d0e2",
+        border: "rgba(255,255,255,0.30)",
         success: "#34d399",
         warning: "#fbbf24",
         error: "#fb7185",
         info: "#38bdf8",
-        primarySoft: "rgba(56,189,248,0.14)",
-        selectedBg: "rgba(255,255,255,0.16)",
-        selectedBorder: "rgba(255,255,255,0.35)",
-        successSoft: "rgba(52,211,153,0.14)",
-        errorSoft: "rgba(248,113,113,0.14)",
-        warningSoft: "rgba(251,191,36,0.14)",
-        infoSoft: "rgba(56,189,248,0.14)",
-        glassRegular: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.08)",
-        glassClear: solid ? "rgba(30,41,59,0.92)" : "rgba(255,255,255,0.05)",
+        primarySoft: "rgba(56,189,248,0.10)",
+        selectedBg: "rgba(255,255,255,0.10)",
+        selectedBorder: "rgba(255,255,255,0.42)",
+        successSoft: "rgba(52,211,153,0.10)",
+        errorSoft: "rgba(248,113,113,0.10)",
+        warningSoft: "rgba(251,191,36,0.10)",
+        infoSoft: "rgba(56,189,248,0.10)",
+        glassRegular: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.045)",
+        glassClear: solid ? "rgba(30,41,59,0.92)" : "rgba(255,255,255,0.03)",
         glassIdentity: "#FFFFFF",
         glassProminent: "#ffffff",
-        glassBorderDark: "rgba(255,255,255,0.24)",
-        glassSpecular: "rgba(255,255,255,0.45)",
+        glassBorderDark: "rgba(255,255,255,0.30)",
+        glassSpecular: "rgba(255,255,255,0.55)",
         accent2: "#d9e64a",
         onAccent: "#1c2405",
       };
@@ -290,27 +290,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           // cong trên Android/Windows, demo là gradient mềm). Nền phẳng
           // tối demo: phone #0B1020, Windows #05070C, không đốm trang trí.
           isPhone ? (
-            // Kinh trong suot 18/12: nen #070b12 + aurora 4 mau demo
-            // (sky .30 tren phai, violet .22 trai giua, lens .13 phai
-            // duoi, ok .16 trai duoi) de the trang-alpha co cai xuyen
+            // Kinh trong hon 18/12: nen #070b12 + aurora 4 mau
+            // (sky/violet .46, lens .24, ok .30) de the .045 co cai xuyen
             // qua. SVG radial mem tinh, khong blur native, frame nhe.
             <View pointerEvents="none" style={liquidBackdrop}>
               <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <Defs>
-                  <RadialGradient id="trongsuot-aurora-sky" cx="0.88" cy="0" r="0.55">
-                    <Stop offset="0" stopColor="#38bdf8" stopOpacity={0.42} />
+                  <RadialGradient id="trongsuot-aurora-sky" cx="0.88" cy="0" r="0.62">
+                    <Stop offset="0" stopColor="#38bdf8" stopOpacity={0.46} />
                     <Stop offset="1" stopColor="#38bdf8" stopOpacity={0} />
                   </RadialGradient>
-                  <RadialGradient id="trongsuot-aurora-violet" cx="0" cy="0.34" r="0.55">
-                    <Stop offset="0" stopColor="#a78bfa" stopOpacity={0.38} />
+                  <RadialGradient id="trongsuot-aurora-violet" cx="0" cy="0.34" r="0.65">
+                    <Stop offset="0" stopColor="#8b5cf6" stopOpacity={0.46} />
                     <Stop offset="1" stopColor="#a78bfa" stopOpacity={0} />
                   </RadialGradient>
                   <RadialGradient id="trongsuot-aurora-lens" cx="1" cy="0.82" r="0.55">
-                    <Stop offset="0" stopColor="#d9e64a" stopOpacity={0.2} />
+                    <Stop offset="0" stopColor="#d9e64a" stopOpacity={0.24} />
                     <Stop offset="1" stopColor="#d9e64a" stopOpacity={0} />
                   </RadialGradient>
                   <RadialGradient id="trongsuot-aurora-ok" cx="0.08" cy="1" r="0.5">
-                    <Stop offset="0" stopColor="#34d399" stopOpacity={0.26} />
+                    <Stop offset="0" stopColor="#34d399" stopOpacity={0.30} />
                     <Stop offset="1" stopColor="#34d399" stopOpacity={0} />
                   </RadialGradient>
                 </Defs>

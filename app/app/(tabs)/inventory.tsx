@@ -51,9 +51,9 @@ const DEMO50 = {
   gold: "#ffffff",
   gold2: "#38bdf8",
   goldText: "#0b1220",
-  muted: "#9fb0c3",
-  line: "rgba(255,255,255,0.24)",
-  glass: "rgba(255,255,255,0.08)",
+  muted: "#c3d0e2",
+  line: "rgba(255,255,255,0.32)",
+  glass: "rgba(255,255,255,0.045)",
 } as const;
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
@@ -479,7 +479,7 @@ export default function InventoryScreen() {
             phoneUi && styles.searchBox50,
             isWide && styles.searchBoxWide,
             {
-              backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.surface,
+              backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.surface,
               borderColor: phoneUi ? DEMO50.line : colors.border,
             },
           ]}
@@ -490,7 +490,7 @@ export default function InventoryScreen() {
             value={query}
             onChangeText={setQuery}
             placeholder={phoneUi ? "Tìm SKU, IMEI, tên món…" : "Tìm tên, SKU, IMEI, đời máy..."}
-            placeholderTextColor={phoneUi ? "#9fb0c3" : colors.muted}
+            placeholderTextColor={phoneUi ? "#c3d0e2" : colors.muted}
             style={[
               styles.searchInput,
               phoneUi && styles.searchInput50,
@@ -511,7 +511,7 @@ export default function InventoryScreen() {
                 backgroundColor: phoneUi
                   ? kindFilter === "all"
                     ? DEMO50.gold
-                    : "rgba(255,255,255,0.05)"
+                    : "rgba(255,255,255,0.04)"
                   : kindFilter === "all"
                     ? "#FFF1F2"
                     : colors.surface2,
@@ -566,7 +566,7 @@ export default function InventoryScreen() {
                     backgroundColor: phoneUi
                       ? active
                         ? DEMO50.gold
-                        : "rgba(255,255,255,0.05)"
+                        : "rgba(255,255,255,0.04)"
                       : active
                         ? colors.selectedBg
                         : colors.surface,
@@ -662,10 +662,10 @@ export default function InventoryScreen() {
                               : `Tồn ${p.qty}`;
                     const chipTone =
                       p.status === "da_ban"
-                        ? { backgroundColor: "rgba(148,163,184,0.14)", color: "#9fb0c3" }
+                        ? { backgroundColor: "rgba(148,163,184,0.10)", color: "#c3d0e2" }
                         : p.qty <= 5
-                          ? { backgroundColor: "rgba(248,113,113,0.16)", color: "#fb7185" }
-                          : { backgroundColor: "rgba(52,211,153,0.14)", color: "#34d399" };
+                          ? { backgroundColor: "rgba(248,113,113,0.11)", color: "#fb7185" }
+                          : { backgroundColor: "rgba(52,211,153,0.10)", color: "#34d399" };
                     const meta = [
                       ...(p.sku ? [p.sku] : []),
                       ...(p.model ? [p.model] : []),
@@ -963,7 +963,7 @@ export default function InventoryScreen() {
                 styles.modalCard,
                 phoneUi && styles.modalCard50,
                 {
-                  backgroundColor: phoneUi ? "rgba(13,20,33,0.97)" : colors.modalSurface,
+                  backgroundColor: phoneUi ? "rgba(13,20,33,0.88)" : colors.modalSurface,
                   borderColor: phoneUi ? DEMO50.line : colors.border,
                 },
               ]}
@@ -999,7 +999,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi ? "#f4f7fb" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.background,
+                      backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.background,
                     },
                   ]}
                 />
@@ -1018,7 +1018,7 @@ export default function InventoryScreen() {
                           backgroundColor: phoneUi
                             ? kind === k
                               ? DEMO50.gold
-                              : "rgba(255,255,255,0.05)"
+                              : "rgba(255,255,255,0.04)"
                             : kind === k
                               ? colors.selectedBg
                               : colors.background,
@@ -1063,7 +1063,7 @@ export default function InventoryScreen() {
                           styles.regenBtn,
                           phoneUi && styles.regenBtn50,
                           {
-                            backgroundColor: phoneUi ? "rgba(245,197,24,0.14)" : colors.selectedBg,
+                            backgroundColor: phoneUi ? "rgba(245,197,24,0.10)" : colors.selectedBg,
                             borderColor: phoneUi ? "rgba(245,197,24,0.45)" : colors.selectedBorder,
                           },
                         ]}
@@ -1101,7 +1101,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi ? "#f4f7fb" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.background,
+                      backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.background,
                     },
                   ]}
                   />
@@ -1123,7 +1123,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi ? "#f4f7fb" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.background,
+                      backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.background,
                     },
                   ]}
                   />
@@ -1143,7 +1143,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi ? "#f4f7fb" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.background,
+                      backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.background,
                     },
                   ]}
                   />
@@ -1161,7 +1161,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi ? "#f4f7fb" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.background,
+                      backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.background,
                     },
                   ]}
                   />
@@ -1188,7 +1188,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi ? "#f4f7fb" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? "rgba(255,255,255,0.05)" : colors.background,
+                      backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.background,
                     },
                   ]}
                 />
@@ -1379,9 +1379,9 @@ const styles = StyleSheet.create({
   chipText50: { fontSize: 12, fontWeight: "600" },
   list50: { gap: 10 },
   group50: {
-    backgroundColor: "rgba(255,255,255,0.10)",
+    backgroundColor: "rgba(255,255,255,0.045)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.17)",
+    borderColor: "rgba(255,255,255,0.30)",
     borderRadius: 18,
     padding: 12,
     gap: 0,
@@ -1394,13 +1394,13 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   groupTitleText50: { color: "#f4f7fb", fontSize: 14, fontWeight: "600" },
-  groupCount50: { color: "#9fb0c3", fontSize: 11 },
+  groupCount50: { color: "#c3d0e2", fontSize: 11 },
   empty50: {
-    color: "#9fb0c3",
+    color: "#c3d0e2",
     fontSize: 13,
-    backgroundColor: "rgba(255,255,255,0.10)",
+    backgroundColor: "rgba(255,255,255,0.045)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.17)",
+    borderColor: "rgba(255,255,255,0.30)",
     borderRadius: 18,
     padding: 16,
   },
@@ -1416,7 +1416,7 @@ const styles = StyleSheet.create({
     borderRadius: 0,
     alignItems: "center",
   },
-  cardDivider50: { borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.17)" },
+  cardDivider50: { borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.30)" },
   thumb50: {
     width: 34,
     height: 34,
@@ -1443,12 +1443,12 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     height: 3,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: "rgba(255,255,255,0.045)",
     overflow: "hidden",
   },
   stockFill50: { height: 3, borderRadius: 2 },
   prodName50: { color: "#f4f7fb", fontSize: 13, lineHeight: 16, fontWeight: "600" },
-  prodMeta50: { color: "#9fb0c3", fontSize: 10.5, lineHeight: 11 },
+  prodMeta50: { color: "#c3d0e2", fontSize: 10.5, lineHeight: 11 },
   priceText50: {
     color: "#f4f7fb",
     fontSize: 13,
@@ -1459,8 +1459,8 @@ const styles = StyleSheet.create({
   },
   stockText50: { fontSize: 11, fontWeight: "600" },
   restockBtn50: {
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderColor: "rgba(255,255,255,0.17)",
+    backgroundColor: "rgba(255,255,255,0.03)",
+    borderColor: "rgba(255,255,255,0.30)",
     borderRadius: 999,
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -1472,15 +1472,15 @@ const styles = StyleSheet.create({
   overview50: {
     flexDirection: "row",
     gap: 8,
-    backgroundColor: "rgba(255,255,255,0.10)",
+    backgroundColor: "rgba(255,255,255,0.045)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.17)",
+    borderColor: "rgba(255,255,255,0.30)",
     borderRadius: 16,
     paddingVertical: 8,
     paddingHorizontal: 12,
   },
   overviewCell50: { flex: 1, minWidth: 0, gap: 1 },
-  overviewLabel50: { color: "#9fb0c3", fontSize: 10, fontWeight: "600", letterSpacing: 0.4 },
+  overviewLabel50: { color: "#c3d0e2", fontSize: 10, fontWeight: "600", letterSpacing: 0.4 },
   overviewValue50: { color: "#f4f7fb", fontSize: 16, lineHeight: 19, fontWeight: "700" },
   importBtn50: {
     minHeight: 48,
@@ -1499,7 +1499,7 @@ const styles = StyleSheet.create({
   regenBtn50: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
   restockSummary50: {
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.17)",
+    borderTopColor: "rgba(255,255,255,0.30)",
     paddingTop: 10,
     gap: 6,
   },
@@ -1509,7 +1509,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-  restockSummaryLabel50: { color: "#9fb0c3", fontSize: 12 },
+  restockSummaryLabel50: { color: "#c3d0e2", fontSize: 12 },
   restockSummaryVal50: {
     color: "#f4f7fb",
     fontSize: 13,

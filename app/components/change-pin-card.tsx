@@ -36,19 +36,19 @@ export function ChangePinCard() {
 
   const field = (testID: string, value: string, set: (v: string) => void, placeholder: string, pin = false) => (
     <>
-      {isPhone ? <Text style={{ color: "#9fb0c3", fontSize: 11, fontWeight: "800", letterSpacing: 0.77, textTransform: "uppercase", marginTop: 4 }}>{placeholder}</Text> : null}
+      {isPhone ? <Text style={{ color: "#c3d0e2", fontSize: 11, fontWeight: "800", letterSpacing: 0.77, textTransform: "uppercase", marginTop: 4 }}>{placeholder}</Text> : null}
       <TextInput testID={testID} value={value} onChangeText={(v) => set(pin ? v.replace(/\D/g, "").slice(0, 4) : v)}
         onFocus={() => setFocused(testID)} onBlur={() => setFocused("")}
-        placeholder={placeholder} placeholderTextColor={isPhone ? "#9fb0c3" : colors.muted} secureTextEntry
+        placeholder={placeholder} placeholderTextColor={isPhone ? "#c3d0e2" : colors.muted} secureTextEntry
         keyboardType={pin ? "number-pad" : "default"} autoCapitalize="none"
-        style={[styles.input, { color: isPhone ? "#f4f7fb" : colors.foreground, borderColor: isPhone ? (focused === testID ? "rgba(56,189,248,0.55)" : "rgba(255,255,255,0.17)") : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.05)" : colors.surface, ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) }]} />
+        style={[styles.input, { color: isPhone ? "#f4f7fb" : colors.foreground, borderColor: isPhone ? (focused === testID ? "rgba(56,189,248,0.55)" : "rgba(255,255,255,0.30)") : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.03)" : colors.surface, ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) }]} />
     </>
   );
 
   return (
-    <View testID="change-pin-card" style={[styles.card, { backgroundColor: isPhone ? "rgba(255,255,255,0.10)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.17)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16 } : null) }]}>
+    <View testID="change-pin-card" style={[styles.card, { backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16 } : null) }]}>
       <Text style={[styles.title, { color: colors.foreground }]}>Đổi mã PIN</Text>
-      <Text style={[styles.sub, { color: isPhone ? "#9fb0c3" : colors.muted }]}>Nhập mật khẩu + PIN hiện tại rồi đặt PIN mới 4 số.</Text>
+      <Text style={[styles.sub, { color: isPhone ? "#c3d0e2" : colors.muted }]}>Nhập mật khẩu + PIN hiện tại rồi đặt PIN mới 4 số.</Text>
       {field("change-pin-current-password", currentPassword, setCurrentPassword, "Mật khẩu hiện tại")}
       {field("change-pin-current", currentPin, setCurrentPin, "PIN hiện tại (4 số)", true)}
       {field("change-pin-new", newPin, setNewPin, "PIN mới (4 số)", true)}

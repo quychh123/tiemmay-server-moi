@@ -242,10 +242,10 @@ const DEMO = {
   gold: "#ffffff",
   gold2: "#38bdf8",
   text: "#f4f7fb",
-  muted: "#9fb0c3",
-  card: "rgba(255,255,255,0.08)",
-  cardSoft: "rgba(255,255,255,0.07)",
-  line: "rgba(255,255,255,0.24)",
+  muted: "#c3d0e2",
+  card: "rgba(255,255,255,0.045)",
+  cardSoft: "rgba(255,255,255,0.04)",
+  line: "rgba(255,255,255,0.32)",
   dark: "#FFFFFF",
   green: "#34d399",
   red: "#fb7185",
@@ -255,10 +255,10 @@ const DEMO = {
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const BADGE_TONES = {
-  green: { bg: "rgba(52,211,153,0.16)", fg: "#34d399" },
-  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fbbf24" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#fb7185" },
-  violet: { bg: "rgba(167,139,250,0.18)", fg: "#a78bfa" },
+  green: { bg: "rgba(52,211,153,0.11)", fg: "#34d399" },
+  orange: { bg: "rgba(251,146,60,0.12)", fg: "#fbbf24" },
+  red: { bg: "rgba(251,113,133,0.11)", fg: "#fb7185" },
+  violet: { bg: "rgba(167,139,250,0.12)", fg: "#a78bfa" },
 } as const;
 
 // Thanh tiến độ gradient demo (blue -> gold), vẽ đoạn nội suy thay native
@@ -268,7 +268,7 @@ function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
   const from = [165, 180, 252];
   const to = [49, 87, 213];
   return (
-    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
+    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", overflow: "hidden" }}>
       <View style={{ width: `${clamped}%`, height, flexDirection: "row" }}>
         {Array.from({ length: 16 }, (_, i) => {
           const t = i / 15;
@@ -664,7 +664,7 @@ export default function OrdersScreen() {
                 isPhone
                   ? p.active
                     ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
-                    : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line }
+                    : { backgroundColor: "rgba(255,255,255,0.04)", borderColor: DEMO.line }
                   : {
                       backgroundColor: p.active ? colors.selectedBg : colors.background,
                       borderColor: p.active ? colors.selectedBorder : colors.border,
@@ -831,7 +831,7 @@ export default function OrdersScreen() {
             value={query}
             onChangeText={setQuery}
             placeholder="Tìm mã / khách"
-            placeholderTextColor={isPhone ? "rgba(148,163,184,0.70)" : colors.muted}
+            placeholderTextColor={isPhone ? "rgba(195,208,226,0.75)" : colors.muted}
             style={[styles.searchInput, { color: isPhone ? DEMO.text : colors.foreground, backgroundColor: isWide ? "transparent" : undefined }]}
           />
         </View>
@@ -851,7 +851,7 @@ export default function OrdersScreen() {
                   isPhone
                     ? active
                       ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
-                      : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line }
+                      : { backgroundColor: "rgba(255,255,255,0.04)", borderColor: DEMO.line }
                     : {
                         backgroundColor: active ? "#FFF1F2" : colors.surface2,
                         borderColor: active ? "#FFF1F2" : colors.border,
@@ -887,7 +887,7 @@ export default function OrdersScreen() {
                   isPhone
                     ? active
                       ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
-                      : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line }
+                      : { backgroundColor: "rgba(255,255,255,0.04)", borderColor: DEMO.line }
                     : {
                         backgroundColor: active ? "#FFF1F2" : colors.surface2,
                         borderColor: active ? "#FFF1F2" : colors.border,
@@ -953,7 +953,7 @@ export default function OrdersScreen() {
                   isPhone
                     ? active
                       ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold, borderRadius: 999 }
-                      : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line, borderRadius: 999 }
+                      : { backgroundColor: "rgba(255,255,255,0.04)", borderColor: DEMO.line, borderRadius: 999 }
                     : {
                         backgroundColor: active ? "#FFF1F2" : colors.surface2,
                         borderColor: active ? "#FFF1F2" : colors.border,
@@ -1346,7 +1346,7 @@ export default function OrdersScreen() {
                       style={[
                         styles.actBtnOutline,
                         isPhone
-                          ? { borderColor: DEMO.line, backgroundColor: "rgba(255,255,255,0.07)", borderRadius: 999 }
+                          ? { borderColor: DEMO.line, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 999 }
                           : { borderColor: colors.border },
                       ]}
                     >

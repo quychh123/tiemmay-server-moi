@@ -23,12 +23,12 @@ function walk(dir: string, out: string[] = []): string[] {
 describe("áp kính trong suốt Android 18/12", () => {
   it("token phone demo: bg #070b12, ink #f4f7fb, muted #9fb0c3, lens #d9e64a, thẻ trắng-alpha", () => {
     expect(THEME).toContain('foreground: "#f4f7fb"');
-    expect(THEME).toContain('muted: "#9fb0c3"');
+    expect(THEME).toContain('muted: "#c3d0e2"');
     expect(THEME).toContain('accent2: "#d9e64a"');
     expect(THEME).toContain('"#070b12"');
-    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.08)"');
-    expect(THEME).toContain('border: "rgba(255,255,255,0.24)"');
-    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.92)"');
+    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.045)"');
+    expect(THEME).toContain('border: "rgba(255,255,255,0.30)"');
+    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.88)"');
   });
 
   it("aurora 4 màu demo sky/violet/lens/ok, không aurora slate cũ", () => {
@@ -37,10 +37,10 @@ describe("áp kính trong suốt Android 18/12", () => {
   });
 
   it("nav Glass Lens vàng chanh bo22 + pill kính bo28, active #f2f8b8", () => {
-    expect(TAB).toContain('backgroundColor: "rgba(217,230,74,0.30)"');
+    expect(TAB).toContain('backgroundColor: "rgba(217,230,74,0.22)"');
     expect(TAB).toContain('borderColor: "rgba(238,246,160,0.65)"');
     expect(TAB).toContain('tabBarActiveTintColor: liquid ? "#f2f8b8"');
-    expect(TAB).toContain('backgroundColor: "rgba(255,255,255,0.06)"');
+    expect(TAB).toContain('backgroundColor: "rgba(255,255,255,0.035)"');
   });
 
   it("motion demo: panel 260ms/26px, lens/seg 300ms spring, sheet 320ms, press 160ms", () => {
@@ -58,7 +58,7 @@ describe("áp kính trong suốt Android 18/12", () => {
   });
 
   it("header avatar kính tròn sky + tên ink mới", () => {
-    expect(HEADER).toContain('backgroundColor: "rgba(255,255,255,0.10)"');
+    expect(HEADER).toContain('backgroundColor: "rgba(255,255,255,0.045)"');
     expect(HEADER).toContain('color: "#f4f7fb"');
   });
 

@@ -437,15 +437,15 @@ export function GlassSegmented({
         styles.segmented,
         style,
         {
-          // Kinh trong suot 17/12: seg kinh .62 demo moi nen tang,
+          // Kinh trong hon 18/12: seg track .04 vien .30,
           // elevation 0 Android moi nen mo (nen mo + elevation =
           // khoi trang trong seg, anh 1812).
           backgroundColor: liquid
             ? phoneDark
-              ? "rgba(255,255,255,0.07)"
+              ? "rgba(255,255,255,0.04)"
               : colors.glassClear
             : colors.surface2,
-          borderColor: liquid ? (phoneDark ? "rgba(255,255,255,0.17)" : "rgba(255,255,255,0.34)") : colors.border,
+          borderColor: liquid ? (phoneDark ? "rgba(255,255,255,0.30)" : "rgba(255,255,255,0.34)") : colors.border,
           borderRadius: phoneDark ? 999 : 999,
           minHeight: compact ? 30 : 40,
           ...((RN as any).Platform?.OS === "android" && liquid ? { elevation: 0 } : null),
@@ -489,7 +489,7 @@ export function GlassSegmented({
                       ? (phoneDark ? "#0b1220" : glassLens ? "#FFFFFF" : "#1C1917")
                       : colors.primary
                     : liquid
-                      ? (phoneDark ? "#9fb0c3" : "#FFFFFF")
+                      ? (phoneDark ? "#c3d0e2" : "#FFFFFF")
                       : colors.muted,
                 },
               ]}
@@ -500,7 +500,7 @@ export function GlassSegmented({
               <Text
                 style={[
                   styles.segmentCount,
-                  { color: active && liquid ? (phoneDark ? "rgba(7,11,18,0.62)" : "#44403C") : liquid ? (phoneDark ? "#9fb0c3" : "rgba(255,255,255,0.72)") : colors.muted },
+                  { color: active && liquid ? (phoneDark ? "rgba(7,11,18,0.62)" : "#44403C") : liquid ? (phoneDark ? "#c3d0e2" : "rgba(255,255,255,0.72)") : colors.muted },
                 ]}
               >
                 {option.count}

@@ -68,10 +68,10 @@ const DEMO = {
   gold: "#ffffff",
   gold2: "#38bdf8",
   text: "#f4f7fb",
-  muted: "#9fb0c3",
-  card: "rgba(255,255,255,0.08)",
-  cardSoft: "rgba(255,255,255,0.05)",
-  line: "rgba(255,255,255,0.24)",
+  muted: "#c3d0e2",
+  card: "rgba(255,255,255,0.045)",
+  cardSoft: "rgba(255,255,255,0.03)",
+  line: "rgba(255,255,255,0.32)",
   dark: "#FFFFFF",
 };
 
@@ -79,11 +79,11 @@ const DEMO = {
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const BADGE_TONES = {
-  blue: { bg: "rgba(96,165,250,0.17)", fg: "#38bdf8" },
-  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fbbf24" },
-  green: { bg: "rgba(52,211,153,0.16)", fg: "#34d399" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#fb7185" },
-  violet: { bg: "rgba(167,139,250,0.18)", fg: "#a78bfa" },
+  blue: { bg: "rgba(96,165,250,0.12)", fg: "#38bdf8" },
+  orange: { bg: "rgba(251,146,60,0.12)", fg: "#fbbf24" },
+  green: { bg: "rgba(52,211,153,0.11)", fg: "#34d399" },
+  red: { bg: "rgba(251,113,133,0.11)", fg: "#fb7185" },
+  violet: { bg: "rgba(167,139,250,0.12)", fg: "#a78bfa" },
 } as const;
 type BadgeTone = keyof typeof BADGE_TONES;
 
@@ -94,7 +94,7 @@ function GradientBar({ pct, height = 6 }: { pct: number; height?: number }) {
   const from = [165, 180, 252];
   const to = [49, 87, 213];
   return (
-    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
+    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", overflow: "hidden" }}>
       <View style={{ width: `${clamped}%`, height, flexDirection: "row" }}>
         {Array.from({ length: 16 }, (_, i) => {
           const t = i / 15;
@@ -840,7 +840,7 @@ export default function RepairsScreen() {
         value={query}
         onChangeText={setQuery}
         placeholder="Tìm đời máy, IMEI, khách, linh kiện, lỗi tiếp nhận..."
-        placeholderTextColor={isPhone ? "rgba(148,163,184,0.70)" : colors.muted}
+        placeholderTextColor={isPhone ? "rgba(195,208,226,0.75)" : colors.muted}
         style={[styles.searchInput, { color: isPhone ? DEMO.text : colors.foreground, backgroundColor: isWide ? "transparent" : undefined }]}
       />
     </View>
@@ -942,7 +942,7 @@ export default function RepairsScreen() {
               isPhone
                 ? statusFilter === "all"
                   ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
-                  : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line }
+                  : { backgroundColor: "rgba(255,255,255,0.04)", borderColor: DEMO.line }
                 : {
                     backgroundColor: statusFilter === "all" ? "#FFF1F2" : colors.surface2,
                     borderColor: statusFilter === "all" ? "#FFF1F2" : colors.border,
@@ -974,7 +974,7 @@ export default function RepairsScreen() {
                   isPhone
                     ? active
                       ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
-                      : { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line }
+                      : { backgroundColor: "rgba(255,255,255,0.04)", borderColor: DEMO.line }
                     : {
                         backgroundColor: active ? "#FFF1F2" : colors.surface2,
                         borderColor: active ? "#FFF1F2" : colors.border,
@@ -1345,7 +1345,7 @@ export default function RepairsScreen() {
                       style={[
                         styles.actBtnOutline,
                         isPhone
-                          ? { borderColor: DEMO.line, backgroundColor: "rgba(255,255,255,0.07)", borderRadius: 999 }
+                          ? { borderColor: DEMO.line, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 999 }
                           : { borderColor: colors.primary },
                       ]}
                     >
@@ -1364,7 +1364,7 @@ export default function RepairsScreen() {
                       style={[
                         styles.actBtnOutline,
                         isPhone
-                          ? { borderColor: DEMO.line, backgroundColor: "rgba(255,255,255,0.07)", borderRadius: 999 }
+                          ? { borderColor: DEMO.line, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 999 }
                           : { borderColor: colors.foreground },
                       ]}
                     >
@@ -1971,7 +1971,7 @@ const styles = StyleSheet.create({
   draftPartItem: { borderWidth: 1, borderRadius: 10, padding: 10, gap: 8 },
   summaryBox: { borderRadius: 12, padding: 12, gap: 5 },
   sumRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  sumLabel: { color: "rgba(255,255,255,0.72)", fontSize: 12 },
+  sumLabel: { color: "rgba(255,255,255,0.82)", fontSize: 12 },
   sumVal: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
   sumDivider: { height: 1, marginVertical: 4 },
   twoCol: { flexDirection: "row", gap: 8 },
@@ -2003,15 +2003,15 @@ const styles = StyleSheet.create({
   demoStripCell: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.17)",
-    backgroundColor: "rgba(255,255,255,0.10)",
+    borderColor: "rgba(255,255,255,0.30)",
+    backgroundColor: "rgba(255,255,255,0.045)",
     borderRadius: 16,
     paddingVertical: 10,
     paddingHorizontal: 6,
     alignItems: "center",
   },
   demoStripVal: { color: "#f4f7fb", fontSize: 16, lineHeight: 19, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  demoStripLabel: { color: "#9fb0c3", fontSize: 10.5, fontWeight: "600", marginTop: 2 },
+  demoStripLabel: { color: "#c3d0e2", fontSize: 10.5, fontWeight: "600", marginTop: 2 },
   demoStatusGrid: { flexDirection: "row", gap: 10 },
   demoStatusCell: { flex: 1, borderWidth: 1, borderRadius: 20, paddingVertical: 13, paddingHorizontal: 8, alignItems: "center" },
   demoStatusNum: { color: "#f4f7fb", fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },

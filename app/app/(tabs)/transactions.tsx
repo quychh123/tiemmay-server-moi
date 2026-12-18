@@ -26,9 +26,9 @@ const DEMO = {
   gold: "#ffffff",
   gold2: "#38bdf8",
   text: "#f4f7fb",
-  muted: "#9fb0c3",
-  card: "rgba(255,255,255,0.08)",
-  line: "rgba(255,255,255,0.24)",
+  muted: "#c3d0e2",
+  card: "rgba(255,255,255,0.045)",
+  line: "rgba(255,255,255,0.32)",
   dark: "#FFFFFF",
   green: "#34d399",
   red: "#fb7185",
@@ -38,11 +38,11 @@ const DEMO = {
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const AVATAR_TONES = {
-  green: { bg: "rgba(52,211,153,0.16)", fg: "#34d399" },
-  gold: { bg: "rgba(56,189,248,0.18)", fg: "#38bdf8" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#fb7185" },
-  violet: { bg: "rgba(167,139,250,0.18)", fg: "#a78bfa" },
-  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fbbf24" },
+  green: { bg: "rgba(52,211,153,0.11)", fg: "#34d399" },
+  gold: { bg: "rgba(56,189,248,0.12)", fg: "#38bdf8" },
+  red: { bg: "rgba(251,113,133,0.11)", fg: "#fb7185" },
+  violet: { bg: "rgba(167,139,250,0.12)", fg: "#a78bfa" },
+  orange: { bg: "rgba(251,146,60,0.12)", fg: "#fbbf24" },
 } as const;
 
 // Thanh Số dư quỹ gradient demo (gold -> green): không thêm native module
@@ -59,7 +59,7 @@ function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
   const from = [49, 87, 213];
   const to = [110, 231, 183];
   return (
-    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.13)", overflow: "hidden" }}>
+    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
       <Animated.View style={{ width: anim.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"] }), height, flexDirection: "row" }}>
         {Array.from({ length: 16 }, (_, i) => {
           const t = i / 15;
@@ -626,7 +626,7 @@ const styles = StyleSheet.create({
   // Demo Android 5.0 điện thoại (15/12).
   demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#38bdf8", fontWeight: "800", textTransform: "uppercase" },
   demoH1: { color: "#f4f7fb", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
-  demoSub: { color: "#9fb0c3", fontSize: 13, marginTop: 3 },
+  demoSub: { color: "#c3d0e2", fontSize: 13, marginTop: 3 },
   demoSummaryRow: { flexDirection: "row", gap: 11 },
   demoSummaryCard: { flex: 1, borderWidth: 1, borderRadius: 21, padding: 15 },
   demoSummaryLabel: { fontSize: 13, fontWeight: "700" },

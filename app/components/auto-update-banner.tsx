@@ -95,7 +95,7 @@ export function AutoUpdateBanner() {
         { flexDirection: isPhone ? "column" : "row", alignItems: isPhone ? "stretch" : "center", gap: 8, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: 1 },
         {
           paddingTop: Math.max(insets.top, 8) + 4,
-          backgroundColor: isPhone ? "rgba(13,20,33,0.97)" : colors.surface,
+          backgroundColor: isPhone ? "rgba(13,20,33,0.88)" : colors.surface,
           borderBottomColor: isPhone ? "rgba(56,189,248,0.35)" : colors.border,
         },
       ]}
@@ -104,7 +104,7 @@ export function AutoUpdateBanner() {
         <Text style={[{ fontSize: 13, fontWeight: "800" }, { color: colors.foreground }]}>
           Đã có bản cập nhật mới
         </Text>
-        <Text style={[{ fontSize: 11, marginTop: 2, lineHeight: 15 }, { color: isPhone ? "#9fb0c3" : colors.muted }]}>
+        <Text style={[{ fontSize: 11, marginTop: 2, lineHeight: 15 }, { color: isPhone ? "#c3d0e2" : colors.muted }]}>
           {error ||
             "Bản mới đã tải xong. Khởi động lại app để áp dụng, hoặc để sau — bản đang dùng vẫn chạy bình thường."}
         </Text>
@@ -121,7 +121,7 @@ export function AutoUpdateBanner() {
         style={({ pressed }: any) => [
           { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, flexShrink: 0 },
           {
-            borderColor: isPhone ? "rgba(255,255,255,0.14)" : colors.border,
+            borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border,
             opacity: pressed || busy ? 0.65 : 1,
           },
         ]}

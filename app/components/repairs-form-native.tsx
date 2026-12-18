@@ -66,12 +66,12 @@ const GOLD = "#38bdf8";
 // #ffffff (demo .btn.primary/.chip.on chu #0b1220). Chu trang = vo hinh
 // (checker vong 2 R7: Luu phieu/+LK/chip BH trang-trang).
 const GOLD_TEXT = "#0b1220";
-const MUTED = "#9fb0c3";
-const LINE = "rgba(255,255,255,0.17)";
-const GLASS = "rgba(255,255,255,0.10)";
-const GLASS2 = "rgba(255,255,255,0.07)";
-const INPUT_BG = "rgba(255,255,255,0.05)";
-const SHEET_BG = "rgba(13,20,33,0.97)";
+const MUTED = "#c3d0e2";
+const LINE = "rgba(255,255,255,0.30)";
+const GLASS = "rgba(255,255,255,0.045)";
+const GLASS2 = "rgba(255,255,255,0.04)";
+const INPUT_BG = "rgba(255,255,255,0.03)";
+const SHEET_BG = "rgba(13,20,33,0.88)";
 
 export interface WarrantyPreset {
   label: string;
@@ -334,7 +334,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       <View
         style={[
           nativeStyles.metaBar,
-          { backgroundColor: "rgba(56,189,248,0.17)", borderColor: GOLD },
+          { backgroundColor: "rgba(56,189,248,0.12)", borderColor: GOLD },
         ]}
       >
         <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700", flex: 1 }}>
@@ -440,7 +440,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               setKhoModalSearch("");
               setKhoModalOpen(true);
             }}
-            style={[nativeStyles.btnAddDev, { backgroundColor: "rgba(56,189,248,0.17)", borderColor: GOLD }]}
+            style={[nativeStyles.btnAddDev, { backgroundColor: "rgba(56,189,248,0.12)", borderColor: GOLD }]}
           >
             <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700", textAlign: "center" }}>
               + Thêm linh kiện trong kho
@@ -713,8 +713,8 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           list dài). Chọn xong đóng modal → card "Đã chọn kho" + dòng compact. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={khoModalOpen} transparent animationType="slide" onRequestClose={() => setKhoModalOpen(false)}>
         <View style={nativeStyles.sheetBackdrop}>
-          <View style={[nativeStyles.sheet, { backgroundColor: SHEET_BG, borderColor: "rgba(255,255,255,0.14)" }]}>
-            <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.14)", alignSelf: "center" }} />
+          <View style={[nativeStyles.sheet, { backgroundColor: SHEET_BG, borderColor: "rgba(255,255,255,0.28)" }]}>
+            <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", alignSelf: "center" }} />
             <View style={nativeStyles.sheetHead}>
               <Text style={{ color: colors.foreground, fontSize: 22, fontWeight: "800", letterSpacing: -0.5 }}>Chọn linh kiện trong kho</Text>
               <Pressable onPress={() => setKhoModalOpen(false)} style={{ padding: 4 }}>
@@ -746,7 +746,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                       style={[
                         nativeStyles.stockItem,
                         {
-                          backgroundColor: active ? "rgba(56,189,248,0.17)" : cardBg,
+                          backgroundColor: active ? "rgba(56,189,248,0.12)" : cardBg,
                           borderColor: active ? GOLD : LINE,
                         },
                       ]}
@@ -946,8 +946,8 @@ const nativeStyles = StyleSheet.create({
   // 13/12 fix cuộn §6: footer cố định đáy màn hình form (tối mẫu 2).
   footerBar: { borderTopWidth: 1, paddingTop: 12, paddingBottom: 14, paddingHorizontal: 16, gap: 10 },
   footerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  footerCancel: { paddingHorizontal: 16, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.10)" },
+  footerCancel: { paddingHorizontal: 16, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.045)" },
   footerSave: { paddingHorizontal: 16, paddingVertical: 14, borderRadius: 17 },
-  footerMenu: { paddingHorizontal: 13, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.10)" },
+  footerMenu: { paddingHorizontal: 13, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.045)" },
   footerSaveNext: { paddingVertical: 13, borderRadius: 17 },
 });

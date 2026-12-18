@@ -180,16 +180,16 @@ describe("Bán nhanh Android demo 6.67 — áo mới, luật cũ", () => {
       "Chi tiết đơn tạm tính ({cartQtyCount} món)",
       "Đặt lại tất cả bộ lọc",
       "+ Dịch vụ nhanh",
-      'backgroundColor: "rgba(255,255,255,0.10)"',
+      'backgroundColor: "rgba(255,255,255,0.045)"',
       'backgroundColor: "#0F766E"',
-      'backgroundColor: "rgba(94,234,212,0.16)"',
+      'backgroundColor: "rgba(94,234,212,0.11)"',
       'color: "#93C5FD"',
       "borderRadius: 14",
       "height: 42",
       "height: 40",
       "minHeight: 58",
       "width: 40,\n    height: 40",
-      'backgroundColor: "rgba(30,38,48,0.92)"',
+      'backgroundColor: "rgba(13,20,33,0.88)"',
       "borderTopLeftRadius: 20",
     ]) {
       expect(sales).toContain(marker);
@@ -241,7 +241,7 @@ describe("Bán nhanh Android demo 6.67 — áo mới, luật cũ", () => {
     expect(sales).toContain("mobileProductName: { color: \"#FFFFFF\", fontSize: 13.5, lineHeight: 16");
     expect(sales).toContain('mobileBadgeRow: { flexDirection: "row", flexWrap: "nowrap", gap: 3, minWidth: 0 }');
     expect(sales).toContain("mobileBadge: { borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1, minWidth: 0, flexShrink: 1 }");
-    expect(sales).toContain('mobileCostBadge: { backgroundColor: "rgba(147,197,253,0.18)", flexShrink: 0 }');
+    expect(sales).toContain('mobileCostBadge: { backgroundColor: "rgba(147,197,253,0.12)", flexShrink: 0 }');
     expect(sales).toContain("numberOfLines={1}\n                ellipsizeMode=\"tail\"");
     expect(sales).toContain("mobileProductRight: { alignItems: \"flex-end\", gap: 2, flexShrink: 0 }");
   });

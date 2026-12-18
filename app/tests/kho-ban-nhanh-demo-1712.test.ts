@@ -106,9 +106,9 @@ describe("bo cuc demo Ban nhanh (phone)", () => {
     expect(sales).toContain("Phụ kiện · Dịch vụ thu đủ 100%");
     expect(sales).toContain('testID="mobile-sales-overview"');
     expect(sales).not.toContain("Chạm + để thêm vào giỏ");
-    expect(sales).toMatch(/mobileSearchBox50: \{[^}]*height: 40[^}]*borderRadius: 14[^}]*backgroundColor: "rgba\(255,255,255,0\.05\)"/);
+    expect(sales).toMatch(/mobileSearchBox50: \{[^}]*height: 40[^}]*borderRadius: 14[^}]*backgroundColor: "rgba\(255,255,255,0\.03\)"/);
     expect(sales).toContain('placeholder={demo50 ? "Tìm tên món, SKU…"');
-    expect(sales).toMatch(/mobilePill50: \{[^}]*backgroundColor: "rgba\(255,255,255,0\.05\)"[^}]*paddingHorizontal: 14[^}]*paddingVertical: 8/);
+    expect(sales).toMatch(/mobilePill50: \{[^}]*backgroundColor: "rgba\(255,255,255,0\.03\)"[^}]*paddingHorizontal: 14[^}]*paddingVertical: 8/);
     expect(sales).toMatch(/mobilePillActive50: \{ backgroundColor: "#ffffff", borderColor: "#ffffff" \}/);
     expect(sales).toMatch(/mobilePillText50: \{[^}]*fontSize: 12[^}]*fontWeight: "600"/);
     expect(sales).toMatch(/mobileHeader50: \{[^}]*paddingHorizontal: 16[^}]*gap: 6/);
@@ -132,7 +132,7 @@ describe("bo cuc demo Ban nhanh (phone)", () => {
     expect(sales).toMatch(/mobileStepBtn50: \{ width: 25, height: 25, borderRadius: 8/);
     expect(sales).toMatch(/mobileStepper50: \{ gap: 4 \}/);
     expect(sales).toMatch(/mobileStepQty50: \{ minWidth: 11[^}]*fontSize: 13[^}]*fontWeight: "700"/);
-    expect(sales).toMatch(/mobileCartBar50: \{[^}]*left: 14[^}]*right: 14[^}]*backgroundColor: "rgba\(255,255,255,0\.14\)"[^}]*borderRadius: 20[^}]*paddingLeft: 16[^}]*paddingRight: 16[^}]*paddingTop: 12[^}]*paddingBottom: 12/);
+    expect(sales).toMatch(/mobileCartBar50: \{[^}]*left: 14[^}]*right: 14[^}]*backgroundColor: "rgba\(255,255,255,0\.07\)"[^}]*borderRadius: 20[^}]*paddingLeft: 16[^}]*paddingRight: 16[^}]*paddingTop: 12[^}]*paddingBottom: 12/);
     expect(sales).toContain("cartBarBottomOffset(bottomInset)");
     expect(sales).toContain("floatingNavTopOffset(bottomInset)");
   });
@@ -158,7 +158,7 @@ describe("bo cuc demo Kho hang (phone)", () => {
   });
 
   it("card nhom bo18 padding12, hang gon divider icon34, ten13/600, meta10.5, gia13/700, von-loi ADMIN", () => {
-    expect(inv).toMatch(/group50: \{[^}]*backgroundColor: "rgba\(255,255,255,0\.10\)"[^}]*borderRadius: 18[^}]*padding: 12/);
+    expect(inv).toMatch(/group50: \{[^}]*backgroundColor: "rgba\(255,255,255,0\.045\)"[^}]*borderRadius: 18[^}]*padding: 12/);
     expect(inv).toMatch(/groupTitleText50: \{[^}]*fontSize: 14[^}]*fontWeight: "600"/);
     expect(inv).toMatch(/card50: \{[^}]*gap: 10[^}]*paddingVertical: 4[^}]*paddingHorizontal: 0[^}]*backgroundColor: "transparent"/);
     expect(inv).not.toMatch(/card50: \{[^}]*borderRadius: 21/);

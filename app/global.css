@@ -57,14 +57,14 @@ html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textare
    #f4f7fb, caret sky. Windows rong giu input Lumelle o duoi. */
 @media (max-width: 699px) {
   html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
-    background-color: rgba(255,255,255,0.05) !important;
+    background-color: rgba(255,255,255,0.03) !important;
     color: #f4f7fb !important;
     caret-color: #38bdf8;
     color-scheme: dark;
   }
-  html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: #9fb0c3 !important; }
+  html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: #c3d0e2 !important; }
   html[data-theme="dark"] input:focus, html[data-theme="dark"] select:focus, html[data-theme="dark"] textarea:focus {
-    background-color: rgba(255,255,255,0.08) !important;
+    background-color: rgba(255,255,255,0.055) !important;
     color: #f4f7fb !important;
     border-color: rgba(56,189,248,0.55) !important;
     box-shadow: 0 0 0 3px rgba(56,189,248,0.16);
@@ -75,7 +75,7 @@ html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textare
     -webkit-box-shadow: 0 0 0 1000px #101726 inset !important;
     box-shadow: 0 0 0 1000px #101726 inset !important;
   }
-  /* Search Kho/Ban nhanh demo 17/12: hop ngoai da la nen soft .05 bo14,
+  /* Search Kho/Ban nhanh demo 17/12: hop ngoai da la nen soft .03 bo14,
      input ben trong trong suot de khong chong hai lop nen. */
   html[data-theme="dark"] input[data-testid="mobile-sales-search"],
   html[data-theme="dark"] input[data-testid="inventory-search"] {

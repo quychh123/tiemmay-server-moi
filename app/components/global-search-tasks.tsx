@@ -69,12 +69,12 @@ export function GlobalSearchTasks({ compact = false, hideSearchButton = false }:
           onPress={() => setMode("search")} style={{ width: 0, height: 0, opacity: 0, position: "absolute" }} />
       ) : (
       <Pressable testID="global-search-open" accessibilityRole="button" accessibilityLabel="Tìm kiếm toàn cục"
-        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.10)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.17)" : colors.border }]}>
+        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.045)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.30)" : colors.border }]}>
         <AndroidNavIcon name="search" size={compact ? 19 : 16} color={compact ? "#f4f7fb" : colors.foreground} />
       </Pressable>
       )}
       <Pressable testID="tasks-open" accessibilityRole="button" accessibilityLabel="Việc cần làm"
-        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.10)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.17)" : colors.border }]}>
+        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.045)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.30)" : colors.border }]}>
         <AndroidNavIcon name="bell" size={compact ? 19 : 16} color={compact ? "#f4f7fb" : colors.foreground} />
         {tasks.length > 0 ? <View testID="tasks-badge-dot" accessibilityLabel={`${tasks.length} việc cần làm`} style={styles.badgeDot} /> : null}
       </Pressable>

@@ -48,17 +48,17 @@ describe("fix ghost/giat chuyen tab 18/12", () => {
 describe("kinh trong suot theo anh dashboard anh gui 18/12 16:07", () => {
   const THEME = readFileSync("lib/theme-provider.tsx", "utf8");
   it("aurora xuyen ro hon, the/modal trong hon, vien sang hon, khong blur", () => {
-    expect(THEME).toContain('stopColor="#a78bfa" stopOpacity={0.38}');
-    expect(THEME).toContain('stopColor="#38bdf8" stopOpacity={0.42}');
-    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.08)"');
-    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.92)"');
-    expect(THEME).toContain('border: "rgba(255,255,255,0.24)"');
+    expect(THEME).toContain('stopColor="#8b5cf6" stopOpacity={0.46}');
+    expect(THEME).toContain('stopColor="#38bdf8" stopOpacity={0.46}');
+    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.045)"');
+    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.88)"');
+    expect(THEME).toContain('border: "rgba(255,255,255,0.30)"');
     expect(THEME).not.toContain("BlurView");
     expect(THEME).not.toContain("backdropFilter");
   });
   it("nav pill trong hon vien sang hon", () => {
     const pill = TAB.slice(TAB.indexOf('testID="glass-nav-pill"'), TAB.indexOf('testID="glass-nav-lens"'));
-    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.06)"');
-    expect(pill).toContain('borderColor: "rgba(255,255,255,0.30)"');
+    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.035)"');
+    expect(pill).toContain('borderColor: "rgba(255,255,255,0.36)"');
   });
 });

@@ -122,9 +122,9 @@ const DEMO = {
   gold: "#ffffff",
   gold2: "#38bdf8",
   text: "#f4f7fb",
-  muted: "#9fb0c3",
-  card: "rgba(255,255,255,0.08)",
-  line: "rgba(255,255,255,0.24)",
+  muted: "#c3d0e2",
+  card: "rgba(255,255,255,0.045)",
+  line: "rgba(255,255,255,0.32)",
   dark: "#FFFFFF",
   green: "#34d399",
   red: "#fb7185",
@@ -134,9 +134,9 @@ const DEMO = {
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const AVATAR_TONES = {
-  green: { bg: "rgba(52,211,153,0.16)", fg: "#34d399" },
-  red: { bg: "rgba(251,113,133,0.16)", fg: "#fb7185" },
-  orange: { bg: "rgba(251,146,60,0.17)", fg: "#fbbf24" },
+  green: { bg: "rgba(52,211,153,0.11)", fg: "#34d399" },
+  red: { bg: "rgba(251,113,133,0.11)", fg: "#fb7185" },
+  orange: { bg: "rgba(251,146,60,0.12)", fg: "#fbbf24" },
 } as const;
 
 export default function CashbookScreen() {
@@ -334,7 +334,7 @@ export default function CashbookScreen() {
             styles.modeBar,
             isWide && styles.modeBarWide,
             isPhone
-              ? { backgroundColor: "rgba(255,255,255,0.07)", borderColor: DEMO.line, borderRadius: 999 }
+              ? { backgroundColor: "rgba(255,255,255,0.04)", borderColor: DEMO.line, borderRadius: 999 }
               : { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
@@ -540,7 +540,7 @@ export default function CashbookScreen() {
                       styles.reconcileBtn,
                       {
                         borderColor: isPhone ? DEMO.line : colors.border,
-                        backgroundColor: isPhone ? "rgba(255,255,255,0.05)" : colors.background,
+                        backgroundColor: isPhone ? "rgba(255,255,255,0.03)" : colors.background,
                       },
                     ]}
                   >
@@ -602,7 +602,7 @@ export default function CashbookScreen() {
                         backgroundColor: isPhone
                           ? active
                             ? DEMO.gold
-                            : "rgba(255,255,255,0.07)"
+                            : "rgba(255,255,255,0.04)"
                           : active
                             ? colors.selectedBg
                             : colors.surface,
@@ -956,7 +956,7 @@ export default function CashbookScreen() {
               styles.modalCard,
               styles.reconcileCard,
               {
-                backgroundColor: isPhone ? "rgba(13,20,33,0.97)" : colors.modalSurface,
+                backgroundColor: isPhone ? "rgba(13,20,33,0.88)" : colors.modalSurface,
                 borderColor: isPhone ? DEMO.line : colors.border,
               },
             ]}
@@ -972,7 +972,7 @@ export default function CashbookScreen() {
                   const orange = isPhone ? AVATAR_TONES.orange.fg : colors.warning;
                   const badgeBg = isPhone ? DEMO.gold : colors.primary;
                   const badgeFg = isPhone ? "#0b1220" : "#FFFFFF";
-                  const rowBg = isPhone ? "rgba(255,255,255,0.05)" : colors.background;
+                  const rowBg = isPhone ? "rgba(255,255,255,0.03)" : colors.background;
                   const signed = (v: number) =>
                     v > 0 ? `+${formatVnd(v)}` : v < 0 ? `−${formatVnd(-v)}` : formatVnd(0);
                   const neg = (v: number) => (v > 0 ? `−${formatVnd(v)}` : formatVnd(0));
@@ -994,7 +994,7 @@ export default function CashbookScreen() {
                         style={[
                           styles.reconcileRowVal,
                           pill && {
-                            backgroundColor: isPhone ? "rgba(110,231,183,0.18)" : colors.successSoft,
+                            backgroundColor: isPhone ? "rgba(110,231,183,0.12)" : colors.successSoft,
                             borderRadius: 999,
                             paddingHorizontal: 10,
                             paddingVertical: 4,

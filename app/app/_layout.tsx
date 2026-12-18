@@ -43,7 +43,7 @@ function NavigationThemeBridge({ phoneNav, hydrated }: { phoneNav: boolean; hydr
   const colors = theme?.colors;
   const winLight = theme?.winTheme === "light";
   const navTheme = phoneNav
-    ? { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: "transparent", card: "rgba(7,11,18,0.85)", text: "#f4f7fb", border: "rgba(255,255,255,0.17)", primary: "#38bdf8" } }
+    ? { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: "transparent", card: "rgba(7,11,18,0.72)", text: "#f4f7fb", border: "rgba(255,255,255,0.06)", primary: "#38bdf8" } }
     : hydrated && colors
       ? { ...(winLight ? DefaultTheme : DarkTheme), colors: { ...(winLight ? DefaultTheme.colors : DarkTheme.colors), background: "transparent", card: colors.modalSurface, text: colors.foreground, border: colors.border, primary: colors.primary } }
       : DefaultTheme;
