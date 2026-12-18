@@ -4,7 +4,7 @@ import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-nati
 import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liquid-glass";
 import { AndroidNavIcon } from "@/components/android-nav-icon";
 import { useColors } from "@/hooks/use-colors";
-import { useStore } from "@/lib/store-provider";
+import { useStoreData } from "@/lib/store-provider";
 import { buildDebtTaskRows, formatVnd, isInventoryVisible } from "@/shared/money-engine";
 
 /** Tìm kiếm toàn cục + Việc cần làm (demo Android 5.0 / Vitrea bổ sung
@@ -12,7 +12,7 @@ import { buildDebtTaskRows, formatVnd, isInventoryVisible } from "@/shared/money
 export function GlobalSearchTasks({ compact = false, hideSearchButton = false }: { compact?: boolean; hideSearchButton?: boolean }) {
   const colors = useColors();
   const router = useRouter();
-  const { dataset } = useStore();
+  const { dataset } = useStoreData();
   const [mode, setMode] = useState<null | "search" | "tasks">(null);
   const [query, setQuery] = useState("");
 

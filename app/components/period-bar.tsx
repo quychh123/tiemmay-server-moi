@@ -3,7 +3,7 @@ import { GlassPressable as Pressable, GlassSegmented } from "@/components/liquid
 import { Animated, Easing, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
-import { useStore } from "@/lib/store-provider";
+import { useStore, useStoreData } from "@/lib/store-provider";
 import { DEMO_MOTION } from "@/lib/motion";
 import { useThemeContextOptional } from "@/lib/theme-context";
 import {
@@ -333,7 +333,7 @@ export function PeriodBar({
 
 export function ToastBanner() {
   const colors = useColors();
-  const { toast, clearToast } = useStore();
+  const { toast, clearToast } = useStoreData();
   const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
   // Demo toast: trượt translateY(-12px)->0 + opacity .35s. Toast nổi
   // absolute nên transform không đẩy layout màn dưới (checker 16/12).

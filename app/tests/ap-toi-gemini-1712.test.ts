@@ -99,7 +99,7 @@ describe("ap ao toi Gemini Android 17/12", () => {
   it("motion demo toi: panel .26s, lens .32s, rise stagger, KPI dem 950ms", () => {
     expect(MOTION).toContain("screenMs: 260");
     expect(MOTION).toContain("navLensMs: 300");
-    expect(DASH).toContain("duration: 950");
+    expect(DASH).not.toContain("duration: 950"); // fix lag 18/12: bo countup, so hien ngay
   });
 
   it("grep sot ao trang cu = 0 o nhanh narrow (app/components/lib, tru file wide Lumelle)", () => {

@@ -1,5 +1,5 @@
 import { Tabs, usePathname } from "expo-router";
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Platform, Text, useWindowDimensions, View } from "react-native";
 import { ScrollEdgeFade } from "@/components/liquid-glass";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,7 +14,7 @@ import { useIsPhoneFrame } from "@/components/phone-frame";
 import { FLOATING_NAV_BOTTOM_GAP, FLOATING_NAV_HEIGHT, floatingNavTopOffset } from "@/lib/floating-nav";
 import { DEMO_MOTION } from "@/lib/motion";
 import { useThemeContextOptional } from "@/lib/theme-context";
-import { useStore } from "@/lib/store-provider";
+import { useStoreData } from "@/lib/store-provider";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -155,22 +155,54 @@ export default function TabLayout() {
   // Badge phieu nav demo (vong 2): so phieu can xu ly that (nhan may/
   // kiem tra/dang sua/cho linh kien/xong cho lay), an khi 0. Da tra/
   // huy khong dem. SALES cung thay (tab Sua chua cua SALES).
-  const { dataset } = useStore();
-  const repairBadgeCount = (dataset?.tickets ?? []).filter((t) =>
-    ["nhan_may", "dang_kiem_tra", "dang_sua", "cho_linh_kien", "sua_xong"].includes(t.status),
-  ).length;
+  const { dataset } = useStoreData();
+  const repairBadgeCount = useMemo(
+    () =>
+      (dataset?.tickets ?? []).filter((t) =>
+        ["nhan_may", "dang_kiem_tra", "dang_sua", "cho_linh_kien", "sua_xong"].includes(t.status),
+      ).length,
+    [dataset],
+  );
+  // Fix lag 18/12: lens nav lạc quan — chạm tab là lens trượt ngay
+  // (transform native), không chờ navigator commit + render màn mới
+  // (probe throttle 4x: lens đứng 188-405ms). Panel vẫn hiện ngay như
+  // ghost fix 1626, chỉ lens đi trước. Pending tự xóa khi pathname
+  // bắt kịp; timeout dự phòng 2000ms (V1 vòng 2: 700ms có thể cắt
+  // trước commit màn đích render chậm làm lens bật ngược — Kho longtask
+  // 267ms throttle 4x trên clone, data thật chậm hơn) chỉ để gỡ lens
+  // khi chạm tab bị hủy (pressIn không thành press).
+  const [pendingNav, setPendingNav] = useState<number | null>(null);
   useEffect(() => {
-    if (reducedMotion) { navLensX.setValue(navIndex * navLensWidth); return; }
+    if (pendingNav !== null && pendingNav === navIndex) setPendingNav(null);
+  }, [pendingNav, navIndex]);
+  useEffect(() => {
+    if (pendingNav === null) return;
+    const t = setTimeout(() => setPendingNav(null), 2000);
+    return () => clearTimeout(t);
+  }, [pendingNav]);
+  const effectiveNavIndex = pendingNav ?? navIndex;
+  const navButton = (key: string) => (props: any) => (
+    <HapticTab
+      {...props}
+      onPressIn={(e: any) => {
+        const i = navKeys.indexOf(key);
+        if (i >= 0) setPendingNav(i);
+        props.onPressIn?.(e);
+      }}
+    />
+  );
+  useEffect(() => {
+    if (reducedMotion) { navLensX.setValue(effectiveNavIndex * navLensWidth); return; }
     // Demo navlens: transform .5s cubic-bezier(.22,1.25,.36,1).
     const anim = Animated.timing(navLensX, {
-      toValue: navIndex * navLensWidth,
+      toValue: effectiveNavIndex * navLensWidth,
       duration: DEMO_MOTION.navLensMs,
       easing: Easing.bezier(...DEMO_MOTION.easeLens),
       useNativeDriver: true,
     });
     anim.start();
     return () => anim.stop();
-  }, [navIndex, navLensWidth, navLensX, reducedMotion]);
+  }, [effectiveNavIndex, navLensWidth, navLensX, reducedMotion]);
   // Chuyen tab (video 1408 18/12: hoi giat, man cu chong man moi):
   // panel dung san opacity 1 hien NGAY nhu demo (.panel.active), khong
   // truot wrapper. Truot +-26px boc toan bo Tabs cu gay 3 loi: effect
@@ -317,6 +349,9 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
+          // SALES: href:null an tab — khong duoc kem tabBarButton
+          // (React Navigation nem loi, SALES trang man).
+          ...(hideAdminTab ? {} : { tabBarButton: navButton("index") }),
           href: hideAdminTab ? null : undefined,
           title: "Tổng quan",
           tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="home" color={color as string} /> : <IconSymbol size={21} name="house.fill" color={color} />,
@@ -326,6 +361,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="sales"
         options={{
+          tabBarButton: navButton("sales"),
           title: "Bán nhanh",
           // Demo 5.0 icon tia sét; icon-symbol chưa có bolt (ngoài phạm vi file này) nên giữ cart.fill.
           tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="bolt" color={color as string} /> : <IconSymbol size={21} name="bolt.fill" color={color} />,
@@ -334,6 +370,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="repairs"
         options={{
+          tabBarButton: navButton("repairs"),
           title: "Sửa chữa",
           tabBarBadge: liquid && repairBadgeCount > 0 ? repairBadgeCount : undefined,
           tabBarBadgeStyle: {
@@ -352,6 +389,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="transactions"
         options={{
+          tabBarButton: navButton("transactions"),
           title: "Giao dịch",
           tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="swap" color={color as string} /> : <IconSymbol size={21} name="doc.text.fill" color={color} />,
         }}
@@ -359,6 +397,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="inventory"
         options={{
+          tabBarButton: navButton("inventory"),
           // Demo Android 14/12: bottom nav ADMIN 5 tab thêm Kho hàng.
           // SALES ẩn nút + xẹp wrapper (như orders/cashbook); AdminOnlyGate
           // trong inventory.tsx chặn cả đường route trực tiếp.

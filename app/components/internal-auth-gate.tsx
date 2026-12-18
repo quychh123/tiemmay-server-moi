@@ -4,7 +4,7 @@ import { ActivityIndicator, AppState, Platform, ScrollView, Text, TextInput, use
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { trpc } from "@/lib/trpc";
 import { getServerEntries, useServerSelect, type ServerId } from "@/lib/server-select";
-import { useStore } from "@/lib/store-provider";
+import { useStoreData } from "@/lib/store-provider";
 import * as Auth from "@/lib/_core/auth";
 import { useColors } from "@/hooks/use-colors";
 import {
@@ -151,7 +151,7 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   const { width: winWidth } = useWindowDimensions();
   const isWideWeb = Platform.OS === "web" && winWidth >= 700;
   const isPhone = !isWideWeb;
-  const { refreshState } = useStore();
+  const { refreshState } = useStoreData();
   // Chọn máy chủ (ticket 03): lựa chọn + setter từ layout (context).
   // Đặt ở đây — trước mọi return sớm — vì là hook.
   const { selectedServer, setSelectedServer } = useServerSelect();

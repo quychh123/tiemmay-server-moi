@@ -18,6 +18,7 @@ import { useThemeContextOptional } from "@/lib/theme-context";
 import { useColors } from "@/hooks/use-colors";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { useStore } from "@/lib/store-provider";
+import { cachedSummary, periodCacheKey } from "@/lib/summary-cache";
 import {
   computeCashbookSummary,
   computeDebtSummary,
@@ -39,8 +40,8 @@ export default function SettingsScreen() {
 
   const audit = useMemo(() => {
     if (!dataset) return null;
-    const cbCollect = computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, "collect");
-    const cbOrder = computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, "order");
+    const cbCollect = cachedSummary(dataset, `cashbook:${periodCacheKey(period)}:collect`, () => computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, "collect"));
+    const cbOrder = cachedSummary(dataset, `cashbook:${periodCacheKey(period)}:order`, () => computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, "order"));
     const debt = computeDebtSummary(dataset.orders, dataset.tickets, dataset.cash);
     const custDebt = groupCustomers(dataset.orders, dataset.tickets, dataset.cash).reduce((s, c) => s + c.debt, 0);
     return {

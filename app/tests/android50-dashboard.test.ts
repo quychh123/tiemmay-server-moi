@@ -23,7 +23,7 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
     expect(DASH).toContain("CountUp");
     expect(DASH).toContain("collectedProgress(dash.cashCollectedNet, dash.realizedRevenue)");
     expect(DASH).toContain('testID="liquid-progress"');
-    expect(DASH).toContain("progressAnim.interpolate");
+    expect(DASH).toContain("scaleX: progressAnim"); // fix lag 18/12: transform native, khong width JS driver
     expect(DASH).not.toContain("expo-linear-gradient");
   });
 

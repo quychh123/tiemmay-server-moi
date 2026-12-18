@@ -5,6 +5,7 @@ import { DashboardAndroid } from "@/components/dashboard-android";
 import { DashboardWeb } from "@/components/dashboard-web";
 import { useStore } from "@/lib/store-provider";
 import { computeOperatingFlowSummary } from "@/shared/money-engine";
+import { cachedSummary, periodCacheKey } from "@/lib/summary-cache";
 
 export default function DashboardScreen() {
   const { dataset, loading, syncing, period, error, refreshState } = useStore();
@@ -15,7 +16,9 @@ export default function DashboardScreen() {
   // hàm mới chỉ đọc 2 hàm cũ nên số không đổi, chỉ khỏi tính 2 lần.
   const flow = useMemo(() => {
     if (!dataset) return null;
-    return computeOperatingFlowSummary(dataset.products, dataset.orders, dataset.tickets, dataset.cash, period);
+    return cachedSummary(dataset, `flow:${periodCacheKey(period)}`, () =>
+      computeOperatingFlowSummary(dataset.products, dataset.orders, dataset.tickets, dataset.cash, period),
+    );
   }, [dataset, period]);
 
   const dash = flow?.dashboard ?? null;

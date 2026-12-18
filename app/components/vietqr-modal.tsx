@@ -5,7 +5,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { copyText } from "@/lib/clipboard";
-import { useStore } from "@/lib/store-provider";
+import { useStoreData } from "@/lib/store-provider";
 import {
   buildVietQrImageUrl,
   formatVnd,
@@ -62,7 +62,7 @@ export function VietQrModal({
   const colors = useColors();
   const isPhone = useIsPhoneFrame();
   const { isAdmin } = useIsAdmin();
-  const { notify } = useStore();
+  const { notify } = useStoreData();
   // Phản hồi chép hiện NGAY trong modal (toast ngoài màn bị modal che).
   const [copyFeedback, setCopyFeedback] = useState("");
   useEffect(() => {

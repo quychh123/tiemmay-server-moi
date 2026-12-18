@@ -9,7 +9,7 @@ import { ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { APP_CODE_VERSION } from "@/lib/app-updates";
-import { useStore } from "@/lib/store-provider";
+import { useStoreData } from "@/lib/store-provider";
 import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { useColors } from "@/hooks/use-colors";
@@ -102,7 +102,7 @@ export default function SystemScreen() {
   const [customB, setCustomB] = useState(accent.accent2);
   useEffect(() => { setCustomA(accent.accent); setCustomB(accent.accent2); }, [accent.accent, accent.accent2]);
   const applyCustom = (a: string, b: string) => { const next = customAccent(a, b); if (next) setAccent(next); };
-  const { syncing, refreshState } = useStore();
+  const { syncing, refreshState } = useStoreData();
 
   const items: Array<{
     key: string;

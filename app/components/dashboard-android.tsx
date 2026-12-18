@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { GlassPressable as Pressable, StaggerRise as Rise } from "@/components/liquid-glass";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -23,6 +23,7 @@ import Svg, {
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { GlassSegmented } from "@/components/liquid-glass";
 import { useStore } from "@/lib/store-provider";
+import { DEMO_MOTION } from "@/lib/motion";
 import { collectedProgress, last7ChartBuckets } from "@/lib/dashboard-liquid-glass";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { useBottomInset } from "@/components/screen-container";
@@ -79,11 +80,16 @@ const glassShadow = {
   elevation: 0,
 } as const;
 
-/** Số đếm lên (demo data-count); reducedMotion thì hiện số thật ngay. */
+/**
+ * Số KPI/hero: hiện số thật NGAY (fix lag 18/12 — bỏ countup).
+ * Trước đây đếm 950ms bằng setState từng frame (useNativeDriver:false)
+ * x5 số chồng lên stagger/progress lúc mở Trang chủ; đổi kỳ đã nhảy
+ * thẳng từ 1208 nhưng lần đầu vẫn giật. Anh chốt hiệu ứng mượt nhẹ:
+ * số thật hiện ngay, lens/progress transform là chuyển động chính.
+ */
 export function CountUp({
   value,
   format,
-  reducedMotion,
   style,
   testID,
 }: {
@@ -93,39 +99,9 @@ export function CountUp({
   style?: React.ComponentProps<typeof Text>["style"];
   testID?: string;
 }) {
-  const themeReduced = useThemeContextOptional()?.reducedMotion ?? false;
-  const reduced = reducedMotion ?? themeReduced;
-  const [shown, setShown] = useState(reduced ? value : 0);
-  const anim = useRef(new Animated.Value(0)).current;
-  // Fix lag 18/12: chi dem len LAN DAU. Moi refresh/doi so lieu dem
-  // lai 950ms setState tung frame (useNativeDriver:false) x5 KPI chong
-  // len chuyen tab = giat. Gia tri sau nhay thang so that.
-  const countedRef = useRef(false);
-  useEffect(() => {
-    if (reduced || countedRef.current) {
-      setShown(value);
-      return;
-    }
-    countedRef.current = true;
-    anim.setValue(0);
-    const id = anim.addListener(({ value: t }) => setShown(Math.round(value * t)));
-    const timing = Animated.timing(anim, {
-      toValue: 1,
-      duration: 950,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    });
-    timing.start(({ finished }) => {
-      if (finished) setShown(value);
-    });
-    return () => {
-      timing.stop();
-      anim.removeListener(id);
-    };
-  }, [anim, reduced, value]);
   return (
     <Text testID={testID} style={style} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
-      {format(shown)}
+      {format(value)}
     </Text>
   );
 }
@@ -205,10 +181,26 @@ export function DashboardAndroid({
   // refresh khong lo giua seg ky (anh 1812), Render ngu 30-60s cang lau.
   const [pulling, setPulling] = useState(false);
   const today = todayYmd();
-  const ordersToday = (dataset?.orders ?? []).filter((o) => o.status !== "cancelled" && o.date === today);
-  const debtRows = dataset ? buildDebtTaskRows(dataset.orders, dataset.tickets, dataset.cash) : [];
-  const waitingTickets = (dataset?.tickets ?? []).filter((t) => t.status === "sua_xong");
-  const bestSellers = (() => {
+  // Fix lag 18/12: các phép lọc/tổng theo dataset memo hóa — đổi kỳ
+  // (period đổi) không tính lại nợ/bán chạy/đơn hôm nay vì chúng không
+  // phụ thuộc kỳ; trước đây chạy lại mỗi render Trang chủ.
+  const ordersToday = useMemo(
+    () => (dataset?.orders ?? []).filter((o) => o.status !== "cancelled" && o.date === today),
+    [dataset, today],
+  );
+  const debtRows = useMemo(
+    () => (dataset ? buildDebtTaskRows(dataset.orders, dataset.tickets, dataset.cash) : []),
+    [dataset],
+  );
+  const waitingTickets = useMemo(
+    () => (dataset?.tickets ?? []).filter((t) => t.status === "sua_xong"),
+    [dataset],
+  );
+  const repairingCount = useMemo(
+    () => (dataset?.tickets ?? []).filter((t) => !["da_tra", "cancelled", "sua_xong"].includes(t.status)).length,
+    [dataset],
+  );
+  const bestSellers = useMemo(() => {
     const map = new Map<string, { name: string; qty: number; amount: number }>();
     for (const o of dataset?.orders ?? []) {
       if (o.status === "cancelled") continue;
@@ -218,7 +210,7 @@ export function DashboardAndroid({
       }
     }
     return [...map.values()].sort((a, b) => b.qty - a.qty).slice(0, 3);
-  })();
+  }, [dataset]);
   // Fix 15/12: Đã thu = tiền giữ RÒNG (cashCollectedNet, đã trừ hoàn),
   // không phải thu gộp chưa trừ hoàn — khớp Windows + Sổ quỹ.
   const progress = dash ? collectedProgress(dash.cashCollectedNet, dash.realizedRevenue) : null;
@@ -226,7 +218,10 @@ export function DashboardAndroid({
     ? `${progress.percent % 1 === 0 ? progress.percent.toFixed(0) : progress.percent.toFixed(1).replace(".", ",")}%`
     : "0%";
 
-  // Progress hero: width animate 0 → tỉ lệ đã thu thật (demo .progress i).
+  // Progress hero (fix lag 18/12): scaleX transform native driver, gốc
+  // trái — trước đây animate width % bằng JS driver 1000ms+delay250 mỗi
+  // lần đổi kỳ: layout + vẽ lại Svg gradient từng frame trên JS thread.
+  // Thời lượng theo DEMO_MOTION.progressMs thống nhất toàn app.
   const progressAnim = useRef(new Animated.Value(0)).current;
   const fillRatio = progress?.fillRatio ?? 0;
   useEffect(() => {
@@ -236,10 +231,10 @@ export function DashboardAndroid({
     }
     const timing = Animated.timing(progressAnim, {
       toValue: fillRatio,
-      duration: 1000,
-      delay: 250,
-      easing: Easing.bezier(0.22, 1, 0.36, 1),
-      useNativeDriver: false,
+      duration: DEMO_MOTION.progressMs,
+      delay: DEMO_MOTION.progressDelayMs,
+      easing: Easing.bezier(...DEMO_MOTION.easeOut),
+      useNativeDriver: true,
     });
     timing.start();
     return () => timing.stop();
@@ -266,7 +261,7 @@ export function DashboardAndroid({
     ? [
         { label: "DOANH THU THỰC HIỆN", value: dash.realizedRevenue, format: formatVnd, sub: `${dash.orderCount} đơn · ${dash.repairCount} phiếu trong kỳ`, subColor: C.accent, ratio: fillRatio },
         { label: "CÒN NỢ · TOÀN THỜI GIAN", value: dash.debtTotal, format: formatVnd, sub: debtRows.length ? `${debtRows.length} khoản đang nợ` : "Không ai đang nợ", subColor: dash.debtTotal > 0 ? C.warn : C.good, ratio: dash.debtTotal + dash.realizedRevenue > 0 ? dash.debtTotal / (dash.debtTotal + dash.realizedRevenue) : 0 },
-        { label: "PHIẾU ĐANG SỬA", value: (dataset?.tickets ?? []).filter((t) => !["da_tra", "cancelled", "sua_xong"].includes(t.status)).length, format: (n: number) => `${n} phiếu`, sub: waitingTicketCount ? `${waitingTicketCount} máy xong chờ lấy` : "Chưa máy nào chờ lấy", subColor: C.accent, ratio: totalTicketCount > 0 ? waitingTicketCount / totalTicketCount : 0 },
+        { label: "PHIẾU ĐANG SỬA", value: repairingCount, format: (n: number) => `${n} phiếu`, sub: waitingTicketCount ? `${waitingTicketCount} máy xong chờ lấy` : "Chưa máy nào chờ lấy", subColor: C.accent, ratio: totalTicketCount > 0 ? waitingTicketCount / totalTicketCount : 0 },
         { label: "ĐƠN HÔM NAY", value: ordersToday.length, format: (n: number) => `${n} đơn`, sub: `Tổng ${formatVnd(ordersToday.reduce((sum, o) => sum + (o.total ?? 0), 0))}`, subColor: C.good, ratio: dash.orderCount > 0 ? Math.min(1, ordersToday.length / dash.orderCount) : 0 },
       ]
     : [];
@@ -375,11 +370,9 @@ export function DashboardAndroid({
                     style={[
                       styles.progressFill,
                       {
-                        width: progressAnim.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: ["0%", "100%"],
-                        }),
-                      },
+                        transform: [{ scaleX: progressAnim }],
+                        transformOrigin: "left center",
+                      } as any,
                     ]}
                   >
                     <Svg width="100%" height="100%" viewBox="0 0 100 8" preserveAspectRatio="none">
@@ -616,7 +609,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.045)",
     marginTop: 12,
   },
-  progressFill: { height: "100%", borderRadius: 999, overflow: "hidden" },
+  progressFill: { height: "100%", width: "100%", borderRadius: 999, overflow: "hidden" },
   grid2: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   kpiWrap: { flexGrow: 1, flexBasis: "45%", minWidth: 0 },
   kpiCard: {

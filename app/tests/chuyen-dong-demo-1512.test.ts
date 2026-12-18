@@ -76,7 +76,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
 
   it("dashboard Android count 900 + chart area fade 800/750; Windows count 780/bar/rise", () => {
     const a = read("components/dashboard-android.tsx");
-    expect(a).toContain("duration: 950"); // count hero demo toi 950ms
+    expect(a).not.toContain("duration: 950"); // fix lag 18/12: bo countup setState, so that hien ngay
     expect(a).toContain("StaggerRise as Rise");
     // Rise dùng chung StaggerRise ở liquid-glass (một implementation)
     expect(a).toContain("StaggerRise as Rise");

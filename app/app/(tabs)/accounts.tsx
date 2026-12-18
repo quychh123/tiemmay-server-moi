@@ -17,7 +17,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { LumelleHead } from "@/components/lumelle-ui";
 import { useColors } from "@/hooks/use-colors";
 import * as Auth from "@/lib/_core/auth";
-import { useStore } from "@/lib/store-provider";
+import { useStoreData } from "@/lib/store-provider";
 import { trpc } from "@/lib/trpc";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { isConfiguredStoreBank } from "@/shared/money-engine";
@@ -76,7 +76,7 @@ export default function AccountsScreen() {
   // STK nhận chuyển khoản (14/12): chỉ ADMIN (màn này đã AdminOnlyGate,
   // server updateBank cũng ADMIN-only). Hiện số đã che; form nhập đủ số
   // mới khi sửa, không hiện số đầy đủ sẵn trong ô.
-  const { dataset, refreshState, notify } = useStore();
+  const { dataset, refreshState, notify } = useStoreData();
   const updateBank = trpc.tiemmay.updateBank.useMutation();
   const bank = dataset?.bank;
   const bankConfigured = isConfiguredStoreBank(bank);

@@ -21,7 +21,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { SchemeColors } from "@/constants/theme";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
-import { newIdemKey, useStore } from "@/lib/store-provider";
+import { newIdemKey, useStoreData } from "@/lib/store-provider";
 import {
   buildOrderDisplayPaymentStates,
   buildTicketOrderLinks,
@@ -56,7 +56,7 @@ export default function CustomersScreen() {
   const isWide = width >= 860;
   const isWindows = Platform.OS === "web" && width >= 700;
   const isPhone = !isWindows;
-  const { dataset, addOrderPayment, addTicketPayment, notify, syncing } = useStore();
+  const { dataset, addOrderPayment, addTicketPayment, notify, syncing } = useStoreData();
   const { isAdmin, roleLoaded } = useIsAdmin();
 
   const [query, setQuery] = useState("");
@@ -273,6 +273,7 @@ export default function CustomersScreen() {
         {isPhone ? (
           <GlassSegmented
             testID="customers-segmented"
+            changeDelayMs={160}
             value="debt"
             onChange={(key) => {
               if (key === "orders") router.navigate("/(tabs)/transactions");

@@ -27,9 +27,9 @@ describe("fix lag Android 18/12 — không replay/rerender mỗi lần chuyển 
     }
   });
 
-  it("CountUp chỉ đếm lần đầu, đổi giá trị sau nhảy thẳng (không setState 60fps mỗi refresh)", () => {
-    expect(DASH).toContain("countedRef");
-    expect(DASH).toMatch(/if \(reduced \|\| countedRef\.current\)/);
+  it("CountUp bỏ hẳn đếm setState 60fps, số thật hiện ngay (đợt lag kỳ 18/12)", () => {
+    expect(DASH).not.toContain("countedRef");
+    expect(DASH).toContain("{format(value)}");
   });
 
   it("GlassPressable chỉ setState bề rộng khi row (cột không rerender sau layout)", () => {

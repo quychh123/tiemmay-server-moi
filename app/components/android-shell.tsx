@@ -4,7 +4,7 @@ import React from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
-import { useStore } from "@/lib/store-provider";
+import { useStoreData } from "@/lib/store-provider";
 import { PeriodBar } from "@/components/period-bar";
 import { GlobalSearchTasks } from "@/components/global-search-tasks";
 import { useIsPhoneFrame } from "@/components/phone-frame";
@@ -30,7 +30,7 @@ export function AndroidHeader() {
   const router = useRouter();
   const isPhone = useIsPhoneFrame();
   const { isAdmin, roleLoaded } = useIsAdmin();
-  const { dataset, syncing, error } = useStore();
+  const { dataset, syncing, error } = useStoreData();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   // Co theo máy để không tràn 412/393/360: logo/icon/chip nhỏ dần ở màn

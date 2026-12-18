@@ -39,7 +39,7 @@ import { useShowCost } from "@/lib/counter-mode";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { cartBarBottomOffset, floatingNavTopOffset } from "@/lib/floating-nav";
-import { newIdemKey, useStore } from "@/lib/store-provider";
+import { newIdemKey, useStoreData } from "@/lib/store-provider";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import {
   amountFromPercent,
@@ -460,7 +460,7 @@ export default function SalesScreen() {
   // Demo Android 5.0 chỉ áp phone/narrow (<700); Windows rộng POS giữ nguyên.
   const isPhoneFrame = useIsPhoneFrame();
   const demo50 = isPhoneFrame && width < 700;
-  const { dataset, checkout, upsertProduct, syncing, notify, refreshState } = useStore();
+  const { dataset, checkout, upsertProduct, syncing, notify, refreshState } = useStoreData();
   const { isAdmin, roleLoaded } = useIsAdmin();
   const params = useLocalSearchParams<{ customerName?: string; customerPhone?: string }>();
   // Đợt 3 tab Windows 14/12: "+ Thêm khách" ở màn Khách dẫn tới đây kèm

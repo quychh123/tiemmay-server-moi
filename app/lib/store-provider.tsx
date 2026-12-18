@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import {
@@ -216,14 +216,29 @@ interface StoreContextValue {
   setManualCashAddRequested: (v: boolean) => void;
 }
 
-const StoreContext = createContext<StoreContextValue | null>(null);
+// Fix lag ky 18/12: tach context ky khoi context du lieu. Truoc day doi
+// Thang/Tuan/Ca nam lam value doi -> MOI man mount san (ke ca Ban nhanh
+// 3.2k dong, Kho, Khach no khong dung ky) rerender + tinh lai summary
+// man an, khoa JS thread 325-516ms (probe throttle 4x, data clone nho)
+// nen lens dung im ~0,5s moi truot. Man khong dung ky dung useStoreData()
+// thi khong rerender khi doi ky; useStore() giu nguyen API cu (gop 2 ctx).
+type StoreDataValue = Omit<StoreContextValue, "period" | "setPeriod" | "cashbookMode" | "setCashbookMode">;
+type PeriodValue = Pick<StoreContextValue, "period" | "setPeriod" | "cashbookMode" | "setCashbookMode">;
+const StoreContext = createContext<StoreDataValue | null>(null);
+const PeriodContext = createContext<PeriodValue | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const nowYmd = todayYmd();
-  const [period, setPeriod] = useState<PeriodFilter>({
+  const [period, setPeriodState] = useState<PeriodFilter>({
     year: Number(nowYmd.slice(0, 4)),
     month: Number(nowYmd.slice(5, 7)),
   });
+  // Fix lag kỳ 18/12: đổi kỳ là render nặng (summary + list các màn dùng
+  // kỳ). startTransition cắt lát render để lens/chạm phản hồi trước,
+  // không khóa JS thread 1 frame dài; số vẫn cập nhật ngay khi xong.
+  const setPeriod = useCallback((next: PeriodFilter) => {
+    startTransition(() => setPeriodState(next));
+  }, []);
   const [cashbookMode, setCashbookMode] = useState<CashbookMonthMode>("collect");
   const [manualCashAddRequested, setManualCashAddRequested] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -554,16 +569,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const loading = stateQuery.isLoading;
   const error = stateQuery.error?.message ?? null;
 
-  const value = useMemo<StoreContextValue>(
+  const value = useMemo<StoreDataValue>(
     () => ({
       dataset,
       loading,
       syncing,
       error,
-      period,
-      setPeriod,
-      cashbookMode,
-      setCashbookMode,
       toast,
       notify,
       clearToast: () => setToast(null),
@@ -606,7 +617,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       loading,
       manualCashAddRequested,
       notify,
-      period,
       refreshState,
       refundOrder,
       returnOrderItems,
@@ -619,11 +629,28 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+  const periodValue = useMemo<PeriodValue>(
+    () => ({ period, setPeriod, cashbookMode, setCashbookMode }),
+    [period, cashbookMode],
+  );
+
+  return (
+    <StoreContext.Provider value={value}>
+      <PeriodContext.Provider value={periodValue}>{children}</PeriodContext.Provider>
+    </StoreContext.Provider>
+  );
 }
 
 export function useStore(): StoreContextValue {
   const ctx = useContext(StoreContext);
-  if (!ctx) throw new Error("useStore must be used inside StoreProvider");
+  const periodCtx = useContext(PeriodContext);
+  if (!ctx || !periodCtx) throw new Error("useStore must be used inside StoreProvider");
+  return { ...ctx, ...periodCtx };
+}
+
+/** Man khong dung ky: khong rerender khi doi Thang/Tuan/Ca nam (fix lag 18/12). */
+export function useStoreData(): StoreDataValue {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error("useStoreData must be used inside StoreProvider");
   return ctx;
 }

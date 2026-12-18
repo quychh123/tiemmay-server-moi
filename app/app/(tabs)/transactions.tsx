@@ -11,7 +11,9 @@ import { contentBottomPadding } from "@/lib/floating-nav";
 import { AndroidNavIcon } from "@/components/android-nav-icon";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
-import { useStore } from "@/lib/store-provider";
+import { useStore, useStoreData } from "@/lib/store-provider";
+import { cachedSummary, periodCacheKey } from "@/lib/summary-cache";
+import { DEMO_MOTION } from "@/lib/motion";
 import {
   computeCashbookSummary,
   formatDisplayDate,
@@ -49,10 +51,12 @@ const AVATAR_TONES = {
 // gradient (luật OTA 14/12) nên vẽ 16 đoạn màu nội suy, cắt theo % thật.
 function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
   const clamped = Math.max(0, Math.min(100, pct));
-  // Demo .progress i: width 1s cubic-bezier(.22,1,.36,1) delay .25s.
+  // Fix lag 18/12: scaleX transform native driver (gốc trái), thời
+  // lượng DEMO_MOTION.progressMs thống nhất — trước đây width % JS
+  // driver 1000ms+delay250, layout 16 đoạn màu từng frame mỗi đổi kỳ.
   const anim = React.useRef(new Animated.Value(0)).current;
   React.useEffect(() => {
-    const t = Animated.timing(anim, { toValue: clamped, duration: 1000, delay: 250, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: false });
+    const t = Animated.timing(anim, { toValue: clamped / 100, duration: DEMO_MOTION.progressMs, delay: DEMO_MOTION.progressDelayMs, easing: Easing.bezier(...DEMO_MOTION.easeOut), useNativeDriver: true });
     t.start();
     return () => t.stop();
   }, [anim, clamped]);
@@ -60,7 +64,7 @@ function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
   const to = [110, 231, 183];
   return (
     <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
-      <Animated.View style={{ width: anim.interpolate({ inputRange: [0, 100], outputRange: ["0%", "100%"] }), height, flexDirection: "row" }}>
+      <Animated.View style={{ width: "100%", height, flexDirection: "row", transform: [{ scaleX: anim }], transformOrigin: "left center" } as any}>
         {Array.from({ length: 16 }, (_, i) => {
           const t = i / 15;
           const c = from.map((v, k) => Math.round(v + (to[k] - v) * t));
@@ -88,7 +92,7 @@ function TransactionsRefreshButton() {
   const baseColors = useColors();
   const { width } = useWindowDimensions();
   const colors = baseColors;
-  const { syncing, refreshState } = useStore();
+  const { syncing, refreshState } = useStoreData();
   return (
     <RefreshLatestButton
       color={colors.foreground}
@@ -106,7 +110,7 @@ function TransactionsCashButton() {
   const isWide = width >= 860;
   const colors = baseColors;
   const router = useRouter();
-  const { setManualCashAddRequested } = useStore();
+  const { setManualCashAddRequested } = useStoreData();
   return (
     <Pressable
       testID="transactions-create-cash"
@@ -144,14 +148,18 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
   const hub = useMemo(
     () =>
       dataset
-        ? summarizeTransactionsHub(dataset.orders, dataset.tickets, dataset.cash, period, cashbookMode)
+        ? cachedSummary(dataset, `hub:${periodCacheKey(period)}:${cashbookMode}`, () =>
+          summarizeTransactionsHub(dataset.orders, dataset.tickets, dataset.cash, period, cashbookMode),
+        )
         : null,
     [cashbookMode, dataset, period],
   );
   const cashSummary = useMemo(
     () =>
       dataset && showCashbook
-        ? computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, cashbookMode)
+        ? cachedSummary(dataset, `cashbook:${periodCacheKey(period)}:${cashbookMode}`, () =>
+          computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, cashbookMode),
+        )
         : null,
     [cashbookMode, dataset, period, showCashbook],
   );
@@ -217,6 +225,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
         <StaggerRise active={staggerActive} index={1} testID="stagger-transactions-1">
         <GlassSegmented
           testID="transactions-segmented"
+          changeDelayMs={160}
           value="orders"
           onChange={(key) => {
             if (key === "cashbook") router.navigate("/(tabs)/cashbook");

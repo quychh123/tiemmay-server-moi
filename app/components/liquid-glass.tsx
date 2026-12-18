@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { startTransition, useEffect, useRef, useState } from "react";
 import * as RN from "react-native";
 import type {
   LayoutChangeEvent,
@@ -398,6 +398,7 @@ export function GlassSegmented({
   compact,
   style,
   glassLens,
+  changeDelayMs = 0,
 }: {
   options: GlassSegmentOption[];
   value: string;
@@ -407,15 +408,61 @@ export function GlassSegmented({
   style?: StyleProp<ViewStyle>;
   /** Demo 5.0 kỳ Tháng/Tuần: lens kính sáng thay vàng đặc. */
   glassLens?: boolean;
+  /**
+   * Fix lag 18/12: lens lạc quan trượt NGAY khi chạm (transform native),
+   * onChange nặng (đổi kỳ tính lại summary / điều hướng hub) hoãn sau
+   * 1 frame (+ changeDelayMs cho hub để lens trượt tới nơi rồi mới
+   * chuyển màn) — trước đây onChange đồng bộ khóa JS thread nên lens
+   * đứng im ~0,5s mới bắt đầu trượt (probe throttle 4x).
+   */
+  changeDelayMs?: number;
 }) {
   const colors = useColors();
   const liquid = colors.background === "transparent";
   const phoneDark = colors.foreground === "#f4f7fb";
   const [width, setWidth] = useState(0);
+  // Lens lạc quan: chạm là lens + nhãn active đổi ngay ở render rẻ của
+  // riêng segmented; value thật bắt kịp sau onChange. Pending chỉ xóa
+  // khi value khớp (effect dưới). Riêng hub điều hướng (changeDelayMs>0,
+  // value cứng theo màn) mới thêm timeout 700ms để quay lại màn cũ lens
+  // về đúng ô của màn đó — đổi kỳ commit có thể >700ms (checker đo hero
+  // 767ms throttle 4x), timeout vô điều kiện làm lens bật ngược (V1).
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fireTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (pendingKey !== null && pendingKey === value) setPendingKey(null);
+  }, [pendingKey, value]);
+  useEffect(() => () => {
+    if (pendingTimer.current) clearTimeout(pendingTimer.current);
+    if (fireTimer.current) clearTimeout(fireTimer.current);
+  }, []);
+  const effectiveValue = pendingKey ?? value;
   const index = Math.max(
     0,
-    options.findIndex((o) => o.key === value),
+    options.findIndex((o) => o.key === effectiveValue),
   );
+  const handleChange = (key: string) => {
+    if (key === effectiveValue) return;
+    setPendingKey(key);
+    if (pendingTimer.current) clearTimeout(pendingTimer.current);
+    // N2: bấm hub qua lại trong 160ms hủy timer điều hướng trước,
+    // chỉ lần bấm cuối mới chuyển màn (không nhấp nháy màn trung gian).
+    if (fireTimer.current) clearTimeout(fireTimer.current);
+    if (changeDelayMs > 0) {
+      pendingTimer.current = setTimeout(() => setPendingKey(null), 700);
+    }
+    // Đổi kỳ/tính lại summary là render nặng: startTransition để React
+    // cắt lát render, lens (urgent, lạc quan ở trên) vẽ trước và trượt
+    // mượt, số cập nhật ngay khi render xong — không khóa 1 frame dài.
+    // Hub điều hướng (changeDelayMs>0) giữ đồng bộ sau khi lens tới nơi.
+    const fire = () => {
+      if (changeDelayMs > 0) onChange(key);
+      else startTransition(() => onChange(key));
+    };
+    if (changeDelayMs > 0) fireTimer.current = setTimeout(fire, changeDelayMs);
+    else requestAnimationFrame(fire);
+  };
   const lensX = useRef(new Animated.Value(0)).current;
   const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
   const segmentWidth = width > 0 ? (width - 6) / Math.max(options.length, 1) : 0;
@@ -469,13 +516,13 @@ export function GlassSegmented({
         />
       ) : null}
       {options.map((option) => {
-        const active = option.key === value;
+        const active = option.key === effectiveValue;
         return (
           <GlassPressable
             key={option.key}
             testID={option.testID}
             disabled={option.disabled}
-            onPress={() => onChange(option.key)}
+            onPress={() => handleChange(option.key)}
             style={styles.segmentButton}
           >
             <Text

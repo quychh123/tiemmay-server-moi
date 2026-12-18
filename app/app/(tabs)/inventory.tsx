@@ -25,7 +25,7 @@ import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { useColors } from "@/hooks/use-colors";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { SchemeColors } from "@/constants/theme";
-import { useStore } from "@/lib/store-provider";
+import { useStoreData } from "@/lib/store-provider";
 import {
   formatVnd,
   generateUniqueShortSku,
@@ -99,7 +99,7 @@ export default function InventoryScreen() {
   const isPhoneFrame = useIsPhoneFrame();
   const phoneUi = isPhoneFrame && width < 700;
   const colors = baseColors;
-  const { dataset, syncing, upsertProduct, deleteProduct, notify } = useStore();
+  const { dataset, syncing, upsertProduct, deleteProduct, notify } = useStoreData();
 
   const [query, setQuery] = useState("");
   const [winView, setWinView] = useState<"list" | "grid">("list");

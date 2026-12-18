@@ -10,7 +10,7 @@ import { GlobalSearchTasks } from "@/components/global-search-tasks";
 import { useAuthSession } from "@/components/internal-auth-gate";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
-import { useStore } from "@/lib/store-provider";
+import { useStore, useStoreData } from "@/lib/store-provider";
 import {
   availableFilterYears,
   isInventoryVisible,
@@ -246,7 +246,7 @@ export function WindowsShell({
   const theme = useThemeContextOptional();
   const colors = useColors();
   const winLight = theme?.winTheme === "light";
-  const { dataset } = useStore();
+  const { dataset } = useStoreData();
   const [collapsed, setCollapsed] = useState(false);
   const layouts = useRef(shellLayouts);
   const lensY = useRef(new Animated.Value(shellLensState.y)).current;

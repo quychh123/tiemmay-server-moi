@@ -25,6 +25,7 @@ import { SchemeColors } from "@/constants/theme";
 import { copyText } from "@/lib/clipboard";
 import { useShowCost } from "@/lib/counter-mode";
 import { useStore } from "@/lib/store-provider";
+import { cachedSummary, periodCacheKey } from "@/lib/summary-cache";
 import {
   CASH_CATEGORY_LABELS,
   computeCashbookSummary,
@@ -208,7 +209,9 @@ export default function CashbookScreen() {
   // nữa: lọc ở đây là implementation thứ hai, lệch với Dashboard.
   const summary = useMemo(() => {
     if (!dataset) return null;
-    return computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, cashbookMode);
+    return cachedSummary(dataset, `cashbook:${periodCacheKey(period)}:${cashbookMode}`, () =>
+      computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, cashbookMode),
+    );
   }, [cashbookMode, dataset, period]);
 
   // Đợt v2.0 (Giai đoạn 4): danh sách đã lọc Thu/Chi + số đếm từng chip.
@@ -235,7 +238,9 @@ export default function CashbookScreen() {
   const otherModeSummary = useMemo(() => {
     if (!dataset) return null;
     const otherMode = cashbookMode === "collect" ? "order" : "collect";
-    return computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, otherMode);
+    return cachedSummary(dataset, `cashbook:${periodCacheKey(period)}:${otherMode}`, () =>
+      computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, otherMode),
+    );
   }, [cashbookMode, dataset, period]);
 
   const showModesEqualNote =
@@ -315,6 +320,7 @@ export default function CashbookScreen() {
         {isPhone ? (
           <GlassSegmented
             testID="cashbook-segmented"
+          changeDelayMs={160}
             value="cashbook"
             onChange={(key) => {
               if (key === "orders") router.navigate("/(tabs)/transactions");

@@ -43,7 +43,7 @@
  *   Không đổi công thức tiền, thời điểm trừ kho, API/schema, luồng trả máy.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liquid-glass";
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { MoneyInput } from "@/components/money-input";
 import { useShowCost } from "@/lib/counter-mode";
@@ -711,9 +711,12 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       {/* 13/12 fix cuộn §1: modal chọn linh kiện trong kho (bottom sheet 70%
           chiều cao màn hình, có tìm kiếm + cuộn riêng; form chính không xổ
           list dài). Chọn xong đóng modal → card "Đã chọn kho" + dòng compact. */}
-      <Modal statusBarTranslucent navigationBarTranslucent visible={khoModalOpen} transparent animationType="slide" onRequestClose={() => setKhoModalOpen(false)}>
+      {/* Fix lag 18/12: bỏ animationType slide của hệ điều hành (trượt
+          cả cửa sổ modal + mount list cùng frame = giật), dùng chung
+          GlassMaterialize transform nhẹ như mọi sheet Android. */}
+      <Modal statusBarTranslucent navigationBarTranslucent visible={khoModalOpen} transparent animationType="none" onRequestClose={() => setKhoModalOpen(false)}>
         <View style={nativeStyles.sheetBackdrop}>
-          <View style={[nativeStyles.sheet, { backgroundColor: SHEET_BG, borderColor: "rgba(255,255,255,0.28)" }]}>
+          <GlassMaterialize style={[nativeStyles.sheet, { backgroundColor: SHEET_BG, borderColor: "rgba(255,255,255,0.28)" }]}>
             <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", alignSelf: "center" }} />
             <View style={nativeStyles.sheetHead}>
               <Text style={{ color: colors.foreground, fontSize: 22, fontWeight: "800", letterSpacing: -0.5 }}>Chọn linh kiện trong kho</Text>
@@ -773,7 +776,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                 })
               )}
             </ScrollView>
-          </View>
+          </GlassMaterialize>
         </View>
       </Modal>
     </View>

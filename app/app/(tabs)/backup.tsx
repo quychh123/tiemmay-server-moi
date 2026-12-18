@@ -18,7 +18,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { LumelleHead } from "@/components/lumelle-ui";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
-import { useStore } from "@/lib/store-provider";
+import { useStoreData } from "@/lib/store-provider";
 import { exportBackupNative } from "@/lib/backup-export";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { trpc } from "@/lib/trpc";
@@ -32,7 +32,7 @@ export default function BackupScreen() {
   const isWide = width >= 860;
   const isWindows = Platform.OS === "web" && width >= 700;
   const isPhone = !isWindows;
-  const { dataset, notify, refreshState } = useStore();
+  const { dataset, notify, refreshState } = useStoreData();
   // Quyền xem khối ADMIN-only (xuất/khôi phục/snapshot) — cùng mẫu
   // {isAdmin ? ... : null} như sales/orders/repairs. Xem trước thì mở
   // cho mọi tài khoản đã đăng nhập (xem ghi chú ở return).
