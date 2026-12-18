@@ -201,6 +201,13 @@ export interface Order {
    * thay vì tạo đơn trùng cho cùng phiếu.
    */
   checkoutIdemKey?: string;
+  /** Khóa chống trả hàng trùng (18/12 rà unslop): retry cùng key trong 10 phút trả nguyên trạng, kể cả hoàn 0đ không sinh RefundEvent. Mẫu ticket.returnIdemKey. */
+  returnIdemKey?: string;
+  returnIdemAt?: number;
+  /** Danh sách khóa trả hàng gần đây (checker NO-GO 18/12): retry key cũ
+   * sau một lượt trả khác (A→B→retry A) vẫn không nhân đôi; giữ tối đa
+   * 20 key trong 10 phút. returnIdemKey/At là key cuối (dữ liệu cũ). */
+  returnIdemKeys?: Array<{ key: string; at: number }>;
   status: OrderStatus;
   statusBeforeCancel?: "paid" | "partial";
   dueDate?: string | null;

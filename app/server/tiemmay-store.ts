@@ -1076,6 +1076,12 @@ export async function checkoutOrder(input: {
   return withStoreLock(async () => {
   const state = structuredClone(await loadStoreState());
   if (!input.items.length) throw new Error("Giỏ hàng đang trống.");
+  // Rà unslop 18/12: cùng 1 phiếu 2 dòng trong giỏ tính tiền 2 lần
+  // (guard đơn sống chỉ thấy trạng thái trước checkout). Chặn trùng.
+  const ticketLineIds = input.items.map((it) => it.ticketId).filter(Boolean);
+  if (new Set(ticketLineIds).size !== ticketLineIds.length) {
+    throw new Error("Phiếu sửa bị trùng trong giỏ hàng, chỉ được thêm một lần.");
+  }
 
   const ymd = isYmd(input.date) ? input.date : todayYmd();
   // L1 (13/12, N1): key chống checkout trùng — xem nhánh ticket + đơn mới.
@@ -1370,10 +1376,14 @@ export async function checkoutOrder(input: {
     // warrantyMonths/test7 của phiếu, ghi phương thức + mô hình trả, và
     // chỉ set paidAt khi thu đủ (trả 1 phần thì paidAt vẫn null để
     // Sổ quỹ/Đơn hàng còn tính nợ; set paidAt vô điều kiện là sai).
+    // Rà unslop 18/12: BH tính từ NGÀY TRẢ MÁY (luật anh chốt), không
+    // phải ngày checkout — phiếu đã trả trước, khách quay lại trả tiền
+    // sau thì BH không được kéo dài theo ngày thu tiền.
+    const warrantyBaseYmd = t.returnDate || ymd;
     if (t.warrantyMonths > 0) {
-      t.warrantyUntil = addMonthsYmd(ymd, t.warrantyMonths);
+      t.warrantyUntil = addMonthsYmd(warrantyBaseYmd, t.warrantyMonths);
     } else if (t.warrantyTest7) {
-      t.warrantyUntil = addDaysYmd(ymd, 7);
+      t.warrantyUntil = addDaysYmd(warrantyBaseYmd, 7);
     } else {
       t.warrantyUntil = null;
     }
@@ -1382,7 +1392,7 @@ export async function checkoutOrder(input: {
     if (Array.isArray(t.machines) && t.machines.length > 0) {
       for (const m of t.machines) {
         m.warrantyUntil =
-          m.warrantyMonths > 0 ? addMonthsYmd(ymd, m.warrantyMonths) : m.warrantyTest7 ? addDaysYmd(ymd, 7) : null;
+          m.warrantyMonths > 0 ? addMonthsYmd(warrantyBaseYmd, m.warrantyMonths) : m.warrantyTest7 ? addDaysYmd(warrantyBaseYmd, 7) : null;
       }
       t.warrantyUntil = t.machines[0].warrantyUntil ?? null;
     }
@@ -1721,6 +1731,24 @@ export async function returnOrderItems(input: {
     throw new Error("Đơn đã hủy hoặc đã hoàn tiền, không thể trả hàng.");
   }
 
+  // Rà unslop 18/12: retry cùng idempotencyKey trong 10 phút trả
+  // nguyên trạng — trước đây chỉ RefundEvent được dedupe, kho + giá
+  // trị trả vẫn nhân đôi (hoàn 0đ còn không có event để dedupe).
+  const returnKey = input.idempotencyKey?.trim() || "";
+  if (returnKey) {
+    const nowMs = Date.now();
+    const recent = (at: unknown) =>
+      typeof at === "number" && nowMs - at < 10 * 60 * 1000 && nowMs - at >= 0;
+    // Checker NO-GO 18/12: giữ nhiều key gần đây — retry A sau lượt B
+    // (A→B→retry A) vẫn nguyên trạng, không chỉ key cuối.
+    const keyOnOrder =
+      (order.returnIdemKey === returnKey && recent(order.returnIdemAt)) ||
+      (order.returnIdemKeys ?? []).some((k) => k.key === returnKey && recent(k.at));
+    if (keyOnOrder || hasRecentIdemKeyEvent(order.refundEvents ?? [], returnKey, nowMs)) {
+      return { state, order };
+    }
+  }
+
   const returnedAmount = toIntVnd(input.returnedAmount);
   if (returnedAmount <= 0) throw new Error("Giá trị hàng trả lại phải lớn hơn 0.");
   const st = computeOrderPaymentState(order, state.cash);
@@ -1737,7 +1765,15 @@ export async function returnOrderItems(input: {
   // thuộc đơn, qty ≤ qty đặt − qty đã trả, returnedAmount ≤ Σ giá trị món
   // trả + giá trị line không quản tồn. Không cho qua lặng lẽ.
   const stockedLines = (order.items ?? []).filter((it) => it.productId && isStockTracked(it.kind));
-  const items = input.items ?? [];
+  // Rà unslop 18/12: gộp dòng trùng món trước khi kiểm — 2 dòng cùng
+  // món mỗi dòng qua kiểm riêng thì trả vượt số mua + hoàn kho đôi.
+  const itemsByProduct = new Map<string, { productId: string; qty: number }>();
+  for (const it of input.items ?? []) {
+    const prev = itemsByProduct.get(it.productId);
+    if (prev) prev.qty += Math.max(1, toIntVnd(it.qty, 1));
+    else itemsByProduct.set(it.productId, { productId: it.productId, qty: Math.max(1, toIntVnd(it.qty, 1)) });
+  }
+  const items = [...itemsByProduct.values()];
   if (stockedLines.length > 0 && items.length === 0) {
     throw new Error("Đơn có món quản tồn: cần chọn món và số lượng trả lại, không trả chung chung.");
   }
@@ -1788,6 +1824,17 @@ export async function returnOrderItems(input: {
   }
 
   order.returnedItemAmount = toIntVnd(order.returnedItemAmount) + returnedAmount;
+  if (returnKey) {
+    const nowMs = Date.now();
+    order.returnIdemKey = returnKey;
+    order.returnIdemAt = nowMs;
+    order.returnIdemKeys = [
+      ...(order.returnIdemKeys ?? []),
+      { key: returnKey, at: nowMs },
+    ]
+      .filter((k) => nowMs - k.at < 10 * 60 * 1000 && nowMs - k.at >= 0)
+      .slice(-20);
+  }
   if (refundAmt > 0) {
     const returnId = `ret_${order.id}_${Date.now().toString(36)}`;
     const rec = recordOrderRefund(state, order, {
@@ -2602,12 +2649,53 @@ export async function updateRepairTicket(input: {
     if (input.warrantyTest7 !== undefined) ticket.warrantyTest7 = Boolean(input.warrantyTest7);
 
     if (input.parts !== undefined) {
-      const parts: TicketPart[] = input.parts
-        .filter((p) => String(p.name || "").trim().length > 0)
-        .map((p) => {
-          const isWarehouse = p.src === "kho" || (p.src !== "ngoai" && Boolean(p.productId));
-          const productId = isWarehouse ? p.productId || null : null;
-          const existingPart = p.id ? ticket.parts.find((x) => x.id === p.id) : undefined;
+      // Rà unslop 18/12 + checker NO-GO vòng 2: part dữ liệu cũ có thể
+      // không có id (backup cũ); SALES nhận cost=0 nên khớp id trượt là
+      // xóa vốn thật — kể cả khi SALES sửa giá khách (quyền đã chốt) hay
+      // đổi tên part. Khớp part cũ theo tầng, mỗi part cũ chỉ khớp 1 lần:
+      // id → tên+giá+productId → tên+productId (đổi giá) →
+      // giá+productId (đổi tên) → cùng vị trí+productId (đổi cả hai;
+      // form sửa tại chỗ giữ nguyên thứ tự, part mới thêm ở cuối nên
+      // không cướp vốn part cũ — regression "them part moi").
+      const inputParts = input.parts.filter((p) => String(p.name || "").trim().length > 0);
+      const productIdOf = (p: TicketPart) =>
+        p.src === "kho" || (p.src !== "ngoai" && Boolean(p.productId)) ? p.productId || null : null;
+      const matchedOld: Array<TicketPart | undefined> = inputParts.map((p) =>
+        p.id ? ticket.parts.find((x) => x.id === p.id) : undefined,
+      );
+      if (input.actorRole !== "ADMIN") {
+        const usedOld = new Set(matchedOld.filter(Boolean));
+        const tiers: Array<(x: TicketPart, p: TicketPart) => boolean> = [
+          (x, p) =>
+            x.name === String(p.name || "").trim() &&
+            toIntVnd(x.sale) === Math.max(0, toIntVnd(p.sale)) &&
+            (x.productId || null) === productIdOf(p),
+          (x, p) => x.name === String(p.name || "").trim() && (x.productId || null) === productIdOf(p),
+          (x, p) => toIntVnd(x.sale) === Math.max(0, toIntVnd(p.sale)) && (x.productId || null) === productIdOf(p),
+        ];
+        for (const tier of tiers) {
+          inputParts.forEach((p, i) => {
+            if (matchedOld[i]) return;
+            const found = ticket.parts.find((x) => !usedOld.has(x) && tier(x, p));
+            if (found) {
+              matchedOld[i] = found;
+              usedOld.add(found);
+            }
+          });
+        }
+        inputParts.forEach((p, i) => {
+          if (matchedOld[i]) return;
+          const sameSlot = ticket.parts[i];
+          if (sameSlot && !usedOld.has(sameSlot) && (sameSlot.productId || null) === productIdOf(p)) {
+            matchedOld[i] = sameSlot;
+            usedOld.add(sameSlot);
+          }
+        });
+      }
+      const parts: TicketPart[] = inputParts
+        .map((p, i) => {
+          const productId = productIdOf(p);
+          const existingPart = matchedOld[i];
           const warehouseProduct = productId ? state.products.find((x) => x.id === productId) : undefined;
           return {
             id: p.id || makeId("tp"),
@@ -3294,7 +3382,14 @@ export async function deleteManualCashEntry(cashId: string): Promise<StoreDatase
   const state = structuredClone(await loadStoreState());
   const target = state.cash.find((c) => c.id === cashId);
   if (!target) throw new Error("Không tìm thấy dòng sổ quỹ.");
-  if (target.orderId || target.ticketId) {
+  if (
+    target.orderId ||
+    target.ticketId ||
+    target.orderPaymentId ||
+    target.ticketPaymentId ||
+    target.idemKey?.startsWith("pe:") ||
+    target.idemKey?.startsWith("re:")
+  ) {
     throw new Error("Không được xóa tay dòng sổ quỹ gắn với đơn hàng hoặc phiếu sửa.");
   }
   state.cash = state.cash.filter((c) => c.id !== cashId);

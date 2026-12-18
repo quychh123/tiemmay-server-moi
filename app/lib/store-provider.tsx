@@ -49,6 +49,10 @@ interface StoreContextValue {
   notify: (type: ToastMessage["type"], text: string) => void;
   clearToast: () => void;
   refreshState: () => Promise<void>;
+  /** Rà unslop 18/12: xóa cache dataset khi đổi/đăng nhập/đăng xuất tài
+   * khoản — dataset ADMIN (đầy vốn) không được ở lại cho SALES nếu
+   * refreshState lỗi/chưa xong. */
+  clearState: () => void;
 
   // Nghiệp vụ cửa hàng
   checkout: (input: {
@@ -305,6 +309,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSyncing(false);
     }
   }, [notify, stateQuery.refetch]);
+
+  const clearState = useCallback(() => {
+    // Checker NO-GO 18/12: setData(undefined, undefined) là NO-OP trong
+    // React Query (dataset ADMIN đầy vốn còn nguyên cho SALES nếu refresh
+    // chậm/lỗi). reset() đưa query getState về trạng thái đầu (data
+    // undefined) đồng bộ; query enabled:false nên reset không tự refetch —
+    // refreshState() ngay sau nạp dataset của tài khoản mới bằng token mới.
+    void utils.tiemmay.getState.reset(undefined);
+  }, [utils.tiemmay.getState]);
 
   // Helper bọc mutation (chỉ còn chế độ tRPC máy chủ mới)
   // Đợt v2.0 (Bán nhanh): generic — trả về kết quả của fn để màn hình dùng
@@ -579,6 +592,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       notify,
       clearToast: () => setToast(null),
       refreshState,
+      clearState,
       checkout,
       addOrderPayment,
       cancelOrder,
@@ -618,6 +632,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       manualCashAddRequested,
       notify,
       refreshState,
+      clearState,
       refundOrder,
       returnOrderItems,
       syncing,

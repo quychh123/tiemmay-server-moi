@@ -151,7 +151,7 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   const { width: winWidth } = useWindowDimensions();
   const isWideWeb = Platform.OS === "web" && winWidth >= 700;
   const isPhone = !isWideWeb;
-  const { refreshState } = useStoreData();
+  const { refreshState, clearState } = useStoreData();
   // Chọn máy chủ (ticket 03): lựa chọn + setter từ layout (context).
   // Đặt ở đây — trước mọi return sớm — vì là hook.
   const { selectedServer, setSelectedServer } = useServerSelect();
@@ -344,6 +344,7 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
       await Auth.clearPinFailState();
       pinLockedUntilRef.current = 0;
       setPinLockedUntil(0);
+      clearState();
       setUser(result.user);
       setLocked(false);
       setView("app");
@@ -466,7 +467,7 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
     serverEntries.find((e) => e.id === selectedServer)?.label ?? "Máy chủ thật";
 
   const loginPending = submitting || login.isPending;
-  const submitLogin = async () => { if (loginPending) return; setSubmitting(true); try { setError(""); const result = await login.mutateAsync(form); await Auth.setLocalSessionToken(result.token); await Auth.setLocalUserInfo(result.user); const accounts = upsertSavedAccount(await Auth.getSavedAccounts(), result.user); await Auth.setSavedAccounts(accounts); await Auth.setSavedTokens(setSavedToken(await Auth.getSavedTokens(), result.user.username, result.token)); setSavedAccounts(accounts); setUser(result.user); setLocked(false); setView("app"); setPinTarget(null); /* Token đã lưu xong mới nạp dữ liệu (header tRPC đọc token theo từng request) — không thì Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null. Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số. */ void refreshState(); } catch (e) { setError(toVietnameseErrorMessage(e, "Tên đăng nhập, mật khẩu hoặc PIN không đúng")); } finally { setSubmitting(false); } };
+  const submitLogin = async () => { if (loginPending) return; setSubmitting(true); try { setError(""); const result = await login.mutateAsync(form); await Auth.setLocalSessionToken(result.token); await Auth.setLocalUserInfo(result.user); const accounts = upsertSavedAccount(await Auth.getSavedAccounts(), result.user); await Auth.setSavedAccounts(accounts); await Auth.setSavedTokens(setSavedToken(await Auth.getSavedTokens(), result.user.username, result.token)); setSavedAccounts(accounts); clearState(); setUser(result.user); setLocked(false); setView("app"); setPinTarget(null); /* Token đã lưu xong mới nạp dữ liệu (header tRPC đọc token theo từng request) — không thì Dashboard kẹt ở "Đang tính toán sổ cái..." vì dataset null. Không await: để màn Tổng quan tự hiện spinner nạp rồi hiện số. */ void refreshState(); } catch (e) { setError(toVietnameseErrorMessage(e, "Tên đăng nhập, mật khẩu hoặc PIN không đúng")); } finally { setSubmitting(false); } };
   const submitSetup = async () => { try { setError(""); await setup.mutateAsync({ admin: { ...form, displayName: "Quản trị viên" }, sales }); setMode("login"); setForm({ username: form.username, password: "", pin: "" }); } catch (e) { setError(toVietnameseErrorMessage(e, "Không thể khởi tạo tài khoản")); } };
   // Chuyển tài khoản cũ qua máy chủ mới (08/12): nhập tài khoản + mật khẩu
   // cũ (máy chủ cũ) + PIN 4 số mới cho máy chủ mới. Thành công -> về màn
