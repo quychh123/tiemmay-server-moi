@@ -5,7 +5,7 @@ import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liqu
 import { AndroidNavIcon } from "@/components/android-nav-icon";
 import { useColors } from "@/hooks/use-colors";
 import { useStore } from "@/lib/store-provider";
-import { buildDebtTaskRows, formatVnd } from "@/shared/money-engine";
+import { buildDebtTaskRows, formatVnd, isInventoryVisible } from "@/shared/money-engine";
 
 /** Tìm kiếm toàn cục + Việc cần làm (demo Android 5.0 / Vitrea bổ sung
  * 15/12): dữ liệu thật từ dataset, bấm kết quả đi đúng màn thật. */
@@ -41,7 +41,7 @@ export function GlobalSearchTasks({ compact = false, hideSearchButton = false }:
     const q = query.trim().toLowerCase();
     if (!q || !dataset) return [];
     const out: Array<{ id: string; title: string; sub: string; route: string }> = [];
-    for (const p of dataset.products) {
+    for (const p of dataset.products.filter(isInventoryVisible)) {
       if (`${p.name} ${p.sku} ${p.model ?? ""} ${p.imei ?? ""}`.toLowerCase().includes(q))
         out.push({ id: `p-${p.id}`, title: p.name, sub: `Kho · ${p.sku} · tồn ${p.qty}`, route: "/(tabs)/inventory" });
       if (out.length >= 12) return out;

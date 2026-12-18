@@ -919,11 +919,33 @@ export function productUnitCost(p: Pick<Product, "cost" | "costIncludesParts" | 
 export function isProductSellable(p: Product | null | undefined): boolean {
   if (!p) return false;
   if (p.kind === "pin") return false; // Pin chỉ bán qua phiếu sửa
-  if (isPhoneKind(p.kind)) return p.status === "trong_kho" && toIntVnd(p.price) > 0;
+  // Máy đã bán / tồn 0 không bán lại được (18/12: bán nợ còn nợ vẫn là
+  // đã bán — qty 0 dù status còn trong_kho ở dữ liệu cũ cũng ẩn).
+  if (isPhoneKind(p.kind))
+    return p.status === "trong_kho" && toIntVnd(p.qty) > 0 && toIntVnd(p.price) > 0;
   if (!(toIntVnd(p.price) > 0)) return false;
   if (isTempQtyKind(p.kind) || p.kind === "dich_vu") return true;
   if (p.status === "da_ban" || p.status === "het_hang") return false;
   return toIntVnd(p.qty) > 0;
+}
+
+/**
+ * Món có hiện ở Kho hàng không (18/12, anh báo máy đã bán còn nợ vẫn
+ * hiện ở Kho): chỉ điện thoại đã bán / tồn 0 mới ẩn khỏi Kho (nợ vẫn ở
+ * Đơn/Khách/Dashboard/Sổ quỹ, không mất) — máy hiện khi qty > 0 và chưa
+ * da_ban (het_hang còn qty 1 ở dữ liệu cũ vẫn hiện để quản lý); cường
+ * lực ẩn Kho theo luật cũ (bán nhanh quản riêng); mọi món còn lại
+ * (phụ kiện/linh kiện/pin/SIM/dịch vụ) hiện Kho để Nhập thêm/quản lý
+ * như luật cũ bất kể da_ban/het_hang/tồn 0 ở dữ liệu cũ/import — Bán
+ * nhanh giữ luật bán được riêng ở isProductSellable. Hồi tồn khi hủy
+ * đơn/trả hàng đặt lại trong_kho + qty > 0 nên máy hiện lại đúng luật
+ * này. Dùng chung: Kho hàng + tìm kiếm toàn cục + badge Kho Windows.
+ */
+export function isInventoryVisible(p: Product | null | undefined): boolean {
+  if (!p) return false;
+  if (p.kind === "cuong_luc") return false;
+  if (isPhoneKind(p.kind)) return toIntVnd(p.qty) > 0 && p.status !== "da_ban";
+  return true;
 }
 
 export function maxCartQty(p: Product): number {

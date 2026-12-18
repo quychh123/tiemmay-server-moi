@@ -29,6 +29,7 @@ import { useStore } from "@/lib/store-provider";
 import {
   formatVnd,
   generateUniqueShortSku,
+  isInventoryVisible,
   isStockCounted,
   isStockTracked,
   lowStockCount,
@@ -174,7 +175,9 @@ export default function InventoryScreen() {
 
   const products = useMemo(() => {
     const list = (dataset?.products ?? [])
-      .filter((p) => p.kind !== "cuong_luc")
+      // 18/12: máy đã bán/tồn 0 ẩn khỏi Kho kể cả khách còn nợ
+      // (helper chung isInventoryVisible, gồm cả ẩn cường lực luật cũ).
+      .filter(isInventoryVisible)
       .filter((p) => kindFilter === "all" ? true : kindFilter.startsWith("nhom_") ? inventoryGroupKey(p) === kindFilter.slice(5) : p.kind === kindFilter)
       .filter((p) => matchesSearch(`${p.name} ${p.sku} ${p.imei} ${p.model} ${p.brand}`, query));
     // Việc 2 (08/12, sửa 09/12): phụ kiện xếp theo nhóm tên, dùng cùng helper với

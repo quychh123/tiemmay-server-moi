@@ -13,6 +13,7 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore } from "@/lib/store-provider";
 import {
   availableFilterYears,
+  isInventoryVisible,
   weeksOfMonth,
   type PeriodFilter,
 } from "@/shared/money-engine";
@@ -349,7 +350,7 @@ export function WindowsShell({
     ? {
         donhang: dataset.orders.length,
         suachua: dataset.tickets.filter((t: any) => t.status !== "cancelled" && t.status !== "returned").length,
-        kho: dataset.products.length,
+        kho: dataset.products.filter(isInventoryVisible).length,
       }
     : {};
   const sideW = sideAnim;
