@@ -3,6 +3,7 @@ import { Text, View, type ViewStyle } from "react-native";
 
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import { useColors } from "@/hooks/use-colors";
+import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
 
 /**
  * Lumelle Windows dùng chung (vòng 3, demo đầy đủ 16/12): head
@@ -73,7 +74,24 @@ export function LumelleHead(props: {
   );
 }
 
-export type LumelleKpiItem = { label: string; value: string; sub?: string; testID?: string };
+export type LumelleKpiItem = { label: string; value: string; sub?: string; testID?: string; icon?: SquircleIconName };
+
+// Icon KPI Windows theo nhãn (demo KPI squircle 36): một map duy nhất.
+function kpiIcon(label: string): SquircleIconName {
+  const l = label.toUpperCase();
+  if (l.includes("NỢ")) return "clock";
+  if (l.includes("LỜI") || l.includes("LÃI")) return "trend";
+  if (l.includes("DOANH THU")) return "chart";
+  if (l.includes("DƯ") || l.includes("QUỸ")) return "wallet";
+  if (l.includes("HOÀN")) return "update";
+  if (l.includes("THU")) return "cash";
+  if (l.includes("CHI")) return "receipt";
+  if (l.includes("KHÁCH")) return "people";
+  if (l.includes("PHIẾU") || l.includes("SỬA")) return "wrench";
+  if (l.includes("KHO") || l.includes("TỒN")) return "box";
+  if (l.includes("ĐƠN")) return "receipt";
+  return "chart";
+}
 
 export function LumelleKpis({ items }: { items: LumelleKpiItem[] }) {
   const colors = useColors();
@@ -86,9 +104,12 @@ export function LumelleKpis({ items }: { items: LumelleKpiItem[] }) {
           // rot hang full-width; co basis de 5 the can 1 hang 1440.
           style={[lumelleCard(colors), { flexGrow: 1, flexBasis: items.length >= 5 ? 180 : 220, minWidth: items.length >= 5 ? 170 : 200, padding: items.length >= 5 ? 14 : 20 }]}
         >
-          <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700", letterSpacing: 0.4 }}>
-            {k.label}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <SquircleIcon name={k.icon ?? kpiIcon(k.label)} size={36} />
+            <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700", letterSpacing: 0.4, flex: 1 }}>
+              {k.label}
+            </Text>
+          </View>
           <Text
             testID={k.testID}
             numberOfLines={1}

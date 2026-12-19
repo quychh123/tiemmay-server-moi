@@ -20,6 +20,7 @@ import { ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { SquircleIcon } from "@/components/squircle-icon";
 import { ProductIsoIcon } from "@/components/product-iso-icon";
 import { LumelleChip, LumelleHead } from "@/components/lumelle-ui";
 import { VietQrModal } from "@/components/vietqr-modal";
@@ -1048,7 +1049,7 @@ export default function SalesScreen() {
       {serviceOpen ? serviceFormBlock : null}
 
       <View style={[styles.searchBox, isWide && styles.searchBoxWide, { backgroundColor: colors.background, borderColor: colors.border }]}>
-        <IconSymbol name="magnifyingglass" size={17} color={colors.muted} />
+        <SquircleIcon name="search" size={32} />
         <TextInput
           value={query}
           onChangeText={setQuery}
@@ -1591,7 +1592,7 @@ export default function SalesScreen() {
                 }}
                 style={[styles.qrBtn, { borderColor: colors.primary, backgroundColor: colors.primary + "16" }]}
               >
-                <IconSymbol name="qrcode" size={18} color={colors.primary} />
+                <SquircleIcon name="qr" size={28} />
                 <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>VietQR</Text>
               </Pressable>
             ) : null}
@@ -1610,7 +1611,7 @@ export default function SalesScreen() {
                 }}
                 style={[styles.qrBtn, { borderColor: colors.primary, backgroundColor: colors.primary, opacity: bankQr.creating ? 0.6 : 1 }]}
               >
-                <IconSymbol name="qrcode" size={18} color={isPhoneFrame ? "#0b1220" : "#FFFFFF"} />
+                <SquircleIcon name="qr" size={28} />
                 <Text style={{ color: isPhoneFrame ? "#0b1220" : "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
                   {bankQr.creating ? "Đang tạo..." : "Tạo mã QR"}
                 </Text>
@@ -1787,7 +1788,7 @@ export default function SalesScreen() {
           testID="mobile-sales-search-box"
           style={[styles.mobileSearchBox, demo50 && styles.mobileSearchBox50]}
         >
-          <IconSymbol name="magnifyingglass" size={17} color={demo50 ? DEMO50.muted : "#64748B"} />
+          <SquircleIcon name="search" size={32} />
           <TextInput
             testID="mobile-sales-search"
             value={query}

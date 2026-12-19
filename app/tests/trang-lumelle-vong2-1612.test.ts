@@ -37,10 +37,10 @@ describe("Trang Lumelle vong 2 (checker NO-GO)", () => {
     expect(store).toContain("parts: (t.parts ?? []).map((x) => ({ ...x, cost: 0 }))");
     expect(store).not.toContain('p.kind === "pin" || p.kind === "linh_kien" ? p.cost');
   });
-  it("icon Android SVG stroke demo, khong native module moi", () => {
-    const s = read("components/android-nav-icon.tsx");
+  it("icon Squircle 3D demo 19/12, khong native module moi", () => {
+    const s = read("components/squircle-icon.tsx");
     expect(s).toContain("react-native-svg");
-    expect(s).toContain("strokeWidth={1.9}");
-    expect(read("app/(tabs)/_layout.tsx")).toContain("AndroidNavIcon");
+    expect(s).toContain("SquircleIcon");
+    expect(read("app/(tabs)/_layout.tsx")).toContain("SquircleIcon");
   });
 });

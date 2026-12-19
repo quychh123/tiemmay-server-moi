@@ -27,7 +27,7 @@ import { DEMO_MOTION } from "@/lib/motion";
 import { collectedProgress, last7ChartBuckets } from "@/lib/dashboard-liquid-glass";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { useBottomInset } from "@/components/screen-container";
-import { AndroidNavIcon, type AndroidNavIconName } from "@/components/android-nav-icon";
+import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
 import { useShowCost } from "@/lib/counter-mode";
 import { useThemeContextOptional } from "@/lib/theme-context";
 import type {
@@ -244,25 +244,23 @@ export function DashboardAndroid({
   // Tìm toàn cục đã có ở header khung Android nên không dựng trùng).
   const actions: Array<{
     label: string;
-    icon: AndroidNavIconName;
-    iconColor: string;
-    iconBg: string;
+    icon: SquircleIconName;
     cardBg: string;
     route: string;
     badge?: number;
   }> = [
-    { label: "Bán nhanh", icon: "bolt", iconColor: C.gold2, iconBg: "rgba(56,189,248,0.12)", cardBg: C.panel, route: "/(tabs)/sales" },
-    { label: "Tạo phiếu", icon: "doc", iconColor: C.blueText, iconBg: "rgba(56,189,248,0.12)", cardBg: C.panel, route: "/(tabs)/repairs?tao=1" },
-    { label: "Khách nợ", icon: "user", iconColor: C.dangerText, iconBg: "rgba(248,113,113,0.14)", cardBg: C.panel, route: "/(tabs)/customers", badge: debtRows.length },
-    { label: "Đối soát kỳ", icon: "cash", iconColor: C.goodText, iconBg: "rgba(52,211,153,0.14)", cardBg: C.panel, route: "/(tabs)/cashbook?doisoat=1" },
+    { label: "Bán nhanh", icon: "bolt", cardBg: C.panel, route: "/(tabs)/sales" },
+    { label: "Tạo phiếu", icon: "wrench", cardBg: C.panel, route: "/(tabs)/repairs?tao=1" },
+    { label: "Khách nợ", icon: "people", cardBg: C.panel, route: "/(tabs)/customers", badge: debtRows.length },
+    { label: "Đối soát kỳ", icon: "check", cardBg: C.panel, route: "/(tabs)/cashbook?doisoat=1" },
   ];
 
   const kpis = dash
     ? [
-        { label: "DOANH THU THỰC HIỆN", value: dash.realizedRevenue, format: formatVnd, sub: `${dash.orderCount} đơn · ${dash.repairCount} phiếu trong kỳ`, subColor: C.accent, ratio: fillRatio },
-        { label: "CÒN NỢ · TOÀN THỜI GIAN", value: dash.debtTotal, format: formatVnd, sub: debtRows.length ? `${debtRows.length} khoản đang nợ` : "Không ai đang nợ", subColor: dash.debtTotal > 0 ? C.warn : C.good, ratio: dash.debtTotal + dash.realizedRevenue > 0 ? dash.debtTotal / (dash.debtTotal + dash.realizedRevenue) : 0 },
-        { label: "PHIẾU ĐANG SỬA", value: repairingCount, format: (n: number) => `${n} phiếu`, sub: waitingTicketCount ? `${waitingTicketCount} máy xong chờ lấy` : "Chưa máy nào chờ lấy", subColor: C.accent, ratio: totalTicketCount > 0 ? waitingTicketCount / totalTicketCount : 0 },
-        { label: "ĐƠN HÔM NAY", value: ordersToday.length, format: (n: number) => `${n} đơn`, sub: `Tổng ${formatVnd(ordersToday.reduce((sum, o) => sum + (o.total ?? 0), 0))}`, subColor: C.good, ratio: dash.orderCount > 0 ? Math.min(1, ordersToday.length / dash.orderCount) : 0 },
+        { icon: "chart" as SquircleIconName, label: "DOANH THU THỰC HIỆN", value: dash.realizedRevenue, format: formatVnd, sub: `${dash.orderCount} đơn · ${dash.repairCount} phiếu trong kỳ`, subColor: C.accent, ratio: fillRatio },
+        { icon: "clock" as SquircleIconName, label: "CÒN NỢ · TOÀN THỜI GIAN", value: dash.debtTotal, format: formatVnd, sub: debtRows.length ? `${debtRows.length} khoản đang nợ` : "Không ai đang nợ", subColor: dash.debtTotal > 0 ? C.warn : C.good, ratio: dash.debtTotal + dash.realizedRevenue > 0 ? dash.debtTotal / (dash.debtTotal + dash.realizedRevenue) : 0 },
+        { icon: "wrench" as SquircleIconName, label: "PHIẾU ĐANG SỬA", value: repairingCount, format: (n: number) => `${n} phiếu`, sub: waitingTicketCount ? `${waitingTicketCount} máy xong chờ lấy` : "Chưa máy nào chờ lấy", subColor: C.accent, ratio: totalTicketCount > 0 ? waitingTicketCount / totalTicketCount : 0 },
+        { icon: "receipt" as SquircleIconName, label: "ĐƠN HÔM NAY", value: ordersToday.length, format: (n: number) => `${n} đơn`, sub: `Tổng ${formatVnd(ordersToday.reduce((sum, o) => sum + (o.total ?? 0), 0))}`, subColor: C.good, ratio: dash.orderCount > 0 ? Math.min(1, ordersToday.length / dash.orderCount) : 0 },
       ]
     : [];
 
@@ -405,9 +403,12 @@ export function DashboardAndroid({
               {kpis.map((k, i) => (
                 <Rise active={staggerActive} key={k.label} index={3 + i} reducedMotion={reducedMotion} style={styles.kpiWrap}>
                   <View style={styles.kpiCard}>
-                    <Text style={styles.kpiLabel} numberOfLines={1}>
-                      {k.label}
-                    </Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
+                      <SquircleIcon name={k.icon} size={36} />
+                      <Text style={[styles.kpiLabel, { flex: 1 }]} numberOfLines={2}>
+                        {k.label}
+                      </Text>
+                    </View>
                     <CountUp
                       value={k.value}
                       format={k.format}
@@ -474,8 +475,8 @@ export function DashboardAndroid({
                         { backgroundColor: a.cardBg, opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.94 : 1 }] },
                       ]}
                     >
-                      <View style={[styles.actionIcon, { backgroundColor: a.iconBg }]}>
-                        <AndroidNavIcon name={a.icon} size={19} color={a.iconColor} />
+                      <View style={styles.actionIcon}>
+                        <SquircleIcon name={a.icon} size={44} />
                         {a.badge && a.badge > 0 ? (
                           <View style={styles.actionBadge}>
                             <Text style={styles.actionBadgeText}>{a.badge}</Text>
@@ -660,10 +661,10 @@ const styles = StyleSheet.create({
     ...glassShadow,
   },
   actionIcon: {
-    width: 38, height: 38, borderRadius: 14, alignItems: "center", justifyContent: "center",
+    width: 44, height: 44, alignItems: "center", justifyContent: "center",
   },
   actionBadge: {
-    position: "absolute", top: -5, right: -5, minWidth: 17, height: 17, borderRadius: 999,
+    position: "absolute", top: -5, right: -18, minWidth: 17, height: 17, borderRadius: 999,
     backgroundColor: C.danger, alignItems: "center", justifyContent: "center", paddingHorizontal: 4,
   },
   actionBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },

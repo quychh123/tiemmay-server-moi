@@ -24,7 +24,7 @@ import { RepairsFormWeb } from "@/components/repairs-form-web";
 import { validateTicketDraft } from "@/components/repairs-form-summary";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
-import { AndroidNavIcon } from "@/components/android-nav-icon";
+import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
 import { LumelleHead, lumelleCard } from "@/components/lumelle-ui";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
@@ -835,7 +835,7 @@ export default function RepairsScreen() {
           : { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
-      <AndroidNavIcon name="search" size={18} color={isPhone ? DEMO.muted : colors.muted} />
+      <SquircleIcon name="search" size={32} />
       <TextInput
         value={query}
         onChangeText={setQuery}
@@ -902,7 +902,7 @@ export default function RepairsScreen() {
                 : [styles.primaryBtn, isWide && styles.primaryBtnWide, { backgroundColor: isWide ? colors.accent2 : colors.primary }]
             }
           >
-            <AndroidNavIcon name="plus" size={isPhone ? 16 : 16} color={isPhone ? "#0b1220" : isWide ? colors.onAccent : "#FFFFFF"} />
+            <SquircleIcon name="plus" size={28} />
             {isPhone ? <Text numberOfLines={1} style={styles.demoAddBtnText}>Tiếp nhận</Text> : null}
           </Pressable>
         </StaggerRise>
@@ -1056,7 +1056,7 @@ export default function RepairsScreen() {
                     : t.status === "dang_kiem_tra"
                       ? "orange"
                       : "blue";
-            const avatarIcon = t.status === "cancelled" ? "x" : t.status === "da_tra" && sum.balanceDue > 0 ? "alert" : t.status === "sua_xong" || t.status === "da_tra" ? "check" : "phone";
+            const avatarIcon: SquircleIconName = t.status === "cancelled" ? "x" : t.status === "da_tra" && sum.balanceDue > 0 ? "alert" : t.status === "sua_xong" || t.status === "da_tra" ? "wrench" : "phone";
             const paidPct =
               sum.totalDue > 0
                 ? (sum.paidTotal / sum.totalDue) * 100
@@ -1080,9 +1080,7 @@ export default function RepairsScreen() {
               >
                 <View style={styles.cardTop}>
                   {isPhone ? (
-                    <View style={[styles.demoAvatar, { backgroundColor: BADGE_TONES[avatarTone].bg }]}>
-                      <AndroidNavIcon name={avatarIcon} size={20} color={BADGE_TONES[avatarTone].fg} />
-                    </View>
+                    <SquircleIcon name={avatarIcon} size={44} />
                   ) : null}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={styles.titleRow}>
@@ -1546,7 +1544,7 @@ export default function RepairsScreen() {
                     {editingTicketId ? "Chỉnh sửa phiếu & linh kiện" : "+ Thêm phiếu tiếp nhận sửa chữa"}
                   </Text>
                   <Pressable onPress={closeForm} style={{ padding: 4 }}>
-                    <AndroidNavIcon name="x" size={20} color={colors.muted} />
+                    <SquircleIcon name="x" size={28} />
                   </Pressable>
                 </View>
                 <RepairsFormWeb
@@ -1596,7 +1594,7 @@ export default function RepairsScreen() {
                   {editingTicketId ? "Chỉnh sửa phiếu & linh kiện" : "+ Thêm phiếu tiếp nhận sửa chữa"}
                 </Text>
                 <Pressable onPress={closeForm} style={{ padding: 4 }}>
-                  <AndroidNavIcon name="x" size={20} color={colors.muted} />
+                  <SquircleIcon name="x" size={28} />
                 </Pressable>
               </View>
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }} keyboardShouldPersistTaps="handled">

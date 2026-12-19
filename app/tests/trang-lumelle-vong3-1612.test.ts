@@ -72,11 +72,12 @@ describe("Trang Lumelle vong 3 (checker NO-GO W1)", () => {
     expect(dash).not.toContain('>"Thu 7 ngày gần nhất"');
     expect(dash).not.toContain("IconSymbol");
     for (const f of ["app/(tabs)/repairs.tsx", "app/(tabs)/transactions.tsx", "components/global-search-tasks.tsx"]) {
-      expect(read(f), f).toContain("AndroidNavIcon");
+      expect(read(f), f).toContain("SquircleIcon");
       expect(read(f), f).not.toContain("avatarGlyph");
     }
     const tasks = read("components/global-search-tasks.tsx");
-    expect(tasks).toContain('testID="tasks-badge-dot"');
+    // Chuong squircle demo da co cham do trong icon; so viec o a11y label.
+    expect(tasks).toContain("Việc cần làm, ${tasks.length} việc");
     expect(tasks).not.toContain('"9+"');
   });
 

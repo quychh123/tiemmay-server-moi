@@ -58,6 +58,7 @@ vi.mock("@/components/period-bar", () => ({ PeriodBar: () => null, ToastBanner: 
 vi.mock("@/components/screen-container", () => ({ ScreenContainer: () => null }));
 vi.mock("@/components/admin-only-gate", () => ({ AdminOnlyGate: () => null }));
 vi.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
+vi.mock("@/components/squircle-icon", () => ({ SquircleIcon: () => null }));
 vi.mock("@/hooks/use-colors", () => ({ useColors: () => ({}) }));
 vi.mock("@/hooks/use-is-admin", () => ({ useIsAdmin: () => ({ isAdmin: true, roleLoaded: true }) }));
 vi.mock("@/lib/counter-mode", () => ({ useShowCost: () => true }));

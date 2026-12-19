@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { WIN_MOTION } from "@/lib/motion";
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
-import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
+import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
 import { useThemeContextOptional } from "@/lib/theme-context";
 import { GlobalSearchTasks } from "@/components/global-search-tasks";
 import { useAuthSession } from "@/components/internal-auth-gate";
@@ -177,48 +177,24 @@ function WindowsPeriodFilter() {
 // Xoa han top pill + rail Vitrea cu. Panel dung san active (Tabs lazy/
 // freeze giu nguyen), khong remount/fade toi/blur nang. Icon SVG net
 // 1.9 dung path demo Lumelle (react-native-svg san co trong APK).
-export type LumelleIconName = "home" | "pos" | "order" | "cash" | "repair" | "box" | "user" | "cloud" | "gear" | "menu" | "bell";
-const LUMELLE_PATHS: Record<LumelleIconName, string> = {
-  home: "M4 11 12 4l8 7v9h-6v-6H10v6H4z",
-  pos: "M5 7h14l-1.5 9h-11zM8 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm9 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
-  order: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
-  cash: "M4 7h16v10H4zM4 10h16M8 15h3",
-  repair: "M14 6a4 4 0 0 1 5-4l-3 3 2 2 3-3a4 4 0 0 1-5 5L7 18a2 2 0 0 1-3-3l9-9z",
-  box: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
-  user: "M4 21c1-4 4-6 8-6s7 2 8 6",
-  cloud: "M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11 2 3.5 3.5 0 0 0 1 6z",
-  gear: "M12 3v3M12 18v3M3 12h3M18 12h3M5.5 5.5l2 2M16.5 16.5l2 2M18.5 5.5l-2 2M7.5 16.5l-2 2",
-  menu: "M4 7h16M4 12h16M4 17h16",
-  bell: "M6 16v-5a6 6 0 0 1 12 0v5l1.5 3h-15zM10 21a2 2 0 0 0 4 0",
-};
-export function LumelleIcon({ name, size = 20, color }: { name: LumelleIconName; size?: number; color: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      {name === "user" ? <Circle cx={12} cy={8} r={4} fill="none" stroke={color} strokeWidth={1.9} /> : null}
-      {name === "gear" ? <Circle cx={12} cy={12} r={3} fill="none" stroke={color} strokeWidth={1.9} /> : null}
-      <Path d={LUMELLE_PATHS[name]} fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
-type NavItem = { key: Exclude<WindowsShellActive, null>; label: string; route: string; icon: LumelleIconName };
+type NavItem = { key: Exclude<WindowsShellActive, null>; label: string; route: string; icon: SquircleIconName };
 const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   { label: "BÁN HÀNG", items: [
     { key: "dashboard", label: "Tổng quan", route: "/(tabs)", icon: "home" },
-    { key: "banhang", label: "Bán nhanh", route: "/(tabs)/sales", icon: "pos" },
-    { key: "donhang", label: "Đơn hàng", route: "/(tabs)/orders", icon: "order" },
-    { key: "soquy", label: "Sổ quỹ", route: "/(tabs)/cashbook", icon: "cash" },
+    { key: "banhang", label: "Bán nhanh", route: "/(tabs)/sales", icon: "bolt" },
+    { key: "donhang", label: "Đơn hàng", route: "/(tabs)/orders", icon: "receipt" },
+    { key: "soquy", label: "Sổ quỹ", route: "/(tabs)/cashbook", icon: "wallet" },
   ]},
   { label: "VẬN HÀNH", items: [
-    { key: "suachua", label: "Sửa chữa", route: "/(tabs)/repairs", icon: "repair" },
+    { key: "suachua", label: "Sửa chữa", route: "/(tabs)/repairs", icon: "wrench" },
     { key: "kho", label: "Kho hàng", route: "/(tabs)/inventory", icon: "box" },
-    { key: "khach", label: "Khách & Công nợ", route: "/(tabs)/customers", icon: "user" },
+    { key: "khach", label: "Khách & Công nợ", route: "/(tabs)/customers", icon: "people" },
   ]},
   { label: "HỆ THỐNG", items: [
     { key: "saoluu", label: "Sao lưu", route: "/(tabs)/backup", icon: "cloud" },
     { key: "taikhoan", label: "Tài khoản", route: "/(tabs)/accounts", icon: "user" },
     { key: "hethong", label: "Hệ thống", route: "/(tabs)/system", icon: "gear" },
-    { key: "caidat", label: "Cài đặt", route: "/(tabs)/settings", icon: "gear" },
+    { key: "caidat", label: "Cài đặt", route: "/(tabs)/settings", icon: "sliders" },
   ]},
 ];
 const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
@@ -387,18 +363,7 @@ export function WindowsShell({
       <View style={styles.body}>
         <Animated.View testID="windows-sidebar" style={[styles.sidebar, { width: sideW, flexBasis: sideW, borderColor: colors.border, backgroundColor: colors.surface }]}>
           <View style={[styles.brand, collapsed && { justifyContent: "center" }]}>
-            <View style={styles.brandMark}>
-              <Svg width={44} height={44} viewBox="0 0 44 44" style={{ position: "absolute", top: 0, left: 0 }}>
-                <Defs>
-                  <LinearGradient id="lumelle-logo" x1="0" y1="0" x2="1" y2="1">
-                    <Stop offset="0" stopColor={colors.accent2} />
-                    <Stop offset="1" stopColor={colors.primary} />
-                  </LinearGradient>
-                </Defs>
-                <Rect x={0} y={0} width={44} height={44} rx={15} fill="url(#lumelle-logo)" />
-              </Svg>
-              <Text style={styles.brandMarkText}>TM</Text>
-            </View>
+            <SquircleIcon name="logo" size={44} />
             {collapsed ? null : (
               <View>
                 <Text style={[styles.brandTitle, { color: colors.foreground }]}>Tiệm Máy</Text>
@@ -450,7 +415,7 @@ export function WindowsShell({
                               } as any),
                         ]}
                       >
-                        <LumelleIcon name={item.icon} size={20} color={selected ? colors.onAccent : colors.foreground} />
+                        <SquircleIcon name={item.icon} size={36} />
                         {collapsed ? null : (
                           <>
                             <Text numberOfLines={1} style={[styles.navItemText, { color: selected ? colors.onAccent : colors.foreground }]}>{item.label}</Text>
@@ -474,7 +439,7 @@ export function WindowsShell({
               onPress={() => theme.setGlassDensity(theme.glassDensity === "clear" ? "regular" : "clear")}
               style={[styles.densityBtn, { borderColor: colors.border, backgroundColor: colors.surface2 }]}
             >
-              <LumelleIcon name="gear" size={17} color={colors.muted} />
+              <SquircleIcon name="sliders" size={28} />
               {collapsed ? null : <Text style={[styles.densityText, { color: colors.foreground }]}>{theme.glassDensity === "clear" ? "Kính trong" : "Kính đặc"}</Text>}
             </Pressable>
           ) : null}
@@ -488,7 +453,7 @@ export function WindowsShell({
               onPress={() => setCollapsed((v) => !v)}
               style={[styles.iconBtn, { borderColor: colors.border }]}
             >
-              <LumelleIcon name="menu" size={20} color={colors.foreground} />
+              <SquircleIcon name="more" size={32} />
             </Pressable>
             <View style={{ flexShrink: 0 }}>
               <Text style={[styles.crumbSmall, { color: colors.muted }]}>Tiệm Máy / {isAdmin ? "ADMIN" : "SALES"}</Text>
@@ -499,7 +464,8 @@ export function WindowsShell({
             <Pressable testID="windows-search-wide" accessibilityRole="button" accessibilityLabel="Tìm kiếm toàn cục Ctrl K"
               onPress={() => { if (typeof document !== "undefined") document.querySelector<HTMLElement>('[data-testid="global-search-open"]')?.click(); }}
               style={[styles.searchWide, { borderColor: colors.border, backgroundColor: colors.background }]}>
-              <Text style={[styles.searchWideText, { color: colors.muted }]}>⌕  Tìm khách, phiếu, SKU, IMEI, đơn…</Text>
+              <SquircleIcon name="search" size={28} />
+              <Text style={[styles.searchWideText, { color: colors.muted }]}>Tìm khách, phiếu, SKU, IMEI, đơn…</Text>
               <Text style={[styles.searchKbd, { color: colors.muted, borderColor: colors.border }]}>Ctrl K</Text>
             </Pressable>
             <GlobalSearchTasks hideSearchButton />

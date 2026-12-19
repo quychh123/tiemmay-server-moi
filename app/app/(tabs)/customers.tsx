@@ -16,6 +16,7 @@ import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { SquircleIcon } from "@/components/squircle-icon";
 import { LumelleHead, LumelleKpis } from "@/components/lumelle-ui";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
@@ -317,7 +318,7 @@ export default function CustomersScreen() {
 
         <View style={styles.filterRow}>
           <View style={[styles.searchBox, { flex: 1, backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : focusedField === "search" ? colors.surface : colors.surface2, borderColor: isPhone ? "rgba(255,255,255,0.30)" : focusedField === "search" ? "rgba(250,204,21,0.85)" : colors.border, ...(isPhone ? { borderRadius: 17, height: 50, paddingHorizontal: 14 } : null) }]}>
-            <IconSymbol name="magnifyingglass" size={18} color={isPhone ? "#c3d0e2" : colors.muted} />
+            <SquircleIcon name="search" size={32} />
             <TextInput onFocus={() => setFocusedField("search")} onBlur={() => setFocusedField("")}
               value={query}
               onChangeText={setQuery}

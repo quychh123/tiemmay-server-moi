@@ -2,7 +2,7 @@ import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liquid-glass";
-import { AndroidNavIcon } from "@/components/android-nav-icon";
+import { SquircleIcon } from "@/components/squircle-icon";
 import { useColors } from "@/hooks/use-colors";
 import { useStoreData } from "@/lib/store-provider";
 import { buildDebtTaskRows, formatVnd, isInventoryVisible } from "@/shared/money-engine";
@@ -70,13 +70,12 @@ export function GlobalSearchTasks({ compact = false, hideSearchButton = false }:
       ) : (
       <Pressable testID="global-search-open" accessibilityRole="button" accessibilityLabel="Tìm kiếm toàn cục"
         onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.045)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.30)" : colors.border }]}>
-        <AndroidNavIcon name="search" size={compact ? 19 : 16} color={compact ? "#f4f7fb" : colors.foreground} />
+        <SquircleIcon name="search" size={compact ? 32 : 28} />
       </Pressable>
       )}
-      <Pressable testID="tasks-open" accessibilityRole="button" accessibilityLabel="Việc cần làm"
+      <Pressable testID="tasks-open" accessibilityRole="button" accessibilityLabel={tasks.length > 0 ? `Việc cần làm, ${tasks.length} việc` : "Việc cần làm"}
         onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.045)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.30)" : colors.border }]}>
-        <AndroidNavIcon name="bell" size={compact ? 19 : 16} color={compact ? "#f4f7fb" : colors.foreground} />
-        {tasks.length > 0 ? <View testID="tasks-badge-dot" accessibilityLabel={`${tasks.length} việc cần làm`} style={styles.badgeDot} /> : null}
+        <SquircleIcon name="bell" size={compact ? 32 : 28} />
       </Pressable>
       <Modal statusBarTranslucent navigationBarTranslucent visible={mode !== null} transparent animationType="none" onRequestClose={() => setMode(null)}>
         <View style={styles.backdrop}>
@@ -85,7 +84,7 @@ export function GlobalSearchTasks({ compact = false, hideSearchButton = false }:
             <View style={styles.head}>
               <Text style={[styles.title, { color: colors.foreground }]}>{mode === "tasks" ? "Việc cần làm" : "Tìm kiếm toàn cục"}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Đóng" onPress={() => setMode(null)} style={styles.close}>
-                <AndroidNavIcon name="x" size={16} color={colors.foreground} />
+                <SquircleIcon name="x" size={28} />
               </Pressable>
             </View>
             {mode === "search" ? (

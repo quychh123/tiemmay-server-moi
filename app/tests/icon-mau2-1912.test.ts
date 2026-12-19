@@ -10,8 +10,8 @@ describe("productIsoKind — map loại hàng vào 6 icon demo", () => {
     expect(productIsoKind({ kind: "pin", name: "Pin iPhone 13" })).toBe("battery");
     expect(productIsoKind({ kind: "may_iphone", name: "iPhone 13" })).toBe("screen");
     expect(productIsoKind({ kind: "may_android", name: "Galaxy S23" })).toBe("screen");
-    expect(productIsoKind({ kind: "cuong_luc", name: "Cường lực KingKong" })).toBe("screen");
-    expect(productIsoKind({ kind: "sim", name: "SIM Viettel" })).toBe("screen");
+    expect(productIsoKind({ kind: "cuong_luc", name: "Cường lực KingKong" })).toBe("glass");
+    expect(productIsoKind({ kind: "sim", name: "SIM Viettel" })).toBe("sim");
     expect(productIsoKind({ kind: "dich_vu", name: "Vệ sinh máy" })).toBe("charger");
   });
   it("linh kiện theo tên", () => {
@@ -27,7 +27,7 @@ describe("productIsoKind — map loại hàng vào 6 icon demo", () => {
     expect(productIsoKind({ kind: "phu_kien", name: "Củ sạc 20W" })).toBe("charger");
     expect(productIsoKind({ kind: "phu_kien", name: "Tai nghe ANC" })).toBe("ear");
     expect(productIsoKind({ kind: "phu_kien", name: "Sạc dự phòng 10000mAh" })).toBe("battery");
-    expect(productIsoKind({ kind: "phu_kien", name: "SIM data 4G" })).toBe("screen");
+    expect(productIsoKind({ kind: "phu_kien", name: "SIM data 4G" })).toBe("sim");
     expect(productIsoKind({ kind: "phu_kien", name: "Ốp lưng MagSafe" })).toBe("charger");
   });
   it("Kho + Bán nhanh dùng ProductIsoIcon, không còn icon nét cũ cho món", () => {

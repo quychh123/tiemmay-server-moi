@@ -19,6 +19,7 @@ import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { SquircleIcon } from "@/components/squircle-icon";
 import { LumelleHead, LumelleKpis, LumellePrimaryButton } from "@/components/lumelle-ui";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
@@ -311,7 +312,7 @@ export default function CashbookScreen() {
                 : { backgroundColor: isWide ? colors.accent2 : colors.primary },
             ]}
           >
-            <IconSymbol name="plus" size={16} color={isPhone ? "#0b1220" : isWide ? colors.onAccent : "#FFFFFF"} />
+            <SquircleIcon name="plus" size={28} />
             <Text numberOfLines={1} style={[styles.primaryBtnText, { color: isPhone ? "#0b1220" : DEMO.dark }]}>Ghi thu / chi</Text>
           </Pressable>
           ) : null}

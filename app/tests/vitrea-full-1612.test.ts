@@ -19,7 +19,7 @@ describe("Vitrea full 16/12: shell", () => {
     expect(SHELL).not.toContain("Quản trị viên: ADMIN · Ổn định");
   });
   it("#6 lens vệt sáng :after 45%, #8 rail full-height nút36 gap6 spacer cài đặt/kính, #10 plus gradient 36", () => {
-    for (const x of ["windows-nav-lens", "lumelle-lens", "windows-collapse", "windows-glass-density", "windows-create-order", "strokeWidth={1.9}"]) expect(SHELL).toContain(x);
+    for (const x of ["windows-nav-lens", "lumelle-lens", "windows-collapse", "windows-glass-density", "windows-create-order", "SquircleIcon"]) expect(SHELL).toContain(x);
   });
   it("#28 sửa lag 16/12: bỏ leave chờ/blur, bấm là lens+nội dung đi ngay, #33 ngưỡng <=1500", () => {
     for (const x of ["leaveWaitMs", "leaveBlurPx", "enterBlurPx"]) expect(MOTION).not.toContain(x);

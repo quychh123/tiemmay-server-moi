@@ -15,6 +15,7 @@ import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer } from "@/components/screen-container";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { SquircleIcon } from "@/components/squircle-icon";
 import { LumelleHead } from "@/components/lumelle-ui";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
@@ -244,7 +245,7 @@ export default function BackupScreen() {
         {/* KHỐI 1: NHẬP, ĐỐI CHIẾU & KHÔI PHỤC KHÔNG ĐÈ DỮ LIỆU */}
         <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16 } : { gap: 14 }) }]}>
           <View style={styles.sectionHeader}>
-            <IconSymbol name="square.and.arrow.down" size={20} color={isPhone ? "#38bdf8" : colors.accent2} />
+            <SquircleIcon name="cloud" size={44} />
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(isWindows ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
               {isWindows ? "Khôi phục" : "1. Đối chiếu & Khôi phục từ tệp .hqbak / .json"}
             </Text>
@@ -266,7 +267,7 @@ export default function BackupScreen() {
                 onPress={() => webFileInputRef.current?.click()}
                 style={[styles.pickBtn, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}
               >
-                <IconSymbol name="square.and.arrow.up" size={16} color={isPhone ? "#0b1220" : colors.onAccent} />
+                <SquircleIcon name="plus" size={28} />
                 <Text style={{ color: isPhone ? "#0b1220" : colors.onAccent, fontWeight: "700", fontSize: 13 }}>
                   Chọn tệp .hqbak / .json từ máy tính
                 </Text>
@@ -470,7 +471,7 @@ export default function BackupScreen() {
         {isAdmin ? (
         <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16 } : { gap: 14 }), ...(width >= 1180 ? { flex: 1 } : null) }]}>
           <View style={styles.sectionHeader}>
-            <IconSymbol name="lock.fill" size={19} color={colors.foreground} />
+            <SquircleIcon name="shield" size={44} />
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(isWindows ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
               {isWindows ? "Sao lưu mã hóa" : "2. Xuất tệp sao lưu mới (.hqbak mã hóa hoặc .json)"}
             </Text>

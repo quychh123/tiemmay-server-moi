@@ -69,7 +69,7 @@ describe("ap ao toi Gemini Android 17/12", () => {
     expect(pill).toContain("elevation: 0");
     const lens = TAB.slice(TAB.indexOf('testID="glass-nav-lens"'), TAB.indexOf('testID="screen-enter"'));
     expect(lens).toContain('backgroundColor: "rgba(217,230,74,0.22)"');
-    expect(lens).toContain("borderRadius: 22");
+    expect(lens).toContain("borderRadius: 18"); // lens gon 19/12 theo anh anh
     expect(lens).toContain("elevation: 0");
     expect(TAB).toContain('tabBarActiveTintColor: liquid ? "#f2f8b8"');
     expect(TAB).toContain('tabBarInactiveTintColor: liquid ? "#c3d0e2"');

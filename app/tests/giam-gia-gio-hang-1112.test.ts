@@ -55,6 +55,7 @@ vi.mock("react-native", () => ({
   View: () => null,
 }));
 vi.mock("@/components/product-iso-icon", () => ({ ProductIsoIcon: () => null }));
+vi.mock("@/components/squircle-icon", () => ({ SquircleIcon: () => null }));
 vi.mock("@/components/lumelle-ui", () => ({ LumelleChip: () => null, LumelleHead: () => null }));
 vi.mock("@/components/money-input", () => ({ MoneyInput: () => null }));
 vi.mock("@/components/period-bar", () => ({ ToastBanner: () => null }));

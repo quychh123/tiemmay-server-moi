@@ -8,7 +8,7 @@ import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
-import { AndroidNavIcon } from "@/components/android-nav-icon";
+import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore, useStoreData } from "@/lib/store-provider";
@@ -306,13 +306,11 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                   : r.status === "refunded"
                     ? AVATAR_TONES.orange
                     : AVATAR_TONES.green;
-            const avatarIcon = r.debt > 0 ? "alert" : r.status === "cancelled" ? "x" : r.status === "refunded" ? "undo" : "check";
+            const avatarIcon: SquircleIconName = r.debt > 0 ? "clock" : r.status === "cancelled" ? "x" : r.status === "refunded" ? "update" : "check";
             return (
               <StaggerRise active={staggerActive} key={r.key} index={7 + Math.min(ri, 8)} testID={`stagger-transactions-order-${ri}`} style={[styles.orderCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21, padding: 14 }]}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                  <View style={[styles.demoAvatar, { backgroundColor: tone.bg }]}>
-                    <AndroidNavIcon name={avatarIcon} size={20} color={tone.fg} />
-                  </View>
+                  <SquircleIcon name={avatarIcon} size={44} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text numberOfLines={2} style={{ color: DEMO.text, fontSize: 14, fontWeight: "800" }}>
                       {r.customerName || "Khách lẻ"}

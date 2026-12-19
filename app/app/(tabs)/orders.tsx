@@ -17,6 +17,7 @@ import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { SquircleIcon } from "@/components/squircle-icon";
 import { VietQrModal } from "@/components/vietqr-modal";
 import { LumelleHead, LumelleKpis } from "@/components/lumelle-ui";
 import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
@@ -826,7 +827,7 @@ export default function OrdersScreen() {
               : { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <IconSymbol name="magnifyingglass" size={18} color={isPhone ? DEMO.muted : colors.muted} />
+          <SquircleIcon name="search" size={32} />
           <TextInput
             value={query}
             onChangeText={setQuery}

@@ -11,7 +11,8 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { APP_CODE_VERSION } from "@/lib/app-updates";
 import { useStoreData } from "@/lib/store-provider";
 import { ScreenContainer } from "@/components/screen-container";
-import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
+import { IconSymbol } from "@/components/ui/icon-symbol";
+import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
 import { useColors } from "@/hooks/use-colors";
 import { GlassSegmented } from "@/components/liquid-glass";
 import { customAccent, isHexColor, LUMELLE_ACCENTS, useThemeContext } from "@/lib/theme-context";
@@ -108,28 +109,28 @@ export default function SystemScreen() {
     key: string;
     title: string;
     sub: string;
-    icon: IconSymbolName;
+    icon: SquircleIconName;
     route: "/(tabs)/backup" | "/(tabs)/accounts" | "/(tabs)/settings";
   }> = [
     {
       key: "saoluu",
       title: "Sao lưu & Khôi phục dữ liệu",
       sub: "Xuất file .hqbak mã hóa, khôi phục, snapshot thật",
-      icon: "externaldrive.fill",
+      icon: "cloud",
       route: "/(tabs)/backup",
     },
     {
       key: "taikhoan",
       title: "Tài khoản & Phân quyền",
       sub: "Tài khoản thật, vai trò ADMIN/SALES, STK VietQR",
-      icon: "person.2.fill",
+      icon: "people",
       route: "/(tabs)/accounts",
     },
     {
       key: "doichieu",
       title: "Đối chiếu số liệu",
       sub: "Kiểm toán lõi tiền: sổ quỹ, công nợ, số dư",
-      icon: "checkmark.circle.fill",
+      icon: "check",
       route: "/(tabs)/settings",
     },
   ];
@@ -332,9 +333,7 @@ export default function SystemScreen() {
                   { backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 16 } : null), opacity: pressed ? 0.78 : 1 },
                 ]}
               >
-                <View style={[styles.iconBox, { backgroundColor: isPhone ? "rgba(56,189,248,0.12)" : "rgba(250,204,21,0.10)", borderWidth: isPhone ? 0 : 1, borderColor: isPhone ? "rgba(56,189,248,0.35)" : "rgba(250,204,21,0.4)", ...(isPhone ? { width: 44, height: 44, borderRadius: 15 } : null) }]}>
-                  <IconSymbol name={item.icon} size={19} color={isPhone ? "#38bdf8" : colors.accent2} />
-                </View>
+                <SquircleIcon name={item.icon} size={44} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={[styles.cardTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.2 } : null) }]}>{item.title}</Text>
                   <Text style={[styles.cardSub, { color: isPhone ? "#c3d0e2" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>{item.sub}</Text>

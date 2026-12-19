@@ -4,7 +4,7 @@ import React from "react";
 import { ActivityIndicator, Animated, Easing, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Stop } from "react-native-svg";
 import { ToastBanner } from "@/components/period-bar";
-import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
+import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
 import { useColors } from "@/hooks/use-colors";
 import { useShowCost } from "@/lib/counter-mode";
 import { useThemeContextOptional } from "@/lib/theme-context";
@@ -59,7 +59,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
 
   const kpis: Array<{
     testID: string;
-    icon: IconSymbolName;
+    icon: SquircleIconName;
     value: string;
     raw: number | null;
     label: string;
@@ -69,7 +69,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
   }> = [
     {
       testID: "dashboard-realized-kpi",
-      icon: "chart.bar.fill",
+      icon: "chart",
       value: money(dash?.realizedRevenue),
       raw: dash?.realizedRevenue ?? 0,
       label: "DOANH THU THỰC HIỆN",
@@ -79,7 +79,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
     },
     {
       testID: "dashboard-cash-collected",
-      icon: "banknote.fill",
+      icon: "cash",
       value: money(dash?.cashCollectedNet),
       raw: dash?.cashCollectedNet ?? 0,
       label: "ĐÃ THU GIỮ RÒNG",
@@ -89,7 +89,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
     },
     {
       testID: "dashboard-net-profit",
-      icon: "chart.bar.fill",
+      icon: "trend",
       value: showCost ? money(dash?.netProfit) : "—",
       raw: showCost ? (dash?.netProfit ?? 0) : null,
       label: "LỜI RÒNG",
@@ -99,7 +99,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
     },
     {
       testID: "dashboard-debt",
-      icon: "creditcard.fill",
+      icon: "clock",
       value: money(dash?.debtTotal),
       raw: dash?.debtTotal ?? 0,
       label: "CÒN NỢ TOÀN THỜI GIAN",
@@ -170,7 +170,10 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
               {kpis.map((k, i) => (
                 <StaggerRise key={k.testID} index={i} active={riseActive} motion={WIN_RISE_MOTION} testID={`dashboard-rise-kpi-${i}`} style={{ flexGrow: 1, flexBasis: 220, minWidth: 200 }}>
                 <View style={[styles.card, styles.kpiCard, { height: "100%" }]}>
-                  <Text style={styles.kpiLabel}>{k.label}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <SquircleIcon name={k.icon} size={36} />
+                    <Text style={[styles.kpiLabel, { flex: 1 }]}>{k.label}</Text>
+                  </View>
                   <Text testID={k.testID} style={styles.kpiValue} numberOfLines={1} adjustsFontSizeToFit>{k.value}</Text>
                   {k.badge ? <Text style={[styles.badge, { backgroundColor: k.badgeBg, color: k.badgeColor, alignSelf: "flex-start" }]}>{k.badge}</Text> : null}
                 </View>

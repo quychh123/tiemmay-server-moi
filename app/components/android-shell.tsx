@@ -7,6 +7,7 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStoreData } from "@/lib/store-provider";
 import { PeriodBar } from "@/components/period-bar";
 import { GlobalSearchTasks } from "@/components/global-search-tasks";
+import { SquircleIcon } from "@/components/squircle-icon";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 export { useIsPhoneFrame } from "@/components/phone-frame";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -62,14 +63,7 @@ export function AndroidHeader() {
         onPress={() => router.navigate("/(tabs)/system")}
         style={[styles.brand, { gap: tiny ? 7 : 10 }]}
       >
-        <View
-          style={[
-            styles.logo,
-            tiny && { width: 38, height: 38, borderRadius: 12 },
-          ]}
-        >
-          <Text style={styles.logoText}>HQ</Text>
-        </View>
+        <SquircleIcon name="logo" size={tiny ? 38 : 42} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text
             numberOfLines={1}

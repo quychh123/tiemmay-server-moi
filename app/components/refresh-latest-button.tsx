@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import { Alert, Linking, Platform, StyleSheet, Text, View } from "react-native";
 import { ConfirmModal } from "@/components/confirm-modal";
-import { IconSymbol } from "@/components/ui/icon-symbol";
+import { SquircleIcon } from "@/components/squircle-icon";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import {
   applyWebOtaUpdate,
@@ -288,7 +288,7 @@ export function RefreshLatestButton({
           { backgroundColor, borderColor, opacity: pressed || busy ? 0.65 : 1 },
         ]}
       >
-        <IconSymbol name="arrow.clockwise" size={16} color={color} />
+        <SquircleIcon name="update" size={32} />
         <Text style={[styles.title, { color }]}>{label}</Text>
         <Text style={[styles.hint, { color }]}>{"Kiểm tra bản mới từ máy chủ"}</Text>
       </Pressable>

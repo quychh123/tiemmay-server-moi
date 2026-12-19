@@ -56,6 +56,7 @@ vi.mock("@/components/period-bar", () => ({ ToastBanner: () => null }));
 vi.mock("@/components/refresh-latest-button", () => ({ RefreshLatestButton: () => null }));
 vi.mock("@/components/screen-container", () => ({ ScreenContainer: () => null }));
 vi.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
+vi.mock("@/components/squircle-icon", () => ({ SquircleIcon: () => null }));
 vi.mock("@/components/vietqr-modal", () => ({ VietQrModal: () => null }));
 vi.mock("@/hooks/use-bank-payment-qr", () => ({ useBankPaymentQr: () => ({}) }));
 vi.mock("@/hooks/use-colors", () => ({ useColors: () => ({}) }));

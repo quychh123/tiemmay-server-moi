@@ -19,6 +19,7 @@ import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { SquircleIcon } from "@/components/squircle-icon";
 import { ProductIsoIcon } from "@/components/product-iso-icon";
 import { LumelleHead, lumelleCard } from "@/components/lumelle-ui";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
@@ -484,7 +485,7 @@ export default function InventoryScreen() {
             },
           ]}
         >
-          <IconSymbol name="magnifyingglass" size={18} color={phoneUi ? DEMO50.muted : colors.muted} />
+          <SquircleIcon name="search" size={32} />
           <TextInput
             testID="inventory-search"
             value={query}

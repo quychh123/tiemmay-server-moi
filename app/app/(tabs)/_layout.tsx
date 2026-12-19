@@ -4,8 +4,7 @@ import { Animated, Easing, Platform, Text, useWindowDimensions, View } from "rea
 import { ScrollEdgeFade } from "@/components/liquid-glass";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HapticTab } from "@/components/haptic-tab";
-import { IconSymbol } from "@/components/ui/icon-symbol";
-import { AndroidNavIcon } from "@/components/android-nav-icon";
+import { SquircleIcon } from "@/components/squircle-icon";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { WindowsShell, type WindowsShellActive } from "@/components/windows-main-tabs";
@@ -254,13 +253,13 @@ export default function TabLayout() {
             testID="glass-nav-lens"
             style={{
               position: "absolute",
-              left: navSide + 7,
-              bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP + 7,
-              width: navLensWidth,
-              height: 58,
-              maxHeight: 58,
+              left: navSide + 7 + 5,
+              bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP + 12,
+              width: navLensWidth - 10,
+              height: 48,
+              maxHeight: 48,
               overflow: "hidden",
-              borderRadius: 22,
+              borderRadius: 18,
               // Glass Lens 18/12: lens vang chanh alpha .22 vien
               // #eef6a0 .65 bo22 truot transform spring .3s, chu
               // active #f2f8b8 (Name Pill). Elevation 0 nen mo.
@@ -354,7 +353,7 @@ export default function TabLayout() {
           ...(hideAdminTab ? {} : { tabBarButton: navButton("index") }),
           href: hideAdminTab ? null : undefined,
           title: "Tổng quan",
-          tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="home" color={color as string} /> : <IconSymbol size={21} name="house.fill" color={color} />,
+          tabBarIcon: () => <SquircleIcon name="home" size={28} />,
           tabBarStyle,
         }}
       />
@@ -364,7 +363,7 @@ export default function TabLayout() {
           tabBarButton: navButton("sales"),
           title: "Bán nhanh",
           // Demo 5.0 icon tia sét; icon-symbol chưa có bolt (ngoài phạm vi file này) nên giữ cart.fill.
-          tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="bolt" color={color as string} /> : <IconSymbol size={21} name="bolt.fill" color={color} />,
+          tabBarIcon: () => <SquircleIcon name="bolt" size={28} />,
         }}
       />
       <Tabs.Screen
@@ -380,10 +379,12 @@ export default function TabLayout() {
             fontWeight: "850",
             minWidth: 16,
             height: 16,
+            // Badge lech phai khoi icon squircle 28, khong de icon.
+            transform: [{ translateX: 23 }, { translateY: -3 }],
             lineHeight: 16,
             borderRadius: 999,
           } as any,
-          tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="repair" color={color as string} /> : <IconSymbol size={21} name="wrench.and.screwdriver.fill" color={color} />,
+          tabBarIcon: () => <SquircleIcon name="wrench" size={28} />,
         }}
       />
       <Tabs.Screen
@@ -391,7 +392,7 @@ export default function TabLayout() {
         options={{
           tabBarButton: navButton("transactions"),
           title: "Giao dịch",
-          tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="swap" color={color as string} /> : <IconSymbol size={21} name="doc.text.fill" color={color} />,
+          tabBarIcon: () => <SquircleIcon name="receipt" size={28} />,
         }}
       />
       <Tabs.Screen
@@ -405,7 +406,7 @@ export default function TabLayout() {
             ? { tabBarButton: () => null, tabBarItemStyle: { display: "none" as const } }
             : {}),
           title: "Kho hàng",
-          tabBarIcon: ({ color }) => liquid ? <AndroidNavIcon name="box" color={color as string} /> : <IconSymbol size={21} name="shippingbox.fill" color={color} />,
+          tabBarIcon: () => <SquircleIcon name="box" size={28} />,
         }}
       />
       <Tabs.Screen
@@ -426,7 +427,7 @@ export default function TabLayout() {
           tabBarButton: () => null,
           tabBarItemStyle: { display: "none" },
           title: "Đơn hàng",
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="doc.text.fill" color={color} />,
+          tabBarIcon: ({ color }) => <SquircleIcon name="receipt" size={28} />,
         }}
       />
       {/* Panel Windows 16/12: an khoi tab bar nhu orders/cashbook, lazy
@@ -440,7 +441,7 @@ export default function TabLayout() {
           tabBarItemStyle: { display: "none" },
           lazy: true,
           title: "Khách & Công nợ",
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="person.2.fill" color={color} />,
+          tabBarIcon: ({ color }) => <SquircleIcon name="people" size={28} />,
         }}
       />
       <Tabs.Screen
@@ -450,7 +451,7 @@ export default function TabLayout() {
           tabBarItemStyle: { display: "none" },
           lazy: true,
           title: "Sao lưu",
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="externaldrive.fill" color={color} />,
+          tabBarIcon: ({ color }) => <SquircleIcon name="cloud" size={28} />,
         }}
       />
       <Tabs.Screen
@@ -460,7 +461,7 @@ export default function TabLayout() {
           tabBarItemStyle: { display: "none" },
           lazy: true,
           title: "Tài khoản",
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="gearshape.fill" color={color} />,
+          tabBarIcon: ({ color }) => <SquircleIcon name="gear" size={28} />,
         }}
       />
       <Tabs.Screen
@@ -470,7 +471,7 @@ export default function TabLayout() {
           tabBarItemStyle: { display: "none" },
           lazy: true,
           title: "Đối chiếu số liệu",
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="gearshape.fill" color={color} />,
+          tabBarIcon: ({ color }) => <SquircleIcon name="gear" size={28} />,
         }}
       />
       <Tabs.Screen
@@ -480,7 +481,7 @@ export default function TabLayout() {
           tabBarItemStyle: { display: "none" },
           lazy: true,
           title: "Hệ thống",
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="gearshape.fill" color={color} />,
+          tabBarIcon: ({ color }) => <SquircleIcon name="gear" size={28} />,
         }}
       />
       <Tabs.Screen
@@ -492,7 +493,7 @@ export default function TabLayout() {
           tabBarButton: () => null,
           tabBarItemStyle: { display: "none" },
           title: "Sổ quỹ",
-          tabBarIcon: ({ color }) => <IconSymbol size={21} name="banknote.fill" color={color} />,
+          tabBarIcon: ({ color }) => <SquircleIcon name="wallet" size={28} />,
         }}
       />
     </Tabs>

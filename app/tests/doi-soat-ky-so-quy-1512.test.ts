@@ -52,6 +52,7 @@ vi.mock("@/components/screen-container", () => ({
 }));
 vi.mock("@/components/admin-only-gate", () => ({ AdminOnlyGate: () => null }));
 vi.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
+vi.mock("@/components/squircle-icon", () => ({ SquircleIcon: () => null }));
 vi.mock("@/hooks/use-colors", () => ({ useColors: () => ({}) }));
 vi.mock("@/lib/clipboard", () => ({ copyText: vi.fn(async () => true) }));
 vi.mock("@/lib/counter-mode", () => ({ useShowCost: () => true }));
