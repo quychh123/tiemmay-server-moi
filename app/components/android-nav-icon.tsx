@@ -11,12 +11,7 @@ const PATHS: Record<string, string> = {
   box: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
   // Vong 3 (A4): icon trong the cung he demo trang (emoji demo -> net
   // stroke 1.9): cap sac/pin/cuong luc/tai nghe/dien thoai/SIM + KPI/quick.
-  plug: "M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5",
-  battery: "M3 8h15a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H3zM21 11v2M7 11v2",
-  shield: "M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z",
-  headphones: "M4 15v-2a8 8 0 0 1 16 0v2M4 15h3v5H4zM17 15h3v5h-3z",
   phone: "M7 3h10v18H7zM11 18h2",
-  sim: "M7 3h7l4 4v14H7zM14 3v4h4M10 12h4v5h-4z",
   chart: "M5 20V10M12 20V4M19 20v-7",
   cash: "M3 7h18v10H3zM3 10h18M7 15h3",
   user: "M4 21c1-4 4-6 8-6s7 2 8 6",
@@ -41,13 +36,3 @@ export function AndroidNavIcon({ name, size = 21, color }: { name: AndroidNavIco
   );
 }
 
-/** Icon the mon theo kind, dung chung Ban nhanh + Kho (demo trang). */
-export function productKindIcon(kind: string): AndroidNavIconName {
-  if (kind === "may_iphone" || kind === "may_android") return "phone";
-  if (kind === "pin") return "battery";
-  if (kind === "cuong_luc") return "shield";
-  if (kind === "sim") return "sim";
-  if (kind === "linh_kien") return "repair";
-  if (kind === "dich_vu") return "bolt";
-  return "plug";
-}

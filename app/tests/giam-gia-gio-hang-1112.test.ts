@@ -54,7 +54,7 @@ vi.mock("react-native", () => ({
   useWindowDimensions: () => ({ width: 390, height: 844 }),
   View: () => null,
 }));
-vi.mock("@/components/android-nav-icon", () => ({ AndroidNavIcon: () => null, productKindIcon: () => "plug" }));
+vi.mock("@/components/product-iso-icon", () => ({ ProductIsoIcon: () => null }));
 vi.mock("@/components/lumelle-ui", () => ({ LumelleChip: () => null, LumelleHead: () => null }));
 vi.mock("@/components/money-input", () => ({ MoneyInput: () => null }));
 vi.mock("@/components/period-bar", () => ({ ToastBanner: () => null }));

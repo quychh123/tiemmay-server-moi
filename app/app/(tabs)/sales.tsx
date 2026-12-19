@@ -20,7 +20,7 @@ import { ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { AndroidNavIcon, productKindIcon } from "@/components/android-nav-icon";
+import { ProductIsoIcon } from "@/components/product-iso-icon";
 import { LumelleChip, LumelleHead } from "@/components/lumelle-ui";
 import { VietQrModal } from "@/components/vietqr-modal";
 import {
@@ -324,7 +324,7 @@ const MobileProductRow = React.memo(function MobileProductRow({
       >
         <View style={styles.mobileCardTop50}>
           <View style={styles.mobileThumb50}>
-            <AndroidNavIcon name={productKindIcon(product.kind)} size={15} color="#38bdf8" />
+            <ProductIsoIcon product={product} size={40} />
           </View>
           {chipLabel ? (
             <View style={[styles.mobileStockChip50, { backgroundColor: chipTone.backgroundColor }]}>
@@ -1100,8 +1100,8 @@ export default function SalesScreen() {
                   },
                 ]}
               >
-                <View style={{ width: 54, height: 54, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface2 }}>
-                  <AndroidNavIcon name={productKindIcon(p.kind)} size={26} color={colors.foreground} />
+                <View style={{ width: 50, height: 50, alignItems: "center", justifyContent: "center" }}>
+                  <ProductIsoIcon product={p} size={50} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -3056,12 +3056,8 @@ const styles = StyleSheet.create({
   mobileMetaLine50: { minHeight: 12, lineHeight: 12 },
   mobileCardMetaRow50: { flexDirection: "row", alignItems: "center", gap: 6 },
   mobileThumb50: {
-    width: 20,
-    height: 20,
-    borderRadius: 8,
-    backgroundColor: "rgba(56,189,248,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(56,189,248,0.25)",
+    width: 40,
+    height: 40,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,

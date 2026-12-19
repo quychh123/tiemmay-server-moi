@@ -19,7 +19,7 @@ import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { AndroidNavIcon, productKindIcon } from "@/components/android-nav-icon";
+import { ProductIsoIcon } from "@/components/product-iso-icon";
 import { LumelleHead, lumelleCard } from "@/components/lumelle-ui";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { useColors } from "@/hooks/use-colors";
@@ -676,8 +676,8 @@ export default function InventoryScreen() {
                       Math.min(100, (p.qty / 20) * 100),
                     );
                     // Bề ngang cột chữ đo thật: width - 122 (padding màn
-                    // 16x2 + thẻ nhóm 12x2 + viền + icon 34 + gap 10).
-                    const contentW = width - 122;
+                    // 16x2 + thẻ nhóm 12x2 + viền + icon 46 + gap 10).
+                    const contentW = width - 134;
                     const priceText = formatVnd(p.price);
                     // Chip "Đã bán" lên dòng tên: meta máy đã bán dài
                     // (SKU·model·IMEI) cần trọn bề ngang dòng meta.
@@ -730,7 +730,7 @@ export default function InventoryScreen() {
                         style={[styles.card, styles.card50, itemIndex > 0 && styles.cardDivider50]}
                       >
                         <View style={styles.thumb50}>
-                          <AndroidNavIcon name={productKindIcon(p.kind)} size={17} color="#38bdf8" />
+                          <ProductIsoIcon product={p} size={46} />
                         </View>
                         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                           <View style={styles.prodTopRow50}>
@@ -849,8 +849,8 @@ export default function InventoryScreen() {
                         onPress={() => openEdit(p)}
                         style={winView === "grid" ? { flexDirection: "column", alignItems: "flex-start", gap: 8, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border } : { flexDirection: "row", alignItems: "center", gap: 13, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}
                       >
-                        <View style={{ width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface2, flexShrink: 0 }}>
-                          <AndroidNavIcon name={productKindIcon(p.kind)} size={20} color={colors.foreground} />
+                        <View style={{ width: 50, height: 50, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                          <ProductIsoIcon product={p} size={50} />
                         </View>
                         <View style={{ flex: 1, minWidth: 0 }}>
                           <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "700" }} numberOfLines={2}>{p.name}</Text>
@@ -1418,12 +1418,8 @@ const styles = StyleSheet.create({
   },
   cardDivider50: { borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.30)" },
   thumb50: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    backgroundColor: "rgba(56,189,248,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(56,189,248,0.25)",
+    width: 46,
+    height: 46,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,

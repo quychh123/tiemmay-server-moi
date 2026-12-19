@@ -45,9 +45,9 @@ describe("Ban nhanh luoi 2 cot + tong quan (phone)", () => {
     expect(sales).toMatch(/mobileProductCard50: \{[^}]*padding: 6[^}]*borderRadius: 16/);
   });
 
-  it("the mon: icon nho <=32, ten 2 dong, meta 2 dong khong lap nhom, thanh ton, stepper 25", () => {
-    expect(styleNum(sales50, "mobileThumb50", "width")).toBeLessThanOrEqual(32);
-    expect(styleNum(sales50, "mobileThumb50", "height")).toBeLessThanOrEqual(32);
+  it("the mon: icon squircle 40, ten 2 dong, meta 2 dong khong lap nhom, thanh ton, stepper 25", () => {
+    expect(styleNum(sales50, "mobileThumb50", "width")).toBe(40);
+    expect(styleNum(sales50, "mobileThumb50", "height")).toBe(40);
     expect(sales).toMatch(/mobileProductName50[^>]*numberOfLines=\{2\}/);
     // Khong con meta "SKU - <nhom>" lap tieu de nhom o nhanh demo50.
     const rowFn = sales.slice(sales.indexOf("const MobileProductRow"), sales.indexOf("export default function SalesScreen"));
@@ -88,9 +88,9 @@ describe("Kho hang gon + tong quan (phone)", () => {
     expect(inv).toContain("AdminOnlyGate");
   });
 
-  it("hang gon: icon34, padding doc <=8, meta dong rieng khong lap nhom, thanh ton + badge", () => {
-    expect(styleNum(inv50, "thumb50", "width")).toBeLessThanOrEqual(36);
-    expect(styleNum(inv50, "thumb50", "height")).toBeLessThanOrEqual(36);
+  it("hang gon: icon46 squircle, padding doc <=8, meta dong rieng khong lap nhom, thanh ton + badge", () => {
+    expect(styleNum(inv50, "thumb50", "width")).toBe(46);
+    expect(styleNum(inv50, "thumb50", "height")).toBe(46);
     expect(styleNum(inv50, "card50", "paddingVertical")).toBeLessThanOrEqual(8);
     const phoneList = inv.slice(inv.indexOf("{phoneUi ? ("), inv.indexOf(") : isWide ? ("));
     // Meta phone khong con "{group.label}" lap sau SKU.
