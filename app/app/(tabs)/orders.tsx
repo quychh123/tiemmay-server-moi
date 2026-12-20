@@ -56,6 +56,7 @@ import {
   validateOrderUnrefund,
   type Order,
   type OrderStatus,
+  type PeriodFilter,
   type PaymentMethod,
   type TicketOnlyOrderRow,
 } from "@/shared/money-engine";
@@ -235,6 +236,63 @@ export function countRowsByGroup(
     cancelled: rs.filter((r) => r.status === "cancelled").length,
     refunded: rs.filter((r) => r.status === "refunded").length,
   };
+}
+
+/** Dòng Đơn hàng đủ trường để lọc tìm kiếm/trạng thái/nhóm (VM của màn). */
+export type OrderSearchRow = {
+  ref: string;
+  customerName: string;
+  customerPhone: string;
+  originYmd: string;
+  createdAt: number;
+  status: OrderStatus;
+  isPartialRefund: boolean;
+  group: 1 | 2;
+  items: Array<{ name: string }>;
+};
+
+/** Phạm vi đếm/tổng của Đơn hàng (20/12, anh lệnh tìm qua mọi kỳ, nối đợt
+ *  tìm phiếu 1200): query có nội dung → tìm toàn bộ dataset bất kể kỳ
+ *  tháng/tuần/năm; query trống/chỉ khoảng trắng → lọc kỳ y hệt cũ. Số đếm
+ *  chip/pill tính trên phạm vi này nên khi tìm, số khớp kết quả tìm kiếm
+ *  theo nhóm/trạng thái, không còn số của kỳ đang chọn. */
+export function orderSearchScopeRows<T extends OrderSearchRow>(
+  rows: readonly T[],
+  period: PeriodFilter,
+  query: string,
+): T[] {
+  if (query.trim().length === 0) {
+    return rows.filter((row) => inPeriodYmd(row.originYmd, period));
+  }
+  return rows.filter((row) =>
+    matchesSearch(
+      `${row.ref} ${row.customerName} ${row.customerPhone} ${row.items.map((i) => i.name).join(" ")}`,
+      query,
+    ),
+  );
+}
+
+/** Danh sách Đơn hàng đang hiển thị: phạm vi trên + chip trạng thái + tab
+ *  nhóm (lọc tường minh cả khi tìm vượt kỳ), sắp xếp như cũ. Một
+ *  implementation duy nhất — component dùng chính hàm này. */
+export function filterOrderRows<T extends OrderSearchRow>(
+  rows: readonly T[],
+  period: PeriodFilter,
+  query: string,
+  statusFilter: "all" | OrderStatus | "partialRefund",
+  groupTab: 1 | 2,
+): T[] {
+  return orderSearchScopeRows(rows, period, query)
+    // Đơn đã hủy/hoàn vẫn giữ trên server để audit nhưng không hiện trong
+    // luồng đang làm việc. Có thể chọn chip tương ứng để xem lịch sử.
+    .filter((row) => {
+      if (statusFilter === "all") return row.status !== "cancelled" && row.status !== "refunded";
+      if (statusFilter === "partialRefund") return row.isPartialRefund;
+      return row.status === statusFilter;
+    })
+    .filter((row) => row.group === groupTab)
+    .slice()
+    .sort((a, b) => b.originYmd.localeCompare(a.originYmd) || b.createdAt - a.createdAt);
 }
 
 // Demo Android 5.0 (15/12, anh chốt): màn phụ của Giao dịch đổi áo cùng
@@ -513,46 +571,26 @@ export default function OrdersScreen() {
     return vms;
   }, [dataset?.orders, dataset?.tickets, dataset?.cash, displayStates]);
 
-  // Đợt v2.0 (lọc Tháng/Tuần): tập dòng trong kỳ đang chọn (ngày đơn) —
-  // số đếm pill/chip + bảng tổng hợp đều tính trên tập này, khớp đúng số
-  // thẻ đang hiện trong kỳ.
-  const periodRows = useMemo(
-    () => allRowVms.filter((row) => inPeriodYmd(row.originYmd, period)),
-    [allRowVms, period],
+  // 20/12 (anh lệnh tìm Đơn hàng qua mọi kỳ): query có nội dung → phạm vi
+  // là toàn bộ dataset khớp tìm kiếm, bỏ lọc kỳ; query trống → tập trong kỳ
+  // y hệt cũ. Số đếm pill/chip tính trên phạm vi này, bảng tổng hợp tính
+  // trên `rows` đang hiển thị (phạm vi + chip + tab nhóm) nên tổng/đếm khi
+  // tìm khớp kết quả tìm kiếm, nhãn đổi sang "Kết quả tìm kiếm · mọi kỳ".
+  const searching = query.trim().length > 0;
+  const scopeRows = useMemo(
+    () => orderSearchScopeRows(allRowVms, period, query),
+    [allRowVms, period, query],
   );
-
-  // Bảng tổng hợp 2 nhóm tính trên cùng tập `rows` đang hiển thị (chip trạng
-  // thái + ô tìm kiếm) nên tổng 2 nhóm = tổng đơn đang hiển thị. `rows` tách
-  // riêng khỏi `allRowVms` để số đếm trên pill nhóm (theo trạng thái, như
-  // chip hiện có) không bị ảnh hưởng bởi chip đang chọn.
-  // Chia 2 tab (10/12 tối): lọc thêm theo tab nhóm đang chọn — section + danh
-  // sách trong tab chỉ chứa dòng của nhóm đó; `groupSummary` tính trên `rows`
-  // này nên số trên section khớp đúng số thẻ đang hiện trong tab.
-  const rows = useMemo(() => {
-    return periodRows
-      // Đơn đã hủy/hoàn vẫn giữ trên server để audit nhưng không hiện trong
-      // luồng đang làm việc. Có thể chọn chip tương ứng để xem lịch sử.
-      .filter((row) => {
-        if (statusFilter === "all") return row.status !== "cancelled" && row.status !== "refunded";
-        if (statusFilter === "partialRefund") return row.isPartialRefund;
-        return row.status === statusFilter;
-      })
-      .filter((row) =>
-        matchesSearch(
-          `${row.ref} ${row.customerName} ${row.customerPhone} ${row.items.map((i) => i.name).join(" ")}`,
-          query,
-        ),
-      )
-      .filter((row) => row.group === groupTab)
-      .slice()
-      .sort((a, b) => b.originYmd.localeCompare(a.originYmd) || b.createdAt - a.createdAt);
-  }, [periodRows, query, statusFilter, groupTab]);
+  const rows = useMemo(
+    () => filterOrderRows(allRowVms, period, query, statusFilter, groupTab),
+    [allRowVms, period, query, statusFilter, groupTab],
+  );
 
   // Số đếm trên pill từng nhóm — theo trạng thái hiển thị, như chip hiện có
   // (`counts`): "Tất cả" loại cancelled/refunded.
   const groupPillCounts = useMemo(() => {
     const count = (group: 1 | 2, st: "all" | "paid" | "partial") =>
-      periodRows.filter(
+      scopeRows.filter(
         (r) =>
           r.group === group &&
           (st === "all" ? r.status !== "cancelled" && r.status !== "refunded" : r.status === st),
@@ -564,12 +602,14 @@ export default function OrdersScreen() {
       g2Paid: count(2, "paid"),
       g2Partial: count(2, "partial"),
     };
-  }, [periodRows]);
+  }, [scopeRows]);
 
   const groupSummary = useMemo(() => summarizeOrderGroups(rows), [rows]);
 
-  // 17/12 (rà Sổ quỹ): tổng Đơn hàng lọc theo kỳ đang chọn + tab/chip/tìm
-  // kiếm — nhãn phải ghi đúng kỳ, không ghi "Toàn thời gian". Riêng KPI
+  // 17/12 (rà Sổ quỹ): tổng Đơn hàng lọc theo kỳ đang chọn + tab/chip —
+  // nhãn phải ghi đúng kỳ, không ghi "Toàn thời gian". 20/12: khi đang tìm
+  // (query có nội dung) tổng gồm mọi kỳ nên nhãn là "Kết quả tìm kiếm ·
+  // mọi kỳ", không ghi kỳ đang chọn cho số gồm tháng khác. Riêng KPI
   // Còn nợ Windows là nợ TOÀN THỜI GIAN thật (computeDebtSummary không
   // lọc kỳ, cùng số Dashboard/Sổ quỹ/Khách nợ), không theo bộ lọc.
   const periodLabel =
@@ -587,7 +627,7 @@ export default function OrdersScreen() {
   // 10/12 tối): tính từ allRowVms lọc theo groupTab, dùng trạng thái hiển
   // thị (suy từ PaymentEvent, như chip toàn cục cũ) + isPartialRefund.
   // N1/V6 (09/12): đếm theo trạng thái hiển thị (suy từ PaymentEvent).
-  const counts = useMemo(() => countRowsByGroup(periodRows, groupTab), [periodRows, groupTab]);
+  const counts = useMemo(() => countRowsByGroup(scopeRows, groupTab), [scopeRows, groupTab]);
 
   // v6: 2 hàng chip tách riêng thanh toán và hoàn/hủy (đúng ảnh mẫu).
   // 11/12 (an-no-phu-kien): đơn Nhóm 1 KHÔNG có khái niệm nợ — chip "Còn nợ"
@@ -922,18 +962,18 @@ export default function OrdersScreen() {
         {isPhone ? (
         <View style={styles.periodLine}>
           <Text style={[styles.periodLineText, { color: isPhone ? DEMO.muted : colors.muted }]}>
-            Thời gian:{" "}
-            <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontWeight: "800" }}>{periodLabel}</Text>
+            {searching ? "Kết quả tìm kiếm · " : "Thời gian: "}
+            <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontWeight: "800" }}>{searching ? "mọi kỳ" : periodLabel}</Text>
           </Text>
           <Text style={[styles.periodLineText, { color: isPhone ? DEMO.muted : colors.muted }]}>
-            Tổng theo kỳ và bộ lọc đang hiển thị
+            {searching ? "Tổng theo kết quả tìm kiếm và bộ lọc đang hiển thị" : "Tổng theo kỳ và bộ lọc đang hiển thị"}
           </Text>
         </View>
         ) : (
           <LumelleKpis
             items={[
-              { label: "TỔNG ĐƠN", value: String(counts.all), sub: `${groupTab === 1 ? "Phụ kiện & dịch vụ" : "Điện thoại & phiếu"} · ${periodLabel}` },
-              { label: "ĐÃ THU", value: formatVnd(groupSummary.g1.paid + groupSummary.g2.paid), sub: `Theo kỳ và bộ lọc đang hiển thị · ${periodLabel}` },
+              { label: "TỔNG ĐƠN", value: String(counts.all), sub: `${groupTab === 1 ? "Phụ kiện & dịch vụ" : "Điện thoại & phiếu"} · ${searching ? "Kết quả tìm kiếm · mọi kỳ" : periodLabel}` },
+              { label: "ĐÃ THU", value: formatVnd(groupSummary.g1.paid + groupSummary.g2.paid), sub: searching ? "Kết quả tìm kiếm · mọi kỳ" : `Theo kỳ và bộ lọc đang hiển thị · ${periodLabel}` },
               { label: "CÒN NỢ", value: formatVnd(debtTotalAllTime), sub: "Toàn thời gian · khớp Dashboard/Sổ quỹ" },
               { label: "HOÀN TIỀN", value: formatVnd(rows.reduce((sum, r) => sum + (r.refundAmount || 0), 0)), sub: "Đơn đang hiển thị" },
             ]}
@@ -1042,7 +1082,7 @@ export default function OrdersScreen() {
             ]}
           >
             <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 14 }}>
-              Không có đơn hàng nào trong nhóm này khớp bộ lọc.
+              {searching ? "Không tìm thấy đơn hàng nào khớp tìm kiếm trong nhóm này." : "Không có đơn hàng nào trong nhóm này khớp bộ lọc."}
             </Text>
           </View>
         ) : (

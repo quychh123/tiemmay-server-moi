@@ -5574,6 +5574,11 @@ export function summarizeTransactionsHub(
   cash: readonly CashEntry[],
   period: PeriodFilter,
   cashbookMode: CashbookMonthMode = "collect",
+  // 20/12 (anh lệnh tìm Giao dịch qua mọi kỳ): khi ô tìm có nội dung, màn
+  // truyền allPeriods để danh sách đơn bỏ lọc kỳ (tìm toàn bộ dataset như
+  // Đơn hàng/phiếu); đếm dòng Sổ quỹ (cashCount) vẫn theo kỳ đang chọn vì
+  // Sổ quỹ không có ô tìm. Không truyền → hành vi cũ y hệt.
+  options?: { allPeriods?: boolean },
 ): TransactionsHubSummary {
   // Vị thế hiển thị thành phần phiếu↔đơn (17/12 vòng 3): nợ/đã thu/status
   // từng dòng khớp thẻ đơn, Σ nợ Giao dịch khớp tổng nợ chung — hoàn gắn
@@ -5610,7 +5615,7 @@ export function summarizeTransactionsHub(
       status: r.status,
     })),
   ]
-    .filter((r) => inPeriodYmd(r.originYmd, period))
+    .filter((r) => options?.allPeriods || inPeriodYmd(r.originYmd, period))
     .filter((r) => r.status !== "cancelled" && r.status !== "refunded")
     .sort((a, b) => b.originYmd.localeCompare(a.originYmd) || b.key.localeCompare(a.key));
   return {

@@ -20,6 +20,7 @@ import {
   formatVnd,
   summarizeTransactionsHub,
   type OrderStatus,
+  type TransactionsHubOrderRow,
 } from "@/shared/money-engine";
 
 // Demo Android 5.0 (15/12, anh chốt): tông kính tối + vàng cho điện thoại/
@@ -125,6 +126,24 @@ function TransactionsCashButton() {
   );
 }
 
+/** Lọc danh sách Giao dịch theo ô tìm + chip thu/nợ (chip chỉ màn điện
+ *  thoại, hành vi cũ). Phạm vi kỳ/mọi kỳ do summarizeTransactionsHub quyết
+ *  (allPeriods khi đang tìm) — hàm này không lọc kỳ nữa. Một implementation
+ *  duy nhất, component dùng chính nó. */
+export function filterTransactionsHubRows(
+  rows: readonly TransactionsHubOrderRow[],
+  search: string,
+  payFilter: "all" | "paid" | "debt",
+  phone: boolean,
+): TransactionsHubOrderRow[] {
+  const q = search.trim().toLowerCase();
+  return rows.filter((r) => {
+    if (phone && payFilter === "paid" && r.debt > 0) return false;
+    if (phone && payFilter === "debt" && r.debt <= 0) return false;
+    return !q || `${r.ref} ${r.customerName} ${r.customerPhone} ${r.content}`.toLowerCase().includes(q);
+  });
+}
+
 function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook: boolean; phone?: boolean }) {
   // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
   const [staggerActive, setStaggerActive] = useState(false);
@@ -145,14 +164,19 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
   const [search, setSearch] = useState("");
   const [payFilter, setPayFilter] = useState<"all" | "paid" | "debt">("all");
 
+  // 20/12 (anh lệnh tìm Giao dịch qua mọi kỳ): ô tìm có nội dung → hub lấy
+  // đơn mọi kỳ rồi mới lọc tìm/chip; query trống → hub theo kỳ y hệt cũ.
+  // KPI đơn tính trên `rows` đang hiển thị nên khi tìm là tổng kết quả tìm
+  // kiếm; số Sổ quỹ (cashSummary/cashCount) giữ theo kỳ, nhãn kỳ giữ đúng.
+  const searching = search.trim().length > 0;
   const hub = useMemo(
     () =>
       dataset
-        ? cachedSummary(dataset, `hub:${periodCacheKey(period)}:${cashbookMode}`, () =>
-          summarizeTransactionsHub(dataset.orders, dataset.tickets, dataset.cash, period, cashbookMode),
+        ? cachedSummary(dataset, `hub:${periodCacheKey(period)}:${cashbookMode}:${searching ? "all" : "period"}`, () =>
+          summarizeTransactionsHub(dataset.orders, dataset.tickets, dataset.cash, period, cashbookMode, { allPeriods: searching }),
         )
         : null,
-    [cashbookMode, dataset, period],
+    [cashbookMode, dataset, period, searching],
   );
   const cashSummary = useMemo(
     () =>
@@ -163,14 +187,10 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
         : null,
     [cashbookMode, dataset, period, showCashbook],
   );
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return (hub?.rows ?? []).filter((r) => {
-      if (phone && payFilter === "paid" && r.debt > 0) return false;
-      if (phone && payFilter === "debt" && r.debt <= 0) return false;
-      return !q || `${r.ref} ${r.customerName} ${r.customerPhone} ${r.content}`.toLowerCase().includes(q);
-    });
-  }, [hub, payFilter, phone, search]);
+  const rows = useMemo(
+    () => filterTransactionsHubRows(hub?.rows ?? [], search, payFilter, phone),
+    [hub, payFilter, phone, search],
+  );
   const kpi = useMemo(
     () => ({
       total: rows.reduce((s, r) => s + r.total, 0),
@@ -290,12 +310,12 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
             )}
           </View>
           <Text testID="transactions-scope-label" style={{ color: DEMO.muted, fontSize: 12 }}>
-            Theo kỳ và bộ lọc đang hiển thị · {periodLabel}
+            {searching ? "Kết quả tìm kiếm · mọi kỳ" : `Theo kỳ và bộ lọc đang hiển thị · ${periodLabel}`}
           </Text>
         </StaggerRise>
 
         {rows.length === 0 ? (
-          <Text style={[styles.empty, { color: DEMO.muted }]}>Chưa có đơn nào trong kỳ này.</Text>
+          <Text style={[styles.empty, { color: DEMO.muted }]}>{searching ? "Không tìm thấy đơn nào khớp tìm kiếm." : "Chưa có đơn nào trong kỳ này."}</Text>
         ) : (
           rows.map((r, ri) => {
             const tone =
@@ -373,7 +393,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
             </Text>
           </View>
           <Text testID="transactions-order-count" style={[styles.hubCount, isWide && styles.hubCountWide, { color: colors.primary }]}>
-            {hub?.orderCount ?? 0} đơn
+            {searching ? rows.length : hub?.orderCount ?? 0} đơn
           </Text>
           <Text style={[styles.hubText, { color: colors.muted }]}>Phụ kiện, dịch vụ, điện thoại và phiếu tiếp nhận</Text>
         </Pressable>
@@ -393,9 +413,9 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
       </View>
 
       <View style={styles.kpiRow}>
-        {kpiCard("Tổng giá trị đơn (kỳ lọc)", formatVnd(kpi.total), colors.foreground, "transactions-kpi-total")}
-        {kpiCard("Đã thu (kỳ lọc)", formatVnd(kpi.paid), colors.success, "transactions-kpi-paid")}
-        {kpiCard("Còn nợ (kỳ lọc)", formatVnd(kpi.debt), colors.error, "transactions-kpi-debt")}
+        {kpiCard(searching ? "Tổng giá trị đơn (kết quả tìm kiếm · mọi kỳ)" : "Tổng giá trị đơn (kỳ lọc)", formatVnd(kpi.total), colors.foreground, "transactions-kpi-total")}
+        {kpiCard(searching ? "Đã thu (kết quả tìm kiếm · mọi kỳ)" : "Đã thu (kỳ lọc)", formatVnd(kpi.paid), colors.success, "transactions-kpi-paid")}
+        {kpiCard(searching ? "Còn nợ (kết quả tìm kiếm · mọi kỳ)" : "Còn nợ (kỳ lọc)", formatVnd(kpi.debt), colors.error, "transactions-kpi-debt")}
       </View>
 
       {showCashbook && cashSummary ? (
@@ -430,7 +450,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
             <Text style={[styles.th, isWide && styles.thWide, styles.colAction, { color: colors.muted }]}>THAO TÁC</Text>
           </View>
           {rows.length === 0 ? (
-            <Text style={[styles.empty, { color: colors.muted }]}>Chưa có đơn nào trong kỳ này.</Text>
+            <Text style={[styles.empty, { color: colors.muted }]}>{searching ? "Không tìm thấy đơn nào khớp tìm kiếm." : "Chưa có đơn nào trong kỳ này."}</Text>
           ) : (
             rows.map((r) => (
               <View key={r.key} style={[styles.tableRow, isWide && styles.tableRowWide, { borderTopColor: colors.border }]}>

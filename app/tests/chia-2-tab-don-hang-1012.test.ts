@@ -264,8 +264,11 @@ describe("T5 — source thật của màn Đơn hàng", () => {
   it("danh sách lọc theo tab (row.group === groupTab) sau statusFilter + tìm kiếm", () => {
     expect(src).toContain(".filter((row) => row.group === groupTab)");
     // Đợt v2.0 (lọc Tháng/Tuần): số đếm chip tính trên tập dòng trong kỳ
-    // đang chọn (periodRows), không còn all-time như trước.
-    expect(src).toContain("countRowsByGroup(periodRows, groupTab)");
+    // đang chọn, không còn all-time như trước. 20/12 (tìm qua mọi kỳ):
+    // phạm vi đó là scopeRows — query trống = trong kỳ, có query = kết
+    // quả tìm kiếm mọi kỳ (orderSearchScopeRows).
+    expect(src).toContain("countRowsByGroup(scopeRows, groupTab)");
+    expect(src).toContain("orderSearchScopeRows(allRowVms, period, query)");
   });
 
   it("đổi tab không reset statusFilter / tìm kiếm (onPress chỉ setGroupTab)", () => {

@@ -312,7 +312,10 @@ describe("V-2 nhãn kỳ/phạm vi hub Giao dịch Android (checker 17/12)", () 
     const src = read("../app/(tabs)/transactions.tsx");
     const phone = src.slice(src.indexOf("if (phone) {"), src.indexOf("styles.hubGrid"));
     expect(phone).toContain('testID="transactions-scope-label"');
-    expect(phone).toContain("Theo kỳ và bộ lọc đang hiển thị · {periodLabel}");
+    // 20/12 (tìm qua mọi kỳ): query trống giữ nhãn kỳ, đang tìm đổi nhãn
+    // "Kết quả tìm kiếm · mọi kỳ" — số gồm tháng khác không ghi theo kỳ.
+    expect(phone).toContain("Theo kỳ và bộ lọc đang hiển thị · ${periodLabel}");
+    expect(phone).toContain("Kết quả tìm kiếm · mọi kỳ");
     // periodLabel tính từ period thật (tháng/cả năm/tuần), không ghi cứng
     expect(src).toContain("period.month === \"all\"");
     expect(src).toContain("`Tháng ${period.month}/${period.year}`");
