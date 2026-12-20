@@ -54,6 +54,7 @@ import {
   type CashEntry,
   type Order,
   type PaymentMethod,
+  type PeriodFilter,
   type Product,
   type RepairTicket,
   type TicketMachine,
@@ -302,6 +303,36 @@ function TicketMoneySummary({
   );
 }
 
+// Lọc danh sách phiếu Sửa chữa (Android + Windows cùng code này).
+// 20/12 anh duyệt “Sửa để tìm phiếu không bị ẩn theo kỳ”: ô tìm có nội
+// dung thì tìm TOÀN BỘ phiếu bất kể kỳ tháng/tuần/cả năm (phiếu O Sen
+// nhận 30/11 phải thấy khi kỳ đang là tháng 12); ô tìm trống (kể cả chỉ
+// khoảng trắng) thì giữ nguyên lọc theo kỳ như cũ. Chip trạng thái vẫn
+// lọc tường minh trong cả hai trường hợp. Strip Đang xử lý/Chờ lấy máy/
+// Nợ phiếu và số đếm chip không đổi (strip vốn toàn thời gian).
+export function filterRepairTickets(
+  allTickets: readonly RepairTicket[],
+  period: PeriodFilter,
+  query: string,
+  statusFilter: "all" | TicketStatus,
+): RepairTicket[] {
+  const searching = query.trim().length > 0;
+  return allTickets
+    .filter((t) => searching || inPeriodYmd(t.date, period))
+    .filter((t) => (statusFilter === "all" ? true : t.status === statusFilter))
+    .filter((t) =>
+      // 12/12 phiếu nhiều máy: tìm khớp model/IMEI/lỗi của MỌI máy trong phiếu.
+      matchesSearch(
+        `${t.model} ${t.imei} ${t.customerName} ${t.customerPhone} ${t.intake} ${t.partsNote} ${ticketMachines(t)
+          .map((m) => `${m.model} ${m.imei} ${m.intake}`)
+          .join(" ")}`,
+        query,
+      ),
+    )
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+}
+
 export default function RepairsScreen() {
   // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
   const [staggerActive, setStaggerActive] = useState(false);
@@ -441,23 +472,10 @@ export default function RepairsScreen() {
     };
   }, [dataset?.tickets, dataset?.orders, dataset?.cash, linkMap]);
 
-  const tickets = useMemo(() => {
-    return (dataset?.tickets ?? [])
-      // Đợt v2.0 (lọc Tháng/Tuần): chỉ phiếu tiếp nhận trong kỳ đang chọn.
-      .filter((t) => inPeriodYmd(t.date, period))
-      .filter((t) => (statusFilter === "all" ? true : t.status === statusFilter))
-      .filter((t) =>
-        // 12/12 phiếu nhiều máy: tìm khớp model/IMEI/lỗi của MỌI máy trong phiếu.
-        matchesSearch(
-          `${t.model} ${t.imei} ${t.customerName} ${t.customerPhone} ${t.intake} ${t.partsNote} ${ticketMachines(t)
-            .map((m) => `${m.model} ${m.imei} ${m.intake}`)
-            .join(" ")}`,
-          query,
-        ),
-      )
-      .slice()
-      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
-  }, [dataset?.tickets, period, query, statusFilter]);
+  const tickets = useMemo(
+    () => filterRepairTickets(dataset?.tickets ?? [], period, query, statusFilter),
+    [dataset?.tickets, period, query, statusFilter],
+  );
 
   // Thông tin phục vụ nút Xóa phiếu: đơn liên kết + có phải đơn thuần phiếu
   // + có dòng tiền trả trước trực tiếp không. Dùng chung cho thẻ phiếu và
