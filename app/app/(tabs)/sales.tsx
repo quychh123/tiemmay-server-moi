@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
+import { ConfirmModal } from "@/components/confirm-modal";
 import { ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
@@ -55,6 +56,8 @@ import {
   isYmd,
   isWarrantyEligible,
   cuongLucTypeLabel,
+  generateUniqueShortSku,
+  validateCuongLucInput,
   matchesSearch,
   maxCartQty,
   minimumCheckoutPaidAmount,
@@ -154,6 +157,8 @@ const MobileProductRow = React.memo(function MobileProductRow({
   onPress,
   onDecrement,
   onIncrement,
+  onEditCuongLuc,
+  canEditCuongLucPrice,
 }: {
   product: Product;
   index: number;
@@ -164,6 +169,11 @@ const MobileProductRow = React.memo(function MobileProductRow({
   onPress: (product: Product) => void;
   onDecrement: (product: Product) => void;
   onIncrement: (product: Product) => void;
+  // Đợt 20/12: ADMIN sửa cường lực cùng form thêm; SALES không được truyền.
+  onEditCuongLuc?: (product: Product) => void;
+  // Vòng 2 (Nhẹ6): SALES không sửa giá cường lực — thẻ chỉ ghi "Chưa có
+  // giá", không ghi "Sửa giá" như món phụ kiện SALES sửa được.
+  canEditCuongLucPrice?: boolean;
 }) {
   const badges = mobileSalesBadges(product);
   const stockBadge = badges.find((b) => b.tone === "ok" || b.tone === "low" || b.tone === "one");
@@ -259,7 +269,9 @@ const MobileProductRow = React.memo(function MobileProductRow({
         : { backgroundColor: "rgba(56,189,248,0.12)", color: "#7dd3fc" };
     const metaExtra =
       product.price <= 0
-        ? "Chưa có giá · Sửa giá"
+        ? product.kind === "cuong_luc" && !canEditCuongLucPrice
+          ? "Chưa có giá"
+          : "Chưa có giá · Sửa giá"
         : badges
             .filter((b) => b !== chipBadge && b.tone !== "warn")
             .map((b) => b.label)
@@ -280,10 +292,19 @@ const MobileProductRow = React.memo(function MobileProductRow({
     // Meta 1 dong tron (vong 2, demo .p-meta 1 dong): SKU · meta · Goc,
     // font co theo do dai de khong cat chu; SALES khong co Goc.
     const gocText = showCost && product.price > 0 ? `Gốc ${formatVnd(product.cost)}` : "";
-    const metaLineText = [product.sku, metaExtra, gocText].filter(Boolean).join(" · ") || " ";
+    // Đợt 20/12: thẻ cường lực ADMIN có nút Sửa chiếm chỗ — bỏ SKU khỏi
+    // meta để loại + Gốc hiện đủ không bị cắt (SKU vẫn thấy trong form sửa).
+    const metaLineText =
+      (onEditCuongLuc && product.kind === "cuong_luc"
+        ? [metaExtra, gocText]
+        : [product.sku, metaExtra, gocText]
+      )
+        .filter(Boolean)
+        .join(" · ") || " ";
+    const metaAvail = cardInner - (onEditCuongLuc && product.kind === "cuong_luc" ? 44 : 0);
     const metaLineFontSize = Math.max(
-      8,
-      Math.min(10.5, Math.floor((cardInner / (metaLineText.length * 0.58)) * 2) / 2),
+      7.5,
+      Math.min(10.5, Math.floor((metaAvail / (metaLineText.length * 0.58)) * 2) / 2),
     );
     // Tên thẻ tự co font (vòng 3, checker V2 còn sót): ước lượng xuống
     // dòng theo từng từ trên bề ngang trong thẻ (bề ngang ký tự
@@ -338,17 +359,29 @@ const MobileProductRow = React.memo(function MobileProductRow({
         <Text style={[styles.mobileProductName50, { fontSize: nameFontSize }]} numberOfLines={2}>
           {product.name}
         </Text>
-        <Text
-          style={[
-            styles.mobileMeta50,
-            styles.mobileMetaLine50,
-            { fontSize: metaLineFontSize },
-            product.price <= 0 && { color: "#fbbf24", fontWeight: "700" },
-          ]}
-          numberOfLines={1}
-        >
-          {metaLineText}
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Text
+            style={[
+              styles.mobileMeta50,
+              styles.mobileMetaLine50,
+              { fontSize: metaLineFontSize, flex: 1, minWidth: 0 },
+              product.price <= 0 && { color: "#fbbf24", fontWeight: "700" },
+            ]}
+            numberOfLines={1}
+          >
+            {metaLineText}
+          </Text>
+          {onEditCuongLuc && product.kind === "cuong_luc" ? (
+            <Pressable
+              testID={`edit-cuong-luc-${product.id}`}
+              accessibilityLabel={`Sửa cường lực ${product.name}`}
+              onPress={() => onEditCuongLuc(product)}
+              style={styles.cuongEditBtn50}
+            >
+              <Text style={styles.cuongEditText50}>Sửa</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <View style={styles.mobileCardBottom50}>
           <Text
             style={[styles.mobileProductPrice50, { fontSize: priceFontSize }]}
@@ -422,6 +455,16 @@ const MobileProductRow = React.memo(function MobileProductRow({
               </Text>
             </View>
           ) : null}
+          {onEditCuongLuc && product.kind === "cuong_luc" ? (
+            <Pressable
+              testID={`edit-cuong-luc-${product.id}`}
+              accessibilityLabel={`Sửa cường lực ${product.name}`}
+              onPress={() => onEditCuongLuc(product)}
+              style={styles.cuongEditBtn50}
+            >
+              <Text style={styles.cuongEditText50}>Sửa</Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
       <View style={styles.mobileProductRight}>
@@ -461,7 +504,7 @@ export default function SalesScreen() {
   // Demo Android 5.0 chỉ áp phone/narrow (<700); Windows rộng POS giữ nguyên.
   const isPhoneFrame = useIsPhoneFrame();
   const demo50 = isPhoneFrame && width < 700;
-  const { dataset, checkout, upsertProduct, syncing, notify, refreshState } = useStoreData();
+  const { dataset, checkout, upsertProduct, deleteProduct, syncing, notify, refreshState } = useStoreData();
   const { isAdmin, roleLoaded } = useIsAdmin();
   const params = useLocalSearchParams<{ customerName?: string; customerPhone?: string }>();
   // Đợt 3 tab Windows 14/12: "+ Thêm khách" ở màn Khách dẫn tới đây kèm
@@ -533,6 +576,21 @@ export default function SalesScreen() {
   // actorRole) nên client gửi đủ field cũng chỉ đổi giá.
   const [priceEditTarget, setPriceEditTarget] = useState<Product | null>(null);
   const [priceEditValue, setPriceEditValue] = useState(0);
+
+  // Đợt 20/12 (+ Thêm cường lực Android + Windows): 1 form dùng chung
+  // hẹp/rộng, lưu qua upsertProduct sẵn có (kind cuong_luc, không quản
+  // tồn, ẩn Kho theo luật cũ). Chỉ ADMIN và không chế độ quầy (showCost)
+  // mới thấy nút/form vì form có giá gốc; SALES chỉ bán món sẵn.
+  const canManageCuongLuc = roleLoaded && isAdmin && showCost;
+  const [cuongFormOpen, setCuongFormOpen] = useState(false);
+  const [cuongEditTarget, setCuongEditTarget] = useState<Product | null>(null);
+  const [clName, setClName] = useState("");
+  const [clModel, setClModel] = useState("");
+  const [clType, setClType] = useState<"thuong" | "cnt" | "">("thuong");
+  const [clCost, setClCost] = useState(0);
+  const [clPrice, setClPrice] = useState(0);
+  const [clError, setClError] = useState("");
+  const [clDeleteOpen, setClDeleteOpen] = useState(false);
 
   // Bank Open API — mã VietQR động theo giỏ + kiểm tra tiền về (chỉ tạo mã
   // QR và kiểm tra, KHÔNG tự ghi sổ; ghi sổ vẫn do handleCheckout làm).
@@ -722,10 +780,16 @@ export default function SalesScreen() {
   }, [notify]);
 
   const openPriceEdit = useCallback((product: Product) => {
+    // Vòng 2 (Nhẹ6): cường lực chỉ ADMIN sửa giá — SALES bấm món chưa
+    // giá báo rõ ngay, không mở modal rồi mới bị server chặn (ngõ cụt).
+    if (product.kind === "cuong_luc" && !(roleLoaded && isAdmin)) {
+      notify("error", "Cường lực chưa có giá — Chỉ ADMIN được sửa giá cường lực.");
+      return;
+    }
     setPriceEditTarget(product);
     setPriceEditValue(0);
     setPriceEditError("");
-  }, []);
+  }, [roleLoaded, isAdmin, notify]);
 
   const handleMobileProductPress = useCallback(
     (product: Product) => {
@@ -754,6 +818,120 @@ export default function SalesScreen() {
     const next = resolveMobileSalesFilter({ tab: mobileTab, pill: mobilePill }, { pill });
     setMobileTab(next.tab);
     setMobilePill(next.pill);
+  }
+
+  // Mở form thêm (không target, giá để trống — không bịa giá, loại chọn
+  // sẵn Thường hiện rõ) hoặc sửa (điền đúng món). Vòng 2 (Nhẹ5): món cũ
+  // thiếu type giữ TRỐNG, bắt ADMIN chọn rõ trước khi lưu — không tự ghi
+  // Thường lặng lẽ cho món có thể là Chống nhìn trộm.
+  const openCuongLucForm = useCallback((product?: Product) => {
+    setCuongEditTarget(product ?? null);
+    setClName(product?.name ?? "");
+    setClModel(product?.model ?? "");
+    setClType(
+      !product ? "thuong" : product.type === "cnt" ? "cnt" : product.type === "thuong" ? "thuong" : "",
+    );
+    setClCost(product?.cost ?? 0);
+    setClPrice(product?.price ?? 0);
+    setClError("");
+    setCuongFormOpen(true);
+  }, []);
+
+  async function saveCuongLuc() {
+    if (!clType) {
+      setClError("Món cũ chưa ghi loại — hãy chọn Thường hoặc Chống nhìn trộm trước khi lưu.");
+      return;
+    }
+    const input = { name: clName, model: clModel, type: clType, cost: clCost, price: clPrice };
+    const err = validateCuongLucInput(input, dataset?.products ?? [], cuongEditTarget?.id);
+    if (err) {
+      setClError(err);
+      return;
+    }
+    const sku =
+      cuongEditTarget?.sku ||
+      generateUniqueShortSku(
+        { kind: "cuong_luc", name: clName.trim(), model: clModel.trim() },
+        (dataset?.products ?? []).map((x) => x.sku).filter(Boolean),
+      );
+    try {
+      await upsertProduct({
+        id: cuongEditTarget?.id,
+        name: clName.trim(),
+        kind: "cuong_luc",
+        sku: sku || undefined,
+        model: clModel.trim(),
+        brand: cuongEditTarget?.brand ?? "",
+        color: cuongEditTarget?.color ?? "",
+        imei: "",
+        type: clType,
+        cost: clCost,
+        price: clPrice,
+        qty: cuongEditTarget?.qty ?? 1,
+        note: cuongEditTarget?.note,
+        expectedRev: cuongEditTarget?.rev,
+      });
+    } catch (e) {
+      // Lỗi server hiện trong form, giữ nguyên dữ liệu đã nhập để sửa lại.
+      setClError(toVietnameseErrorMessage(e, "Lưu cường lực thất bại, hãy thử lại."));
+      return;
+    }
+    const wasEdit = Boolean(cuongEditTarget);
+    // Vòng 2: món đang trong giỏ mà sửa tên/giá thì dòng giỏ cập nhật
+    // theo giá mới, tổng giỏ không nói dối giá cũ (server vẫn chốt cuối).
+    if (cuongEditTarget) {
+      const editId = cuongEditTarget.id;
+      setCart((prev) =>
+        prev.map((l) =>
+          l.product?.id === editId
+            ? {
+                ...l,
+                name: clName.trim(),
+                price: clPrice,
+                cost: clCost,
+                product: { ...l.product, name: clName.trim(), model: clModel.trim(), type: clType, price: clPrice, cost: clCost },
+              }
+            : l,
+        ),
+      );
+    }
+    setCuongFormOpen(false);
+    setCuongEditTarget(null);
+    // Hiện ngay danh sách Cường lực: bỏ tìm kiếm/lọc cũ che món mới.
+    setQuery("");
+    setMobileTab("cuong_luc");
+    setMobilePill("all");
+    setKindFilter("dich_vu");
+    notify("success", wasEdit ? `Đã sửa cường lực "${clName.trim()}".` : `Đã thêm cường lực "${clName.trim()}".`);
+  }
+
+  async function deleteCuongLuc() {
+    if (!cuongEditTarget) return;
+    const deletedId = cuongEditTarget.id;
+    try {
+      await deleteProduct({ productId: deletedId });
+    } catch (e) {
+      setClDeleteOpen(false);
+      setClError(toVietnameseErrorMessage(e, "Xóa cường lực thất bại, hãy thử lại."));
+      return;
+    }
+    // Vòng 2 (Vừa2): gỡ dòng giỏ của món vừa xóa — không để dòng ma
+    // thanh toán lỗi "Sản phẩm không tồn tại". Giỏ trống thì reset
+    // trạng thái phụ như xóa giỏ; modal sửa giá của món đó cũng đóng.
+    const wasInCart = cart.some((l) => l.product?.id === deletedId);
+    const nextCart = cart.filter((l) => l.product?.id !== deletedId);
+    setCart(nextCart);
+    if (nextCart.length === 0 && cart.length > 0) resetCartExtras();
+    if (priceEditTarget?.id === deletedId) setPriceEditTarget(null);
+    setClDeleteOpen(false);
+    setCuongFormOpen(false);
+    setCuongEditTarget(null);
+    notify(
+      "success",
+      wasInCart
+        ? "Đã xóa cường lực và gỡ món khỏi giỏ. Đơn đã bán giữ nguyên lịch sử."
+        : "Đã xóa cường lực. Đơn đã bán giữ nguyên lịch sử.",
+    );
   }
 
   function addQuickServiceToCart() {
@@ -1044,6 +1222,22 @@ export default function SalesScreen() {
             Dịch vụ nhanh
           </Text>
         </Pressable>
+        {canManageCuongLuc && kindFilter === "dich_vu" ? (
+          <Pressable
+            testID="windows-add-cuong-luc"
+            accessibilityLabel="Thêm cường lực"
+            onPress={() => openCuongLucForm()}
+            style={[
+              styles.svcToggleBtn,
+              { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+            ]}
+          >
+            <IconSymbol name="plus" size={13} color={colors.primary} />
+            <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "800" }}>
+              + Thêm cường lực
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {serviceOpen ? serviceFormBlock : null}
@@ -1077,11 +1271,10 @@ export default function SalesScreen() {
               <Pressable
                 key={p.id}
                 onPress={() => {
-                  // Món chưa có giá thì bấm để sửa giá, không thêm vào giỏ.
+                  // Món chưa có giá thì bấm để sửa giá, không thêm vào giỏ
+                  // (cường lực SALES bị gate trong openPriceEdit).
                   if (p.price <= 0) {
-                    setPriceEditTarget(p);
-                    setPriceEditValue(0);
-                    setPriceEditError("");
+                    openPriceEdit(p);
                     return;
                   }
                   addProductToCart(p);
@@ -1144,9 +1337,21 @@ export default function SalesScreen() {
                     </View>
                   ) : (
                     <View style={[styles.addTag, isWide && styles.addTagWide, { backgroundColor: colors.warning }]}>
-                      <Text style={styles.addTagText}>Sửa giá</Text>
+                      <Text style={styles.addTagText}>
+                        {p.kind === "cuong_luc" && !(roleLoaded && isAdmin) ? "Chưa có giá" : "Sửa giá"}
+                      </Text>
                     </View>
                   )}
+                  {canManageCuongLuc && p.kind === "cuong_luc" ? (
+                    <Pressable
+                      testID={`edit-cuong-luc-${p.id}`}
+                      accessibilityLabel={`Sửa cường lực ${p.name}`}
+                      onPress={() => openCuongLucForm(p)}
+                      style={[styles.addTag, isWide && styles.addTagWide, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]}
+                    >
+                      <Text style={[styles.addTagText, { color: colors.primary }]}>Sửa</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               </Pressable>
             );
@@ -1843,6 +2048,12 @@ export default function SalesScreen() {
             })}
           </ScrollView>
         ) : null}
+        {mobileTab === "cuong_luc" && canManageCuongLuc ? (
+          <Pressable testID="mobile-add-cuong-luc" accessibilityLabel="Thêm cường lực" onPress={() => openCuongLucForm()}
+            style={[styles.mobileServicePill, demo50 && styles.mobileServicePill50, { alignSelf: "flex-start", marginTop: 8 }]}>
+            <Text style={[styles.mobileServicePillText, demo50 && styles.mobileServicePillText50]}>+ Thêm cường lực</Text>
+          </Pressable>
+        ) : null}
         {mobilePill === "dich_vu" ? (
           <Pressable testID="mobile-quick-service-open" onPress={() => { setServiceError(""); setServiceOpen(true); }}
             style={[styles.mobileServicePill, demo50 && styles.mobileServicePill50, { alignSelf: "flex-start", marginTop: 8 }]}>
@@ -1924,6 +2135,8 @@ export default function SalesScreen() {
                   onPress={handleMobileProductPress}
                   onDecrement={handleMobileDecrement}
                   onIncrement={handleMobileProductPress}
+                  onEditCuongLuc={canManageCuongLuc ? openCuongLucForm : undefined}
+                  canEditCuongLucPrice={roleLoaded && isAdmin}
                 />
               ))}
               </View>
@@ -2403,6 +2616,13 @@ export default function SalesScreen() {
                 disabled={syncing || priceEditValue <= 0}
                 onPress={async () => {
                   if (!priceEditTarget || priceEditValue <= 0) return;
+                  // Vòng 2 (Nhẹ6): modal sửa giá cũ không gửi type nên
+                  // kiểm khách >= gốc ngay tại đây cho cường lực (server
+                  // cũng kiểm ở đường không type — chốt cuối).
+                  if (priceEditTarget.kind === "cuong_luc" && priceEditValue < priceEditTarget.cost) {
+                    setPriceEditError("Giá khách cường lực không được thấp hơn giá gốc.");
+                    return;
+                  }
                   const p = priceEditTarget;
                   setPriceEditError("");
                   try {
@@ -2435,6 +2655,138 @@ export default function SalesScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Đợt 20/12: form Thêm/Sửa cường lực dùng chung Android + Windows.
+          5 trường tên/model/loại/giá gốc/giá khách; SKU tự sinh duy nhất;
+          lỗi validate/server hiện trong form, giữ dữ liệu đã nhập. */}
+      <Modal statusBarTranslucent navigationBarTranslucent visible={cuongFormOpen} transparent animationType="none" onRequestClose={() => setCuongFormOpen(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+          <View style={styles.modalBackdrop}>
+            <View testID="cuong-luc-form" style={[styles.modalCard, styles.cuongModalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10 }}>
+                <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                  {cuongEditTarget ? "Sửa cường lực" : "+ Thêm cường lực"}
+                </Text>
+                <View style={{ gap: 4 }}>
+                  <Text style={[styles.miniLabel, { color: colors.muted }]}>Tên cường lực</Text>
+                  <TextInput
+                    testID="cuong-luc-name"
+                    value={clName}
+                    onChangeText={(v) => { setClName(v); setClError(""); }}
+                    placeholder="VD: King Kong, BAKO, ESD"
+                    placeholderTextColor={colors.muted}
+                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
+                  />
+                </View>
+                <View style={{ gap: 4 }}>
+                  <Text style={[styles.miniLabel, { color: colors.muted }]}>Model máy</Text>
+                  <TextInput
+                    testID="cuong-luc-model"
+                    value={clModel}
+                    onChangeText={(v) => { setClModel(v); setClError(""); }}
+                    placeholder="VD: iPhone 13, iPhone 12 Pro Max"
+                    placeholderTextColor={colors.muted}
+                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
+                  />
+                </View>
+                <View style={{ gap: 4 }}>
+                  <Text style={[styles.miniLabel, { color: colors.muted }]}>Loại cường lực</Text>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {([
+                      { key: "thuong", label: "Thường" },
+                      { key: "cnt", label: "Chống nhìn trộm" },
+                    ] as const).map((t) => {
+                      const active = clType === t.key;
+                      return (
+                        <Pressable
+                          key={t.key}
+                          testID={`cuong-luc-type-${t.key}`}
+                          onPress={() => { setClType(t.key); setClError(""); }}
+                          style={[
+                            styles.cuongTypeChip,
+                            {
+                              backgroundColor: active ? colors.selectedBg : colors.surface,
+                              borderColor: active ? colors.selectedBorder : colors.border,
+                            },
+                          ]}
+                        >
+                          <Text style={{ color: active ? colors.primary : colors.foreground, fontSize: 13, fontWeight: "800" }}>
+                            {t.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+                {cuongEditTarget && !clType ? (
+                  <Text testID="cuong-luc-type-missing" style={{ color: colors.warning, fontSize: 12, fontWeight: "700" }}>
+                    Món cũ chưa ghi loại — chọn Thường hoặc Chống nhìn trộm đúng với món này trước khi lưu. App không tự ghi Thường.
+                  </Text>
+                ) : null}
+                <View style={styles.twoCol}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <MoneyInput label="Giá gốc (vốn)" value={clCost} onChangeValue={(v) => { setClCost(v); setClError(""); }} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <MoneyInput label="Giá khách (thu)" value={clPrice} onChangeValue={(v) => { setClPrice(v); setClError(""); }} />
+                  </View>
+                </View>
+                <Text style={{ color: clPrice - clCost >= 0 ? colors.success : colors.error, fontSize: 12, fontWeight: "700" }}>
+                  Lời dự kiến: {formatVnd(clPrice - clCost)}
+                  {"  ·  SKU: "}
+                  {cuongEditTarget?.sku ||
+                    (clName.trim()
+                      ? generateUniqueShortSku(
+                          { kind: "cuong_luc", name: clName.trim(), model: clModel.trim() },
+                          (dataset?.products ?? []).map((x) => x.sku).filter(Boolean),
+                        ) || "tự sinh khi lưu"
+                      : "tự sinh khi lưu")}
+                </Text>
+                {clError ? (
+                  <Text testID="cuong-luc-form-error" style={{ color: colors.error, fontSize: 13, fontWeight: "700" }}>
+                    {clError}
+                  </Text>
+                ) : null}
+                <View style={[styles.modalActions, { justifyContent: "space-between" }]}>
+                  {cuongEditTarget ? (
+                    <Pressable testID="cuong-luc-delete" disabled={syncing} onPress={() => setClDeleteOpen(true)} style={[styles.mBtn, { borderColor: colors.error }]}>
+                      <Text style={{ color: colors.error, fontWeight: "700" }}>Xóa món</Text>
+                    </Pressable>
+                  ) : (
+                    <View />
+                  )}
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    <Pressable onPress={() => setCuongFormOpen(false)} style={[styles.mBtn, { borderColor: colors.border }]}>
+                      <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
+                    </Pressable>
+                    <Pressable
+                      testID="cuong-luc-save"
+                      disabled={syncing}
+                      onPress={() => void saveCuongLuc()}
+                      style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary, opacity: syncing ? 0.7 : 1 }]}
+                    >
+                      <Text style={{ color: isPhoneFrame ? "#0b1220" : "#FFFFFF", fontWeight: "800" }}>
+                        {syncing ? "Đang lưu..." : cuongEditTarget ? "Lưu sửa" : "Lưu cường lực"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </ScrollView>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <ConfirmModal
+        visible={clDeleteOpen}
+        title={`Xóa cường lực ${cuongEditTarget?.name || ""}?`}
+        message="Món sẽ biến khỏi Bán nhanh và không bán lại được. Đơn đã bán giữ nguyên tên/giá/vốn trong lịch sử, Sổ quỹ không đổi."
+        confirmLabel="Xóa hẳn"
+        destructive
+        busy={syncing}
+        onConfirm={() => void deleteCuongLuc()}
+        onCancel={() => setClDeleteOpen(false)}
+      />
     </ScreenContainer>
   );
 }
@@ -2546,6 +2898,11 @@ const styles = StyleSheet.create({
   modalCard: { width: "100%", maxWidth: 480, borderWidth: 1, borderRadius: 16, padding: 18, gap: 10 },
   modalTitle: { fontSize: 17, fontWeight: "800" },
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 6 },
+  // Đợt 20/12: form cường lực + nút Sửa trên thẻ.
+  cuongModalCard: { maxHeight: "92%", alignSelf: "center" },
+  cuongTypeChip: { flex: 1, minHeight: 42, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+  cuongEditBtn50: { borderRadius: 999, borderWidth: 1, borderColor: "rgba(56,189,248,0.45)", backgroundColor: "rgba(56,189,248,0.12)", paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
+  cuongEditText50: { color: "#7dd3fc", fontSize: 10.5, lineHeight: 13, fontWeight: "800" },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   // Đợt v2.0 (Bán nhanh): gợi ý nhanh tiền khách đưa + thanh giỏ cố định.
   cashQuickRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },

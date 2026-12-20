@@ -63,7 +63,7 @@ describe("V1-fix adaptRawProduct giu type", () => {
 describe("V1-fix upsertProduct nhan va luu type", () => {
   it("V1F-3: tao mon co type -> luu duoc; sua khong gui type -> giu nguyen; sua gui type moi -> doi; gui rong -> xoa", async () => {
     const created = await upsertProduct({
-      name: "TEST-V1F-KK", kind: "cuong_luc", type: "cnt",
+      name: "TEST-V1F-KK", kind: "cuong_luc", model: "iPhone 13", type: "cnt",
       cost: 5_800, price: 70_000, qty: 1,
     });
     expect(created.product.type).toBe("cnt");

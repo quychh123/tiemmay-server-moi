@@ -43,7 +43,7 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     const accessory = await upsertProduct({ name: "TEST-LK3-CAP", kind: "phu_kien", cost: 80_000, price: 180_000, qty: 5 });
     const phone = await upsertProduct({ name: "TEST-LK3-IP13", kind: "may_iphone", cost: 8_000_000, price: 10_000_000, qty: 1 });
     const sim = await upsertProduct({ name: "TEST-LK3-SIM", kind: "sim", cost: 10_000, price: 50_000, qty: 10 });
-    const glass = await upsertProduct({ name: "TEST-LK3-CL", kind: "cuong_luc", cost: 20_000, price: 80_000, qty: 10 });
+    const glass = await upsertProduct({ name: "TEST-LK3-CL", kind: "cuong_luc", model: "iPhone 13", type: "thuong", cost: 20_000, price: 80_000, qty: 10 });
 
     const soldAccessory = await checkoutOrder({
       items: [{ productId: accessory.product.id, qty: 2 }],

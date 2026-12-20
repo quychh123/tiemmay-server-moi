@@ -552,6 +552,52 @@ export function normalizeCuongLucType(type: string | undefined | null): "thuong"
   return t === "thuong" || t === "cnt" ? t : undefined;
 }
 
+// Đợt 20/12 (+ Thêm cường lực): validate dùng CHUNG form Bán nhanh +
+// server upsertProduct (1 luật 1 implementation). Trả câu lỗi tiếng Việt
+// hoặc null. Chỉ áp cường lực; món khác giữ luật cũ. Trùng hệt
+// tên+model+loại (chuẩn hóa dấu/hoa/khoảng trắng) bị chặn để không sinh
+// 2 món y hệt; sửa chính món đó (editingId) thì qua. Dữ liệu cũ trùng
+// sẵn không bị gộp/xóa — chỉ chặn tạo/sửa thành trùng mới.
+// Vòng 2 (checker Vừa1): món cũ THIẾU type (25 món thật) trùng tên+model
+// coi là trùng bất kể loại chọn — không biết nó là Thường hay Chống nhìn
+// trộm nên thêm nữa là sinh món y hệt; gợi sửa món đó + bổ sung loại.
+// Giá phải là số nguyên đồng (Nhẹ7): API gửi 0.9 từng lưu thành món 0đ
+// qua toIntVnd cắt cụt.
+export function validateCuongLucInput(
+  input: { name: string; model?: string; type?: string; cost: number; price: number },
+  existing: readonly Pick<Product, "id" | "kind" | "name" | "model" | "type">[],
+  editingId?: string,
+): string | null {
+  const name = String(input.name || "").trim();
+  if (!name) return "Vui lòng nhập tên cường lực.";
+  const model = String(input.model || "").trim();
+  if (!model) return "Vui lòng nhập model máy cho cường lực (VD: iPhone 13).";
+  const type = normalizeCuongLucType(input.type);
+  if (!type) return "Vui lòng chọn loại cường lực: Thường hoặc Chống nhìn trộm.";
+  if (!Number.isFinite(input.cost) || !Number.isInteger(input.cost)) return "Giá gốc cường lực phải là số nguyên đồng.";
+  if (input.cost < 0) return "Giá gốc cường lực không được âm.";
+  if (!Number.isFinite(input.price) || !Number.isInteger(input.price)) return "Giá khách cường lực phải là số nguyên đồng.";
+  if (input.price <= 0) return "Giá khách cường lực phải lớn hơn 0.";
+  if (input.price < input.cost) return "Giá khách cường lực không được thấp hơn giá gốc.";
+  const key = (n: string, m: string) =>
+    [n, m].map((s) => normalizeText(s).replace(/\s+/g, " ")).join("|");
+  const mine = key(name, model);
+  const dup = existing.find((p) => {
+    if (p.kind !== "cuong_luc" || p.id === editingId) return false;
+    if (key(p.name, p.model || "") !== mine) return false;
+    const existingType = normalizeCuongLucType(p.type);
+    // Món cũ thiếu type: trùng bất kể loại đang chọn (Vừa1 vòng 2).
+    return existingType === undefined || existingType === type;
+  });
+  if (dup) {
+    if (normalizeCuongLucType(dup.type) === undefined) {
+      return `Đã có cường lực "${dup.name}" · ${dup.model} (chưa ghi loại) trong Bán nhanh. Hãy sửa món đó và bổ sung loại thay vì thêm trùng.`;
+    }
+    return `Đã có cường lực "${dup.name}" · ${dup.model} · ${cuongLucTypeLabel(type)} trong Bán nhanh. Hãy sửa món đó thay vì thêm trùng.`;
+  }
+  return null;
+}
+
 // Việc 2 (08/12, sửa 17/12 theo demo Kho/Bán nhanh): nhóm con phụ kiện
 // theo TÊN (không thêm trường nhóm, không đổi dữ liệu). Dùng
 // normalizeText sẵn có (không dấu, thường). Thứ tự nhóm: 1 Dây sạc ->
@@ -1103,12 +1149,15 @@ export function generateUniqueShortSku(
   input: { kind: ProductKind; name: string; model?: string; brand?: string },
   usedSkus: Iterable<string>,
 ): string {
-  const used = new Set(usedSkus);
+  // Vòng 2 (Nhẹ3): SKU trùng không phân biệt hoa thường ở server, nên
+  // so mã đã dùng dạng chữ thường — mã gốc bị chiếm dạng "pk-…" thì
+  // phải nhảy hậu tố, không sinh lại "PK-…" rồi kẹt lưu trùng SKU.
+  const used = new Set([...usedSkus].map((s) => String(s).trim().toLowerCase()));
   const base = generateShortSku(input);
-  if (!used.has(base)) return base;
+  if (!used.has(base.toLowerCase())) return base;
   for (let n = 2; n <= 10000; n++) {
     const code = `${base}-${n}`;
-    if (!used.has(code)) return code;
+    if (!used.has(code.toLowerCase())) return code;
   }
   return "";
 }

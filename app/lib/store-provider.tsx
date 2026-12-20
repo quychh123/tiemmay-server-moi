@@ -209,6 +209,9 @@ interface StoreContextValue {
     brand?: string;
     color?: string;
     imei?: string;
+    // Đợt 20/12: loại cường lực ("thuong"/"cnt") — router/server đã nhận
+    // từ 08/12, provider thiếu trường nên form Bán nhanh không gửi được.
+    type?: string;
     cost: number;
     price: number;
     qty: number;

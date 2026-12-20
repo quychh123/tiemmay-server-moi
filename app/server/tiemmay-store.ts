@@ -12,7 +12,7 @@ import {
   calcCartDiscount,
   computeOrderPaymentState,
   ensureOrderPaymentEventsForDataset,
-  generateShortSku,
+  generateUniqueShortSku,
   hasOrderMoneyTransaction,
   hasRecentIdemKeyEvent,
   hasTicketMoneyTransaction,
@@ -38,6 +38,7 @@ import {
   ticketPartsCost,
   todayYmd,
   toIntVnd,
+  validateCuongLucInput,
   validateIntakeDate,
   validateOrderUnrefund,
   ymdVN,
@@ -3326,6 +3327,55 @@ export async function upsertProduct(
         message: `Máy "${existing.name}" đã bán, không đưa lại vào kho bằng sửa món. Hãy hủy/hoàn/trả hàng ở đơn để hồi tồn.`,
       });
     }
+    // Đợt 20/12 (+ Thêm cường lực): cường lực chỉ ADMIN sửa (kể cả giá/
+    // vốn qua API trực tiếp) — SALES chỉ bán món sẵn. Món khác giữ luật
+    // cũ bên dưới (SALES sửa giá khách).
+    const isCuongLuc = existing.kind === "cuong_luc" || input.kind === "cuong_luc";
+    if (isCuongLuc && actorRole && actorRole !== "ADMIN") {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Chỉ ADMIN được sửa cường lực." });
+    }
+    if (isCuongLuc && input.kind === "cuong_luc") {
+      // Form cường lực luôn gửi type -> validate đủ 5 trường + trùng hệt
+      // (kể cả trùng món cũ thiếu type). Vòng 2 (Nhẹ8) thu hẹp đường cũ
+      // không gửi type: chỉ bỏ qua validate đầy đủ khi tên/model/kind
+      // KHÔNG đổi (sửa giá món chưa có giá, backfill/xóa type món cũ) —
+      // và khi đó vẫn kiểm tiền luôn (số nguyên, khách > 0, khách >=
+      // gốc) để modal sửa giá cũ/API trực tiếp không đặt khách < gốc
+      // hay giá lẻ thành 0đ. Đổi tên/model mà không gửi type thì
+      // validate với type cũ (món chưa có type phải bổ sung loại mới
+      // đổi tên/model được, câu lỗi tiếng Việt rõ).
+      const nextModel = input.model?.trim() ?? existing.model;
+      const identityChanged =
+        existing.kind !== "cuong_luc" || name !== existing.name || nextModel !== (existing.model || "");
+      const typeSent = input.type !== undefined && input.type !== "";
+      if (typeSent || identityChanged) {
+        const err = validateCuongLucInput(
+          {
+            name,
+            model: nextModel,
+            type: typeSent ? input.type : existing.type,
+            cost: input.cost,
+            price: input.price,
+          },
+          state.products,
+          existing.id,
+        );
+        if (err) throw new Error(err);
+      } else {
+        if (!Number.isInteger(input.cost)) throw new Error("Giá gốc cường lực phải là số nguyên đồng.");
+        if (input.cost < 0) throw new Error("Giá gốc cường lực không được âm.");
+        if (!Number.isInteger(input.price)) throw new Error("Giá khách cường lực phải là số nguyên đồng.");
+        if (input.price <= 0) throw new Error("Giá khách cường lực phải lớn hơn 0.");
+        if (input.price < input.cost) throw new Error("Giá khách cường lực không được thấp hơn giá gốc.");
+      }
+      const nextSku = input.sku?.trim();
+      if (nextSku && nextSku.toLowerCase() !== existing.sku.toLowerCase()) {
+        const skuDup = state.products.find(
+          (x) => x.id !== existing.id && x.sku.toLowerCase() === nextSku.toLowerCase(),
+        );
+        if (skuDup) throw new Error(`Mã SKU "${nextSku}" đã dùng cho món "${skuDup.name}", không dùng trùng được.`);
+      }
+    }
     if (actorRole && actorRole !== "ADMIN") {
       // Chỉ sửa giá khách, không đụng tên/kind/cost/tồn/mã — đúng luật cũ.
       existing.price = Math.max(0, toIntVnd(input.price));
@@ -3366,11 +3416,32 @@ export async function upsertProduct(
     // Luật cũ POST /api/products chỉ app Kho — SALES không được tạo món mới.
     throw new TRPCError({ code: "FORBIDDEN", message: "Chỉ ADMIN được thêm món mới." });
   }
+  // Đợt 20/12: tạo cường lực validate đủ ở server (form + API trực tiếp
+  // cùng luật validateCuongLucInput) + SKU không trùng toàn kho.
+  if (input.kind === "cuong_luc") {
+    const err = validateCuongLucInput(
+      { name, model: input.model, type: input.type, cost: input.cost, price: input.price },
+      state.products,
+    );
+    if (err) throw new Error(err);
+    const wantedSku = input.sku?.trim();
+    if (wantedSku) {
+      const skuDup = state.products.find((x) => x.sku.toLowerCase() === wantedSku.toLowerCase());
+      if (skuDup) throw new Error(`Mã SKU "${wantedSku}" đã dùng cho món "${skuDup.name}", không dùng trùng được.`);
+    }
+  }
   // Sửa V1 (08/12, CHK-V1-01): giữ `type` khi tạo món mới.
   const newType = normalizeCuongLucType(input.type);
   const product: Product = {
     id: makeId("prd"),
-    sku: input.sku?.trim() || generateShortSku({ kind: input.kind, name, model: input.model, brand: input.brand }),
+    // Đợt 20/12: SKU tự sinh chống trùng ở server (generateUniqueShortSku
+    // sẵn có) — form đã sinh unique, server là chốt cuối khi 2 máy cùng thêm.
+    sku:
+      input.sku?.trim() ||
+      generateUniqueShortSku(
+        { kind: input.kind, name, model: input.model, brand: input.brand },
+        state.products.map((x) => x.sku).filter(Boolean),
+      ),
     name,
     kind: input.kind,
     ...(newType ? { type: newType } : {}),
