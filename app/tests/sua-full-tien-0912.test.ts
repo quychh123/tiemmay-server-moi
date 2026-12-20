@@ -571,7 +571,10 @@ describe("V9 — journal: vốn trừ món đã trả; chi hoàn đơn sống l�
     const profitAfter = after.reduce((s, e) => s + (e.profit ?? 0), 0);
     const costAfter = after.reduce((s, e) => s + (e.cost ?? 0), 0);
     expect(costAfter).toBe(0);
-    expect(profitAfter).toBe(4_500_000);
+    // 20/12 (lỗi nặng 1): trả B chưa hoàn tiền thì 1tr giữ thừa chờ
+    // hoàn không phải lãi — lãi chỉ của A còn lại 3,5tr (trước đây
+    // basis gốc tính cả 1tr món đã trả thành lãi 4,5tr).
+    expect(profitAfter).toBe(3_500_000);
   });
 
   it("chi hoàn đơn sống (không hủy) emit order_refund, không phải manual, không tính chi phí HĐ", () => {

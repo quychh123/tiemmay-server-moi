@@ -4,7 +4,6 @@ import {
   formatDisplayDate,
   isReturnDateOnOrAfterIntake,
   isYmd,
-  resolvePureTicketCheckoutDate,
   todayYmd,
   validateIntakeDate,
   ymdVN,
@@ -88,53 +87,5 @@ describe("Ngày tiếp nhận phiếu — helper ngày dùng chung", () => {
   it("isReturnDateOnOrAfterIntake: ngày sai định dạng thì false", () => {
     expect(isReturnDateOnOrAfterIntake("06/12/2026", YESTERDAY)).toBe(false);
     expect(isReturnDateOnOrAfterIntake(YESTERDAY, "")).toBe(false);
-  });
-});
-
-describe("Ngày đơn khi thu tiền phiếu qua giỏ — resolvePureTicketCheckoutDate (Vừa #1)", () => {
-  const tickets = [
-    { id: "t1", date: YESTERDAY },
-    { id: "t2", date: YESTERDAY },
-    { id: "t3", date: DAY_BEFORE },
-  ];
-
-  it("giỏ chỉ 1 dòng phiếu -> ngày tiếp nhận của phiếu đó", () => {
-    expect(resolvePureTicketCheckoutDate([{ ticketId: "t1" }], tickets)).toBe(YESTERDAY);
-  });
-
-  it("giỏ chỉ nhiều phiếu cùng ngày tiếp nhận -> ngày chung đó", () => {
-    expect(
-      resolvePureTicketCheckoutDate([{ ticketId: "t1" }, { ticketId: "t2" }], tickets),
-    ).toBe(YESTERDAY);
-  });
-
-  it("giỏ hỗn hợp (phiếu + hàng hóa) -> null, không gửi date", () => {
-    expect(
-      resolvePureTicketCheckoutDate([{ ticketId: "t1" }, { productId: "p1" }], tickets),
-    ).toBeNull();
-    expect(
-      resolvePureTicketCheckoutDate([{ productId: "p1" }, { ticketId: "t1" }], tickets),
-    ).toBeNull();
-  });
-
-  it("nhiều phiếu khác ngày nhau -> null, không gửi date", () => {
-    expect(
-      resolvePureTicketCheckoutDate([{ ticketId: "t1" }, { ticketId: "t3" }], tickets),
-    ).toBeNull();
-  });
-
-  it("giỏ chỉ hàng hóa hoặc giỏ trống -> null", () => {
-    expect(resolvePureTicketCheckoutDate([{ productId: "p1" }], tickets)).toBeNull();
-    expect(resolvePureTicketCheckoutDate([], tickets)).toBeNull();
-  });
-
-  it("phiếu lạ (không có trong dataset) hoặc ngày phiếu không hợp lệ -> null", () => {
-    expect(resolvePureTicketCheckoutDate([{ ticketId: "khong-co" }], tickets)).toBeNull();
-    expect(
-      resolvePureTicketCheckoutDate([{ ticketId: "t9" }], [{ id: "t9", date: "06/12/2026" }]),
-    ).toBeNull();
-    expect(
-      resolvePureTicketCheckoutDate([{ ticketId: "t9" }], [{ id: "t9" }]),
-    ).toBeNull();
   });
 });

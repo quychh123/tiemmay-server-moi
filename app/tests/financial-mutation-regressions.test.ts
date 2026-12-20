@@ -14,7 +14,7 @@ import {
   updateRepairTicketStatus,
   upsertProduct,
 } from "../server/tiemmay-store";
-import { buildJournalEntries, computeDashboardSummary, summarizeTicketPayment } from "../shared/money-engine";
+import { addMonthsYmd, buildJournalEntries, computeDashboardSummary, summarizeTicketPayment, todayYmd } from "../shared/money-engine";
 import { stripTestRecords } from "./strip-test-records";
 
 describe("financial mutation safety", () => {
@@ -329,7 +329,7 @@ describe("financial mutation safety", () => {
     expect(ticket.status).toBe("da_tra");
     expect(ticket.paidAt).toBeNull();
     expect(ticket.dueDate).toBe("2026-12-15");
-    expect(ticket.warrantyUntil).toBe("2027-02-25");
+    expect(ticket.warrantyUntil).toBe(addMonthsYmd(todayYmd(), 3)); // 20/12: BH từ ngày trả thật (hôm nay), không theo ngày nhận/đơn
     expect(ticket.linkedOrderId).toBe(result.order.id);
     // Chi dung 1 dong thu 1.500.000d (gan don), khong dong thu gan phieu
     const cashForOrder = result.state.cash.filter((c) => c.orderId === result.order.id && c.kind === "thu");

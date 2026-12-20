@@ -11,7 +11,6 @@ import {
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import {
   buildTicketOrderLinks,
-  resolvePureTicketCheckoutDate,
   summarizeTicketPayment,
   todayYmd,
   type CashCategory,
@@ -177,6 +176,7 @@ interface StoreContextValue {
     warrantyTest7?: boolean;
     /** 12/12 phiếu nhiều máy. */
     machines?: Array<Omit<TicketMachine, "id"> & { id?: string }>;
+    expectedRev?: number;
   }) => Promise<void>;
   updateTicketStatus: (input: {
     ticketId: string;
@@ -213,6 +213,7 @@ interface StoreContextValue {
     price: number;
     qty: number;
     note?: string;
+    expectedRev?: number;
   }) => Promise<void>;
 
   addManualCash: (input: {
@@ -528,7 +529,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               }
               const liveOrderId = buildTicketOrderLinks(ds.orders, ds.tickets).get(ticket.id);
               if (!liveOrderId) {
-                const orderDate = resolvePureTicketCheckoutDate([{ ticketId: ticket.id }], ds.tickets);
+                // 20/12 (lỗi nặng 4): KHÔNG gửi ngày tiếp nhận làm ngày
+                // đơn — ngày trả máy là ngày thao tác hôm nay, BH tính
+                // từ ngày trả thật, không rút ngắn theo ngày nhận.
                 const res = await checkoutMut.mutateAsync({
                   items: [{ productId: null, ticketId: ticket.id, price: remaining, qty: 1 }],
                   customerName: ticket.customerName || "",
@@ -541,7 +544,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                   paidAmount: payNow,
                   dueDate: input.dueDate ?? null,
                   idempotencyKey: actionKey,
-                  ...(orderDate ? { date: orderDate } : {}),
                 });
                 utils.tiemmay.getState.setData(undefined, res.state);
                 return;

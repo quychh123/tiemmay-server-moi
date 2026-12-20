@@ -2419,6 +2419,7 @@ export default function SalesScreen() {
                     price: priceEditValue,
                     qty: p.qty,
                     note: p.note,
+                    expectedRev: p.rev,
                   });
                   } catch (e) {
                     setPriceEditError(e instanceof Error ? e.message : "Lưu giá thất bại, hãy thử lại.");

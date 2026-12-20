@@ -825,35 +825,6 @@ export function isReturnDateOnOrAfterIntake(returnYmd: string, intakeYmd: string
   return returnYmd >= intakeYmd;
 }
 
-// Ngày đơn khi thu tiền phiếu qua giỏ (Vừa #1, 07/12): server cũ lấy ngày
-// đơn + dòng thu Sổ quỹ từ `date` trong checkout, mặc định hôm nay khi
-// không gửi. Quy tắc chốt:
-// - Giỏ CHỈ chứa dòng phiếu VÀ mọi phiếu cùng 1 ngày tiếp nhận → trả về
-//   ngày tiếp nhận đó (đơn liên kết + dòng thu quỹ mang ngày phiếu, tiền
-//   tháng 11 không rơi sang tháng 12).
-// - Giỏ HỖN HỢP (phiếu + hàng hóa) HOẶC nhiều phiếu khác ngày nhau → trả
-//   về null = KHÔNG gửi `date` (server mặc định hôm nay = ngày bán thật).
-// Phiếu lạ (không có trong dataset) hoặc ngày phiếu không hợp lệ cũng trả
-// null để không gửi ngày sai lên server. Ngày phiếu tra từ dataset theo
-// ticketId — dòng giỏ không mang sẵn ngày (sales.tsx CartLine không có
-// trường ngày), nên tra dataset là cách duy nhất chắc chắn đúng.
-export function resolvePureTicketCheckoutDate(
-  items: ReadonlyArray<{ ticketId?: string | null; productId?: string | null }>,
-  tickets: ReadonlyArray<{ id: string; date?: string | null }>,
-): string | null {
-  if (!items.length) return null;
-  const byId = new Map(tickets.map((t) => [t.id, t.date ?? null]));
-  let common: string | null = null;
-  for (const it of items) {
-    if (!it.ticketId) return null; // dòng hàng hóa / dịch vụ -> giỏ hỗn hợp
-    const d = byId.get(it.ticketId);
-    if (!d || !isYmd(d)) return null; // phiếu lạ hoặc ngày phiếu không hợp lệ
-    if (common === null) common = d;
-    else if (common !== d) return null; // nhiều phiếu khác ngày nhau
-  }
-  return common;
-}
-
 export function normalizeText(value: unknown): string {
   return String(value ?? "")
     .normalize("NFD")
@@ -2925,6 +2896,13 @@ function linkedTicketComponents(
     const refundMoves: Array<{ at: number; thu: number; refundCash: number; seq: number }> = [];
     let moveSeq = 0;
     const seenCash = new Set<string>();
+    // 20/12: hoàn gắn hàng trả đã giảm basis (adjustedTotal) nên không
+    // tính vào hoàn tiền mặt chưa thu lại — trừ nữa là trừ 2 lần.
+    const returnPortionByCash = new Map<string, number>();
+    for (const o of compOrders) {
+      const chi = cash.filter((c) => c.orderId === o.id && c.kind === "chi");
+      for (const [id, portion] of returnRefundPortionByCashId(o, chi)) returnPortionByCash.set(id, portion);
+    }
     for (const c of cash) {
       const inComponent =
         (c.orderId !== null && c.orderId !== undefined && compOrders.some((o) => o.id === c.orderId)) ||
@@ -2934,7 +2912,7 @@ function linkedTicketComponents(
       refundMoves.push({
         at: cashRowTimestamp(c),
         thu: c.kind === "thu" ? Math.max(0, toIntVnd(c.amount)) : 0,
-        refundCash: c.kind === "chi" ? Math.max(0, toIntVnd(c.amount)) : 0,
+        refundCash: c.kind === "chi" ? Math.max(0, toIntVnd(c.amount) - (returnPortionByCash.get(c.id) ?? 0)) : 0,
         seq: moveSeq++,
       });
     }
@@ -3140,7 +3118,7 @@ export function buildOrderDisplayPaymentStates(
         profitSourceIds: isRep
           ? [...comp.orders.map((x) => x.id), ...comp.tickets.map((x) => x.id)]
           : [o.id],
-        expectedProfitTotal: isRep ? comp.basis - componentCost - returnedRefundTotal : null,
+        expectedProfitTotal: isRep ? comp.basis - componentCost : null,
       });
     });
   }
@@ -3694,9 +3672,11 @@ export function periodStartMonthKey(period: PeriodFilter): string {
  *   phần dư làm tròn dồn vào lần thu cuối vì lũy kế chốt ở lãi tổng).
  * - Hoàn tiền mặt: tiền giữ ròng giảm nên lãi lũy kế giảm theo đúng tỷ
  *   lệ (nợ tăng lại tương ứng; thu lại đủ thì tổng khớp lãi tổng).
- * - Hoàn gắn hàng trả: vốn món trả đã rời totalCost nên phần hoàn đó
- *   trừ đủ số hoàn khỏi lãi (retCum), đồng thời cộng lại vào tử số tỷ
- *   lệ để tổng cuối = tổng sau trả − vốn còn lại, không trừ 2 lần.
+ * - Hoàn gắn hàng trả (20/12 sửa lỗi nặng 1): basis là tổng SAU trả
+ *   hàng và vốn món trả đã rời totalCost, nên phần hoàn đó không trừ
+ *   thêm vào lãi — trừ nữa là trừ 2 lần (phiếu↔đơn đúng 500k hiện 0);
+ *   basis chưa trừ hàng trả cũng sai khi trả món lúc còn nợ/không hoàn
+ *   tiền (thu 600k trả món 400k hết nợ hiện 360k, đúng 200k).
  * - Đơn lỗ thật (vốn > giá) lãi âm theo tỷ lệ; lãi tổng dương + đã thu
  *   dương thì lũy kế không bao giờ âm. Thu vượt tổng (overpayment)
  *   phần vượt lời 0; hoàn vượt tiền giữ thì lãi về 0, không âm khống.
@@ -3711,15 +3691,54 @@ function proportionalProfitTarget(
   netHeld: number,
   basisTotal: number,
   totalCost: number,
-  returnedRefundCum: number,
 ): number {
+  // 20/12 (lỗi nặng 1): basisTotal là tổng SAU trả hàng (adjustedTotal)
+  // và totalCost là vốn hàng chưa hoàn kho. Hoàn gắn hàng trả đã giảm
+  // cả basis lẫn tiền giữ nên KHÔNG trừ thêm lần nữa ở đây — trước đây
+  // basis chưa trừ hàng trả (đơn thường) hoặc trừ 2 lần (phiếu↔đơn:
+  // basis đã adjusted mà vẫn trừ ret) làm lãi sai (vd đúng 500k hiện 0).
   const basis = Math.max(0, toIntVnd(basisTotal));
   const cost = Math.max(0, toIntVnd(totalCost));
-  const ret = Math.max(0, toIntVnd(returnedRefundCum));
   if (basis <= 0) return toIntVnd(netHeld) - cost;
   const totalProfit = basis - cost;
-  const effectiveNet = Math.min(basis, Math.max(0, toIntVnd(netHeld) + ret));
-  return Math.trunc((totalProfit * effectiveNet) / basis) - ret;
+  const effectiveNet = Math.min(basis, Math.max(0, toIntVnd(netHeld)));
+  return Math.trunc((totalProfit * effectiveNet) / basis);
+}
+
+/**
+ * Phần chi hoàn gắn hàng trả theo từng dòng chi của 1 đơn (20/12, một
+ * implementation duy nhất cho journal đơn thường + thành phần phiếu↔đơn):
+ * nối RefundEvent kind="return" qua idemKey, chi cũ không nối được thì
+ * suy từ returnedItemAmount còn lại theo thứ tự dòng chi. Tổng phần gắn
+ * hàng trả kẹp ở returnedItemAmount — vượt phần đó là hoàn tiền mặt.
+ */
+function returnRefundPortionByCashId(
+  order: Order,
+  chiRows: readonly CashEntry[],
+): Map<string, number> {
+  const returnedItemAmount = Math.max(0, toIntVnd(order.returnedItemAmount));
+  const refundKindByIdem = new Map<string, string>(
+    (order.refundEvents ?? []).map((e) => [`re:${e.refundId}`, e.kind] as const),
+  );
+  const out = new Map<string, number>();
+  let capacity = returnedItemAmount;
+  for (const c of chiRows) {
+    const kind = c.idemKey ? refundKindByIdem.get(c.idemKey) : undefined;
+    if (kind === "return") {
+      const portion = Math.min(capacity, Math.max(0, toIntVnd(c.amount)));
+      out.set(c.id, portion);
+      capacity -= portion;
+    } else if (kind === "cash") {
+      out.set(c.id, 0);
+    }
+  }
+  for (const c of chiRows) {
+    if (out.has(c.id)) continue;
+    const portion = Math.min(capacity, Math.max(0, toIntVnd(c.amount)));
+    out.set(c.id, portion);
+    capacity -= portion;
+  }
+  return out;
 }
 
 /**
@@ -3747,7 +3766,7 @@ export function allocateCostAcrossPayments(
   return payments.map((p) => {
     const amt = Math.max(0, toIntVnd(p.amount));
     cumCollected += amt;
-    const cumProfit = proportionalProfitTarget(cumCollected, basis, cost, 0);
+    const cumProfit = proportionalProfitTarget(cumCollected, basis, cost);
     const allocCost = amt - (cumProfit - prevProfit);
     prevProfit = cumProfit;
     return allocCost;
@@ -3793,23 +3812,28 @@ function assignProportionalProfit(
   // đơn/phiếu liên kết) thì mốc đầu là đã thu đủ, hoàn trừ lời tỷ lệ
   // từ lãi tổng xuống — không để lãi đứng yên vì thiếu dòng thu.
   let netHeld = Math.max(0, toIntVnd(initialNetHeld));
-  let returnedCum = 0;
-  let prevTarget = proportionalProfitTarget(netHeld, basisTotal, totalCost, 0);
+  let prevTarget = proportionalProfitTarget(netHeld, basisTotal, totalCost);
   // basis ≤ 0: target ban đầu = −vốn; dòng thu đầu phải gánh trọn vốn
   // nên mốc so sánh bắt đầu từ 0 (lời dòng đầu = thu − vốn).
   if (Math.max(0, toIntVnd(basisTotal)) <= 0) prevTarget = 0;
   for (const e of sorted) {
     const amt = Math.max(0, toIntVnd(e.amount));
+    const netBefore = netHeld;
     if (e.kind === "thu") {
       netHeld += amt;
     } else {
       netHeld -= amt;
-      returnedCum += Math.min(amt, Math.max(0, toIntVnd(e.returnPortion)));
     }
-    const target = proportionalProfitTarget(netHeld, basisTotal, totalCost, returnedCum);
+    const target = proportionalProfitTarget(netHeld, basisTotal, totalCost);
     const profit = target - prevTarget;
     prevTarget = target;
-    out.set(e.key, { profit, cost: e.kind === "thu" ? amt - profit : null });
+    // 20/12: phần thu vượt tổng sau trả (vd trả món chưa hoàn tiền) là
+    // tiền giữ thừa chờ hoàn, không phải vốn — cost chỉ tính phần thu
+    // hiệu dụng trong basis, tổng cost chốt đúng vốn hàng chưa hoàn kho.
+    const basis = Math.max(0, toIntVnd(basisTotal));
+    const effectiveThu =
+      e.kind !== "thu" ? 0 : basis > 0 ? Math.min(amt, Math.max(0, basis - Math.max(0, netBefore))) : amt;
+    out.set(e.key, { profit, cost: e.kind === "thu" ? effectiveThu - profit : null });
   }
   return out;
 }
@@ -3954,7 +3978,6 @@ function assignLinkedComponentProfit(
       basis: number;
       cost: number;
       net: number;
-      returnedCum: number;
       ratioByTicket: Map<string, number>;
     }
     const otherParts = new Map<string, OtherPart>();
@@ -3987,7 +4010,6 @@ function assignLinkedComponentProfit(
         basis: Math.max(0, st.adjustedTotal - allocatedSum),
         cost: otherCost,
         net: 0,
-        returnedCum: 0,
         ratioByTicket,
       });
     }
@@ -4062,29 +4084,11 @@ function assignLinkedComponentProfit(
           collectYmd: origin, createdAt: o.createdAt || 0, seqCat: 1, seq: seq++, apply: applyOrder,
         });
       }
-      // Phần chi gắn hàng trả của đơn (cùng cách nhánh đơn cũ nhận diện).
+      // Phần chi gắn hàng trả của đơn: basis phần còn lại đã là tổng
+      // sau trả nên phần hoàn này không trừ tiền giữ của các phần nữa
+      // (trừ nữa là trừ 2 lần — lỗi nặng 1, 20/12).
       const chiRows = cash.filter((c) => c.orderId === o.id && c.kind === "chi");
-      const refundKindByIdem = new Map<string, string>(
-        (o.refundEvents ?? []).map((e) => [`re:${e.refundId}`, e.kind] as const),
-      );
-      let matchedReturnTotal = 0;
-      const returnPortionByCashId = new Map<string, number>();
-      for (const c of chiRows) {
-        const kind = c.idemKey ? refundKindByIdem.get(c.idemKey) : undefined;
-        if (kind === "return") {
-          returnPortionByCashId.set(c.id, Math.max(0, toIntVnd(c.amount)));
-          matchedReturnTotal += Math.max(0, toIntVnd(c.amount));
-        } else if (kind === "cash") {
-          returnPortionByCashId.set(c.id, 0);
-        }
-      }
-      let unmatchedReturnCapacity = Math.max(0, toIntVnd(o.returnedItemAmount) - matchedReturnTotal);
-      for (const c of chiRows) {
-        if (returnPortionByCashId.has(c.id)) continue;
-        const portion = Math.min(unmatchedReturnCapacity, Math.max(0, toIntVnd(c.amount)));
-        returnPortionByCashId.set(c.id, portion);
-        unmatchedReturnCapacity -= portion;
-      }
+      const returnPortionByCashId = returnRefundPortionByCashId(o, chiRows);
       for (const c of chiRows) {
         if (seenCash.has(c.id)) continue;
         seenCash.add(c.id);
@@ -4093,9 +4097,8 @@ function assignLinkedComponentProfit(
           key: `cash:${c.id}`, kind: "chi", amount: Math.max(0, toIntVnd(c.amount)), returnPortion,
           collectYmd: isYmd(c.date) ? c.date : ymdVN(c.createdAt) ?? origin,
           createdAt: c.createdAt || o.createdAt || 0, seqCat: 2, seq: seq++,
-          apply: (signed) => {
-            applyOrder(signed);
-            other.returnedCum += returnPortion;
+          apply: () => {
+            applyOrder(-(Math.max(0, toIntVnd(c.amount)) - returnPortion));
           },
         });
       }
@@ -4141,10 +4144,10 @@ function assignLinkedComponentProfit(
     const targetNow = (): number => {
       let target = 0;
       for (const part of ticketParts.values()) {
-        target += proportionalProfitTarget(part.directNet + part.orderNetShare, part.basis, part.cost, 0);
+        target += proportionalProfitTarget(part.directNet + part.orderNetShare, part.basis, part.cost);
       }
       for (const other of otherParts.values()) {
-        target += proportionalProfitTarget(other.net, other.basis, other.cost, other.returnedCum);
+        target += proportionalProfitTarget(other.net, other.basis, other.cost);
       }
       return target;
     };
@@ -4373,32 +4376,12 @@ export function buildJournalEntries(
       .slice()
       .sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.createdAt || 0) - (b.createdAt || 0));
     const returnedItemAmount = Math.max(0, toIntVnd(order.returnedItemAmount));
-    const refundKindByIdem = new Map<string, string>(
-      (order.refundEvents ?? []).map((e) => [`re:${e.refundId}`, e.kind] as const),
-    );
-    let matchedReturnTotal = 0;
-    const returnPortionByCashId = new Map<string, number>();
-    for (const c of chiRows) {
-      const kind = c.idemKey ? refundKindByIdem.get(c.idemKey) : undefined;
-      if (kind === "return") {
-        const portion = Math.max(0, toIntVnd(c.amount));
-        returnPortionByCashId.set(c.id, portion);
-        matchedReturnTotal += portion;
-      } else if (kind === "cash") {
-        returnPortionByCashId.set(c.id, 0);
-      }
-    }
-    // Chi hoàn cũ không nối được RefundEvent: phần gắn hàng trả suy từ
-    // returnedItemAmount còn lại, gán cho các dòng chi sớm nhất.
-    let unmatchedReturnCapacity = Math.max(0, returnedItemAmount - matchedReturnTotal);
-    for (const c of chiRows) {
-      if (returnPortionByCashId.has(c.id)) continue;
-      const portion = Math.min(unmatchedReturnCapacity, Math.max(0, toIntVnd(c.amount)));
-      returnPortionByCashId.set(c.id, portion);
-      unmatchedReturnCapacity -= portion;
-    }
-    const effectiveBasis = derivedThu;
-    const expectedProfitTotal = effectiveBasis - totalCost - returnedItemAmount;
+    const returnPortionByCashId = returnRefundPortionByCashId(order, chiRows);
+    // 20/12 (lỗi nặng 1): basis lãi là tổng SAU trả hàng — trước đây
+    // basis = tổng gốc nên trả món khi còn nợ/không hoàn tiền lãi phình
+    // (thu 600k trả món 400k hết nợ: hiện 360k, đúng 200k).
+    const effectiveBasis = Math.max(0, derivedThu - returnedItemAmount);
+    const expectedProfitTotal = effectiveBasis - totalCost;
     const profitEvents: ProportionalProfitEvent[] = [];
     const thuEffectiveByCashId = new Map<string, number>();
     if (thuRows.length > 0) {

@@ -109,6 +109,8 @@ export default function InventoryScreen() {
   // Modal thêm/sửa
   const [editorOpen, setEditorOpen] = useState(false);
   const [editId, setEditId] = useState<string | undefined>(undefined);
+  // 20/12: rev lúc mở form — server 409 nếu món đã bị sửa/bán ở tab khác.
+  const [editRev, setEditRev] = useState<number | undefined>(undefined);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ProductKind>("phu_kien");
   const [sku, setSku] = useState("");
@@ -244,6 +246,7 @@ export default function InventoryScreen() {
     setEditorMode("new");
     setFormError("");
     setEditId(undefined);
+    setEditRev(undefined);
     setName("");
     setKind("phu_kien");
     // Mở form thêm món: ô SKU để TRỐNG cho tới khi gõ tên (tên trống thì
@@ -276,6 +279,7 @@ export default function InventoryScreen() {
     setEditorMode("edit");
     setFormError("");
     setEditId(p.id);
+    setEditRev(p.rev);
     setName(p.name);
     setKind(p.kind);
     // Sửa món đã có: giữ nguyên SKU cũ, KHÔNG bao giờ ghi đè.
@@ -298,6 +302,7 @@ export default function InventoryScreen() {
     setEditorMode("restock");
     setFormError("");
     setEditId(p.id);
+    setEditRev(p.rev);
     setName(p.name);
     setKind(p.kind);
     skuAutoRef.current = false;
@@ -361,6 +366,7 @@ export default function InventoryScreen() {
         price,
         qty: finalQty,
         note,
+        expectedRev: editRev,
       });
     } catch (e) {
       setFormError(toVietnameseErrorMessage(e, "Lưu sản phẩm thất bại, hãy thử lại."));

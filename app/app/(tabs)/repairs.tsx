@@ -341,6 +341,7 @@ export default function RepairsScreen() {
   // có state riêng — kể cả picker linh kiện kho/ngoài kho).
   const [formOpen, setFormOpen] = useState(false);
   const [editingTicketId, setEditingTicketId] = useState<string | null>(null);
+  const [editingTicketRev, setEditingTicketRev] = useState<number | undefined>(undefined);
   // 13/12 fix lưu phiếu: lỗi validation hiện NGAY TRONG modal form (banner đỏ
   // ở footer/§4) — vì ToastBanner nằm ở cây màn hình, bị Modal form che mất
   // nên bấm Lưu khi dữ liệu sai trông như nút chết. null = không lỗi.
@@ -520,6 +521,7 @@ export default function RepairsScreen() {
     setFormError(null);
     setActiveMachineIdx(0);
     setEditingTicketId(null);
+    setEditingTicketRev(undefined);
     setColor("");
     setCustomerName("");
     setCustomerPhone("");
@@ -564,6 +566,7 @@ export default function RepairsScreen() {
   function openEditModal(t: RepairTicket) {
     resetForm();
     setEditingTicketId(t.id);
+    setEditingTicketRev(t.rev);
     setColor(t.color || "");
     setCustomerName(t.customerName || "");
     setCustomerPhone(t.customerPhone || "");
@@ -629,6 +632,15 @@ export default function RepairsScreen() {
       notify("error", "Vui lòng chọn một linh kiện trong kho trước khi thêm.");
       return;
     }
+    // 20/12 (lỗi nặng 5): pin chưa giá bán không thêm được, không lấy
+    // giá gốc thay; giá pin lấy từ kho, không gõ tay.
+    if (isPinInventoryProduct(selectedWarehouseProduct) && toIntVnd(selectedWarehouseProduct.price) <= 0) {
+      notify(
+        "error",
+        `Pin "${selectedWarehouseProduct.name}" chưa có giá bán trong kho, không thêm vào phiếu được. Hãy nhập giá bán pin ở Kho trước.`,
+      );
+      return;
+    }
     if (isPinInventoryProduct(selectedWarehouseProduct)) {
       // Luật pin: tối đa 1 pin kho trên 1 PHIẾU — kiểm chéo mọi máy.
       const hasPinAlready = draftMachines.some((m) =>
@@ -660,8 +672,9 @@ export default function RepairsScreen() {
           productId: selectedWarehouseProduct.id,
           productKind: selectedWarehouseProduct.kind,
           name: selectedWarehouseProduct.name,
-          cost: machine.khoCost,
-          sale: machine.khoSale,
+          // Pin: giá gốc + giá khách lấy thẳng từ kho, bỏ qua ô gõ tay.
+          cost: isPinInventoryProduct(selectedWarehouseProduct) ? selectedWarehouseProduct.cost : machine.khoCost,
+          sale: isPinInventoryProduct(selectedWarehouseProduct) ? selectedWarehouseProduct.price : machine.khoSale,
         },
       ],
       selectedProdId: null,
@@ -709,6 +722,10 @@ export default function RepairsScreen() {
   }
 
   function updateDraftPartPrice(machineKey: string, localKey: string, field: "cost" | "sale", val: number) {
+    // Pin kho: giá lấy từ kho, không sửa tay sau khi đã thêm.
+    const machine = draftMachines.find((m) => m.localKey === machineKey);
+    const part = machine?.parts.find((x) => x.localKey === localKey);
+    if (part?.productKind === "pin") return;
     setDraftMachines((prev) =>
       prev.map((m) =>
         m.localKey === machineKey
@@ -791,6 +808,7 @@ export default function RepairsScreen() {
           customerPhone: customerPhone.trim(),
           note: note.trim(),
           machines,
+          expectedRev: editingTicketRev,
         });
       } else {
         await createTicket({

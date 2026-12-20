@@ -12,6 +12,8 @@ interface MoneyInputProps {
   // Form gọn (phiếu Android mẫu 2, 13/12): input cao 29 thay vì 44.
   // Mặc định false → web + mọi chỗ khác giữ nguyên.
   compact?: boolean;
+  // 20/12: ô giá pin khóa gõ tay (giá lấy từ kho).
+  editable?: boolean;
 }
 
 export function MoneyInput({
@@ -21,6 +23,7 @@ export function MoneyInput({
   placeholder = "0",
   helperText,
   compact = false,
+  editable = true,
 }: MoneyInputProps) {
   const colors = useColors();
   const display = value > 0 ? formatMoneyInput(value) : "";
@@ -37,6 +40,7 @@ export function MoneyInput({
         ]}
       >
         <TextInput
+          editable={editable}
           value={display}
           onChangeText={(txt) => onChangeValue(Math.max(0, parseMoneyInput(txt) ?? 0))}
           keyboardType="numeric"

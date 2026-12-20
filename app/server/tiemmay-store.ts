@@ -1362,8 +1362,12 @@ export async function checkoutOrder(input: {
       t.partUsedIds = partUsedIds.length ? partUsedIds : null;
     }
     t.linkedOrderId = orderId;
+    const transitioningToReturned = t.status !== "da_tra";
     t.status = "da_tra";
-    t.returnDate = t.returnDate || ymd;
+    // 20/12 (lỗi nặng 4): ngày trả máy là ngày thao tác thật (hôm nay),
+    // không đóng theo ngày đơn/ngày tiếp nhận client gửi kèm — BH tính
+    // từ ngày trả thật, không rút ngắn. Phiếu đã trả trước giữ nguyên.
+    t.returnDate = t.returnDate || todayYmd();
     // 13/12 (N1/N2): checkout cũng là 1 lần trả máy — ghi key lên phiếu để
     // updateTicketStatus retry cùng key nhận ra (phủ cả checkout 0đ không
     // sinh event). Key trên đơn (checkoutIdemKey) + event đã có sẵn.
@@ -1379,7 +1383,7 @@ export async function checkoutOrder(input: {
     // Rà unslop 18/12: BH tính từ NGÀY TRẢ MÁY (luật anh chốt), không
     // phải ngày checkout — phiếu đã trả trước, khách quay lại trả tiền
     // sau thì BH không được kéo dài theo ngày thu tiền.
-    const warrantyBaseYmd = t.returnDate || ymd;
+    const warrantyBaseYmd = t.returnDate || todayYmd();
     if (t.warrantyMonths > 0) {
       t.warrantyUntil = addMonthsYmd(warrantyBaseYmd, t.warrantyMonths);
     } else if (t.warrantyTest7) {
@@ -1404,7 +1408,7 @@ export async function checkoutOrder(input: {
     } else {
       t.paymentModel = null;
       t.dueDate = null;
-      t.paidAt = ymd;
+      t.paidAt = transitioningToReturned ? todayYmd() : ymd;
     }
     t.rev += 1;
   }
@@ -1431,6 +1435,12 @@ export async function addOrderPayment(input: {
   const state = structuredClone(await loadStoreState());
   const order = state.orders.find((o) => o.id === input.orderId);
   if (!order) throw new Error("Không tìm thấy đơn hàng.");
+  // 20/12 (lỗi nặng 2): retry cùng idempotencyKey trả kết quả cũ TRƯỚC
+  // kiểm trạng thái/nợ — thu đủ lần đầu rồi mất response bấm lại không
+  // bị báo lỗi oan "chỉ đơn còn nợ", cũng không thu trùng.
+  if (input.idempotencyKey?.trim() && hasRecentIdemKeyEvent(order.paymentEvents ?? [], input.idempotencyKey.trim())) {
+    return { state, order };
+  }
   if (order.status === "cancelled" || order.status === "refunded") {
     throw new Error("Chỉ đơn còn nợ mới cần thu thêm.");
   }
@@ -1647,6 +1657,11 @@ export async function refundOrder(input: {
   const state = structuredClone(await loadStoreState());
   const order = state.orders.find((o) => o.id === input.orderId);
   if (!order) throw new Error("Không tìm thấy đơn hàng.");
+  // 20/12 (lỗi nặng 2): retry cùng key trả kết quả cũ trước kiểm trạng
+  // thái — hoàn đủ lần đầu (status refunded) bấm lại không lỗi oan.
+  if (input.idempotencyKey?.trim() && hasRecentIdemKeyEvent(order.refundEvents ?? [], input.idempotencyKey.trim())) {
+    return { state, order };
+  }
   if (order.status !== "cancelled") {
     throw new Error("Cần hủy đơn trước khi ghi nhận hoàn tiền.");
   }
@@ -1727,11 +1742,7 @@ export async function returnOrderItems(input: {
   const state = structuredClone(await loadStoreState());
   const order = state.orders.find((o) => o.id === input.orderId);
   if (!order) throw new Error("Không tìm thấy đơn hàng.");
-  if (order.status === "cancelled" || order.status === "refunded") {
-    throw new Error("Đơn đã hủy hoặc đã hoàn tiền, không thể trả hàng.");
-  }
-
-  // Rà unslop 18/12: retry cùng idempotencyKey trong 10 phút trả
+  // Rà unslop 18/12 + 20/12: retry cùng idempotencyKey trong 10 phút trả
   // nguyên trạng — trước đây chỉ RefundEvent được dedupe, kho + giá
   // trị trả vẫn nhân đôi (hoàn 0đ còn không có event để dedupe).
   const returnKey = input.idempotencyKey?.trim() || "";
@@ -1749,6 +1760,9 @@ export async function returnOrderItems(input: {
     }
   }
 
+  if (order.status === "cancelled" || order.status === "refunded") {
+    throw new Error("Đơn đã hủy hoặc đã hoàn tiền, không thể trả hàng.");
+  }
   const returnedAmount = toIntVnd(input.returnedAmount);
   if (returnedAmount <= 0) throw new Error("Giá trị hàng trả lại phải lớn hơn 0.");
   const st = computeOrderPaymentState(order, state.cash);
@@ -2271,6 +2285,39 @@ function assertExternalPartSale(
 }
 
 /**
+ * Luật pin (20/12, lỗi nặng 5): pin kho chưa có giá bán thì KHÔNG thêm
+ * vào phiếu được, không lấy giá gốc thay; giá pin (gốc + khách) lấy từ
+ * kho, không gõ tay khác giá kho. Part pin cũ giữ nguyên snapshot
+ * (cùng id + cùng cost/sale đã lưu) không chặn lại khi sửa trường khác.
+ */
+function assertPinWarehouseParts(
+  parts: Array<{ id?: string; name: string; productId: string | null; cost: number; sale: number }>,
+  products: Array<{ id: string; kind: string; name: string; cost: number; price: number }>,
+  keepPartIds: ReadonlySet<string> = new Set(),
+  oldPartsById: ReadonlyMap<string, { cost: number; sale: number }> = new Map(),
+): void {
+  for (const part of parts) {
+    if (!part.productId) continue;
+    const prod = products.find((x) => x.id === part.productId);
+    if (!prod || prod.kind !== "pin") continue;
+    if (part.id && keepPartIds.has(part.id)) {
+      const old = oldPartsById.get(part.id);
+      if (old && toIntVnd(old.cost) === toIntVnd(part.cost) && toIntVnd(old.sale) === toIntVnd(part.sale)) continue;
+    }
+    if (toIntVnd(prod.price) <= 0) {
+      throw new Error(
+        `Pin "${prod.name}" chưa có giá bán trong kho, không thêm vào phiếu được. Hãy nhập giá bán pin ở Kho trước.`,
+      );
+    }
+    if (toIntVnd(part.sale) !== toIntVnd(prod.price) || toIntVnd(part.cost) !== toIntVnd(prod.cost)) {
+      throw new Error(
+        `Giá pin "${prod.name}" phải lấy từ kho (gốc ${toIntVnd(prod.cost).toLocaleString("vi-VN")}đ, bán ${toIntVnd(prod.price).toLocaleString("vi-VN")}đ), không gõ tay giá khác.`,
+      );
+    }
+  }
+}
+
+/**
  * Chuẩn hóa mảng machines thô từ client/router (12/12, phiếu nhiều máy).
  * undefined/null → null (đường legacy). Mảng rỗng → lỗi (phiếu cần ≥1 máy).
  * Máy nào thiếu model → lỗi tiếng Việt đúng số máy đó. Linh kiện thiếu id
@@ -2368,6 +2415,7 @@ export async function createRepairTicket(input: {
 
     // Việc 4 (08/12): part ngoài kho mới phải có giá thay (giá khách).
     assertExternalPartSale(parts);
+    assertPinWarehouseParts(parts, state.products);
 
     // Kiểm tra tồn kho dự kiến cho linh kiện trong kho
     const needed = new Map<string, number>();
@@ -2603,11 +2651,19 @@ export async function updateRepairTicket(input: {
   /** Đường phiếu nhiều máy (12/12): mảng máy thô; có machines thì gộp linh kiện mọi máy thành parts phẳng, chạy chung luật kiểm bên dưới. */
   machines?: unknown;
   actorRole?: string;
+  /** 20/12 (lỗi nặng 3): rev lúc mở form — lệch là 409, không ghi đè. */
+  expectedRev?: number;
 }): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
   return withStoreLock(async () => {
     const state = structuredClone(await loadStoreState());
     const ticket = state.tickets.find((t) => t.id === input.ticketId);
     if (!ticket) throw new Error("Không tìm thấy phiếu sửa chữa.");
+    if (input.expectedRev !== undefined && input.expectedRev !== null && Number(input.expectedRev) !== ticket.rev) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "Phiếu đã bị sửa ở nơi khác. Hãy tải lại dữ liệu rồi sửa lại, không lưu form cũ.",
+      });
+    }
     if (ticket.status === "cancelled") {
       throw new TRPCError({ code: "CONFLICT", message: `Phiếu đã hủy lúc ${ticket.cancelledAt ? new Date(ticket.cancelledAt).toLocaleString("vi-VN") : "trước đó"} vì ${ticket.cancelReason || "không rõ lý do"}, không thể sửa.` });
     }
@@ -2728,6 +2784,17 @@ export async function updateRepairTicket(input: {
       // snapshot thì giữ nguyên.
       assertExternalPartSale(
         parts,
+        new Set(ticket.parts.map((p) => p.id).filter(Boolean) as string[]),
+        new Map(
+          ticket.parts
+            .filter((p) => p.id)
+            .map((p) => [p.id as string, { cost: p.cost, sale: p.sale }]),
+        ),
+      );
+
+      assertPinWarehouseParts(
+        parts,
+        state.products,
         new Set(ticket.parts.map((p) => p.id).filter(Boolean) as string[]),
         new Map(
           ticket.parts
@@ -3218,6 +3285,8 @@ export async function upsertProduct(
     price: number;
     qty: number;
     note?: string;
+    /** 20/12 (lỗi nặng 3): rev lúc mở form — lệch là 409, không ghi đè form cũ. */
+    expectedRev?: number;
   },
   // Quyền cũ (server.js:3259-3314): tạo/xóa món + sửa đủ trường chỉ app
   // Kho; scope ban PATCH chỉ được sửa GIÁ KHÁCH (M-8, để sửa giá món
@@ -3242,6 +3311,21 @@ export async function upsertProduct(
   if (input.id) {
     const existing = state.products.find((p) => p.id === input.id);
     if (!existing) throw new Error("Không tìm thấy sản phẩm cần sửa.");
+    // 20/12 (lỗi nặng 3): 2 tab sửa cùng lúc — form cũ (rev lệch) bị
+    // chặn 409 tiếng Việt, không ghi đè qty/status/cost/price mới;
+    // máy đã bán không hồi trong_kho qua form cũ để bán lại được.
+    if (input.expectedRev !== undefined && input.expectedRev !== null && Number(input.expectedRev) !== existing.rev) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: `Món "${existing.name}" đã bị sửa ở nơi khác. Hãy tải lại dữ liệu rồi sửa lại, không lưu form cũ.`,
+      });
+    }
+    if (existing.status === "da_ban" && qty > 0) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: `Máy "${existing.name}" đã bán, không đưa lại vào kho bằng sửa món. Hãy hủy/hoàn/trả hàng ở đơn để hồi tồn.`,
+      });
+    }
     if (actorRole && actorRole !== "ADMIN") {
       // Chỉ sửa giá khách, không đụng tên/kind/cost/tồn/mã — đúng luật cũ.
       existing.price = Math.max(0, toIntVnd(input.price));

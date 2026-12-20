@@ -156,11 +156,11 @@ function AddedPartRow(props: {
         <View style={nativeStyles.row2}>
           {showCost ? (
           <View style={{ flex: 1 }}>
-            <MoneyInput compact label="Giá gốc" value={part.cost} onChangeValue={(v) => onPriceChange("cost", v)} />
+            <MoneyInput compact label="Giá gốc" value={part.cost} editable={part.productKind !== "pin"} onChangeValue={(v) => onPriceChange("cost", v)} />
           </View>
           ) : null}
           <View style={{ flex: 1 }}>
-            <MoneyInput compact label="Giá thay" value={part.sale} onChangeValue={(v) => onPriceChange("sale", v)} />
+            <MoneyInput compact label="Giá thay" value={part.sale} editable={part.productKind !== "pin"} onChangeValue={(v) => onPriceChange("sale", v)} />
           </View>
         </View>
       ) : null}
@@ -454,11 +454,11 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               <View style={nativeStyles.row2}>
                 {showCost ? (
                 <View style={{ flex: 1 }}>
-                  <MoneyInput compact label="Giá gốc (vốn kho)" value={m.khoCost} onChangeValue={(v) => updateMachine(m.localKey, { khoCost: v })} />
+                  <MoneyInput compact label="Giá gốc (vốn kho)" value={m.khoCost} editable={mSelectedWarehouseProduct?.kind !== "pin"} onChangeValue={(v) => updateMachine(m.localKey, { khoCost: v })} />
                 </View>
                 ) : null}
                 <View style={{ flex: 1 }}>
-                  <MoneyInput compact label="Giá thay (tính khách)" value={m.khoSale} onChangeValue={(v) => updateMachine(m.localKey, { khoSale: v })} />
+                  <MoneyInput compact label="Giá thay (tính khách)" value={m.khoSale} editable={mSelectedWarehouseProduct?.kind !== "pin"} onChangeValue={(v) => updateMachine(m.localKey, { khoSale: v })} />
                 </View>
               </View>
               <View style={nativeStyles.headerRow}>

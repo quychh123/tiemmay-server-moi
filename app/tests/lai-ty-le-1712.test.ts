@@ -270,7 +270,9 @@ describe("lai-ty-le-1712 — phân bổ lãi theo tỷ lệ tiền đã thu th�
   it("trả hàng + hoàn tiền mặt hỗn hợp: tổng cuối khớp, thu đủ nợ thì đúng lãi sau trả", () => {
     // Đơn 6tr (A 5tr/vốn 4,5tr + B 1tr/vốn 750k) thu đủ, trả B hoàn 1tr
     // (gắn hàng trả) + hoàn tiền mặt 500k → đã thu ròng 4,5tr, nợ 500k
-    // (tổng sau trả 5tr), lãi lũy kế 375k; thu nốt 500k → lãi 500k.
+    // (tổng sau trả 5tr). 20/12 (lỗi nặng 1): lãi tỷ lệ trên tổng SAU
+    // trả = 500k × 4,5/5 = 450k (trước đây basis gốc cho 375k, sai khi
+    // trả món lúc còn nợ); thu nốt 500k → lãi 500k.
     const order = mkOrder({
       id: "oMix", total: 6_000_000, status: "partial",
       items: [
@@ -292,12 +294,12 @@ describe("lai-ty-le-1712 — phân bổ lãi theo tỷ lệ tiền đã thu th�
       mkCash({ id: "cr2", kind: "chi", amount: 500_000, orderId: "oMix", date: "2026-12-19", createdAt: ts(2026, 12, 19), idemKey: "re:rf2" } as Partial<CashEntry>),
     ];
     const tl = paymentProfitTimeline("oMix", buildJournalEntries([order], [], cash));
-    expect(tl.cumulativeProfit).toBe(375_000);
+    expect(tl.cumulativeProfit).toBe(450_000);
     expect(computeOrderPaymentState(order, cash).debtAmount).toBe(500_000);
     expect(expectedProfitWhenPaidInFull(tl, 500_000)).toBe(500_000);
     const cashFull = [...cash, mkCash({ id: "c2", amount: 500_000, orderId: "oMix", date: "2026-12-20", createdAt: ts(2026, 12, 20) })];
     const tlFull = paymentProfitTimeline("oMix", buildJournalEntries([{ ...order, status: "paid" }], [], cashFull));
-    expect(tlFull.latestProfitThisPayment).toBe(125_000);
+    expect(tlFull.latestProfitThisPayment).toBe(50_000);
     expect(tlFull.cumulativeProfit).toBe(500_000);
   });
 

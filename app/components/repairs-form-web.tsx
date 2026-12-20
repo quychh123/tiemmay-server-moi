@@ -357,11 +357,11 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                         <View style={webStyles.row2}>
                           {showCost ? (
                           <View style={{ flex: 1 }}>
-                            <MoneyInput label="Giá gốc (vốn kho)" value={m.khoCost} onChangeValue={(v) => updateMachine(m.localKey, { khoCost: v })} />
+                            <MoneyInput label="Giá gốc (vốn kho)" value={m.khoCost} editable={mSelectedWarehouseProduct?.kind !== "pin"} onChangeValue={(v) => updateMachine(m.localKey, { khoCost: v })} />
                           </View>
                           ) : null}
                           <View style={{ flex: 1 }}>
-                            <MoneyInput label="Giá thay (tính khách)" value={m.khoSale} onChangeValue={(v) => updateMachine(m.localKey, { khoSale: v })} />
+                            <MoneyInput label="Giá thay (tính khách)" value={m.khoSale} editable={mSelectedWarehouseProduct?.kind !== "pin"} onChangeValue={(v) => updateMachine(m.localKey, { khoSale: v })} />
                           </View>
                         </View>
                         <View style={webStyles.headerRow}>
@@ -474,6 +474,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                               <MoneyInput
                                 label="Giá gốc"
                                 value={part.cost}
+                                editable={part.productKind !== "pin"}
                                 onChangeValue={(v) => updateDraftPartPrice(m.localKey, part.localKey, "cost", v)}
                               />
                             </View>
@@ -482,6 +483,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                               <MoneyInput
                                 label="Giá thay"
                                 value={part.sale}
+                                editable={part.productKind !== "pin"}
                                 onChangeValue={(v) => updateDraftPartPrice(m.localKey, part.localKey, "sale", v)}
                               />
                             </View>

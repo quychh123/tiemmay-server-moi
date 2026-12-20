@@ -454,6 +454,7 @@ export const appRouter = router({
           date: z.string().optional(),
           // 12/12 phiếu nhiều máy.
           machines: z.array(ticketMachineSchema).optional(),
+          expectedRev: z.number().int().optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
@@ -553,6 +554,7 @@ export const appRouter = router({
           price: z.number().min(0),
           qty: z.number().int().min(0),
           note: z.string().optional(),
+          expectedRev: z.number().int().optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {

@@ -25,7 +25,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { copyText } from "@/lib/clipboard";
 import { useShowCost } from "@/lib/counter-mode";
-import { useStore } from "@/lib/store-provider";
+import { newIdemKey, useStore } from "@/lib/store-provider";
 import {
   buildJournalEntries,
   buildOrderDisplayPaymentStates,
@@ -311,6 +311,10 @@ export default function OrdersScreen() {
   const [payMethod, setPayMethod] = useState<PaymentMethod>("tien_mat");
   // v6: ghi chú điều chỉnh riêng — bắt buộc khi ADMIN thu vượt nợ.
   const [payAdjustmentNote, setPayAdjustmentNote] = useState("");
+  // 20/12 (lỗi nặng 2): key chống thu/hoàn/trả trùng sinh lúc MỞ modal,
+  // giữ cho mọi lần bấm trong cùng modal — mất response bấm lại dùng
+  // lại key cũ, server dedupe trả kết quả cũ thay vì thu/hoàn trùng.
+  const [payIdemKey, setPayIdemKey] = useState("");
   // Bank Open API — mã VietQR động cho khoản thu nợ + kiểm tra tiền về.
   // Chỉ tạo mã QR và kiểm tra; ghi sổ vẫn do Xác nhận thu làm.
   const [payQrOpen, setPayQrOpen] = useState(false);
@@ -324,6 +328,7 @@ export default function OrdersScreen() {
   const [refundTarget, setRefundTarget] = useState<Order | null>(null);
   const [refundAmt, setRefundAmt] = useState(0);
   const [refundMethod, setRefundMethod] = useState<PaymentMethod>("tien_mat");
+  const [refundIdemKey, setRefundIdemKey] = useState("");
 
   // Modal Khôi phục đơn đã hoàn tiền (Unrefund)
   const [unrefundTarget, setUnrefundTarget] = useState<Order | null>(null);
@@ -336,6 +341,7 @@ export default function OrdersScreen() {
   // V3 (09/12): món + số lượng trả lại (productId → qty) — đơn có món quản
   // tồn bắt buộc chọn món, không trả chung chung.
   const [returnItems, setReturnItems] = useState<Record<string, number>>({});
+  const [returnIdemKey, setReturnIdemKey] = useState("");
 
   // Modal Xóa hẳn đơn ghi nhầm (LK3) — cả 2 scope (DELETE cũ server.js:3345,
   // router internalProcedure), KHÔNG chỉ ADMIN — comment cũ ghi sai quyền.
@@ -1359,6 +1365,7 @@ export default function OrdersScreen() {
                       <Pressable
                         onPress={() => {
                           setPayOrder(order);
+                          setPayIdemKey(newIdemKey());
                           setPayAmt(row.balanceDue);
                           setPayMethod("tien_mat");
                           setPayAdjustmentNote("");
@@ -1378,6 +1385,7 @@ export default function OrdersScreen() {
                       <Pressable
                         onPress={() => {
                           setPayTicketRow(row.ticketRow ?? null);
+                          setPayIdemKey(newIdemKey());
                           setPayAmt(row.balanceDue);
                           setPayMethod("tien_mat");
                           setPayAdjustmentNote("");
@@ -1401,6 +1409,7 @@ export default function OrdersScreen() {
                       <Pressable
                         onPress={() => {
                           setReturnTarget(order);
+                          setReturnIdemKey(newIdemKey());
                           setReturnAmount(0);
                           setReturnRefund(0);
                           setReturnReason("");
@@ -1479,6 +1488,7 @@ export default function OrdersScreen() {
                       <Pressable
                         onPress={() => {
                           setRefundTarget(order);
+                          setRefundIdemKey(newIdemKey());
                           setRefundAmt(maxRefund);
                           setRefundMethod("tien_mat");
                         }}
@@ -1688,7 +1698,7 @@ export default function OrdersScreen() {
                   // (addTicketPayment) — server chặn vượt dư nợ, không tạo
                   // đơn mới, không tạo dòng tiền trùng.
                   if (payTicketRow) {
-                    await addTicketPayment({ ticketId: payTicketRow.ticketId, amount: payAmt, method: payMethod });
+                    await addTicketPayment({ ticketId: payTicketRow.ticketId, amount: payAmt, method: payMethod, idempotencyKey: payIdemKey });
                     setPayTicketRow(null);
                     bankQr.reset();
                     return;
@@ -1699,6 +1709,7 @@ export default function OrdersScreen() {
                     amount: payAmt,
                     method: payMethod,
                     adjustmentNote: payAdjustmentNote.trim() || undefined,
+                    idempotencyKey: payIdemKey,
                   });
                   setPayOrder(null);
                   setPayAdjustmentNote("");
@@ -1790,7 +1801,7 @@ export default function OrdersScreen() {
                 disabled={syncing}
                 onPress={async () => {
                   if (!refundTarget) return;
-                  await refundOrder({ orderId: refundTarget.id, amount: refundAmt, method: refundMethod });
+                  await refundOrder({ orderId: refundTarget.id, amount: refundAmt, method: refundMethod, idempotencyKey: refundIdemKey });
                   setRefundTarget(null);
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
@@ -1896,6 +1907,7 @@ export default function OrdersScreen() {
                     refundAmount: returnRefund > 0 ? returnRefund : undefined,
                     method: "tien_mat",
                     reason: returnReason.trim() || undefined,
+                    idempotencyKey: returnIdemKey,
                     items: Object.entries(returnItems)
                       .filter(([, q]) => q > 0)
                       .map(([productId, qty]) => ({ productId, qty })),
