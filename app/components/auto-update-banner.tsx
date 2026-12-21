@@ -95,7 +95,7 @@ export function AutoUpdateBanner() {
         { flexDirection: isPhone ? "column" : "row", alignItems: isPhone ? "stretch" : "center", gap: 8, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: 1 },
         {
           paddingTop: Math.max(insets.top, 8) + 4,
-          backgroundColor: isPhone ? "rgba(21,24,28,0.97)" : colors.surface,
+          backgroundColor: isPhone ? "rgba(21,24,28,0.90)" : colors.surface,
           borderBottomColor: isPhone ? "rgba(157,197,227,0.35)" : colors.border,
         },
       ]}

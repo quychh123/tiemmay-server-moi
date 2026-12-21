@@ -377,7 +377,7 @@ export function ToastBanner() {
         },
       ]}
     >
-      <Pressable onPress={clearToast} style={[styles.toast, { backgroundColor: phoneDark ? "rgba(21,24,28,0.97)" : bg, ...(phoneDark ? { borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" } : null) }]}>
+      <Pressable onPress={clearToast} style={[styles.toast, { backgroundColor: phoneDark ? "rgba(21,24,28,0.90)" : bg, ...(phoneDark ? { borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" } : null) }]}>
         <Text style={[styles.toastText, phoneDark && { color: "#F4F7FA" }]}>{toast.text}</Text>
       </Pressable>
     </Animated.View>

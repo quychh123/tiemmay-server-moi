@@ -3,7 +3,7 @@ import { Appearance, Platform, useWindowDimensions, View } from "react-native";
 import { colorScheme as nativewindColorScheme, vars } from "nativewind";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 import { Colors, SchemeColors, type ColorScheme, type ThemeColorPalette } from "@/constants/theme";
 import { LUMELLE_ACCENTS, parseStoredAccent, serializeAccent, ThemeContext, type GlassDensity, type LumelleAccent, type WinTheme } from "@/lib/theme-context";
 
@@ -93,7 +93,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         background: "transparent",
         surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)",
         surface2: solid ? "rgba(27,29,32,0.92)" : "rgba(255,255,255,0.10)",
-        modalSurface: "rgba(21,24,28,0.97)",
+        modalSurface: "rgba(21,24,28,0.90)",
         foreground: "#F4F7FA",
         muted: "#A9B4BE",
         border: "rgba(255,255,255,0.12)",
@@ -224,6 +224,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const pageBg = isPhone ? (scheme === "dark" ? "#0B0C0E" : palette.background) : winTheme === "light" ? "#FFF4EC" : "#160D16";
       root.style.backgroundColor = pageBg;
       document.body.style.backgroundColor = pageBg;
+      // Nen suong Obsidian chi phone web hep (overscroll/chuyen tab);
+      // Windows rong xoa anh nen, giu Lumelle phang nhu cu.
+      const pageImg = isPhone && scheme === "dark"
+        ? "radial-gradient(120% 60% at 50% -10%, #445664 0%, #1B1D20 42%, #0B0C0E 78%)"
+        : "";
+      root.style.backgroundImage = pageImg;
+      document.body.style.backgroundImage = pageImg;
     }
   }, [isPhone, winTheme]);
 
@@ -290,18 +297,32 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           // cong trên Android/Windows, demo là gradient mềm). Nền phẳng
           // tối demo: phone #0B1020, Windows #05070C, không đốm trang trí.
           isPhone ? (
-            // Obsidian Mist 21/12: canvas #0B0C0E, sương #445664 ->
-            // #1B1D20 ở đỉnh màn (đúng demo), không aurora màu.
+            // Obsidian Mist 21/12 (sua nen sau BAN 1119 anh bao "ra
+            // den"): 2 lop tinh react-native-svg (da co trong APK
+            // VC19, khong native module moi, khong blur/animation).
+            // Lop 1 linear doc demo phieu #22303C -> #14181C 45% ->
+            // #0B0C0E 75% toan chieu ngang de goc/hai ben khong den
+            // phang. Lop 2 ellipse suong demo tong 120% x 60% tai
+            // 50% -10% #445664 -> #1B1D20 42% -> trong 78%, dang %
+            // nhu squircle-icon de native/web doc giong nhau (ban
+            // 1119 dung r tron 0.85: ellipse hep/dai, hai ben den).
             <View pointerEvents="none" style={liquidBackdrop}>
               <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <Defs>
-                  <RadialGradient id="obsidian-mist" cx="0.5" cy="-0.1" r="0.85">
-                    <Stop offset="0" stopColor="#445664" />
-                    <Stop offset="0.42" stopColor="#1B1D20" />
-                    <Stop offset="0.78" stopColor="#0B0C0E" />
+                  <LinearGradient id="obsidian-base" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor="#22303C" />
+                    <Stop offset="0.45" stopColor="#14181C" />
+                    <Stop offset="0.75" stopColor="#0B0C0E" />
                     <Stop offset="1" stopColor="#0B0C0E" />
+                  </LinearGradient>
+                  <RadialGradient id="obsidian-mist" cx="50%" cy="-10%" rx="120%" ry="60%">
+                    <Stop offset="0" stopColor="#445664" stopOpacity={0.95} />
+                    <Stop offset="0.42" stopColor="#2E3E4C" stopOpacity={0.55} />
+                    <Stop offset="0.78" stopColor="#0B0C0E" stopOpacity={0} />
+                    <Stop offset="1" stopColor="#0B0C0E" stopOpacity={0} />
                   </RadialGradient>
                 </Defs>
+                <Rect x={0} y={0} width={100} height={100} fill="url(#obsidian-base)" />
                 <Rect x={0} y={0} width={100} height={100} fill="url(#obsidian-mist)" />
               </Svg>
             </View>

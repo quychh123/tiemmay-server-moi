@@ -155,7 +155,7 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
     // #F1F5F9/thanh giỏ #0F172A có chủ đích; các màn còn lại giữ theme.
     const sales = read("app/(tabs)/sales.tsx");
     expect(sales).toContain('backgroundColor: "rgba(255,255,255,0.06)"');
-    expect(sales).toContain('backgroundColor: "rgba(21,24,28,0.97)"');
+    expect(sales).toContain('backgroundColor: "rgba(21,24,28,0.90)"');
     expect(sales).not.toContain('backgroundColor: "#1C2026"');
     expect(sales).not.toContain('backgroundColor: "#101517"');
     for (const rel of [

@@ -41,7 +41,7 @@ export function ConfirmModal({
     // thai/dieu huong loe trang khi mo sheet tren MIUI. Web bo qua.
     <Modal statusBarTranslucent navigationBarTranslucent visible={visible} transparent animationType="none" onRequestClose={onCancel}>
       <View style={[styles.backdrop, isPhone && { justifyContent: "flex-end", padding: 10, backgroundColor: "rgba(4,7,14,0.66)" }]}>
-        <GlassMaterialize style={[styles.card, { backgroundColor: isPhone ? "rgba(21,24,28,0.97)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
+        <GlassMaterialize style={[styles.card, { backgroundColor: isPhone ? "rgba(21,24,28,0.90)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
           {isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", alignSelf: "center" }} /> : null}
           <Text style={[styles.title, { color: colors.foreground, ...(isPhone ? { fontSize: 22, letterSpacing: -0.5 } : null) }]}>{title}</Text>
           <Text style={[styles.message, { color: isPhone ? "#A9B4BE" : colors.muted }]}>{message}</Text>

@@ -3138,7 +3138,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "rgba(21,24,28,0.97)",
+    backgroundColor: "rgba(21,24,28,0.90)",
     borderRadius: 14,
     padding: 8,
   },
@@ -3197,7 +3197,7 @@ const styles = StyleSheet.create({
   },
   mobileSheet: {
     maxHeight: "88%",
-    backgroundColor: "rgba(21,24,28,0.97)",
+    backgroundColor: "rgba(21,24,28,0.90)",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     overflow: "hidden",
@@ -3548,7 +3548,7 @@ const styles = StyleSheet.create({
   mobileCartCountPill50: { backgroundColor: "rgba(255,255,255,0.08)" },
   mobileCartCountText50: { color: "#F4F7FA" },
   mobileSheet50: {
-    backgroundColor: "rgba(21,24,28,0.97)",
+    backgroundColor: "rgba(21,24,28,0.90)",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
@@ -3594,7 +3594,7 @@ const styles = StyleSheet.create({
   mobileSheetDeleteText50: { color: "#E8948A" },
   mobilePaymentTitle50: { color: "#F4F7FA", fontSize: 17 },
   mobileSheetFooter50: {
-    backgroundColor: "rgba(21,24,28,0.97)",
+    backgroundColor: "rgba(21,24,28,0.90)",
     borderTopColor: "rgba(255,255,255,0.12)",
     paddingHorizontal: 16,
     paddingBottom: 18,

@@ -32,7 +32,7 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
     expect(TAB).toContain('detachInactiveScreens={Platform.OS === "web"}');
     // Aurora demo con nguyen o ThemeProvider.
     expect(THEME).toContain('stopColor="#445664"');
-    expect(THEME).toContain('stopColor="#1B1D20"');
+    expect(THEME).toContain('stopColor="#22303C"');
     expect(THEME).toContain('"#0B0C0E"');
   });
 
@@ -76,9 +76,9 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
   });
 
   it("sheet/modal/input rgba demo, toast trong suot elevation 0", () => {
-    expect(THEME).toContain('modalSurface: "rgba(21,24,28,0.97)"');
+    expect(THEME).toContain('modalSurface: "rgba(21,24,28,0.90)"');
     expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
-    expect(CONFIRM).toContain('backgroundColor: isPhone ? "rgba(21,24,28,0.97)"');
+    expect(CONFIRM).toContain('backgroundColor: isPhone ? "rgba(21,24,28,0.90)"');
     expect(CONFIRM).toContain('backgroundColor: "rgba(255,255,255,0.07)"');
     // Input phone web kinh .62 demo (khong .55 dac hon/lech demo).
     const phoneCss = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));

@@ -56,6 +56,12 @@ html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textare
 /* Input phone ao toi Gemini (man hep): nen soft trang .05, chu
    #f4f7fb, caret sky. Windows rong giu input Lumelle o duoi. */
 @media (max-width: 699px) {
+  /* Nen suong Obsidian phone (demo stringers): body sau app/overscroll
+     cung gradient, khong den phang; Windows rong khong dung khoi nay. */
+  html[data-theme="dark"] body {
+    background-image: radial-gradient(120% 60% at 50% -10%, #445664 0%, #1B1D20 42%, #0B0C0E 78%);
+    background-color: #0B0C0E;
+  }
   html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
     background-color: rgba(255,255,255,0.06) !important;
     color: #F4F7FA !important;

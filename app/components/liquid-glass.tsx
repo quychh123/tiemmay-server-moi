@@ -576,7 +576,7 @@ export function ScrollEdgeFade({ edge }: { edge: "top" | "bottom" }) {
       {ordered.map((alpha, i) => (
         <View
           key={i}
-          style={{ height: 5, backgroundColor: phoneDark ? `rgba(11,12,14,${alpha})` : `rgba(47,55,66,${alpha})` }}
+          style={{ height: 5, backgroundColor: phoneDark ? (edge === "top" ? `rgba(27,29,32,${alpha})` : `rgba(11,12,14,${alpha})`) : `rgba(47,55,66,${alpha})` }}
         />
       ))}
     </View>

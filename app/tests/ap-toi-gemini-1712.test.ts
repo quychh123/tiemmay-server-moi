@@ -27,7 +27,7 @@ describe("ap ao toi Gemini Android 17/12", () => {
   it("theme phone: palette toi demo, nen #0B0C0E aurora sky/slate, khong ao trang", () => {
     expect(THEME).toContain('primary: "#9DC5E3"');
     expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
-    expect(THEME).toContain('modalSurface: "rgba(21,24,28,0.97)"');
+    expect(THEME).toContain('modalSurface: "rgba(21,24,28,0.90)"');
     expect(THEME).toContain('foreground: "#F4F7FA"');
     expect(THEME).toContain('muted: "#A9B4BE"');
     expect(THEME).toContain('border: "rgba(255,255,255,0.12)"');
@@ -136,7 +136,7 @@ describe("ap ao toi Gemini Android 17/12", () => {
   // nut Xem gio/tay keo theo spec muted.
   it("N1 footer sheet gio toi .97, tong sang + nut checkout trang chu toi doc ro", () => {
     const footer = SALES.slice(SALES.indexOf("mobileSheetFooter50: {"), SALES.indexOf("mobileCheckoutBtnText50: {"));
-    expect(footer).toContain('backgroundColor: "rgba(21,24,28,0.97)"');
+    expect(footer).toContain('backgroundColor: "rgba(21,24,28,0.90)"');
     expect(footer).not.toContain("rgba(255,255,255,0.92)");
     expect(footer).toContain('mobileSheetFooterAmount50: { color: "#F4F7FA" }');
     expect(footer).toContain('mobileCheckoutBtn50: { minHeight: 48, borderRadius: 14, backgroundColor: "#F4F7FA" }'); // demo btn-main 48/14 (Kho/Ban nhanh 17/12)

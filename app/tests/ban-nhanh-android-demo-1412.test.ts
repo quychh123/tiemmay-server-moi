@@ -189,7 +189,7 @@ describe("Bán nhanh Android demo 6.67 — áo mới, luật cũ", () => {
       "height: 40",
       "minHeight: 58",
       "width: 40,\n    height: 40",
-      'backgroundColor: "rgba(21,24,28,0.97)"',
+      'backgroundColor: "rgba(21,24,28,0.90)"',
       "borderTopLeftRadius: 20",
     ]) {
       expect(sales).toContain(marker);
