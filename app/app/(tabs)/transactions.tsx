@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { GlassPressable as Pressable, GlassSegmented, StaggerRise } from "@/components/liquid-glass";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { CountUp } from "@/components/dashboard-android";
 import { Animated, Dimensions, Easing, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -27,7 +28,7 @@ import {
 // màn hẹp; Windows màn rộng giữ Sáng Coban qua useColors() như cũ.
 const DEMO = {
   gold: "#F4F7FA",
-  gold2: "#9DC5E3",
+  gold2: OBSIDIAN.secondary,
   text: "#F4F7FA",
   muted: "#A9B4BE",
   card: "rgba(255,255,255,0.06)",
@@ -41,37 +42,20 @@ const DEMO = {
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const AVATAR_TONES = {
-  green: { bg: "rgba(143,211,166,0.11)", fg: "#8FD3A6" },
-  gold: { bg: "rgba(157,197,227,0.12)", fg: "#9DC5E3" },
-  red: { bg: "rgba(251,113,133,0.11)", fg: "#E8948A" },
-  violet: { bg: "rgba(157,197,227,0.12)", fg: "#9DC5E3" },
-  orange: { bg: "rgba(251,146,60,0.12)", fg: "#F0A93B" },
+  green: { bg: "rgba(255,255,255,0.10)", fg: "#8FD3A6" },
+  gold: { bg: "rgba(255,255,255,0.10)", fg: "#A9B4BE" },
+  red: { bg: "rgba(255,255,255,0.10)", fg: "#E8948A" },
+  violet: { bg: "rgba(255,255,255,0.10)", fg: "#A9B4BE" },
+  orange: { bg: "rgba(255,255,255,0.10)", fg: "#F0A93B" },
 } as const;
 
 // Thanh Số dư quỹ gradient demo (gold -> green): không thêm native module
 // gradient (luật OTA 14/12) nên vẽ 16 đoạn màu nội suy, cắt theo % thật.
 function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
   const clamped = Math.max(0, Math.min(100, pct));
-  // Fix lag 18/12: scaleX transform native driver (gốc trái), thời
-  // lượng DEMO_MOTION.progressMs thống nhất — trước đây width % JS
-  // driver 1000ms+delay250, layout 16 đoạn màu từng frame mỗi đổi kỳ.
-  const anim = React.useRef(new Animated.Value(0)).current;
-  React.useEffect(() => {
-    const t = Animated.timing(anim, { toValue: clamped / 100, duration: DEMO_MOTION.progressMs, delay: DEMO_MOTION.progressDelayMs, easing: Easing.bezier(...DEMO_MOTION.easeOut), useNativeDriver: true });
-    t.start();
-    return () => t.stop();
-  }, [anim, clamped]);
-  const from = [49, 87, 213];
-  const to = [110, 231, 183];
   return (
-    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
-      <Animated.View style={{ width: "100%", height, flexDirection: "row", transform: [{ scaleX: anim }], transformOrigin: "left center" } as any}>
-        {Array.from({ length: 16 }, (_, i) => {
-          const t = i / 15;
-          const c = from.map((v, k) => Math.round(v + (to[k] - v) * t));
-          return <View key={i} style={{ flex: 1, backgroundColor: `rgb(${c[0]},${c[1]},${c[2]})` }} />;
-        })}
-      </Animated.View>
+    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.10)", overflow: "hidden" }}>
+      <View style={{ width: `${clamped}%`, height, backgroundColor: OBSIDIAN.ink }} />
     </View>
   );
 }
@@ -259,7 +243,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
         />
         </StaggerRise>
 
-        <StaggerRise active={staggerActive} index={5} testID="stagger-transactions-5" style={[styles.searchCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21, padding: 12 }]}>
+        <StaggerRise active={staggerActive} index={5} testID="stagger-transactions-5" style={[styles.searchCard, { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0, borderRadius: 0, padding: 0 }]}>
           <TextInput
             testID="transactions-search"
             value={search}
@@ -285,11 +269,11 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                   style={[
                     styles.payPill,
                     active
-                      ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
+                      ? { backgroundColor: OBSIDIAN.fchipOn, borderColor: "transparent" }
                       : { backgroundColor: colors.surface, borderColor: DEMO.line },
                   ]}
                 >
-                  <Text style={{ color: active ? "#0B0C0E" : DEMO.muted, fontSize: 12, fontWeight: "700" }}>
+                  <Text style={{ color: active ? OBSIDIAN.ink : DEMO.muted, fontSize: 12, fontWeight: "700" }}>
                     {chip.label}
                   </Text>
                 </Pressable>
@@ -328,7 +312,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                     : AVATAR_TONES.green;
             const avatarIcon: SquircleIconName = r.debt > 0 ? "clock" : r.status === "cancelled" ? "x" : r.status === "refunded" ? "update" : "check";
             return (
-              <StaggerRise active={staggerActive} key={r.key} index={7 + Math.min(ri, 8)} testID={`stagger-transactions-order-${ri}`} style={[styles.orderCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21, padding: 14 }]}>
+              <StaggerRise active={staggerActive} key={r.key} index={7 + Math.min(ri, 8)} testID={`stagger-transactions-order-${ri}`} style={[styles.orderCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 24, padding: 16 }]}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                   <SquircleIcon name={avatarIcon} size={44} />
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -525,7 +509,7 @@ export default function TransactionsScreen() {
           styles.container,
           isWindows && styles.containerWindows,
           isWide && styles.containerWide,
-          !isWindows && { paddingHorizontal: 16, paddingTop: 4 },
+          !isWindows && { paddingHorizontal: 20, paddingTop: 8 },
           // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
           !isWide && { paddingBottom: 16 },
         ]}
@@ -575,7 +559,7 @@ export default function TransactionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 12, gap: 10 },
+  container: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
   containerWindows: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48, gap: 12 },
   containerWide: { paddingHorizontal: 4, paddingTop: 2, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
@@ -604,23 +588,23 @@ const styles = StyleSheet.create({
   cellWide: { fontSize: 14 },
   smallBtnWide: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   headerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 },
-  title: { fontSize: 17, fontWeight: "900" },
+  title: { fontSize: 17, fontWeight: "600" },
   titleWindows: { fontSize: 17, fontWeight: "800" },
   subtitle: { fontSize: 12, marginTop: 2 },
-  actionBtn: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10 },
+  actionBtn: { paddingHorizontal: 14, minHeight: 48, borderRadius: 999, justifyContent: "center" },
   actionBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   hubGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  hubCard: { flex: 1, minWidth: 260, borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 15, gap: 4 },
+  hubCard: { flex: 1, minWidth: 260, borderWidth: 1, borderRadius: 24, padding: 16, gap: 6 },
   hubTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   hubTitle: { fontSize: 14, fontWeight: "800" },
   openBadge: { fontSize: 10, fontWeight: "800", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, borderWidth: 1, overflow: "hidden" },
   hubCount: { fontSize: 19, fontWeight: "800", fontVariant: ["tabular-nums"] },
   hubText: { fontSize: 12 },
   kpiRow: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  kpiCard: { flex: 1, minWidth: 100, borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 12 },
+  kpiCard: { flex: 1, minWidth: 100, borderWidth: 1, borderRadius: 24, padding: 16 },
   kpiLabel: { fontSize: 12, fontWeight: "600" },
   kpiVal: { fontSize: 14, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
-  searchCard: { borderWidth: 1, borderRadius: 16, padding: 12 },
+  searchCard: { borderWidth: 1, borderRadius: 24, padding: 16 },
   searchInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13 },
   tableCard: { flex: 1, minWidth: 860, borderWidth: 1, borderRadius: 16, overflow: "hidden" },
   tableHead: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10 },
@@ -636,7 +620,7 @@ const styles = StyleSheet.create({
   colContent: { flex: 1, minWidth: 180 },
   colMoney: { width: 110 },
   colAction: { width: 90, alignItems: "flex-start", gap: 3 },
-  smallBtn: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
+  smallBtn: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, minHeight: 48, justifyContent: "center" },
   smallBtnText: { fontSize: 12, fontWeight: "700" },
   doneText: { fontSize: 12, fontWeight: "700" },
   seg: { flexDirection: "row", padding: 4, borderRadius: 14, gap: 4 },
@@ -646,22 +630,22 @@ const styles = StyleSheet.create({
   kpiRowPhone: { flexDirection: "row", gap: 8 },
   payPillRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
   payPill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  orderCard: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 13, gap: 8 },
+  orderCard: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 10 },
   debtBadge: { fontSize: 11, fontWeight: "800", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1, overflow: "hidden", fontVariant: ["tabular-nums"] },
-  collectBtn: { borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5 },
+  collectBtn: { borderRadius: 999, paddingHorizontal: 14, minHeight: 48, justifyContent: "center" },
   collectBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   // Demo Android 5.0 điện thoại (15/12).
-  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#9DC5E3", fontWeight: "800", textTransform: "uppercase" },
-  demoH1: { color: "#F4F7FA", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
-  demoSub: { color: "#A9B4BE", fontSize: 13, marginTop: 3 },
-  demoSummaryRow: { flexDirection: "row", gap: 11 },
-  demoSummaryCard: { flex: 1, borderWidth: 1, borderRadius: 21, padding: 15 },
-  demoSummaryLabel: { fontSize: 13, fontWeight: "700" },
-  demoSummaryVal: { fontSize: 20, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
-  demoSummarySub: { fontSize: 13, marginTop: 2 },
-  demoBalanceCard: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 10 },
-  demoBalanceVal: { color: "#F4F7FA", fontSize: 32, fontWeight: "900", letterSpacing: -1, fontVariant: ["tabular-nums"] },
-  demoPill: { fontSize: 11, fontWeight: "800", paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, borderWidth: 1, overflow: "hidden" },
+  demoEyebrow: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.tertiary },
+  demoH1: { color: OBSIDIAN.ink, fontSize: 25, lineHeight: 30, letterSpacing: -0.3, fontWeight: "600", marginTop: 5 },
+  demoSub: { color: OBSIDIAN.secondary, fontSize: 14, marginTop: 4 },
+  demoSummaryRow: { flexDirection: "row", gap: 14 },
+  demoSummaryCard: { flex: 1, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, borderRadius: 24, padding: 16 },
+  demoSummaryLabel: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.tertiary },
+  demoSummaryVal: { color: OBSIDIAN.ink, fontSize: 21, fontWeight: "600", marginTop: 4, fontVariant: ["tabular-nums"] },
+  demoSummarySub: { color: OBSIDIAN.secondary, fontSize: 12, marginTop: 2 },
+  demoBalanceCard: { borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, borderRadius: 28, padding: 16, gap: 14 },
+  demoBalanceVal: { color: OBSIDIAN.ink, fontSize: 36, fontWeight: "500", letterSpacing: -0.6, fontVariant: ["tabular-nums"] },
+  demoPill: { fontSize: 11, fontWeight: "600", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.chip, overflow: "hidden" },
   demoGroupTitle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4, paddingHorizontal: 2 },
-  demoAvatar: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  demoAvatar: { width: 48, height: 48, borderRadius: 14, backgroundColor: OBSIDIAN.tile, borderWidth: 1, borderColor: OBSIDIAN.rim, alignItems: "center", justifyContent: "center" },
 });

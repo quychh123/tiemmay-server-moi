@@ -24,6 +24,7 @@ const Animated: any = ("Animated" in RN ? (RN as any).Animated : undefined) ?? {
 import { useColors } from "@/hooks/use-colors";
 import { useThemeContextOptional } from "@/lib/theme-context";
 import { DEMO_MOTION } from "@/lib/motion";
+import { OBSIDIAN } from "@/lib/obsidian";
 
 /**
  * Liquid Glass kiểu SwiftUI giả lập bằng JS/RN sẵn có (anh chốt 15/12):
@@ -72,20 +73,15 @@ export function GlassPressable({
   // foreground Lumelle khac -> prominent/shadow giu nguyen ben wide.
   const phoneDark = colors.foreground === "#F4F7FA";
   const scale = useRef(new Animated.Value(1)).current;
-  const shine = useRef(new Animated.Value(0)).current;
-  const [showShine, setShowShine] = useState(false);
-  // Bat Giam giua luc dang nhan: animate() bi chan nen scale/shine
+  // Bat Giam giua luc dang nhan: animate() bi chan nen scale
   // ket o trang thai nhan. Reset ngay khi reducedMotion bat.
   useEffect(() => {
     if (!reducedMotion) return;
     scale.setValue(1);
-    shine.setValue(0);
-    setShowShine(false);
-  }, [reducedMotion, scale, shine]);
+  }, [reducedMotion, scale]);
   const [outerWidth, setOuterWidth] = useState(0);
   const animate = (pressed: boolean) => {
     if (!pressAnim || disabled || reducedMotion) return;
-    if (pressed && liquid) setShowShine(true);
     Animated.parallel([
       Animated.timing(scale, {
         toValue: pressed ? 0.98 : 1,
@@ -95,12 +91,7 @@ export function GlassPressable({
           : (RN as any).Easing?.bezier(...(phoneDark ? DEMO_MOTION.easeIcon : DEMO_MOTION.easeOut)),
         useNativeDriver: true,
       }),
-      Animated.timing(shine, {
-        toValue: pressed ? 1 : 0,
-        duration: pressed ? 90 : 180,
-        useNativeDriver: true,
-      }),
-    ]).start(() => { if (!pressed) setShowShine(false); });
+    ]).start();
   };
   // NO-GO V1 15/12: Animated wrapper quanh Pressable + style
   // function làm mất flex/width của caller trên web (nút segmented thành
@@ -163,11 +154,11 @@ export function GlassPressable({
             shadowOffset: { width: 0, height: prominent ? 8 : 4 },
             shadowOpacity: flat.shadowOpacity ?? (phoneDark ? 0 : prominent ? 0.32 : 0.18),
             shadowRadius: prominent ? 16 : 10,
-            ...(androidTranslucent ? { elevation: 0 } : { elevation: flat.elevation ?? (prominent ? 7 : 3) }),
+            ...(androidTranslucent || phoneDark ? { elevation: 0 } : { elevation: flat.elevation ?? (prominent ? 7 : 3) }),
             ...(prominent
               ? {
-                  backgroundColor: phoneDark ? "#ffffff" : "rgba(250,204,21,0.30)",
-                  borderColor: "rgba(255,255,255,0.55)",
+                  backgroundColor: phoneDark ? OBSIDIAN.cta : "rgba(250,204,21,0.30)",
+                  borderColor: phoneDark ? OBSIDIAN.rim : "rgba(255,255,255,0.55)",
                   borderWidth: 1,
                 }
               : null),
@@ -224,27 +215,6 @@ export function GlassPressable({
           >
             {typeof children === "function" ? children(state) : children}
           </Animated.View>
-          {liquid && showShine ? (
-            <Animated.View
-              pointerEvents="none"
-              testID="glass-specular"
-              style={[
-                styles.specular,
-                {
-                  backgroundColor: colors.glassSpecular,
-                  opacity: shine.interpolate({ inputRange: [0, 1], outputRange: [0.16, 0.55] }),
-                  transform: [
-                    {
-                      translateX: shine.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [-18, 18],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            />
-          ) : null}
         </>
       )}
     </Pressable>
@@ -489,12 +459,12 @@ export function GlassSegmented({
           // khoi trang trong seg, anh 1812).
           backgroundColor: liquid
             ? phoneDark
-              ? "rgba(255,255,255,0.04)"
+              ? OBSIDIAN.panel
               : colors.glassClear
             : colors.surface2,
-          borderColor: liquid ? (phoneDark ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.34)") : colors.border,
+          borderColor: liquid ? (phoneDark ? OBSIDIAN.rim : "rgba(255,255,255,0.34)") : colors.border,
           borderRadius: phoneDark ? 999 : 999,
-          minHeight: compact ? 30 : 40,
+          minHeight: phoneDark ? 48 : compact ? 30 : 40,
           ...((RN as any).Platform?.OS === "android" && liquid ? { elevation: 0 } : null),
         },
       ]}
@@ -508,8 +478,8 @@ export function GlassSegmented({
             {
               borderRadius: phoneDark ? 999 : 999,
               width: segmentWidth,
-              backgroundColor: liquid ? (phoneDark ? "#ffffff" : glassLens ? "rgba(255,255,255,0.24)" : colors.glassProminent) : colors.selectedBg,
-              borderColor: liquid ? (phoneDark ? "#F4F7FA" : "rgba(255,255,255,0.55)") : colors.selectedBorder,
+              backgroundColor: liquid ? (phoneDark ? OBSIDIAN.fchipOn : glassLens ? "rgba(255,255,255,0.24)" : colors.glassProminent) : colors.selectedBg,
+              borderColor: liquid ? (phoneDark ? "transparent" : "rgba(255,255,255,0.55)") : colors.selectedBorder,
               transform: [{ translateX: lensX }],
             },
           ]}
@@ -533,10 +503,10 @@ export function GlassSegmented({
                 {
                   color: active
                     ? liquid
-                      ? (phoneDark ? "#0B0C0E" : glassLens ? "#FFFFFF" : "#1C1917")
+                      ? (phoneDark ? OBSIDIAN.ink : glassLens ? "#FFFFFF" : "#1C1917")
                       : colors.primary
                     : liquid
-                      ? (phoneDark ? "#A9B4BE" : "#FFFFFF")
+                      ? (phoneDark ? OBSIDIAN.secondary : "#FFFFFF")
                       : colors.muted,
                 },
               ]}
@@ -547,7 +517,7 @@ export function GlassSegmented({
               <Text
                 style={[
                   styles.segmentCount,
-                  { color: active && liquid ? (phoneDark ? "rgba(11,12,14,0.62)" : "#44403C") : liquid ? (phoneDark ? "#A9B4BE" : "rgba(255,255,255,0.72)") : colors.muted },
+                  { color: active && liquid ? (phoneDark ? OBSIDIAN.secondary : "#44403C") : liquid ? (phoneDark ? OBSIDIAN.tertiary : "rgba(255,255,255,0.72)") : colors.muted },
                 ]}
               >
                 {option.count}
@@ -584,14 +554,6 @@ export function ScrollEdgeFade({ edge }: { edge: "top" | "bottom" }) {
 }
 
 const styles = StyleSheet.create({
-  specular: {
-    position: "absolute",
-    top: 1,
-    left: 10,
-    right: 10,
-    height: 2,
-    borderRadius: 999,
-  },
   segmented: {
     flexDirection: "row",
     borderWidth: 1,
@@ -623,7 +585,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     zIndex: 1,
   },
-  segmentLabel: { fontSize: 12, lineHeight: 15, fontWeight: "800" },
+  segmentLabel: { fontSize: 13, lineHeight: 16, fontWeight: "600" },
   segmentLabelCompact: { fontSize: 11, lineHeight: 14 },
   segmentCount: { fontSize: 10, lineHeight: 12, fontWeight: "700" },
   scrollEdge: {

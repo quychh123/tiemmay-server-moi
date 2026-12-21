@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import { useColors } from "@/hooks/use-colors";
@@ -41,12 +42,12 @@ export function ChangePinCard() {
         onFocus={() => setFocused(testID)} onBlur={() => setFocused("")}
         placeholder={placeholder} placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted} secureTextEntry
         keyboardType={pin ? "number-pad" : "default"} autoCapitalize="none"
-        style={[styles.input, { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? (focused === testID ? "rgba(157,197,227,0.55)" : "rgba(255,255,255,0.12)") : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.03)" : colors.surface, ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) }]} />
+        style={[styles.input, { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? (focused === testID ? "rgba(157,197,227,0.70)" : OBSIDIAN.inputRim) : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : colors.surface, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 12 } : null) }]} />
     </>
   );
 
   return (
-    <View testID="change-pin-card" style={[styles.card, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16 } : null) }]}>
+    <View testID="change-pin-card" style={[styles.card, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16, gap: 14 } : null) }]}>
       <Text style={[styles.title, { color: colors.foreground }]}>Đổi mã PIN</Text>
       <Text style={[styles.sub, { color: isPhone ? "#A9B4BE" : colors.muted }]}>Nhập mật khẩu + PIN hiện tại rồi đặt PIN mới 4 số.</Text>
       {field("change-pin-current-password", currentPassword, setCurrentPassword, "Mật khẩu hiện tại")}
@@ -55,8 +56,8 @@ export function ChangePinCard() {
       {field("change-pin-confirm", confirmPin, setConfirmPin, "Nhập lại PIN mới", true)}
       {msg ? <Text style={[styles.msg, { color: ok ? colors.success : colors.error }]}>{msg}</Text> : null}
       <Pressable testID="change-pin-submit" accessibilityRole="button" disabled={change.isPending}
-        onPress={() => void submit()} style={[styles.btn, { backgroundColor: isPhone ? "#ffffff" : colors.glassProminent, opacity: change.isPending ? 0.6 : 1, ...(isPhone ? { borderRadius: 17, paddingVertical: 14, marginTop: 6 } : null) }]}>
-        <Text style={[styles.btnText, isPhone && { color: "#0B0C0E", fontWeight: "900" }]}>{change.isPending ? "Đang đổi..." : "Đổi PIN"}</Text>
+        onPress={() => void submit()} style={[styles.btn, { backgroundColor: isPhone ? "#ffffff" : colors.glassProminent, opacity: change.isPending ? 0.6 : 1, ...(isPhone ? { borderRadius: 999, minHeight: 48, justifyContent: "center", marginTop: 6, backgroundColor: OBSIDIAN.cta } : null) }]}>
+        <Text style={[styles.btnText, isPhone && { color: OBSIDIAN.onCta, fontWeight: "700", fontSize: 15 }]}>{change.isPending ? "Đang đổi..." : "Đổi PIN"}</Text>
       </Pressable>
     </View>
   );

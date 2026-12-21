@@ -25,7 +25,7 @@ const REPAIRS_FORM = read("components/repairs-form-native.tsx");
 // Windows wide Lumelle giu nguyen.
 describe("ap ao toi Gemini Android 17/12", () => {
   it("theme phone: palette toi demo, nen #0B0C0E aurora sky/slate, khong ao trang", () => {
-    expect(THEME).toContain('primary: "#9DC5E3"');
+    expect(THEME).toContain('primary: "#F4F7FA"'); // CTA trang Obsidian
     expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
     expect(THEME).toContain('modalSurface: "rgba(21,24,28,0.90)"');
     expect(THEME).toContain('foreground: "#F4F7FA"');
@@ -47,14 +47,14 @@ describe("ap ao toi Gemini Android 17/12", () => {
 
   it("dashboard narrow: hero 30/700 + ring % da thu + pill, stats 2x2 progress, chart pill max24 cao140 active sky", () => {
     expect(DASH).toContain('panel: "rgba(255,255,255,0.06)"');
-    expect(DASH).toContain('accent: "#9DC5E3"');
+    expect(DASH).toContain('accent: OBSIDIAN.glow');
     expect(DASH).toContain('testID="liquid-hero-ring"');
     expect(DASH).toContain("strokeDashoffset");
-    expect(DASH).toContain("fontSize: 30");
-    expect(DASH).toContain("borderRadius: 20");
+    expect(DASH).toContain("fontSize: 44");
+    expect(DASH).toContain("borderRadius: 28");
     expect(DASH).toContain("maxWidth: 24");
     expect(DASH).toContain("height: 140");
-    expect(DASH).toContain('backgroundColor: "#F4F7FA"'); // seg active ink Obsidian
+    expect(DASH).toContain('backgroundColor: OBSIDIAN.cta'); // CTA trang Obsidian
     expect(DASH).not.toContain("#3157d5");
     expect(DASH).not.toContain("#f7f9fc");
     expect(DASH).not.toContain("#172033");
@@ -65,14 +65,14 @@ describe("ap ao toi Gemini Android 17/12", () => {
 
   it("nav narrow: pill toi blur, lens pill trang truot, active chu toi inactive muted, elevation 0", () => {
     const pill = TAB.slice(TAB.indexOf('testID="glass-nav-pill"'), TAB.indexOf('testID="glass-nav-lens"'));
-    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.08)"');
+    expect(pill).toContain('backgroundColor: OBSIDIAN.nav');
     expect(pill).toContain("elevation: 0");
     const lens = TAB.slice(TAB.indexOf('testID="glass-nav-lens"'), TAB.indexOf('testID="screen-enter"'));
-    expect(lens).toContain('backgroundColor: "rgba(255,255,255,0.14)"');
-    expect(lens).toContain("borderRadius: 22"); // lens gon 19/12 theo anh anh
+    expect(lens).toContain('backgroundColor: OBSIDIAN.navLens');
+    expect(lens).toContain("borderRadius: 999"); // lens pill Obsidian
     expect(lens).toContain("elevation: 0");
-    expect(TAB).toContain('tabBarActiveTintColor: liquid ? "#F4F7FA"');
-    expect(TAB).toContain('tabBarInactiveTintColor: liquid ? "#A9B4BE"');
+    expect(TAB).toContain('tabBarActiveTintColor: liquid ? OBSIDIAN.ink');
+    expect(TAB).toContain('tabBarInactiveTintColor: liquid ? OBSIDIAN.secondary');
     expect(TAB).toContain('detachInactiveScreens={Platform.OS === "web"}');
     expect(TAB).not.toContain("#3157d5");
     expect(TAB).not.toContain("rgba(255,255,255,0.78)");
@@ -81,7 +81,7 @@ describe("ap ao toi Gemini Android 17/12", () => {
   it("liquid-glass phoneDark: segmented lens trang chu toi, prominent trang, scroll-edge toi", () => {
     expect(GLASS).toContain('const phoneDark = colors.foreground === "#F4F7FA"');
     expect(GLASS).not.toContain("phoneWhite");
-    expect(GLASS).toContain('phoneDark ? "#F4F7FA"');
+    expect(GLASS).toContain('phoneDark ? OBSIDIAN.fchipOn');
     expect(GLASS).toContain("rgba(11,12,14,");
     expect(GLASS).not.toContain("#3157d5");
     expect(GLASS).not.toContain("#172033");
@@ -90,7 +90,7 @@ describe("ap ao toi Gemini Android 17/12", () => {
   it("input narrow toi trong global.css, Windows rong giu input sang Lumelle", () => {
     const narrow = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
     expect(narrow).toContain("color: #F4F7FA !important");
-    expect(narrow).toContain("caret-color: #9DC5E3");
+    expect(narrow).toContain("caret-color: #F4F7FA");
     expect(narrow).toContain("color-scheme: dark");
     expect(narrow).not.toContain("#3157d5");
     expect(narrow).not.toContain("#172033");
@@ -136,19 +136,19 @@ describe("ap ao toi Gemini Android 17/12", () => {
   // nut Xem gio/tay keo theo spec muted.
   it("N1 footer sheet gio toi .97, tong sang + nut checkout trang chu toi doc ro", () => {
     const footer = SALES.slice(SALES.indexOf("mobileSheetFooter50: {"), SALES.indexOf("mobileCheckoutBtnText50: {"));
-    expect(footer).toContain('backgroundColor: "rgba(21,24,28,0.90)"');
+    expect(footer).toContain('backgroundColor: OBSIDIAN.sheet');
     expect(footer).not.toContain("rgba(255,255,255,0.92)");
     expect(footer).toContain('mobileSheetFooterAmount50: { color: "#F4F7FA" }');
-    expect(footer).toContain('mobileCheckoutBtn50: { minHeight: 48, borderRadius: 14, backgroundColor: "#F4F7FA" }'); // demo btn-main 48/14 (Kho/Ban nhanh 17/12)
+    expect(footer).toContain('mobileCheckoutBtn50: { minHeight: 56, borderRadius: 999, backgroundColor: OBSIDIAN.cta }'); // CTA pill Obsidian
     // Nut Xem gio phan biet cartbar trang .97: nen toi + vien + chu sang.
     const view = SALES.slice(SALES.indexOf("mobileCartView50: {"), SALES.indexOf("mobileCartCountPill50: {"));
-    expect(view).toContain('backgroundColor: "#F4F7FA"');
+    expect(view).toContain('backgroundColor: OBSIDIAN.cta');
     expect(view).toContain("borderWidth: 1");
     expect(view).toContain('mobileCartViewText50: { color: "#0B0C0E", fontWeight: "800" }');
   });
 
   it("N2 9 input phone nen soft .05 chu #F4F7FA placeholder muted, native doc duoc", () => {
-    const soft = 'backgroundColor: isPhone ? "rgba(255,255,255,0.03)"';
+    const soft = 'backgroundColor: isPhone ? OBSIDIAN.inputBg'; // input demo phieu
     const count = (src: string, t: string) => src.split(t).length - 1;
     expect(count(ACCOUNTS, soft)).toBe(1);
     expect(count(BACKUP, soft)).toBe(4);
@@ -164,9 +164,9 @@ describe("ap ao toi Gemini Android 17/12", () => {
   it("4 Nhe: badge neutral + demoSub muted #9fb0c3, tay keo sheet trang .14", () => {
     expect(SALES).toContain('neutral: { backgroundColor: "rgba(255,255,255,0.07)", color: "#A9B4BE" }');
     expect(SALES).not.toContain("rgba(55,65,85,0.72)");
-    expect(TRANSACTIONS).toContain('demoSub: { color: "#A9B4BE"');
+    expect(TRANSACTIONS).toContain('demoSub: { color: OBSIDIAN.secondary');
     expect(TRANSACTIONS).not.toContain("#64748b");
     expect(REPAIRS_FORM).not.toContain("rgba(100,116,139,0.28)");
-    expect(REPAIRS_FORM).toContain('width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)"');
+    expect(REPAIRS_FORM).toContain('width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)"'); // grab demo
   });
 });

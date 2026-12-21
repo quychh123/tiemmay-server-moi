@@ -1,5 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { GlassMaterialize, GlassPressable as Pressable, GlassSegmented, StaggerRise } from "@/components/liquid-glass";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -121,16 +122,16 @@ const SERVICE_PRESETS = [
 const MOBILE_BADGE_COLORS = {
   neutral: { backgroundColor: "rgba(255,255,255,0.07)", color: "#A9B4BE" },
   ok: { backgroundColor: "rgba(74,222,128,0.12)", color: "#8FD3A6" },
-  low: { backgroundColor: "rgba(157,197,227,0.12)", color: "#9DC5E3" },
+  low: { backgroundColor: OBSIDIAN.chip, color: OBSIDIAN.secondary },
   one: { backgroundColor: "rgba(253,164,175,0.12)", color: "#FDA4AF" },
-  warn: { backgroundColor: "rgba(157,197,227,0.12)", color: "#9DC5E3" },
+  warn: { backgroundColor: OBSIDIAN.chip, color: OBSIDIAN.secondary },
 } as const;
 
 // Demo Android 5.0 (15/12, anh chốt): palette kính tối + vàng cho màn
 // hẹp <700. Chỉ áo trình bày; giỏ/checkout/nợ/QR giữ nguyên handler cũ.
 const DEMO50 = {
   gold: "#F4F7FA",
-  gold2: "#9DC5E3",
+  gold2: OBSIDIAN.secondary,
   goldText: "#0B0C0E",
   muted: "#A9B4BE",
   line: "rgba(255,255,255,0.12)",
@@ -262,11 +263,11 @@ const MobileProductRow = React.memo(function MobileProductRow({
           : (chipBadge?.label ?? "");
     const chipTone = hasStockChip
       ? product.qty <= 5
-        ? { backgroundColor: "rgba(232,148,138,0.11)", color: "#E8948A" }
-        : { backgroundColor: "rgba(143,211,166,0.10)", color: "#8FD3A6" }
+        ? { backgroundColor: OBSIDIAN.chip, color: OBSIDIAN.negative }
+        : { backgroundColor: OBSIDIAN.chip, color: OBSIDIAN.positive }
       : chipBadge?.tone === "warn"
-        ? { backgroundColor: "rgba(240,169,59,0.11)", color: "#F0A93B" }
-        : { backgroundColor: "rgba(157,197,227,0.12)", color: "#9DC5E3" };
+        ? { backgroundColor: OBSIDIAN.chip, color: OBSIDIAN.amber }
+        : { backgroundColor: OBSIDIAN.chip, color: OBSIDIAN.secondary };
     const metaExtra =
       product.price <= 0
         ? product.kind === "cuong_luc" && !canEditCuongLucPrice
@@ -280,7 +281,7 @@ const MobileProductRow = React.memo(function MobileProductRow({
       ? Math.max(product.qty > 0 ? 6 : 0, Math.min(100, (product.qty / 20) * 100))
       : 0;
     // Bề ngang chữ trong thẻ = cardWidth - padding 6x2 - viền 1x2.
-    const cardInner = (cardWidth ?? 173) - 14;
+    const cardInner = (cardWidth ?? 179) - 34; // padding16x2 + vien1x2 Obsidian
     const priceText = product.price > 0 ? formatVnd(product.price) : "Chưa có giá";
     // Giá cạnh stepper 25x2 + số 11 + gap 4x2 = 69, gap giá-stepper 5:
     // font co để giá trọn (ước lượng bề ngang chữ ở font 13 ~7,4px/ký tự).
@@ -398,7 +399,7 @@ const MobileProductRow = React.memo(function MobileProductRow({
                 styles.mobileStockFill50,
                 {
                   width: `${stockPct}%`,
-                  backgroundColor: product.qty <= 5 ? "#E8948A" : "#8FD3A6",
+                  backgroundColor: OBSIDIAN.ink,
                 },
               ]}
             />
@@ -1172,7 +1173,7 @@ export default function SalesScreen() {
             onChangeText={(txt) => { setSvcName(txt); setServiceError(""); }}
             placeholder="Tên dịch vụ (VD: Màn hình JK FHD, Nạp gói SIM...)"
             placeholderTextColor={colors.muted}
-            style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
+            style={[styles.textInput, demo50 && styles.obsidianInputPhone, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
           />
           <View style={styles.twoCol}>
             {showCost ? (
@@ -1396,17 +1397,17 @@ export default function SalesScreen() {
                     </Text>
                   </View>
                   <View style={styles.qtyBox}>
-                    <Pressable onPress={() => updateQty(line.key, -1)} style={[styles.qtyBtn, { borderColor: colors.border }]}>
+                    <Pressable onPress={() => updateQty(line.key, -1)} style={[styles.qtyBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                       <Text style={{ color: colors.foreground, fontWeight: "800" }}>−</Text>
                     </Pressable>
                     <Text style={[styles.qtyVal, { color: colors.foreground }]}>{line.qty}</Text>
-                    <Pressable onPress={() => updateQty(line.key, 1)} style={[styles.qtyBtn, { borderColor: colors.border }]}>
+                    <Pressable onPress={() => updateQty(line.key, 1)} style={[styles.qtyBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                       <Text style={{ color: colors.foreground, fontWeight: "800" }}>+</Text>
                     </Pressable>
                     {/* Đợt v2.0 (Bán nhanh): nút ✕ xóa từng món. */}
                     <Pressable
                       onPress={() => removeLine(line.key)}
-                      style={[styles.qtyBtn, { borderColor: colors.border }]}
+                      style={[styles.qtyBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}
                       accessibilityLabel={`Xóa ${line.name} khỏi giỏ`}
                     >
                       <Text style={{ color: colors.error, fontWeight: "800" }}>✕</Text>
@@ -1450,7 +1451,7 @@ export default function SalesScreen() {
   const discountBlock = (
     <>
           {cart.length > 0 ? (
-            <View style={[styles.subBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <View style={[styles.subBox, demo50 ? { backgroundColor: "transparent", borderWidth: 0, borderTopWidth: 1, borderTopColor: OBSIDIAN.divider, borderRadius: 0, paddingHorizontal: 0, paddingTop: 14, gap: 14 } : { backgroundColor: colors.background, borderColor: colors.border }]}>
               <Text style={[styles.miniLabel, { color: colors.foreground }]}>
                 Giảm giá (
                 {phoneSubtotal > 0
@@ -1480,7 +1481,7 @@ export default function SalesScreen() {
                         }
                       }}
                       style={[
-                        styles.methodBtn,
+                        styles.methodBtn, demo50 && styles.obsidianMethodPhone,
                         {
                           backgroundColor: active ? colors.selectedBg : colors.background,
                           borderColor: active ? colors.selectedBorder : colors.border,
@@ -1563,7 +1564,7 @@ export default function SalesScreen() {
                   placeholder="Tên khách (tùy chọn)"
                   placeholderTextColor={colors.muted}
                   style={[
-                    styles.textInput,
+                    styles.textInput, demo50 && styles.obsidianInputPhone,
                     { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
                   ]}
                 />
@@ -1574,7 +1575,7 @@ export default function SalesScreen() {
                   placeholder="SĐT khách"
                   placeholderTextColor={colors.muted}
                   style={[
-                    styles.textInput,
+                    styles.textInput, demo50 && styles.obsidianInputPhone,
                     { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
                   ]}
                 />
@@ -1585,7 +1586,7 @@ export default function SalesScreen() {
                 placeholder="Ghi chú đơn hàng..."
                 placeholderTextColor={colors.muted}
                 style={[
-                  styles.textInput,
+                  styles.textInput, demo50 && styles.obsidianInputPhone,
                   { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
                 ]}
               />
@@ -1604,7 +1605,7 @@ export default function SalesScreen() {
                   key={m}
                   onPress={() => setMethod(m)}
                   style={[
-                    styles.methodBtn,
+                    styles.methodBtn, demo50 && styles.obsidianMethodPhone,
                     {
                       backgroundColor: active ? colors.selectedBg : colors.background,
                       borderColor: active ? colors.selectedBorder : colors.border,
@@ -1624,7 +1625,7 @@ export default function SalesScreen() {
   const cashBlock = (
     <>
           {method === "tien_mat" && !partialMode ? (
-            <View style={[styles.subBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <View style={[styles.subBox, demo50 ? { backgroundColor: "transparent", borderWidth: 0, borderTopWidth: 1, borderTopColor: OBSIDIAN.divider, borderRadius: 0, paddingHorizontal: 0, paddingTop: 14, gap: 14 } : { backgroundColor: colors.background, borderColor: colors.border }]}>
               <MoneyInput
                 label="Tiền khách đưa"
                 value={cashInput}
@@ -1733,7 +1734,7 @@ export default function SalesScreen() {
                 placeholder="Hạn trả nợ (YYYY-MM-DD, tùy chọn)"
                 placeholderTextColor={colors.muted}
                 style={[
-                  styles.textInput,
+                  styles.textInput, demo50 && styles.obsidianInputPhone,
                   { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
                 ]}
               />
@@ -2131,7 +2132,7 @@ export default function SalesScreen() {
                   qty={cartQtyByProductId.get(product.id) ?? 0}
                   showCost={showCost}
                   demo50={demo50}
-                  cardWidth={demo50 ? Math.floor((width - 32 - 8) / 2) : undefined}
+                  cardWidth={demo50 ? Math.floor((width - 40 - 14) / 2) : undefined}
                   onPress={handleMobileProductPress}
                   onDecrement={handleMobileDecrement}
                   onIncrement={handleMobileProductPress}
@@ -2560,7 +2561,7 @@ export default function SalesScreen() {
           thối (nếu có) + đường đi tiếp. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={doneOrder !== null} transparent animationType="none" onRequestClose={() => setDoneOrder(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, demo50 && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Đã tạo đơn {doneOrder?.ref}</Text>
             {doneOrder && doneOrder.change > 0 ? (
               <Text style={{ color: colors.success, fontSize: 15, fontWeight: "800" }}>
@@ -2577,14 +2578,14 @@ export default function SalesScreen() {
                   setDoneOrder(null);
                   router.navigate("/(tabs)/cashbook");
                 }}
-                style={[styles.mBtn, { borderColor: colors.border }]}
+                style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}
               >
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Xem Sổ quỹ</Text>
               </Pressable>
               ) : null}
               <Pressable
                 onPress={() => setDoneOrder(null)}
-                style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
                 <Text style={{ color: isPhoneFrame ? "#0B0C0E" : "#FFFFFF", fontWeight: "700" }}>+ Tạo đơn mới</Text>
               </Pressable>
@@ -2597,7 +2598,7 @@ export default function SalesScreen() {
           khách; server lược mọi trường khác với SALES. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(priceEditTarget)} transparent animationType="none" onRequestClose={() => setPriceEditTarget(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, demo50 && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Sửa giá · {priceEditTarget?.name}</Text>
             <Text style={{ color: colors.muted, fontSize: 13 }}>
               Món chưa có giá bán nên chưa thêm vào giỏ được. Nhập giá bán khách rồi lưu.
@@ -2609,7 +2610,7 @@ export default function SalesScreen() {
               </Text>
             ) : null}
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setPriceEditTarget(null)} style={[styles.mBtn, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setPriceEditTarget(null)} style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
               </Pressable>
               <Pressable
@@ -2647,7 +2648,7 @@ export default function SalesScreen() {
                   }
                   setPriceEditTarget(null);
                 }}
-                style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
                 <Text style={{ color: isPhoneFrame ? "#0B0C0E" : "#FFFFFF", fontWeight: "700" }}>Lưu giá</Text>
               </Pressable>
@@ -2662,7 +2663,7 @@ export default function SalesScreen() {
       <Modal statusBarTranslucent navigationBarTranslucent visible={cuongFormOpen} transparent animationType="none" onRequestClose={() => setCuongFormOpen(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
           <View style={styles.modalBackdrop}>
-            <View testID="cuong-luc-form" style={[styles.modalCard, styles.cuongModalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <View testID="cuong-luc-form" style={[styles.modalCard, demo50 && styles.obsidianModalPhone, styles.cuongModalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
               <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10 }}>
                 <Text style={[styles.modalTitle, { color: colors.foreground }]}>
                   {cuongEditTarget ? "Sửa cường lực" : "+ Thêm cường lực"}
@@ -2675,7 +2676,7 @@ export default function SalesScreen() {
                     onChangeText={(v) => { setClName(v); setClError(""); }}
                     placeholder="VD: King Kong, BAKO, ESD"
                     placeholderTextColor={colors.muted}
-                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
+                    style={[styles.textInput, demo50 && styles.obsidianInputPhone, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
                   />
                 </View>
                 <View style={{ gap: 4 }}>
@@ -2686,7 +2687,7 @@ export default function SalesScreen() {
                     onChangeText={(v) => { setClModel(v); setClError(""); }}
                     placeholder="VD: iPhone 13, iPhone 12 Pro Max"
                     placeholderTextColor={colors.muted}
-                    style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
+                    style={[styles.textInput, demo50 && styles.obsidianInputPhone, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]}
                   />
                 </View>
                 <View style={{ gap: 4 }}>
@@ -2749,21 +2750,21 @@ export default function SalesScreen() {
                 ) : null}
                 <View style={[styles.modalActions, { justifyContent: "space-between" }]}>
                   {cuongEditTarget ? (
-                    <Pressable testID="cuong-luc-delete" disabled={syncing} onPress={() => setClDeleteOpen(true)} style={[styles.mBtn, { borderColor: colors.error }]}>
+                    <Pressable testID="cuong-luc-delete" disabled={syncing} onPress={() => setClDeleteOpen(true)} style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.error }]}>
                       <Text style={{ color: colors.error, fontWeight: "700" }}>Xóa món</Text>
                     </Pressable>
                   ) : (
                     <View />
                   )}
                   <View style={{ flexDirection: "row", gap: 10 }}>
-                    <Pressable onPress={() => setCuongFormOpen(false)} style={[styles.mBtn, { borderColor: colors.border }]}>
+                    <Pressable onPress={() => setCuongFormOpen(false)} style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                       <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
                     </Pressable>
                     <Pressable
                       testID="cuong-luc-save"
                       disabled={syncing}
                       onPress={() => void saveCuongLuc()}
-                      style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary, opacity: syncing ? 0.7 : 1 }]}
+                      style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary, opacity: syncing ? 0.7 : 1 }]}
                     >
                       <Text style={{ color: isPhoneFrame ? "#0B0C0E" : "#FFFFFF", fontWeight: "800" }}>
                         {syncing ? "Đang lưu..." : cuongEditTarget ? "Lưu sửa" : "Lưu cường lực"}
@@ -2792,7 +2793,12 @@ export default function SalesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 12, gap: 10 },
+  obsidianBtnPhone: { minHeight: 48, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
+  obsidianModalPhone: { borderRadius: 24, padding: 20, gap: 14 },
+  obsidianInputPhone: { borderRadius: 14, height: 50, paddingHorizontal: 12, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
+  obsidianMethodPhone: { minHeight: 48, borderRadius: 999, justifyContent: "center" },
+
+  container: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
   containerWide: { width: "100%", alignSelf: "center", paddingHorizontal: 4, paddingTop: 2, gap: 14 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "transparent" },
@@ -2901,8 +2907,8 @@ const styles = StyleSheet.create({
   // Đợt 20/12: form cường lực + nút Sửa trên thẻ.
   cuongModalCard: { maxHeight: "92%", alignSelf: "center" },
   cuongTypeChip: { flex: 1, minHeight: 42, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
-  cuongEditBtn50: { borderRadius: 999, borderWidth: 1, borderColor: "rgba(157,197,227,0.45)", backgroundColor: "rgba(157,197,227,0.12)", paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
-  cuongEditText50: { color: "#9DC5E3", fontSize: 10.5, lineHeight: 13, fontWeight: "800" },
+  cuongEditBtn50: { borderRadius: 999, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.chip, paddingHorizontal: 9, paddingVertical: 3, minHeight: 48, justifyContent: "center", flexShrink: 0 },
+  cuongEditText50: { color: OBSIDIAN.secondary, fontSize: 11, lineHeight: 13, fontWeight: "600" },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   // Đợt v2.0 (Bán nhanh): gợi ý nhanh tiền khách đưa + thanh giỏ cố định.
   cashQuickRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
@@ -2910,7 +2916,7 @@ const styles = StyleSheet.create({
   // ===== Bán nhanh Android demo 6.67" (14/12) =====
   mobileRoot: { flex: 1, backgroundColor: "transparent" },
   mobileHeader: {
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: "transparent",
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,255,255,0.12)",
     paddingHorizontal: 10,
@@ -2943,7 +2949,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: "transparent",
   },
   mobileResetText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   mobileStatus: { color: "rgba(255,255,255,0.82)", fontSize: 11.5, lineHeight: 15 },
@@ -2983,7 +2989,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 2,
@@ -3005,7 +3011,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: "transparent",
     paddingHorizontal: 11,
     alignItems: "center",
     justifyContent: "center",
@@ -3026,7 +3032,7 @@ const styles = StyleSheet.create({
   mobileServicePillText: { color: "#8FD3A6", fontSize: 11.5, fontWeight: "800" },
   mobileCatalogContent: { padding: 10, paddingBottom: 188, gap: 8 },
   mobileGroupCard: {
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: "transparent",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 14,
@@ -3053,7 +3059,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 9,
     paddingVertical: 5,
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: "transparent",
   },
   mobileProductRowDivider: { borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.12)" },
   mobileProductRowSelected: { backgroundColor: "rgba(94,234,212,0.11)" },
@@ -3071,12 +3077,12 @@ const styles = StyleSheet.create({
   mobileBadgeRow: { flexDirection: "row", flexWrap: "nowrap", gap: 3, minWidth: 0 },
   mobileBadge: { borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1, minWidth: 0, flexShrink: 1 },
   mobileBadgeText: { fontSize: 10.5, lineHeight: 13, fontWeight: "700" },
-  mobileCostBadge: { backgroundColor: "rgba(147,197,253,0.12)", flexShrink: 0 },
-  mobileCostBadgeText: { color: "#9DC5E3" },
+  mobileCostBadge: { backgroundColor: OBSIDIAN.chip, flexShrink: 0 },
+  mobileCostBadgeText: { color: OBSIDIAN.secondary },
   mobileProductRight: { alignItems: "flex-end", gap: 2, flexShrink: 0 },
   mobileProductPrice: {
-    color: "#9DC5E3",
-    fontSize: 13,
+    color: OBSIDIAN.ink,
+    fontSize: 15,
     lineHeight: 15,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
@@ -3090,7 +3096,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  mobileStepBtnMinus: { backgroundColor: "rgba(255,255,255,0.03)", borderColor: "rgba(255,255,255,0.12)" },
+  mobileStepBtnMinus: { backgroundColor: "transparent", borderColor: "rgba(255,255,255,0.12)" },
   mobileStepBtnDisabled: { backgroundColor: "rgba(255,255,255,0.06)", borderColor: "rgba(255,255,255,0.12)" },
   mobileStepBtnPlus: { backgroundColor: "rgba(94,234,212,0.11)", borderColor: "rgba(94,234,212,0.55)" },
   mobileStepBtnPlusSelected: { backgroundColor: "#0F766E", borderColor: "#0F766E" },
@@ -3108,7 +3114,7 @@ const styles = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   mobileEmptyCard: {
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: "transparent",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 14,
@@ -3180,7 +3186,7 @@ const styles = StyleSheet.create({
     minWidth: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 5,
@@ -3207,7 +3213,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: "transparent",
     borderBottomWidth: 1,
     borderBottomColor: "rgba(255,255,255,0.12)",
     paddingHorizontal: 14,
@@ -3227,7 +3233,7 @@ const styles = StyleSheet.create({
   mobileSheetCloseText: { color: "#FFFFFF", fontSize: 24, lineHeight: 26, fontWeight: "600" },
   mobileSheetContent: { padding: 10, paddingBottom: 16, gap: 10 },
   mobileSheetLines: {
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: "transparent",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 14,
@@ -3246,8 +3252,8 @@ const styles = StyleSheet.create({
   mobileSheetLineMeta: { color: "rgba(255,255,255,0.82)", fontSize: 11, lineHeight: 14 },
   mobileSheetLineRight: { alignItems: "flex-end", gap: 4 },
   mobileSheetLineTotal: {
-    color: "#9DC5E3",
-    fontSize: 13.5,
+    color: OBSIDIAN.ink,
+    fontSize: 15,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
@@ -3263,7 +3269,7 @@ const styles = StyleSheet.create({
   },
   mobileSheetDeleteText: { color: "#E8948A", fontSize: 20, lineHeight: 22, fontWeight: "700" },
   mobileSheetEmpty: {
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: "transparent",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 14,
@@ -3288,7 +3294,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "rgba(255,255,255,0.03)",
+    backgroundColor: "transparent",
     borderTopWidth: 1,
     borderTopColor: "rgba(255,255,255,0.12)",
     paddingHorizontal: 12,
@@ -3319,54 +3325,20 @@ const styles = StyleSheet.create({
   // Nền trong suốt, thẻ kính rgba(255,255,255,.07-.10), viền .16,
   // muted #A9B4BE, vàng #f5c518 chữ đen. Không flexGrow/width% ở row
   // (luật inner measured width của GlassPressable giữ nguyên).
-  mobileHeader50: {
-    backgroundColor: "transparent",
-    borderBottomWidth: 0,
-    paddingHorizontal: 16,
-    paddingTop: 6,
-    paddingBottom: 0,
-    gap: 6,
-  },
-  mobileH1_50: { color: "#F4F7FA", fontSize: 19, lineHeight: 22, fontWeight: "700", letterSpacing: -0.3 },
-  mobileResetBtn50: {
-    borderColor: "rgba(255,255,255,0.12)",
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.04)",
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    minHeight: 34,
-  },
+  mobileHeader50: { backgroundColor: "transparent", borderBottomWidth: 0, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 0, gap: 14 },
+  mobileH1_50: { color: OBSIDIAN.ink, fontSize: 25, lineHeight: 30, fontWeight: "600", letterSpacing: -0.3 },
+  mobileResetBtn50: { borderColor: OBSIDIAN.fchipRim, borderRadius: 999, backgroundColor: "transparent", paddingHorizontal: 14, minHeight: 48, justifyContent: "center" },
   mobileResetText50: { color: "#A9B4BE", fontSize: 12 },
-  mobileSearchBox50: {
-    height: 40,
-    gap: 8,
-    borderColor: "rgba(255,255,255,0.12)",
-    borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.03)",
-    paddingLeft: 14,
-    paddingRight: 6,
-  },
-  mobileSearchInput50: { height: 38, fontSize: 14, color: "#F4F7FA" },
-  mobileSearchClearText50: { color: "#A9B4BE" },
-  mobilePill50: {
-    minHeight: 32,
-    borderColor: "rgba(255,255,255,0.12)",
-    backgroundColor: "rgba(255,255,255,0.03)",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  mobilePillActive50: { backgroundColor: "#F4F7FA", borderColor: "#F4F7FA" },
-  mobilePillText50: { color: "#A9B4BE", fontSize: 12, fontWeight: "600" },
-  mobilePillTextActive50: { color: "#0B0C0E" },
-  mobileServicePill50: {
-    minHeight: 32,
-    borderColor: "rgba(157,197,227,0.25)",
-    backgroundColor: "rgba(157,197,227,0.12)",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  mobileServicePillText50: { color: "#9DC5E3", fontSize: 12, fontWeight: "600" },
-  mobileCatalogContent50: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 188, gap: 8 },
+  mobileSearchBox50: { height: 48, gap: 8, borderColor: OBSIDIAN.rim, borderRadius: 999, backgroundColor: OBSIDIAN.panel, paddingLeft: 14, paddingRight: 6 },
+  mobileSearchInput50: { height: 46, fontSize: 14, color: OBSIDIAN.ink },
+  mobileSearchClearText50: { color: OBSIDIAN.secondary },
+  mobilePill50: { minHeight: 48, borderColor: OBSIDIAN.fchipRim, backgroundColor: "transparent", paddingHorizontal: 14, paddingVertical: 8, justifyContent: "center" },
+  mobilePillActive50: { backgroundColor: OBSIDIAN.fchipOn, borderColor: "transparent" },
+  mobilePillText50: { color: OBSIDIAN.secondary, fontSize: 13, fontWeight: "600" },
+  mobilePillTextActive50: { color: OBSIDIAN.ink },
+  mobileServicePill50: { minHeight: 48, borderColor: OBSIDIAN.fchipRim, backgroundColor: "transparent", paddingHorizontal: 14, paddingVertical: 8, justifyContent: "center" },
+  mobileServicePillText50: { color: OBSIDIAN.secondary, fontSize: 13, fontWeight: "600" },
+  mobileCatalogContent50: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 188, gap: 14 },
   // Vong 2: nhom phang nhu demo prod-grid (khong the boc padding an
   // chieu cao) — group-head + luoi 2 cot, 8 mon tron/man 412.
   mobileGroupCard50: {
@@ -3378,34 +3350,14 @@ const styles = StyleSheet.create({
     padding: 0,
     gap: 0,
   },
-  mobileGroupHeader50: {
-    minHeight: 0,
-    backgroundColor: "transparent",
-    borderBottomWidth: 0,
-    paddingHorizontal: 0,
-    paddingVertical: 0,
-    marginTop: 0,
-    marginBottom: 5,
-  },
-  mobileGroupTitle50: { fontSize: 14, fontWeight: "600", color: "#F4F7FA" },
-  mobileGroupCount50: { color: "#A9B4BE", fontSize: 11 },
+  mobileGroupHeader50: { minHeight: 50, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "transparent", borderBottomWidth: 0, paddingHorizontal: 0, paddingVertical: 8, marginTop: 10, marginBottom: 0 },
+  mobileGroupTitle50: { fontSize: 15, fontWeight: "600", letterSpacing: -0.15, color: OBSIDIAN.ink },
+  mobileGroupCount50: { color: OBSIDIAN.secondary, fontSize: 12 },
   // Luoi 2 cot the mon (dot gon 17/12, vong 2 meta 2 dong): the cao
   // ~117px, 4 hang luoi = 8 mon tron ven o 412x880. Thanh ton day the.
-  mobileGrid50: { flexDirection: "row", flexWrap: "wrap", gap: 8, width: "100%" },
-  mobileProductCard50: {
-    flexDirection: "column",
-    gap: 2,
-    padding: 6,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    backgroundColor: "rgba(255,255,255,0.06)",
-    overflow: "hidden",
-  },
-  mobileProductRowSelected50: {
-    backgroundColor: "rgba(157,197,227,0.10)",
-    borderColor: "rgba(157,197,227,0.55)",
-  },
+  mobileGrid50: { flexDirection: "row", flexWrap: "wrap", gap: 14, width: "100%" },
+  mobileProductCard50: { flexDirection: "column", gap: 6, padding: 16, borderRadius: 24, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, overflow: "hidden" },
+  mobileProductRowSelected50: { backgroundColor: OBSIDIAN.panelStrong, borderColor: OBSIDIAN.fchipRim },
   mobileCardTop50: {
     flexDirection: "row",
     alignItems: "center",
@@ -3414,113 +3366,45 @@ const styles = StyleSheet.create({
   },
   mobileMetaLine50: { minHeight: 12, lineHeight: 12 },
   mobileCardMetaRow50: { flexDirection: "row", alignItems: "center", gap: 6 },
-  mobileThumb50: {
-    width: 40,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  mobileStockChip50: {
-    borderRadius: 999,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    flexShrink: 1,
-    minWidth: 0,
-  },
+  mobileThumb50: { width: 46, height: 46, borderRadius: 14, backgroundColor: OBSIDIAN.tile, borderWidth: 1, borderColor: OBSIDIAN.rim, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  mobileStockChip50: { backgroundColor: OBSIDIAN.chip, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, flexShrink: 1, minWidth: 0 },
   mobileStockChipText50: { fontSize: 10.5, lineHeight: 13, fontWeight: "700" },
-  mobileProductName50: {
-    color: "#F4F7FA",
-    fontSize: 13,
-    lineHeight: 13,
-    fontWeight: "600",
-    minHeight: 26,
-  },
-  mobileMeta50: { color: "#A9B4BE", fontSize: 10, lineHeight: 11 },
-  mobileCardBottom50: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 5,
-  },
-  mobileProductPrice50: {
-    color: "#F4F7FA",
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: "700",
-    flexShrink: 0,
-  },
-  mobileStockBar50: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 3,
-    backgroundColor: "rgba(255,255,255,0.06)",
-  },
+  mobileProductName50: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 18, fontWeight: "600", letterSpacing: -0.15, minHeight: 36 },
+  mobileMeta50: { color: OBSIDIAN.secondary, fontSize: 12, lineHeight: 16 },
+  mobileCardBottom50: { flexDirection: "column", alignItems: "stretch", gap: 8 },
+  mobileProductPrice50: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 18, fontWeight: "600", fontVariant: ["tabular-nums"], flexShrink: 0 },
+  mobileStockBar50: { position: "absolute", left: 0, right: 0, bottom: 0, height: 3, backgroundColor: "rgba(255,255,255,0.10)" },
   mobileStockFill50: { height: 3, borderRadius: 2 },
-  mobileStepper50: { gap: 4 },
-  mobileStepBtn50: { width: 25, height: 25, borderRadius: 8 },
-  mobileStepBtnMinus50: {
-    backgroundColor: "rgba(255,255,255,0.03)",
-    borderColor: "rgba(255,255,255,0.12)",
-  },
-  mobileStepBtnDisabled50: {
-    backgroundColor: "rgba(255,255,255,0.03)",
-    borderColor: "rgba(255,255,255,0.12)",
-    opacity: 0.45,
-  },
-  mobileStepBtnPlus50: {
-    backgroundColor: "rgba(255,255,255,0.03)",
-    borderColor: "rgba(255,255,255,0.12)",
-  },
-  mobileStepBtnPlusSelected50: { backgroundColor: "#F4F7FA", borderColor: "#F4F7FA" },
+  mobileStepper50: { gap: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  mobileStepBtn50: { width: 48, height: 48, borderRadius: 999 },
+  mobileStepBtnMinus50: { backgroundColor: OBSIDIAN.qty, borderColor: "transparent" },
+  mobileStepBtnDisabled50: { backgroundColor: OBSIDIAN.qty, borderColor: "transparent", opacity: 0.4 },
+  mobileStepBtnPlus50: { backgroundColor: OBSIDIAN.addBtn, borderColor: OBSIDIAN.fchipRim },
+  mobileStepBtnPlusSelected50: { backgroundColor: OBSIDIAN.cta, borderColor: "transparent" },
   mobileStepBtnTextMinus50: { color: "#F4F7FA", fontSize: 16, lineHeight: 19, fontWeight: "600" },
   mobileStepBtnTextDisabled50: { color: "#A9B4BE", fontSize: 16, lineHeight: 19, fontWeight: "600" },
   mobileStepBtnTextPlus50: { color: "#F4F7FA", fontSize: 16, lineHeight: 19, fontWeight: "600" },
   mobileStepBtnTextPlusSelected50: { color: "#0B0C0E" },
   mobileStepQty50: { minWidth: 11, color: "#F4F7FA", fontSize: 13, fontWeight: "700", textAlign: "center" },
-  mobileThuDuPill50: {
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    backgroundColor: "rgba(157,197,227,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(157,197,227,0.25)",
-    flexShrink: 0,
-  },
-  mobileThuDuPillText50: { color: "#9DC5E3", fontSize: 11, fontWeight: "700" },
-  mobileOverview50: {
-    flexDirection: "row",
-    gap: 8,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    borderRadius: 16,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
+  mobileThuDuPill50: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, backgroundColor: OBSIDIAN.chip, borderWidth: 1, borderColor: OBSIDIAN.rim, flexShrink: 0 },
+  mobileThuDuPillText50: { color: OBSIDIAN.secondary, fontSize: 11, fontWeight: "600" },
+  mobileOverview50: { flexDirection: "row", gap: 14, backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 24, padding: 16 },
   mobileOverviewCell50: { flex: 1, minWidth: 0, gap: 1 },
-  mobileOverviewLabel50: { color: "#A9B4BE", fontSize: 10, fontWeight: "600", letterSpacing: 0.4 },
-  mobileOverviewValue50: { color: "#F4F7FA", fontSize: 15, lineHeight: 17, fontWeight: "700" },
-  mobileEmptyCard50: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderColor: "rgba(255,255,255,0.12)",
-    borderRadius: 18,
-    padding: 16,
-  },
+  mobileOverviewLabel50: { color: OBSIDIAN.tertiary, fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase" },
+  mobileOverviewValue50: { color: OBSIDIAN.ink, fontSize: 17, lineHeight: 20, fontWeight: "500" },
+  mobileEmptyCard50: { backgroundColor: OBSIDIAN.panel, borderColor: OBSIDIAN.rim, borderRadius: 24, padding: 16 },
   mobileEmptyText50: { color: "#A9B4BE" },
-  mobileEmptyReset50: { backgroundColor: "#F4F7FA", borderRadius: 14 },
+  mobileEmptyReset50: { backgroundColor: OBSIDIAN.cta, borderRadius: 999, minHeight: 48 },
   mobileEmptyResetText50: { color: "#0B0C0E" },
   mobileCartBar50: {
-    left: 14,
-    right: 14,
+    left: 20,
+    right: 20,
     minHeight: 0,
-    gap: 12,
-    backgroundColor: "rgba(255,255,255,0.07)",
+    gap: 14,
+    backgroundColor: OBSIDIAN.sheet,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.34)",
-    borderRadius: 20,
+    borderColor: OBSIDIAN.rim,
+    borderRadius: 24,
     paddingLeft: 16,
     paddingRight: 16,
     paddingTop: 12,
@@ -3528,80 +3412,31 @@ const styles = StyleSheet.create({
   },
   mobileCartText50: { color: "#A9B4BE", fontSize: 12, lineHeight: 15, fontWeight: "600" },
   mobileCartTotal50: { color: "#F4F7FA", fontSize: 15, lineHeight: 18, fontWeight: "700" },
-  mobileCartClear50: {
-    minWidth: 44,
-    height: 40,
-    borderColor: "rgba(255,255,255,0.12)",
-    backgroundColor: "rgba(255,255,255,0.04)",
-    borderRadius: 12,
-  },
+  mobileCartClear50: { minWidth: 48, height: 48, borderColor: OBSIDIAN.fchipRim, backgroundColor: "transparent", borderRadius: 999 },
   mobileCartClearText50: { color: "#E8948A" },
-  mobileCartView50: {
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: "#F4F7FA",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    paddingHorizontal: 15,
-  },
+  mobileCartView50: { height: 48, borderRadius: 999, backgroundColor: OBSIDIAN.cta, borderWidth: 1, borderColor: "transparent", paddingHorizontal: 16 },
   mobileCartViewText50: { color: "#0B0C0E", fontWeight: "800" },
   mobileCartCountPill50: { backgroundColor: "rgba(255,255,255,0.08)" },
   mobileCartCountText50: { color: "#F4F7FA" },
-  mobileSheet50: {
-    backgroundColor: "rgba(21,24,28,0.90)",
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    borderTopWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-  },
-  mobileSheetHeader50: {
-    backgroundColor: "transparent",
-    borderBottomColor: "rgba(255,255,255,0.12)",
-    paddingHorizontal: 18,
-  },
-  mobileSheetTitle50: { color: "#F4F7FA", fontSize: 17 },
-  mobileSheetClearText50: { color: "#E8948A" },
-  mobileSheetClose50: { backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 14 },
-  mobileSheetCloseText50: { color: "#F4F7FA" },
-  mobileSheetContent50: { padding: 16, paddingBottom: 18, gap: 12 },
-  mobileSheetLines50: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    borderRadius: 18,
-    overflow: "visible",
-    padding: 16,
-    gap: 0,
-  },
-  mobileSheetLine50: {
-    backgroundColor: "transparent",
-    borderWidth: 0,
-    borderBottomWidth: 0,
-    borderRadius: 0,
-    paddingHorizontal: 0,
-    paddingVertical: 12,
-  },
-  mobileSheetLineName50: { color: "#F4F7FA", fontSize: 13, lineHeight: 16, fontWeight: "600" },
-  mobileSheetLineMeta50: { color: "#A9B4BE", fontSize: 11, lineHeight: 14 },
-  mobileSheetLineTotal50: { color: "#F4F7FA", fontSize: 13, fontWeight: "700" },
-  mobileSheetDelete50: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    borderColor: "rgba(251,113,133,0.40)",
-    backgroundColor: "rgba(251,113,133,0.10)",
-  },
+  mobileSheet50: { backgroundColor: OBSIDIAN.sheet, borderTopLeftRadius: 26, borderTopRightRadius: 26, borderTopWidth: 1, borderColor: "rgba(255,255,255,0.14)" },
+  mobileSheetHeader50: { backgroundColor: "transparent", borderBottomColor: OBSIDIAN.divider, paddingHorizontal: 20, minHeight: 56 },
+  mobileSheetTitle50: { color: OBSIDIAN.ink, fontSize: 17, fontWeight: "600" },
+  mobileSheetClearText50: { color: OBSIDIAN.negative },
+  mobileSheetClose50: { backgroundColor: OBSIDIAN.chip, borderRadius: 999, width: 48, height: 48, alignItems: "center", justifyContent: "center" },
+  mobileSheetCloseText50: { color: OBSIDIAN.ink },
+  mobileSheetContent50: { padding: 20, paddingBottom: 20, gap: 14 },
+  mobileSheetLines50: { backgroundColor: "transparent", borderWidth: 0, borderRadius: 0, overflow: "visible", padding: 0, gap: 0 },
+  mobileSheetLine50: { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: 1, borderBottomColor: OBSIDIAN.divider, borderRadius: 0, paddingHorizontal: 0, paddingVertical: 8, minHeight: 50 },
+  mobileSheetLineName50: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 18, fontWeight: "600" },
+  mobileSheetLineMeta50: { color: OBSIDIAN.secondary, fontSize: 12, lineHeight: 16 },
+  mobileSheetLineTotal50: { color: OBSIDIAN.ink, fontSize: 15, fontWeight: "500" },
+  mobileSheetDelete50: { width: 48, height: 48, borderRadius: 999, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.chip },
   mobileSheetDeleteText50: { color: "#E8948A" },
-  mobilePaymentTitle50: { color: "#F4F7FA", fontSize: 17 },
-  mobileSheetFooter50: {
-    backgroundColor: "rgba(21,24,28,0.90)",
-    borderTopColor: "rgba(255,255,255,0.12)",
-    paddingHorizontal: 16,
-    paddingBottom: 18,
-  },
+  mobilePaymentTitle50: { color: OBSIDIAN.tertiary, fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase" },
+  mobileSheetFooter50: { backgroundColor: OBSIDIAN.sheet, borderTopColor: OBSIDIAN.divider, paddingHorizontal: 20, paddingBottom: 20, paddingTop: 14 },
   mobileSheetFooterLabel50: { color: "#A9B4BE" },
   mobileSheetFooterAmount50: { color: "#F4F7FA" },
-  mobileCheckoutBtn50: { minHeight: 48, borderRadius: 14, backgroundColor: "#F4F7FA" },
+  mobileCheckoutBtn50: { minHeight: 56, borderRadius: 999, backgroundColor: OBSIDIAN.cta },
   mobileCheckoutBtnText50: { color: "#0B0C0E" },
 
 });

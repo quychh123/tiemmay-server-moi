@@ -44,6 +44,7 @@
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liquid-glass";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { MoneyInput } from "@/components/money-input";
 import { useShowCost } from "@/lib/counter-mode";
@@ -61,17 +62,17 @@ import { machineSummaryDetailRows } from "./repairs-form-summary";
 // Demo Android 5.0 (15/12): form phiếu native chỉ chạy phone nên áp thẳng
 // tông demo — vàng #f5c518, thẻ kính rgba, viền .16, muted #A9B4BE,
 // devicebox bo22, input bo16, chip linh kiện/BH, sheet bo30 + grab.
-const GOLD = "#9DC5E3";
+const GOLD = OBSIDIAN.cta;
 // GOLD = colors.primary phone -> GlassPressable prominent doi nen trang
 // #ffffff (demo .btn.primary/.chip.on chu #0B0C0E). Chu trang = vo hinh
 // (checker vong 2 R7: Luu phieu/+LK/chip BH trang-trang).
-const GOLD_TEXT = "#0B0C0E";
-const MUTED = "#A9B4BE";
-const LINE = "rgba(255,255,255,0.12)";
-const GLASS = "rgba(255,255,255,0.06)";
-const GLASS2 = "rgba(255,255,255,0.04)";
-const INPUT_BG = "rgba(255,255,255,0.03)";
-const SHEET_BG = "rgba(21,24,28,0.90)";
+const GOLD_TEXT = OBSIDIAN.onCta;
+const MUTED = OBSIDIAN.secondary;
+const LINE = OBSIDIAN.rim;
+const GLASS = OBSIDIAN.panel;
+const GLASS2 = "transparent";
+const INPUT_BG = OBSIDIAN.inputBg;
+const SHEET_BG = OBSIDIAN.sheet;
 
 export interface WarrantyPreset {
   label: string;
@@ -284,7 +285,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               onChangeText={onCustomerName}
               placeholder="Nhập tên khách"
               placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: LINE, backgroundColor: inputBg }]}
+              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
             />
           </View>
           <View style={{ flex: 1 }}>
@@ -295,7 +296,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               placeholder="090..."
               keyboardType="phone-pad"
               placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: LINE, backgroundColor: inputBg }]}
+              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
             />
           </View>
         </View>
@@ -303,7 +304,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
 
       {/* §2 THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN */}
       <View style={nativeStyles.sectionHead}>
-        <Text style={[nativeStyles.sectionTitle, { color: GOLD }]}>
+        <Text style={[nativeStyles.sectionTitle, { color: OBSIDIAN.secondary }]}>
           2. MÁY TIẾP NHẬN</Text>
       </View>
 
@@ -325,7 +326,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                 dm.imei.trim() ? "IMEI đã nhập" : "Chưa nhập IMEI"
               } · Tổng ${formatVnd(t.total)}`}
             </Text>
-            <Text style={{ color: GOLD, fontSize: 11, fontWeight: "800" }}>{">"}</Text>
+            <Text style={{ color: OBSIDIAN.secondary, fontSize: 11, fontWeight: "800" }}>{">"}</Text>
           </Pressable>
         );
       })}
@@ -334,10 +335,10 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       <View
         style={[
           nativeStyles.metaBar,
-          { backgroundColor: "rgba(157,197,227,0.12)", borderColor: GOLD },
+          { backgroundColor: OBSIDIAN.chip, borderColor: OBSIDIAN.rim },
         ]}
       >
-        <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700", flex: 1 }}>
+        <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700", flex: 1 }}>
           {`Máy #${activeIdx + 1}${m.model.trim() ? ` — ${m.model.trim()}` : ""}`}
         </Text>
         {draftMachines.length > 1 ? (
@@ -348,7 +349,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       </View>
 
       {/* Thẻ máy đang chọn. */}
-      <View style={[nativeStyles.machineCard, { backgroundColor: cardBg, borderColor: LINE }]}>
+      <View style={[nativeStyles.machineCard, { backgroundColor: "transparent", borderColor: OBSIDIAN.divider }]}>
         <View style={nativeStyles.row2}>
           <View style={{ flex: 1 }}>
             <Text style={[nativeStyles.fieldLabel, { color: MUTED }]}>Dòng máy</Text>
@@ -357,7 +358,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               onChangeText={(v) => updateMachine(m.localKey, { model: v })}
               placeholder="Nhập đời máy"
               placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: LINE, backgroundColor: inputBg }]}
+              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
             />
           </View>
           <View style={{ flex: 1 }}>
@@ -367,7 +368,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               onChangeText={(v) => updateMachine(m.localKey, { imei: v })}
               placeholder="Phân biệt cây máy..."
               placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: LINE, backgroundColor: inputBg }]}
+              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
             />
           </View>
         </View>
@@ -379,7 +380,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               onChangeText={(v) => updateMachine(m.localKey, { unlockPassword: v })}
               placeholder="Mật khẩu / passcode"
               placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: LINE, backgroundColor: inputBg }]}
+              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
             />
           </View>
           <View style={{ flex: 1 }}>
@@ -389,7 +390,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               onChangeText={(v) => updateMachine(m.localKey, { intake: v })}
               placeholder="VD: Hư màn, thay pin..."
               placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: LINE, backgroundColor: inputBg }]}
+              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
             />
           </View>
         </View>
@@ -401,7 +402,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               onChangeText={(v) => updateMachine(m.localKey, { intakeDate: v })}
               placeholder="Ngày tiếp nhận (YYYY-MM-DD)"
               placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: LINE, backgroundColor: inputBg }]}
+              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
             />
           </View>
           <View style={{ flex: 1 }}>
@@ -411,13 +412,13 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               onChangeText={(v) => updateMachine(m.localKey, { slipDate: v })}
               placeholder="Ngày trên phiếu (YYYY-MM-DD)"
               placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: LINE, backgroundColor: inputBg }]}
+              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
             />
           </View>
         </View>
 
         {/* LINH KIỆN THAY THẾ — 2 panel hiện cùng lúc (theo demo, bỏ tab kho/ngoài kho của form cũ). */}
-        <View style={[nativeStyles.subBox, { backgroundColor: inputBg, borderColor: LINE }]}>
+        <View style={[nativeStyles.subBox, { backgroundColor: "transparent", borderColor: OBSIDIAN.divider }]}>
           <View style={nativeStyles.subBoxHead}>
             <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>Linh kiện trong kho</Text>
           </View>
@@ -437,14 +438,14 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               setKhoModalSearch("");
               setKhoModalOpen(true);
             }}
-            style={[nativeStyles.btnAddDev, { backgroundColor: "rgba(157,197,227,0.12)", borderColor: GOLD }]}
+            style={[nativeStyles.btnAddDev, { backgroundColor: OBSIDIAN.chip, borderColor: OBSIDIAN.rim }]}
           >
-            <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700", textAlign: "center" }}>
+            <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700", textAlign: "center" }}>
               + Thêm linh kiện trong kho
             </Text>
           </Pressable>
           {mSelectedWarehouseProduct ? (
-            <View style={[nativeStyles.addPartCard, { backgroundColor: cardBg, borderColor: GOLD }]}>
+            <View style={[nativeStyles.addPartCard, { backgroundColor: cardBg, borderColor: OBSIDIAN.rim }]}>
               <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: "700" }}>
                 Đã chọn kho: {mSelectedWarehouseProduct.name} (còn {mSelectedWarehouseProduct.qty})
               </Text>
@@ -466,9 +467,9 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                 ) : <View />}
                 <Pressable
                   onPress={() => handleAddWarehousePart(m.localKey)}
-                  style={[nativeStyles.smallAddBtn, { backgroundColor: GOLD }]}
+                  style={nativeStyles.smallAddBtn}
                 >
-                  <Text style={{ color: GOLD_TEXT, fontSize: 12, fontWeight: "800" }}>+ LK kho</Text>
+                  <Text style={{ color: OBSIDIAN.ink, fontSize: 13, fontWeight: "600" }}>+ LK kho</Text>
                 </Pressable>
               </View>
             </View>
@@ -491,14 +492,14 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               ))}
               {addedKhoParts.length > 3 && !khoShowAll ? (
                 <Pressable onPress={() => setKhoShowAll(true)} style={{ paddingVertical: 2 }}>
-                  <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700" }}>
+                  <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700" }}>
                     Xem thêm ({addedKhoParts.length - 3})
                   </Text>
                 </Pressable>
               ) : null}
               {addedKhoParts.length > 3 && khoShowAll ? (
                 <Pressable onPress={() => setKhoShowAll(false)} style={{ paddingVertical: 2 }}>
-                  <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700" }}>Thu gọn</Text>
+                  <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700" }}>Thu gọn</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -507,10 +508,10 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
 
         {/* 13/12 fix cuộn §2: thu gọn mặc định nếu chưa có linh kiện ngoài kho
             (chỉ tiêu đề + nút mở); đã thêm thì hiện dòng compact có nút xóa. */}
-        <View style={[nativeStyles.subBox, { backgroundColor: inputBg, borderColor: LINE }]}>
+        <View style={[nativeStyles.subBox, { backgroundColor: "transparent", borderColor: OBSIDIAN.divider }]}>
           <View style={nativeStyles.subBoxHead}>
             <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>Linh kiện ngoài kho</Text>
-            <View style={[nativeStyles.tagPill, { backgroundColor: colors.warning + "26" }]}>
+            <View style={[nativeStyles.tagPill, { backgroundColor: OBSIDIAN.chip }]}>
               <Text style={{ color: colors.warning, fontSize: 10, fontWeight: "700" }}>Mua ngoài - Không trừ tồn kho</Text>
             </View>
           </View>
@@ -547,19 +548,19 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                 ) : <View />}
                 <Pressable
                   onPress={() => handleAddExternalPart(m.localKey)}
-                  style={[nativeStyles.smallAddBtn, { backgroundColor: GOLD }]}
+                  style={nativeStyles.smallAddBtn}
                 >
-                  <Text style={{ color: GOLD_TEXT, fontSize: 12, fontWeight: "800" }}>+ LK ngoài</Text>
+                  <Text style={{ color: OBSIDIAN.ink, fontSize: 13, fontWeight: "600" }}>+ LK ngoài</Text>
                 </Pressable>
               </View>
               <Pressable onPress={() => setExtOpen(false)} style={{ paddingVertical: 2 }}>
-                <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700" }}>Thu gọn</Text>
+                <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700" }}>Thu gọn</Text>
               </Pressable>
             </>
           ) : (
             <Pressable
               onPress={() => setExtOpen(true)}
-              style={[nativeStyles.btnAddDev, { backgroundColor: colors.warning + "14", borderColor: colors.warning }]}
+              style={[nativeStyles.btnAddDev, { backgroundColor: "transparent", borderColor: OBSIDIAN.fchipRim }]}
             >
               <Text style={{ color: colors.warning, fontSize: 10.5, fontWeight: "700", textAlign: "center" }}>
                 + Thêm linh kiện ngoài kho
@@ -586,11 +587,11 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
 
         {/* TIỀN CÔNG & BẢO HÀNH của máy này — 13/12 fix cuộn §3: gom 1 card
             compact, bấm để mở chi tiết; mặc định thu gọn, hiện tóm tắt. */}
-        <View style={[nativeStyles.subBox, { backgroundColor: inputBg, borderColor: LINE }]}>
+        <View style={[nativeStyles.subBox, { backgroundColor: "transparent", borderColor: OBSIDIAN.divider }]}>
           <Pressable onPress={() => setLaborOpen((v) => !v)} style={{ gap: 2 }}>
             <View style={nativeStyles.subBoxHead}>
               <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>TIỀN CÔNG &amp; BẢO HÀNH</Text>
-              <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700" }}>
+              <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700" }}>
                 {laborOpen ? "Thu gọn" : "Mở rộng"}
               </Text>
             </View>
@@ -653,7 +654,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               ))}
               <View style={[nativeStyles.sumItemHi, { borderTopColor: LINE }]}>
                 <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: "800" }}>TỔNG TIỀN MÁY NÀY:</Text>
-                <Text style={{ color: GOLD, fontSize: 12, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+                <Text style={{ color: OBSIDIAN.secondary, fontSize: 12, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
                   {formatVnd(mSummary.total)}
                 </Text>
               </View>
@@ -678,7 +679,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           <Text style={{ color: colors.foreground, fontSize: 12.5, fontWeight: "800" }}>
             {`Tổng dự kiến (${summary.grand.machineCount} máy):`}
           </Text>
-          <Text style={{ color: GOLD, fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+          <Text style={{ color: OBSIDIAN.secondary, fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
             {formatVnd(summary.customerTotal)}
           </Text>
         </View>
@@ -699,8 +700,8 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
         ) : null}
       </View>
 
-      <View style={{ borderWidth: 1, borderColor: "rgba(91,127,232,0.3)", backgroundColor: "rgba(91,127,232,0.12)", borderRadius: 16, paddingHorizontal: 13, paddingVertical: 11 }}>
-        <Text style={{ color: "#9DC5E3", fontSize: 12, lineHeight: 17 }}>
+      <View style={{ borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.chip, borderRadius: 14, paddingHorizontal: 13, paddingVertical: 11 }}>
+        <Text style={{ color: OBSIDIAN.secondary, fontSize: 12, lineHeight: 17 }}>
           Form phiếu chỉ ghi giá, không đặt trạng thái thanh toán. Thu tiền khi bấm Đã trả máy &amp; kết sổ.
         </Text>
       </View>
@@ -713,8 +714,8 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           GlassMaterialize transform nhẹ như mọi sheet Android. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={khoModalOpen} transparent animationType="none" onRequestClose={() => setKhoModalOpen(false)}>
         <View style={nativeStyles.sheetBackdrop}>
-          <GlassMaterialize style={[nativeStyles.sheet, { backgroundColor: SHEET_BG, borderColor: "rgba(255,255,255,0.28)" }]}>
-            <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", alignSelf: "center" }} />
+          <GlassMaterialize style={[nativeStyles.sheet, { backgroundColor: SHEET_BG, borderColor: "rgba(255,255,255,0.14)" }]}>
+            <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} />
             <View style={nativeStyles.sheetHead}>
               <Text style={{ color: colors.foreground, fontSize: 22, fontWeight: "800", letterSpacing: -0.5 }}>Chọn linh kiện trong kho</Text>
               <Pressable onPress={() => setKhoModalOpen(false)} style={{ padding: 4 }}>
@@ -726,7 +727,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               onChangeText={setKhoModalSearch}
               placeholder="Tìm tên / mã / model linh kiện..."
               placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: LINE, backgroundColor: inputBg }]}
+              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
             />
             <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
               {modalParts.length === 0 ? (
@@ -746,8 +747,8 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                       style={[
                         nativeStyles.stockItem,
                         {
-                          backgroundColor: active ? "rgba(157,197,227,0.12)" : cardBg,
-                          borderColor: active ? GOLD : LINE,
+                          backgroundColor: active ? OBSIDIAN.fchipOn : cardBg,
+                          borderColor: active ? "transparent" : LINE,
                         },
                       ]}
                     >
@@ -760,14 +761,14 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                         {active ? <Text style={{ color: GOLD_TEXT, fontSize: 10, fontWeight: "800" }}>✓</Text> : null}
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={{ color: colors.foreground, fontSize: 10.5, fontWeight: "700" }} numberOfLines={1}>
+                        <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: "600" }} numberOfLines={1}>
                           {prod.name}
                         </Text>
-                        <Text style={{ color: MUTED, fontSize: 10 }} numberOfLines={1}>
+                        <Text style={{ color: MUTED, fontSize: 12 }} numberOfLines={1}>
                           Tồn {prod.qty}{showCost ? ` - Gốc: ${formatVnd(prod.cost)}` : ""} - Bán: {formatVnd(prod.price)}
                         </Text>
                       </View>
-                      <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700" }}>{formatVnd(prod.price)}</Text>
+                      <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700" }}>{formatVnd(prod.price)}</Text>
                     </Pressable>
                   );
                 })
@@ -814,18 +815,19 @@ export function RepairsFormFooter(props: RepairsFormFooterProps) {
         </Pressable>
       ) : null}
       <View style={nativeStyles.footerRow}>
-        <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: "800", flex: 1 }} numberOfLines={1}>
-          {`Tổng dự kiến: ${formatVnd(grand.total)}`}
-        </Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ color: OBSIDIAN.secondary, fontSize: 10, fontWeight: "600", letterSpacing: 0.4, textTransform: "uppercase" }} numberOfLines={1}>Tổng dự kiến</Text>
+          <Text style={{ color: OBSIDIAN.ink, fontSize: 21, fontWeight: "800", letterSpacing: -0.3 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{formatVnd(grand.total)}</Text>
+        </View>
         <Pressable onPress={onClose} style={[nativeStyles.footerCancel, { borderColor: LINE }]}>
-          <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: "700", textAlign: "center" }}>Hủy</Text>
+          <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "600", textAlign: "center" }}>Hủy</Text>
         </Pressable>
         <Pressable
           disabled={syncing}
           onPress={handleSaveTicket}
           style={[nativeStyles.footerSave, { backgroundColor: GOLD }]}
         >
-          <Text style={{ color: GOLD_TEXT, fontSize: 14, fontWeight: "900", textAlign: "center" }}>
+          <Text style={{ color: GOLD_TEXT, fontSize: 15, fontWeight: "700", textAlign: "center" }}>
             {editingTicketId ? "Cập nhật phiếu" : "Lưu phiếu"}
           </Text>
         </Pressable>
@@ -840,87 +842,39 @@ export function RepairsFormFooter(props: RepairsFormFooterProps) {
 }
 
 const nativeStyles = StyleSheet.create({
-  sectionCard: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 11 },
+  sectionCard: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 14 },
   sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
-  numBadge: { width: 24, height: 24, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  numBadge: { width: 24, height: 24, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   numBadgeText: { color: GOLD_TEXT, fontSize: 11, fontWeight: "800" },
-  sectionTitle: { fontSize: 10.5, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.3, flex: 1 },
-  fieldLabel: { fontSize: 11, fontWeight: "800", letterSpacing: 0.77, textTransform: "uppercase", marginBottom: 6, marginHorizontal: 2 },
-  textInput: {
-    borderWidth: 1,
-    borderRadius: 16,
-    height: 48,
-    paddingHorizontal: 14,
-    fontSize: 14,
-    fontWeight: "600",
-    // 13/12 chữ lệch (ảnh máy thật stamp 1253): TextInput Android không có
-    // 2 thuộc tính này thì chữ bị đẩy lên + cắt mất phần trên trong ô ngắn.
-    // Căn giữa dọc + bỏ padding dọc; giữ nguyên cao 29/cỡ chữ 11 của demo.
-    textAlignVertical: "center",
-    paddingVertical: 0,
-  },
-  textInputSm: {
-    borderWidth: 1,
-    borderRadius: 16,
-    height: 46,
-    paddingHorizontal: 14,
-    fontSize: 14,
-    fontWeight: "600",
-    // 13/12 chữ lệch — như `textInput`.
-    textAlignVertical: "center",
-    paddingVertical: 0,
-  },
-  noteLine: { borderRadius: 16, paddingHorizontal: 13, paddingVertical: 11 },
+  sectionTitle: { fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1.4, color: OBSIDIAN.secondary, flex: 1 },
+  fieldLabel: { fontSize: 10.5, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase", color: OBSIDIAN.secondary, marginBottom: 5 },
+  textInput: { borderWidth: 1, borderRadius: 14, height: 50, paddingHorizontal: 12, fontSize: 15, textAlignVertical: "center", paddingVertical: 0 },
+  textInputSm: { borderWidth: 1, borderRadius: 14, height: 50, paddingHorizontal: 12, fontSize: 15, textAlignVertical: "center", paddingVertical: 0 },
+  noteLine: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11 },
   row2: { flexDirection: "row", gap: 10 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 },
-  metaBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
+  metaBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, minHeight: 48 },
   // 13/12 fix cuộn §4: dòng tóm tắt máy thu gọn (bấm để mở lại).
-  machineSummaryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 21,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-  },
-  machineCard: { borderWidth: 1, borderRadius: 22, padding: 14, gap: 11 },
-  subBox: { borderWidth: 1, borderRadius: 22, padding: 14, gap: 9 },
+  machineSummaryRow: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: 24, padding: 16, minHeight: 50 },
+  machineCard: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 14 },
+  subBox: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 14 },
   subBoxHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4 },
-  subBoxTitle: { fontSize: 13, fontWeight: "800" },
-  tagPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999 },
-  stockItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 21,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    marginTop: 10,
-  },
+  subBoxTitle: { fontSize: 15, fontWeight: "600", color: OBSIDIAN.ink },
+  tagPill: { backgroundColor: OBSIDIAN.chip, borderWidth: 1, borderColor: OBSIDIAN.rim, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999 },
+  stockItem: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 24, padding: 16, minHeight: 50, marginTop: 10 },
   checkBox: { width: 20, height: 20, borderRadius: 7, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  addPartCard: { borderWidth: 1, borderRadius: 18, padding: 14, gap: 10, marginTop: 5 },
-  smallAddBtn: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 999 },
+  addPartCard: { borderWidth: 1, borderStyle: "dashed", borderRadius: 14, padding: 16, gap: 14, marginTop: 5 },
+  smallAddBtn: { backgroundColor: OBSIDIAN.addBtn, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, paddingHorizontal: 14, minHeight: 48, borderRadius: 999, justifyContent: "center" },
   // 13/12 fix cuộn §1/§2: dòng linh kiện đã thêm (compact "Tên · SL 1 · giá · [X]").
-  addedPartRow: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
+  addedPartRow: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 8 },
   addedPartRowMain: { flexDirection: "row", alignItems: "center", gap: 4 },
-  bhGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
-  bhBtn: { flexGrow: 1, flexBasis: "30%", paddingVertical: 8, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1 },
-  devSummary: { borderRadius: 18, padding: 12, gap: 2, marginTop: 1 },
+  bhGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 4 },
+  bhBtn: { flexGrow: 1, flexBasis: "30%", minHeight: 48, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  devSummary: { borderRadius: 24, padding: 16, gap: 6, marginTop: 1 },
   sumItem: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 4 },
   sumItemHi: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderTopWidth: 1, borderStyle: "dashed", paddingTop: 5, marginTop: 2 },
   addDevRow: { flexDirection: "row", gap: 6, marginTop: 1 },
-  btnAddDev: { flex: 1, paddingVertical: 13, paddingHorizontal: 16, borderRadius: 17, borderWidth: 1, justifyContent: "center" },
+  btnAddDev: { flex: 1, minHeight: 52, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", justifyContent: "center", alignItems: "center" },
   totalLine: { flexDirection: "row", justifyContent: "space-between", gap: 6 },
   totalGrand: {
     flexDirection: "row",
@@ -932,22 +886,13 @@ const nativeStyles = StyleSheet.create({
   },
   // 13/12 fix cuộn §1: bottom sheet chọn linh kiện trong kho (70% màn hình).
   sheetBackdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.65)", justifyContent: "flex-end" },
-  sheet: {
-    height: "70%",
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    padding: 16,
-    paddingTop: 12,
-    gap: 12,
-  },
+  sheet: { height: "70%", borderWidth: 1, borderBottomWidth: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, paddingTop: 10, gap: 14 },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   // 13/12 fix cuộn §6: footer cố định đáy màn hình form (tối mẫu 2).
-  footerBar: { borderTopWidth: 1, paddingTop: 12, paddingBottom: 14, paddingHorizontal: 16, gap: 10 },
-  footerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  footerCancel: { paddingHorizontal: 16, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.06)" },
-  footerSave: { paddingHorizontal: 16, paddingVertical: 14, borderRadius: 17 },
-  footerMenu: { paddingHorizontal: 13, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.06)" },
-  footerSaveNext: { paddingVertical: 13, borderRadius: 17 },
+  footerBar: { borderTopWidth: 1, paddingTop: 10, paddingBottom: 10, paddingHorizontal: 20, gap: 10 },
+  footerRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  footerCancel: { paddingHorizontal: 12, minHeight: 48, borderRadius: 999, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, backgroundColor: "transparent", justifyContent: "center" },
+  footerSave: { paddingHorizontal: 18, minHeight: 56, borderRadius: 999, justifyContent: "center" },
+  footerMenu: { width: 48, height: 48, borderRadius: 999, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, backgroundColor: OBSIDIAN.chip, alignItems: "center", justifyContent: "center" },
+  footerSaveNext: { minHeight: 48, borderRadius: 999, justifyContent: "center" },
 });

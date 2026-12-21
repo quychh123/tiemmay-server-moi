@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { AppState, Platform, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
@@ -95,8 +96,8 @@ export function AutoUpdateBanner() {
         { flexDirection: isPhone ? "column" : "row", alignItems: isPhone ? "stretch" : "center", gap: 8, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: 1 },
         {
           paddingTop: Math.max(insets.top, 8) + 4,
-          backgroundColor: isPhone ? "rgba(21,24,28,0.90)" : colors.surface,
-          borderBottomColor: isPhone ? "rgba(157,197,227,0.35)" : colors.border,
+          backgroundColor: isPhone ? OBSIDIAN.sheet : colors.surface,
+          borderBottomColor: isPhone ? OBSIDIAN.rim : colors.border,
         },
       ]}
     >
@@ -119,14 +120,14 @@ export function AutoUpdateBanner() {
           setVisible(false);
         }}
         style={({ pressed }: any) => [
-          { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, flexShrink: 0 },
+          { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, minHeight: isPhone ? 48 : 36, justifyContent: "center", flexShrink: 0 },
           {
-            borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border,
+            borderColor: isPhone ? OBSIDIAN.fchipRim : colors.border,
             opacity: pressed || busy ? 0.65 : 1,
           },
         ]}
       >
-        <Text style={[{ fontSize: 12, fontWeight: "800" }, { color: isPhone ? "#9DC5E3" : colors.primary }]}>
+        <Text style={[{ fontSize: 12, fontWeight: "800" }, { color: isPhone ? OBSIDIAN.secondary : colors.primary }]}>
           Để sau
         </Text>
       </Pressable>
@@ -136,9 +137,9 @@ export function AutoUpdateBanner() {
         disabled={busy}
         onPress={() => void restart()}
         style={({ pressed }: any) => [
-          { borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, flexShrink: 0 },
+          { borderRadius: 999, paddingHorizontal: 14, minHeight: isPhone ? 48 : 36, justifyContent: "center", flexShrink: 0 },
           {
-            backgroundColor: isPhone ? "#ffffff" : colors.primary,
+            backgroundColor: isPhone ? OBSIDIAN.cta : colors.primary,
             opacity: pressed || busy ? 0.65 : 1,
           },
         ]}

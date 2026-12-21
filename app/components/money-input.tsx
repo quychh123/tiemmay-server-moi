@@ -1,4 +1,5 @@
 import React from "react";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { formatMoneyInput, parseMoneyInput } from "@/shared/money-engine";
@@ -26,17 +27,18 @@ export function MoneyInput({
   editable = true,
 }: MoneyInputProps) {
   const colors = useColors();
+  const phoneDark = colors.foreground === OBSIDIAN.ink;
   const display = value > 0 ? formatMoneyInput(value) : "";
 
   return (
     <View style={styles.wrap}>
       {label ? (
-        <Text style={[compact ? styles.labelCompact : styles.label, { color: colors.muted }]}>{label}</Text>
+        <Text style={[compact ? styles.labelCompact : styles.label, { color: colors.muted }, phoneDark && { fontSize: 10.5, letterSpacing: 1, textTransform: "uppercase" }]}>{label}</Text>
       ) : null}
       <View
         style={[
           compact ? styles.inputBoxCompact : styles.inputBox,
-          { backgroundColor: colors.background, borderColor: colors.border },
+          phoneDark ? { backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, borderRadius: 14, height: 50 } : { backgroundColor: colors.background, borderColor: colors.border },
         ]}
       >
         <TextInput
@@ -59,14 +61,7 @@ const styles = StyleSheet.create({
   wrap: { gap: 4 },
   label: { fontSize: 12, fontWeight: "600" },
   labelCompact: { fontSize: 10.5, fontWeight: "600" },
-  inputBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 44,
-  },
+  inputBox: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, height: 44 },
   inputBoxCompact: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import { Image, Linking, Modal, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
@@ -81,12 +82,12 @@ export function VietQrModal({
   return (
     <Modal statusBarTranslucent navigationBarTranslucent visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View style={[styles.backdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
-        <View style={[styles.card, { backgroundColor: isPhone ? "rgba(21,24,28,0.90)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
-          {isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)" }} /> : null}
-          <Text style={[styles.title, { color: colors.foreground, ...(isPhone ? { fontSize: 22, letterSpacing: -0.5 } : null) }]}>Mã VietQR chuyển khoản</Text>
-          <Text style={[styles.amount, { color: isPhone ? "#9DC5E3" : colors.primary }]}>{formatVnd(amount)}</Text>
+        <View style={[styles.card, { backgroundColor: isPhone ? OBSIDIAN.sheet : colors.modalSurface, borderColor: isPhone ? OBSIDIAN.rim : colors.border, ...(isPhone ? { borderRadius: 24, padding: 20, gap: 14, maxWidth: 520 } : null) }]}>
+          {isPhone ? <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)" }} /> : null}
+          <Text style={[styles.title, { color: colors.foreground, ...(isPhone ? { fontSize: 25, letterSpacing: -0.3 } : null) }]}>Mã VietQR chuyển khoản</Text>
+          <Text style={[styles.amount, { color: isPhone ? OBSIDIAN.secondary : colors.primary }]}>{formatVnd(amount)}</Text>
           {shownQr ? (
-            <View style={[styles.qrFrame, isPhone && { borderRadius: 22, padding: 14 }]}>
+            <View style={[styles.qrFrame, isPhone && { borderRadius: 14, padding: 14 }]}>
               <Image source={{ uri: shownQr }} style={styles.qrImg} resizeMode="contain" />
             </View>
           ) : (
@@ -96,7 +97,7 @@ export function VietQrModal({
                 : "Chưa cấu hình tài khoản ngân hàng hoặc số tiền bằng 0đ."}
             </Text>
           )}
-          <View style={[styles.infoBox, { backgroundColor: isPhone ? "rgba(255,255,255,0.04)" : colors.background, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 14 } : null) }]}>
+          <View style={[styles.infoBox, { backgroundColor: isPhone ? OBSIDIAN.chip : colors.background, borderColor: isPhone ? OBSIDIAN.rim : colors.border, ...(isPhone ? { borderRadius: 14, padding: 14 } : null) }]}>
             {bankConfigured ? (
               <>
                 <Text style={[styles.infoLine, { color: isPhone ? "#A9B4BE" : colors.muted }]}>
@@ -125,9 +126,9 @@ export function VietQrModal({
               <Pressable
                 disabled={checking}
                 onPress={onCheckPayment}
-                style={[styles.checkBtn, { borderColor: isPhone ? "rgba(255,223,107,0.8)" : colors.primary, opacity: checking ? 0.6 : 1, ...(isPhone ? { borderRadius: 17, paddingVertical: 13, backgroundColor: "rgba(245,197,24,0.12)" } : null) }]}
+                style={[styles.checkBtn, { borderColor: isPhone ? OBSIDIAN.fchipRim : colors.primary, opacity: checking ? 0.6 : 1, ...(isPhone ? { borderRadius: 999, minHeight: 48, backgroundColor: OBSIDIAN.fchipOn } : null) }]}
               >
-                <Text style={{ color: isPhone ? "#9DC5E3" : colors.primary, fontWeight: "700", fontSize: 14 }}>
+                <Text style={{ color: isPhone ? OBSIDIAN.secondary : colors.primary, fontWeight: "700", fontSize: 14 }}>
                   {checking ? "Đang kiểm tra..." : "Đã chuyển khoản? Kiểm tra"}
                 </Text>
               </Pressable>
@@ -145,7 +146,7 @@ export function VietQrModal({
           ) : null}
           {boaHostedUrl ? (
             <Pressable onPress={() => void Linking.openURL(boaHostedUrl)}>
-              <Text style={[styles.hostedLink, { color: isPhone ? "#9DC5E3" : colors.primary }]}>Mở trang thanh toán</Text>
+              <Text style={[styles.hostedLink, { color: isPhone ? OBSIDIAN.secondary : colors.primary }]}>Mở trang thanh toán</Text>
             </Pressable>
           ) : null}
           {vietQrCloseGuard(checkPaid).showPaidWarning ? (
@@ -166,7 +167,7 @@ export function VietQrModal({
                   setCopyFeedback(msg);
                   notify(copied ? "success" : "info", msg);
                 }}
-                style={[styles.copyBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.background, ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}
+                style={[styles.copyBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.background, ...(isPhone ? { borderRadius: 999, minHeight: 48, justifyContent: "center" } : null) }]}
               >
                 <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>Chép STK</Text>
               </Pressable>
@@ -180,7 +181,7 @@ export function VietQrModal({
                 setCopyFeedback(msg);
                 notify(copied ? "success" : "info", msg);
               }}
-              style={[styles.copyBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.background, ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}
+              style={[styles.copyBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.background, ...(isPhone ? { borderRadius: 999, minHeight: 48, justifyContent: "center" } : null) }]}
             >
               <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>Chép nội dung</Text>
             </Pressable>
@@ -193,12 +194,12 @@ export function VietQrModal({
           {onConfirmReceived ? (
             <Pressable
               onPress={onConfirmReceived}
-              style={[styles.confirmBtn, { backgroundColor: isPhone ? "#ffffff" : colors.success, ...(isPhone ? { borderRadius: 17, paddingVertical: 14 } : null) }]}
+              style={[styles.confirmBtn, { backgroundColor: isPhone ? "#ffffff" : colors.success, ...(isPhone ? { borderRadius: 999, paddingVertical: 14 } : null) }]}
             >
               <Text style={[styles.closeBtnText, isPhone && { color: colors.onAccent, fontWeight: "900" }]}>Đã nhận tiền &amp; Hoàn tất</Text>
             </Pressable>
           ) : null}
-          <Pressable onPress={onClose} style={[styles.closeBtn, { backgroundColor: isPhone ? (onConfirmReceived ? "rgba(255,255,255,0.06)" : "#F4F7FA") : colors.primary, ...(isPhone ? { borderRadius: 17, paddingVertical: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)" } : null) }]}>
+          <Pressable onPress={onClose} style={[styles.closeBtn, { backgroundColor: isPhone ? (onConfirmReceived ? "rgba(255,255,255,0.06)" : "#F4F7FA") : colors.primary, ...(isPhone ? { borderRadius: 999, paddingVertical: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)" } : null) }]}>
             <Text style={[styles.closeBtnText, isPhone && { color: onConfirmReceived ? colors.foreground : colors.onAccent, fontWeight: "900" }]}>{vietQrCloseGuard(checkPaid).closeLabel}</Text>
           </Pressable>
         </View>
@@ -215,15 +216,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 20,
   },
-  card: {
-    width: "100%",
-    maxWidth: 380,
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 20,
-    alignItems: "center",
-    gap: 12,
-  },
+  card: { width: "100%", maxWidth: 380, borderRadius: 16, borderWidth: 1, padding: 20, alignItems: "center", gap: 12 },
   title: { fontSize: 17, fontWeight: "700" },
   amount: { fontSize: 24, fontWeight: "800", fontVariant: ["tabular-nums"] },
   qrFrame: {
@@ -241,34 +234,12 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   infoLine: { fontSize: 13 },
-  closeBtn: {
-    width: "100%",
-    paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: "center",
-  },
+  closeBtn: { width: "100%", paddingVertical: 12, borderRadius: 10, alignItems: "center" },
   // Đợt v2.0 (Bán nhanh): hàng chép STK/nội dung + nút hoàn tất xanh.
   copyRow: { flexDirection: "row", gap: 8, width: "100%" },
-  copyBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: "center",
-  },
-  confirmBtn: {
-    width: "100%",
-    paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  checkBtn: {
-    width: "100%",
-    paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: "center",
-    borderWidth: 1,
-  },
+  copyBtn: { flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, alignItems: "center" },
+  confirmBtn: { width: "100%", paddingVertical: 12, borderRadius: 10, alignItems: "center" },
+  checkBtn: { width: "100%", paddingVertical: 12, borderRadius: 10, alignItems: "center", borderWidth: 1 },
   checkMsg: { fontSize: 13, textAlign: "center" },
   copyFeedback: { fontSize: 13, fontWeight: "700", textAlign: "center" },
   paidWarning: { fontSize: 13, fontWeight: "700", textAlign: "center" },

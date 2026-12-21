@@ -48,7 +48,7 @@ describe("sua nen suong Obsidian Android 21/12", () => {
       "components/repairs-form-native.tsx", "components/vietqr-modal.tsx",
     ]) {
       expect(read(f), f).not.toContain("rgba(21,24,28,0.97)");
-      expect(read(f), f).toContain("rgba(21,24,28,0.90)");
+      expect(read(f), f).toMatch(/rgba\(21,24,28,0\.90\)|OBSIDIAN\.sheet|OBSIDIAN\.toast|OBSIDIAN\.panel/);
     }
   });
 

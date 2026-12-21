@@ -32,15 +32,15 @@ describe("áp kính trong suốt Android 18/12", () => {
   });
 
   it("aurora 4 màu demo sky/violet/lens/ok, không aurora slate cũ", () => {
-    for (const c of ["#9DC5E3", "#9DC5E3", "#F4F7FA", "#8FD3A6"]) expect(THEME).toContain(c);
+    for (const c of ["#F4F7FA", "#8FD3A6", "#E8948A"]) expect(THEME).toContain(c); // glacier chi glow dashboard
     expect(THEME).not.toContain("toi-aurora-slate");
   });
 
   it("nav Glass Lens vàng chanh bo22 + pill kính bo28, active #F4F7FA", () => {
-    expect(TAB).toContain('backgroundColor: "rgba(255,255,255,0.14)"');
-    expect(TAB).toContain('borderColor: "rgba(255,255,255,0.12)"');
-    expect(TAB).toContain('tabBarActiveTintColor: liquid ? "#F4F7FA"');
-    expect(TAB).toContain('backgroundColor: "rgba(255,255,255,0.08)"');
+    expect(TAB).toContain('backgroundColor: OBSIDIAN.navLens');
+    expect(TAB).toContain('borderColor: OBSIDIAN.rim');
+    expect(TAB).toContain('tabBarActiveTintColor: liquid ? OBSIDIAN.ink');
+    expect(TAB).toContain('backgroundColor: OBSIDIAN.nav');
   });
 
   it("motion demo: panel 260ms/26px, lens/seg 300ms spring, sheet 320ms, press 160ms", () => {
@@ -59,7 +59,7 @@ describe("áp kính trong suốt Android 18/12", () => {
 
   it("header avatar kính tròn sky + tên ink mới", () => {
     expect(HEADER).toContain('backgroundColor: "rgba(255,255,255,0.06)"');
-    expect(HEADER).toContain('color: "#F4F7FA"');
+    expect(HEADER).toContain('color: OBSIDIAN.ink');
   });
 
   it("grep token áo cũ narrow = 0 (app/components/lib/hooks/global.css)", () => {

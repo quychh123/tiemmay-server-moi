@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import { OBSIDIAN } from "@/lib/obsidian";
 import React, { useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liquid-glass";
@@ -80,7 +81,7 @@ export function GlobalSearchTasks({ compact = false, hideSearchButton = false }:
       <Modal statusBarTranslucent navigationBarTranslucent visible={mode !== null} transparent animationType="none" onRequestClose={() => setMode(null)}>
         <View style={styles.backdrop}>
           <GlassMaterialize testID={mode === "tasks" ? "tasks-sheet" : "global-search-sheet"}
-            style={[styles.sheet, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            style={[styles.sheet, compact ? { backgroundColor: OBSIDIAN.sheet, borderColor: OBSIDIAN.rim, borderRadius: 24, padding: 20, gap: 14 } : { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <View style={styles.head}>
               <Text style={[styles.title, { color: colors.foreground }]}>{mode === "tasks" ? "Việc cần làm" : "Tìm kiếm toàn cục"}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Đóng" onPress={() => setMode(null)} style={styles.close}>
@@ -90,7 +91,7 @@ export function GlobalSearchTasks({ compact = false, hideSearchButton = false }:
             {mode === "search" ? (
               <TextInput testID="global-search-input" autoFocus value={query} onChangeText={setQuery}
                 placeholder="Gõ tên khách, máy, SKU, đơn..." placeholderTextColor={colors.muted}
-                style={[styles.input, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]} />
+                style={[styles.input, compact ? { color: OBSIDIAN.ink, borderColor: OBSIDIAN.inputRim, backgroundColor: OBSIDIAN.inputBg, borderRadius: 14, height: 50, fontSize: 15 } : { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.surface }]} />
             ) : null}
             <ScrollView style={styles.list}>
               {rows.length === 0 ? (
@@ -98,9 +99,9 @@ export function GlobalSearchTasks({ compact = false, hideSearchButton = false }:
                   {mode === "tasks" ? "Không có việc cần làm lúc này." : query.trim() ? "Không tìm thấy kết quả khớp." : "Gõ để tìm món, khách, phiếu, đơn."}
                 </Text>
               ) : rows.map((r) => (
-                <Pressable key={r.id} onPress={() => go(r.route)} style={[styles.row, { borderColor: colors.border }]}>
-                  <Text numberOfLines={2} style={[styles.rowTitle, { color: colors.foreground }]}>{r.title}</Text>
-                  <Text numberOfLines={2} style={[styles.rowSub, { color: colors.muted }]}>{r.sub}</Text>
+                <Pressable key={r.id} onPress={() => go(r.route)} style={[styles.row, compact ? { borderWidth: 0, borderBottomWidth: 1, borderBottomColor: OBSIDIAN.divider, borderRadius: 0, paddingHorizontal: 0, paddingVertical: 8, minHeight: 50, justifyContent: "center", marginBottom: 0 } : { borderColor: colors.border }]}>
+                  <Text numberOfLines={2} style={[styles.rowTitle, { color: compact ? OBSIDIAN.ink : colors.foreground }, compact && { fontSize: 15, fontWeight: "600" }]}>{r.title}</Text>
+                  <Text numberOfLines={2} style={[styles.rowSub, { color: compact ? OBSIDIAN.secondary : colors.muted }, compact && { fontSize: 12 }]}>{r.sub}</Text>
                 </Pressable>
               ))}
             </ScrollView>
@@ -115,8 +116,8 @@ const styles = StyleSheet.create({
   iconBtn: { width: 34, height: 34, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   // Demo Android 5.0 .iconbtn: kính 40 bo14 (màn 360 header vẫn vừa nhờ
   // brand flex co; nút giữ 40 đúng demo ở 412/393/360).
-  iconBtnPhone: { width: 42, height: 42, borderRadius: 999 },
-  badgeDot: { position: "absolute", top: -2, right: -2, width: 10, height: 10, borderRadius: 999, backgroundColor: "#FB7185", borderWidth: 2, borderColor: "#FFFFFF" },
+  iconBtnPhone: { width: 48, height: 48, borderRadius: 999, backgroundColor: OBSIDIAN.tile, borderColor: OBSIDIAN.rim },
+  badgeDot: { position: "absolute", top: -2, right: -2, width: 10, height: 10, borderRadius: 999, backgroundColor: OBSIDIAN.negative, borderWidth: 2, borderColor: "#FFFFFF" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end", padding: 14 },
   sheet: { borderWidth: 1, borderRadius: 22, padding: 16, gap: 10, maxHeight: "82%", width: "100%", maxWidth: 560, alignSelf: "center" },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },

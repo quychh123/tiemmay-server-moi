@@ -73,11 +73,11 @@ describe("Liquid Glass — vòng cảnh báo chỉ theo mẫu số thật", () =
 describe("Liquid Glass — áo Demo 8 scope Dashboard, không rò", () => {
   it("dashboard-android demo trắng: hero chart cột + KPI + đi nhanh 4", () => {
     expect(DASH).toContain("liquid-chart");
-    expect(DASH).toContain("liquid-progress");
+    expect(DASH).not.toContain("liquid-progress");
     expect(DASH).toContain("dash.chart");
     expect(DASH).toContain("collectedProgress(dash.cashCollectedNet, dash.realizedRevenue)");
     expect(DASH).toContain("Thu 7 ngày gần nhất");
-    expect(DASH).toContain("#9DC5E3");
+    expect(DASH).toContain("OBSIDIAN.glow");
     expect(DASH).not.toContain("Đang mở");
     expect(DASH).not.toContain("SchemeColors.light");
   });

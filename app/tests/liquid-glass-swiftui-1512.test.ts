@@ -37,7 +37,7 @@ describe("Liquid Glass SwiftUI toàn app Android", () => {
   it("interactive press một implementation: timing demo 180ms scale + specular", () => {
     expect(GLASS).toContain("Animated.timing(scale");
     expect(GLASS).toContain("DEMO_MOTION.pressMs");
-    expect(GLASS).toContain('testID="glass-specular"');
+    expect(GLASS).not.toContain('testID="glass-specular"'); // bo specular Obsidian
     expect(GLASS).toContain("glassVariant");
     for (const src of [SALES, PERIOD, TRANS, SYSTEM, CONFIRM]) {
       expect(src).toContain("GlassPressable as Pressable");

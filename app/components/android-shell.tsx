@@ -11,6 +11,7 @@ import { SquircleIcon } from "@/components/squircle-icon";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 export { useIsPhoneFrame } from "@/components/phone-frame";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { OBSIDIAN } from "@/lib/obsidian";
 
 /**
  * Khung Android áp demo Android 5.0 (15/12, anh đã chốt): header trong
@@ -54,7 +55,7 @@ export function AndroidHeader() {
   return (
     <View
       testID="android-header"
-      style={[styles.topbar, { paddingTop: 8 + insets.top, paddingHorizontal: tiny ? 12 : 14, gap: tiny ? 6 : 8 }]}
+      style={[styles.topbar, { paddingTop: 8 + insets.top, paddingHorizontal: 20, gap: tiny ? 6 : 8 }]}
     >
       <Pressable
         testID="android-chip-he-thong"
@@ -119,23 +120,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: OBSIDIAN.tile,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: OBSIDIAN.rim,
     shadowColor: "#000000",
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0,
     shadowRadius: 16,
     elevation: 0,
   },
-  logoText: { color: "#9DC5E3", fontWeight: "800", fontSize: 15, letterSpacing: -0.5 },
-  brandName: { fontSize: 16, fontWeight: "800", letterSpacing: -0.2, color: "#F4F7FA" },
+  logoText: { color: OBSIDIAN.ink, fontWeight: "600", fontSize: 15, letterSpacing: -0.5 },
+  brandName: { fontSize: 19, fontWeight: "800", letterSpacing: -0.3, color: OBSIDIAN.ink },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 1 },
   liveDot: { width: 7, height: 7, borderRadius: 999, flexShrink: 0 },
   brandMeta: {
     fontSize: 10.5,
     flex: 1,
-    color: "#A9B4BE",
+    color: OBSIDIAN.secondary,
   },
   chips: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
   chip: {
@@ -147,6 +148,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.06)",
     borderColor: "rgba(255,255,255,0.12)",
   },
-  chipText: { fontSize: 11, fontWeight: "700", color: "#F4F7FA" },
-  periodWrap: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 2, backgroundColor: "transparent" },
+  chipText: { fontSize: 11, fontWeight: "600", color: OBSIDIAN.ink },
+  periodWrap: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 2, backgroundColor: "transparent" },
 });

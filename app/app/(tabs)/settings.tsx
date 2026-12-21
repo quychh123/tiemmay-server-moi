@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
+import { OBSIDIAN } from "@/lib/obsidian";
 import React, { useMemo } from "react";
 import {
   ScrollView,
@@ -65,10 +66,10 @@ export default function SettingsScreen() {
         <View style={styles.headerRow}>
           <Pressable
             onPress={() => router.back()}
-            style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, ...(isPhone ? { borderRadius: 14 } : { width: 44, height: 44, borderRadius: 14 }) }]}>
+            style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, ...(isPhone ? { borderRadius: 999, width: 48, height: 48 } : { width: 44, height: 44, borderRadius: 14 }) }]}>
             <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
           </Pressable>
-          <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1, fontSize: !isPhone ? 34 : isWide ? 21 : 22, letterSpacing: !isPhone ? -0.8 : 0, lineHeight: !isPhone ? 40 : undefined }]}>
+          <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1, fontSize: !isPhone ? 34 : 25, letterSpacing: !isPhone ? -0.8 : 0, lineHeight: !isPhone ? 40 : undefined }]}>
             Đối chiếu số liệu
           </Text>
         </View>
@@ -82,7 +83,7 @@ export default function SettingsScreen() {
         {/* Bảng tự kiểm toán 5 bất biến toán học */}
         <View style={!isPhone ? { flexDirection: "row", flexWrap: "wrap", gap: 14, alignItems: "flex-start" } : undefined}>
         {audit ? (
-          <View style={[styles.panel, !isPhone && { flexGrow: 1, flexBasis: "46%", minWidth: 380 }, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16 } : null) }]}>
+          <View style={[styles.panel, !isPhone && { flexGrow: 1, flexBasis: "46%", minWidth: 380 }, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16, gap: 14 } : null) }]}>
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
               {isPhone ? "Kiểm toán tự động lõi tính tiền mới" : "Kiểm tra quỹ"}
             </Text>
@@ -152,7 +153,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 40, gap: 11 },
+  container: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 14 },
   containerWide: { maxWidth: 1180, width: "100%", alignSelf: "center", paddingHorizontal: 28, paddingTop: 22, paddingBottom: 48, gap: 16 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },

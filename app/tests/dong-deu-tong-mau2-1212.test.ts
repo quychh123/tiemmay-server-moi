@@ -139,7 +139,7 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
 
   it("palette Dashboard Android là Liquid Glass Demo 8 (anh chốt 22:21 14/12, thay Sáng Coban riêng màn này)", () => {
     expect(ANDROID_SRC).toContain('bg: "#0B0C0E"');
-    expect(ANDROID_SRC).toContain('accent: "#9DC5E3"');
+    expect(ANDROID_SRC).toContain('accent: OBSIDIAN.glow');
     expect(ANDROID_SRC).toContain("liquid-chart");
     expect(ANDROID_SRC).not.toContain("SchemeColors.light");
     for (const hex of ["#101517", "#192225", "#243033", "#334144", "#b18be8", "#81d4bd", "#e9c16e", "#9aa9a5", "#eff5f2"]) {
@@ -182,8 +182,8 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
 
   it("tab bar theo theme (nền surface sáng, tab chọn coban, tab thường mờ)", () => {
     // Tab thường theo theme; riêng route Tổng quan Liquid Glass tint vàng.
-    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? "#F4F7FA" : windowsSales ? "#FACC15" : colors.primary');
-    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? "#A9B4BE" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? OBSIDIAN.ink : windowsSales ? "#FACC15" : colors.primary');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? OBSIDIAN.secondary : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
     expect(TAB_LAYOUT_SRC).toContain("backgroundColor: colors.surface");
     expect(TAB_LAYOUT_SRC).toContain("borderTopColor: colors.border");
   });

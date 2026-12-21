@@ -110,7 +110,7 @@ describe("phiếu tiếp nhận demo Android 14/12", () => {
     expect(form).toContain('label="Giá vốn"');
     expect(form).toContain('label="Giá tính"');
     expect(form).toContain('label="Tiền công (đ)"');
-    expect(form).toContain("Tổng dự kiến:");
+    expect(form).toContain("Tổng dự kiến");
     expect(form).toContain("Lưu phiếu");
     // Không toggle thanh toán trong form.
     expect(form).not.toContain("Đã thanh toán");

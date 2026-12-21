@@ -24,11 +24,11 @@ const darkGate = (src: string) =>
 
 describe("áp kính trong suốt vòng 3 — chữ trắng trên nền trắng prominent", () => {
   it("R7 form Tiếp nhận: GOLD_TEXT tối demo, đủ 4 chỗ Lưu/+LK kho/+LK ngoài/chip BH", () => {
-    expect(FORM).toContain('const GOLD_TEXT = "#0B0C0E";');
+    expect(FORM).toContain('const GOLD_TEXT = OBSIDIAN.onCta;');
     expect(FORM).not.toContain('const GOLD_TEXT = "#FFFFFF";');
     // Nền GOLD (= colors.primary phone) giữ nguyên -> prominent trắng.
-    expect(FORM).toContain('const GOLD = "#9DC5E3";');
-    expect((FORM.match(/color: GOLD_TEXT/g) || []).length).toBeGreaterThanOrEqual(4);
+    expect(FORM).toContain('const GOLD = OBSIDIAN.cta;');
+    expect((FORM.match(/color: GOLD_TEXT/g) || []).length).toBeGreaterThanOrEqual(3); // +LK nay chu ink tren addBtn
     for (const label of ["+ LK kho", "+ LK ngoài", "Lưu phiếu"]) {
       expect(FORM).toContain(label);
     }
@@ -83,7 +83,7 @@ describe("áp kính trong suốt vòng 3 — chữ trắng trên nền trắng p
   });
 
   it("không đổi cơ chế prominent/lag: liquid-glass vẫn nền trắng phoneDark", () => {
-    expect(GLASS).toContain('backgroundColor: phoneDark ? "#ffffff"');
+    expect(GLASS).toContain('backgroundColor: phoneDark ? OBSIDIAN.cta');
     expect(GLASS).toContain("flat.backgroundColor === colors.primary");
   });
 });

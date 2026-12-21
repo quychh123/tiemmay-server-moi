@@ -39,8 +39,8 @@ describe("Sửa cột vàng máy thật 15/12", () => {
 
   it("lens nav/segmented + scroll-edge bị clip và giới hạn chiều cao", () => {
     const navLens = block(LAYOUT, 'testID="glass-nav-lens"', 650);
-    expect(navLens).toContain("height: 44"); // lens gon 19/12 theo anh anh (truoc 58)
-    expect(navLens).toContain("maxHeight: 44");
+    expect(navLens).toContain("height: 48"); // lens pill Obsidian
+    expect(navLens).toContain("maxHeight: 48");
     expect(navLens).toContain('overflow: "hidden"');
     // Segmented container clip lens; lens top/bottom cố định trong container.
     expect(GLASS).toContain('overflow: "hidden"');
@@ -50,8 +50,7 @@ describe("Sửa cột vàng máy thật 15/12", () => {
     const edge = block(GLASS, "scrollEdge: {", 260);
     expect(edge).toContain("height: 20");
     expect(edge).toContain('overflow: "hidden"');
-    const specular = block(GLASS, "specular: {", 220);
-    expect(specular).toContain("height: 2");
+    expect(GLASS).not.toContain("specular: {"); // bo specular ao kinh cu
   });
 
   it("Kho giữ nút Nhập thêm selectedBg nhưng không còn cơ chế kéo cột", () => {

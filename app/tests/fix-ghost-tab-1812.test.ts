@@ -58,7 +58,7 @@ describe("kinh trong suot theo anh dashboard anh gui 18/12 16:07", () => {
   });
   it("nav pill trong hon vien sang hon", () => {
     const pill = TAB.slice(TAB.indexOf('testID="glass-nav-pill"'), TAB.indexOf('testID="glass-nav-lens"'));
-    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.08)"');
-    expect(pill).toContain('borderColor: "rgba(255,255,255,0.12)"');
+    expect(pill).toContain('backgroundColor: OBSIDIAN.nav');
+    expect(pill).toContain('borderColor: OBSIDIAN.rim');
   });
 });

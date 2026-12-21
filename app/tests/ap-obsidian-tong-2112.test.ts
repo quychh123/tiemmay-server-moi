@@ -11,7 +11,7 @@ describe("áp tổng Obsidian Mist Android 21/12", () => {
     const tp = read("lib/theme-provider.tsx");
     for (const t of [
       "#0B0C0E", "#1B1D20", "#445664", "#F4F7FA", "#A9B4BE",
-      "#9DC5E3", "#8FD3A6", "#E8948A", "#F0A93B",
+      "#F4F7FA", "#8FD3A6", "#E8948A", "#F0A93B",
       "rgba(255,255,255,0.06)", "rgba(255,255,255,0.10)", "rgba(255,255,255,0.12)",
       "obsidian-mist",
     ]) expect(tp).toContain(t);
@@ -24,8 +24,8 @@ describe("áp tổng Obsidian Mist Android 21/12", () => {
   it("nav pill tròn cao 60, lens trắng .14, nhấn .98/120ms", () => {
     expect(read("lib/floating-nav.ts")).toContain("FLOATING_NAV_HEIGHT = 60");
     const layout = read("app/(tabs)/_layout.tsx");
-    expect(layout).toContain("rgba(255,255,255,0.14)");
-    expect(layout).toContain("rgba(255,255,255,0.08)");
+    expect(layout).toContain("OBSIDIAN.navLens");
+    expect(layout).toContain("OBSIDIAN.nav");
     expect(layout).not.toContain("rgba(217,230,74");
     const motion = read("lib/motion.ts");
     expect(motion).toContain("pressMs: 120");
@@ -45,8 +45,8 @@ describe("áp tổng Obsidian Mist Android 21/12", () => {
     expect(css).toContain("rgba(255,255,255,0.65)");
     // Input phone Obsidian chỉ trong khối max-width 699.
     const phoneBlock = css.slice(css.indexOf("@media (max-width: 699px)"), css.indexOf("@media (min-width: 700px)"));
-    expect(phoneBlock).toContain("#9DC5E3");
-    expect(phoneBlock).toContain("#6C7780");
+    expect(phoneBlock).toContain("#20262D"); // input demo phieu
+    expect(phoneBlock).toContain("#9AA7B2"); // placeholder demo phieu
   });
 
   it("APK VC20 chuẩn bị: versionCode 20, splash/icon tối, clipboard guard giữ nguyên", () => {

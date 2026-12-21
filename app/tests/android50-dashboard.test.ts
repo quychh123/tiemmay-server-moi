@@ -10,26 +10,26 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
     expect(DASH).toContain("Xin chào anh");
     expect(DASH).toContain("Tổng quan");
     expect(DASH).not.toContain("Đang mở");
-    expect(DASH).toContain("fontSize: 20");
+    expect(DASH).toContain("fontSize: 25"); // headline Obsidian
   });
 
   it("hero kính vàng gradient bo24 padding16, số 35 đếm lên, Đã thu/còn, progress animate", () => {
     expect(DASH).toContain('testID="liquid-hero"');
     expect(DASH).toContain("DOANH THU THỰC HIỆN");
     expect(DASH).toContain("dash.realizedRevenue");
-    expect(DASH).toContain("borderRadius: 20");
+    expect(DASH).toContain("borderRadius: 28"); // hero Obsidian
     expect(DASH).toContain("padding: 16");
-    expect(DASH).toContain("fontSize: 30");
+    expect(DASH).toContain("fontSize: 44"); // hero figure Obsidian
     expect(DASH).toContain("CountUp");
     expect(DASH).toContain("collectedProgress(dash.cashCollectedNet, dash.realizedRevenue)");
-    expect(DASH).toContain('testID="liquid-progress"');
-    expect(DASH).toContain("scaleX: progressAnim"); // fix lag 18/12: transform native, khong width JS driver
+    expect(DASH).not.toContain('testID="liquid-progress"'); // Obsidian bo progress gradient
+    expect(DASH).toContain("OBSIDIAN.glow"); // 1 arc glacier duy nhat
     expect(DASH).not.toContain("expo-linear-gradient");
   });
 
   it("KPI 2x2 demo trắng; lãi gate showCost", () => {
-    expect(DASH).toContain("borderRadius: 20");
-    expect(DASH).toContain("fontSize: 19");
+    expect(DASH).toContain("borderRadius: 24"); // card Obsidian
+    expect(DASH).toContain("fontSize: 21");
     for (const label of ["DOANH THU THỰC HIỆN", "CÒN NỢ · TOÀN THỜI GIAN", "PHIẾU ĐANG SỬA", "ĐƠN HÔM NAY"]) {
       expect(DASH).toContain(label);
     }

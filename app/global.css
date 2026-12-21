@@ -63,17 +63,17 @@ html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textare
     background-color: #0B0C0E;
   }
   html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
-    background-color: rgba(255,255,255,0.06) !important;
+    background-color: #20262D !important;
     color: #F4F7FA !important;
-    caret-color: #9DC5E3;
+    caret-color: #F4F7FA;
     color-scheme: dark;
   }
-  html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: #6C7780 !important; }
+  html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: #9AA7B2 !important; }
   html[data-theme="dark"] input:focus, html[data-theme="dark"] select:focus, html[data-theme="dark"] textarea:focus {
-    background-color: rgba(255,255,255,0.10) !important;
+    background-color: #20262D !important;
     color: #F4F7FA !important;
-    border-color: rgba(157,197,227,0.55) !important;
-    box-shadow: 0 0 0 3px rgba(157,197,227,0.16);
+    border-color: rgba(157,197,227,0.70) !important;
+    box-shadow: none;
   }
   html[data-theme="dark"] input:-webkit-autofill, html[data-theme="dark"] input:-webkit-autofill:hover, html[data-theme="dark"] input:-webkit-autofill:focus,
   html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textarea:-webkit-autofill {

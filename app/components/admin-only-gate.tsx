@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React from "react";
 import { ActivityIndicator, Text, View } from "react-native";
@@ -34,7 +35,7 @@ export function AdminOnlyGate({ children }: { children: React.ReactNode }) {
     return (
       <ScreenContainer>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 }}>
-          <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: "800", textAlign: "center" }}>
+          <Text style={{ color: colors.foreground, fontSize: isPhone ? 25 : 16, fontWeight: "600", letterSpacing: -0.3, textAlign: "center" }}>
             Chỉ tài khoản ADMIN xem được màn này
           </Text>
           <Text style={{ color: colors.muted, fontSize: 13, textAlign: "center" }}>
@@ -42,7 +43,7 @@ export function AdminOnlyGate({ children }: { children: React.ReactNode }) {
           </Text>
           <Pressable
             onPress={() => router.replace("/(tabs)/sales")}
-            style={{ marginTop: 8, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.primary }}
+            style={{ marginTop: 8, paddingHorizontal: 18, minHeight: 48, justifyContent: "center", borderRadius: isPhone ? 999 : 10, backgroundColor: isPhone ? OBSIDIAN.cta : colors.primary }}
           >
             <Text style={{ color: isPhone ? "#0B0C0E" : "#FFFFFF", fontWeight: "800", fontSize: 14 }}>Về Bán hàng</Text>
           </Pressable>

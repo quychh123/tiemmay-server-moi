@@ -14,6 +14,7 @@ import { FLOATING_NAV_BOTTOM_GAP, FLOATING_NAV_HEIGHT, floatingNavTopOffset } fr
 import { DEMO_MOTION } from "@/lib/motion";
 import { useThemeContextOptional } from "@/lib/theme-context";
 import { useStoreData } from "@/lib/store-provider";
+import { OBSIDIAN } from "@/lib/obsidian";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -94,7 +95,7 @@ export default function TabLayout() {
   // Liquid Glass toàn app Android (anh ra lệnh 23:05 14/12): nav pill
   // nổi lens vàng MỌI tab điện thoại; Windows rộng giữ sidebar Coban.
   const liquid = isPhone && !windowsAdmin;
-  const navSide = width <= 380 ? 10 : 14;
+  const navSide = 14;
   const tabBarStyle = windowsAdmin || windowsSales || panelRoute
     ? { ...baseTabBarStyle, display: "none" as const }
     : windowsSales
@@ -126,7 +127,7 @@ export default function TabLayout() {
           paddingBottom: 7,
           paddingHorizontal: 7,
           height: FLOATING_NAV_HEIGHT,
-          borderRadius: 28,
+          borderRadius: 999,
           // Demo lens dac indigo nam GIUA nen pill va icon/chu: nen pill
           // ve rieng duoi lens, tab bar trong suot tren cung de icon trang
           // active hien tren lens (lens trong mo vang cu khong can lop).
@@ -148,7 +149,7 @@ export default function TabLayout() {
   const navKeys = hideAdminTab ? ["sales", "repairs", "transactions"] : ["index", "sales", "repairs", "transactions", "inventory"];
   const navKey = pathname.includes("sales") ? "sales" : pathname.includes("repairs") ? "repairs" : pathname.includes("transactions") || pathname.includes("orders") || pathname.includes("cashbook") || pathname.includes("customers") ? "transactions" : pathname.includes("inventory") ? "inventory" : "index";
   const navIndex = Math.max(0, navKeys.indexOf(navKey));
-  const navLensWidth = Math.max(0, (width - navSide * 2 - 14) / navKeys.length);
+  const navLensWidth = Math.max(0, (width - navSide * 2 - 12) / navKeys.length);
   const navLensX = useRef(new Animated.Value(0)).current;
   const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
   // Badge phieu nav demo (vong 2): so phieu can xu ly that (nhan may/
@@ -238,9 +239,9 @@ export default function TabLayout() {
               // Obsidian 21/12: nav panel trang .08 vien .12 pill tron
               // bo28, aurora xuyen qua. Elevation 0: nen mo +
               // elevation = khoi trang chu nhat trong pill (anh 1812).
-              backgroundColor: "rgba(255,255,255,0.08)",
+              backgroundColor: OBSIDIAN.nav,
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.12)",
+              borderColor: OBSIDIAN.rim,
               shadowColor: "#000000",
               shadowOffset: { width: 0, height: 14 },
               shadowOpacity: 0,
@@ -253,19 +254,19 @@ export default function TabLayout() {
             testID="glass-nav-lens"
             style={{
               position: "absolute",
-              left: navSide + 7 + 5,
-              bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP + 8,
-              width: navLensWidth - 10,
-              height: 44,
-              maxHeight: 44,
+              left: navSide + 6,
+              bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP + 6,
+              width: navLensWidth - 2,
+              height: 48,
+              maxHeight: 48,
               overflow: "hidden",
-              borderRadius: 22,
+              borderRadius: 999,
               // Glass Lens 18/12: lens vang chanh alpha .22 vien
               // #F4F7FA .65 bo22 truot transform spring .3s, chu
               // active #F4F7FA (Name Pill). Elevation 0 nen mo.
-              backgroundColor: "rgba(255,255,255,0.14)",
+              backgroundColor: OBSIDIAN.navLens,
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.12)",
+              borderColor: "transparent",
               elevation: 0,
               shadowColor: "#000000",
               shadowOffset: { width: 0, height: 4 },
@@ -302,11 +303,11 @@ export default function TabLayout() {
         // Web giu mac dinh cu (Windows khong doi hanh vi).
         detachInactiveScreens={Platform.OS === "web"}
         screenOptions={{
-        tabBarActiveTintColor: liquid ? "#F4F7FA" : windowsSales ? "#FACC15" : colors.primary,
+        tabBarActiveTintColor: liquid ? OBSIDIAN.ink : windowsSales ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
         tabBarActiveBackgroundColor: liquid || windowsSales ? "transparent" : colors.selectedBg,
-        tabBarItemStyle: { borderRadius: liquid ? 22 : windowsSales ? 999 : 12, marginHorizontal: liquid || windowsSales ? 0 : 2 },
-        tabBarInactiveTintColor: liquid ? "#A9B4BE" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
+        tabBarItemStyle: { borderRadius: liquid ? 999 : windowsSales ? 999 : 12, marginHorizontal: liquid || windowsSales ? 0 : 2 },
+        tabBarInactiveTintColor: liquid ? OBSIDIAN.secondary : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
         headerShown: false,
         // lazy: false — nạp sẵn cả 5 tab ngay khi vào app. Mặc định lazy
         // (chỉ mount tab khi bấm lần đầu) khiến lần bấm đầu phải tải chunk
@@ -329,7 +330,7 @@ export default function TabLayout() {
         // Name Pill demo: nhan active weight 850, inactive 700 (chi phone).
         tabBarLabel: liquid
           ? ({ focused, color, children }: any) => (
-              <Text style={{ fontSize: 10, lineHeight: 12, marginTop: 1, color, fontWeight: focused ? "850" : "700" } as any}>
+              <Text style={{ fontSize: 10, lineHeight: 12, marginTop: 1, color, fontWeight: focused ? "600" : "500" } as any}>
                 {children}
               </Text>
             )
@@ -373,7 +374,7 @@ export default function TabLayout() {
           title: "Sửa chữa",
           tabBarBadge: liquid && repairBadgeCount > 0 ? repairBadgeCount : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: "#E8948A",
+            backgroundColor: OBSIDIAN.negative,
             color: "#ffffff",
             fontSize: 10,
             fontWeight: "850",

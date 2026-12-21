@@ -1,4 +1,5 @@
 import React from "react";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liquid-glass";
 import { Modal, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
@@ -41,8 +42,8 @@ export function ConfirmModal({
     // thai/dieu huong loe trang khi mo sheet tren MIUI. Web bo qua.
     <Modal statusBarTranslucent navigationBarTranslucent visible={visible} transparent animationType="none" onRequestClose={onCancel}>
       <View style={[styles.backdrop, isPhone && { justifyContent: "flex-end", padding: 10, backgroundColor: "rgba(4,7,14,0.66)" }]}>
-        <GlassMaterialize style={[styles.card, { backgroundColor: isPhone ? "rgba(21,24,28,0.90)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
-          {isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", alignSelf: "center" }} /> : null}
+        <GlassMaterialize style={[styles.card, { backgroundColor: isPhone ? OBSIDIAN.sheet : colors.modalSurface, borderColor: isPhone ? OBSIDIAN.rim : colors.border, ...(isPhone ? { borderRadius: 24, padding: 20, gap: 14, maxWidth: 520 } : null) }]}>
+          {isPhone ? <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} /> : null}
           <Text style={[styles.title, { color: colors.foreground, ...(isPhone ? { fontSize: 22, letterSpacing: -0.5 } : null) }]}>{title}</Text>
           <Text style={[styles.message, { color: isPhone ? "#A9B4BE" : colors.muted }]}>{message}</Text>
           <View style={[styles.actions, isPhone && { gap: 10 }]}>
@@ -53,9 +54,9 @@ export function ConfirmModal({
                 style={({ pressed }) => [
                   styles.btn,
                   {
-                    borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border,
+                    borderColor: isPhone ? OBSIDIAN.rim : colors.border,
                     backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.background,
-                    ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13 } : null),
+                    ...(isPhone ? { flex: 1, borderRadius: 999, paddingVertical: 13 } : null),
                     opacity: pressed || busy ? 0.65 : 1,
                   },
                 ]}
@@ -71,8 +72,8 @@ export function ConfirmModal({
                 styles.btn,
                 {
                   borderColor: destructive ? colors.error : isPhone ? "#F4F7FA" : colors.primary,
-                  backgroundColor: destructive ? colors.error : isPhone ? "#ffffff" : colors.primary,
-                  ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13 } : null),
+                  backgroundColor: destructive ? colors.error : isPhone ? OBSIDIAN.cta : colors.primary,
+                  ...(isPhone ? { flex: 1, borderRadius: 999, paddingVertical: 13 } : null),
                   opacity: pressed || busy ? 0.75 : 1,
                 },
               ]}
@@ -96,14 +97,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 20,
   },
-  card: {
-    width: "100%",
-    maxWidth: 440,
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 20,
-    gap: 12,
-  },
+  card: { width: "100%", maxWidth: 440, borderRadius: 16, borderWidth: 1, padding: 20, gap: 12 },
   title: {
     fontSize: 17,
     fontWeight: "700",
@@ -118,14 +112,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 6,
   },
-  btn: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    minWidth: 100,
-    alignItems: "center",
-  },
+  btn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1, minWidth: 100, alignItems: "center" },
   btnText: {
     fontSize: 14,
     fontWeight: "600",

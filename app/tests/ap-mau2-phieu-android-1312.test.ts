@@ -147,7 +147,7 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
     expect(NATIVE_SRC).toContain("1. KHÁCH HÀNG");
     expect(NATIVE_SRC).toContain("THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN");
     expect(NATIVE_SRC).toContain("Tổng dự kiến ("); // dọn sót cũ 14/12: mục 3 gọn như demo
-    expect(NATIVE_SRC).toContain("Tổng dự kiến:");
+    expect(NATIVE_SRC).toContain("Tổng dự kiến");
     expect(NATIVE_SRC).toContain("Lời dự kiến:"); // dọn sót cũ 14/12
     // §4 không còn nằm cuối form — nút Hủy/Lưu ở RepairsFormFooter (ngoài ScrollView).
     expect(NATIVE_SRC).not.toContain("4. NÚT THAO TÁC");

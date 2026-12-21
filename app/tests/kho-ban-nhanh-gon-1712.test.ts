@@ -42,20 +42,20 @@ describe("Ban nhanh luoi 2 cot + tong quan (phone)", () => {
   it("luoi 2 cot: container wrap, the mon be ngang px tinh tu width, khong hang doc 1 cot", () => {
     expect(sales).toMatch(/mobileGrid50: \{[^}]*flexDirection: "row"[^}]*flexWrap: "wrap"/);
     expect(sales).toContain("cardWidth");
-    expect(sales).toMatch(/mobileProductCard50: \{[^}]*padding: 6[^}]*borderRadius: 16/);
+    expect(sales).toMatch(/mobileProductCard50: \{[^}]*padding: 16[^}]*borderRadius: 24/);
   });
 
   it("the mon: icon squircle 40, ten 2 dong, meta 2 dong khong lap nhom, thanh ton, stepper 25", () => {
-    expect(styleNum(sales50, "mobileThumb50", "width")).toBe(40);
-    expect(styleNum(sales50, "mobileThumb50", "height")).toBe(40);
+    expect(styleNum(sales50, "mobileThumb50", "width")).toBe(46);
+    expect(styleNum(sales50, "mobileThumb50", "height")).toBe(46);
     expect(sales).toMatch(/mobileProductName50[^>]*numberOfLines=\{2\}/);
     // Khong con meta "SKU - <nhom>" lap tieu de nhom o nhanh demo50.
     const rowFn = sales.slice(sales.indexOf("const MobileProductRow"), sales.indexOf("export default function SalesScreen"));
     expect(rowFn).not.toContain("PRODUCT_KIND_LABELS[product.kind]");
     expect(sales).toContain("mobileStockBar50");
     expect(sales).toContain("mobileStockFill50");
-    expect(styleNum(sales50, "mobileStepBtn50", "width")).toBe(25);
-    expect(styleNum(sales50, "mobileStepBtn50", "height")).toBe(25);
+    expect(styleNum(sales50, "mobileStepBtn50", "width")).toBe(48);
+    expect(styleNum(sales50, "mobileStepBtn50", "height")).toBe(48);
     // Chip ton + badge sap het do khi ton thap (nguong san co <=5 qua tone low/one).
     expect(sales).toContain("Sắp hết");
     expect(rowFn).toContain("stockBadge");
@@ -64,8 +64,8 @@ describe("Ban nhanh luoi 2 cot + tong quan (phone)", () => {
   it("header nhom co tong: N mon - Ton X - K sap het; search40 chip>=32 (vong2 nen 8 mon)", () => {
     expect(sales).toContain("món · Tồn");
     expect(sales).toContain("sắp hết");
-    expect(styleNum(sales50, "mobileSearchBox50", "height")).toBe(40);
-    expect(styleNum(sales50, "mobilePill50", "minHeight")).toBeGreaterThanOrEqual(32);
+    expect(styleNum(sales50, "mobileSearchBox50", "height")).toBe(48);
+    expect(styleNum(sales50, "mobilePill50", "minHeight")).toBeGreaterThanOrEqual(48);
   });
 
   it("giu luat: SALES an Goc (showCost), gia0 sua gia, thu du, pin loai o catalog", () => {
@@ -106,9 +106,9 @@ describe("Kho hang gon + tong quan (phone)", () => {
 
   it("header nhom co tong that + pill Nhap them nho dong Von/Loi, search44 chip>=36", () => {
     expect(inv).toContain("món · Tồn");
-    expect(styleNum(inv50, "searchBox50", "height")).toBe(44);
-    expect(styleNum(inv50, "chip50", "minHeight")).toBeGreaterThanOrEqual(36);
-    expect(styleNum(inv50, "restockBtn50", "minHeight")).toBeLessThanOrEqual(28);
+    expect(styleNum(inv50, "searchBox50", "height")).toBe(48);
+    expect(styleNum(inv50, "chip50", "minHeight")).toBeGreaterThanOrEqual(48);
+    expect(styleNum(inv50, "restockBtn50", "minHeight")).toBe(48);
     expect(inv).toContain("testID={`restock-${p.id}`}");
     expect(inv).toContain("+ Nhập thêm");
     expect(inv).toContain('testID="inventory-import-bottom"');
@@ -127,8 +127,8 @@ describe("vong2 V1-V3 gia/SKU tron + pill pham vi", () => {
     expect(sales).toMatch(/mobileProductPrice50: \{[^}]*flexShrink: 0/);
     expect(sales).toContain("priceFontSize");
     expect(sales).toMatch(/fontSize: priceFontSize/);
-    expect(styleNum(sales50, "mobileStepBtn50", "width")).toBe(25);
-    expect(styleNum(sales50, "mobileStepBtn50", "height")).toBe(25);
+    expect(styleNum(sales50, "mobileStepBtn50", "width")).toBe(48);
+    expect(styleNum(sales50, "mobileStepBtn50", "height")).toBe(48);
   });
 
   it("V2 Ban nhanh meta 1 dong tron (vong2 8 mon): SKU/meta/Goc font tu co khong cat", () => {
@@ -156,7 +156,7 @@ describe("vong2 V1-V3 gia/SKU tron + pill pham vi", () => {
     expect(inv).toContain("metaFontSize");
     expect(inv).toMatch(/numberOfLines=\{nameLines\}/);
     // Hang van gon: padding doc nho de ten 2 dong khong vuot ~76px buoc hang.
-    expect(styleNum(inv50, "card50", "paddingVertical")).toBeLessThanOrEqual(5);
+    expect(styleNum(inv50, "card50", "paddingVertical")).toBeLessThanOrEqual(8);
   });
 });
 
@@ -174,8 +174,8 @@ describe("vong3 ten the tu co font khong cat doc", () => {
     expect(sales).toContain("font * 0.56");
     expect(sales).toMatch(/while \(nameFontSize > 9 && nameLinesAt\(nameFontSize\) > 2\)/);
     // Giu nguyen khung ten 2 dong + the gon: minHeight 26, lineHeight 13.
-    expect(styleNum(sales50, "mobileProductName50", "minHeight")).toBe(26);
-    expect(styleNum(sales50, "mobileProductName50", "lineHeight")).toBe(13);
+    expect(styleNum(sales50, "mobileProductName50", "minHeight")).toBe(36);
+    expect(styleNum(sales50, "mobileProductName50", "lineHeight")).toBe(18);
     expect(sales).toMatch(/mobileProductName50[^>]*numberOfLines=\{2\}/);
   });
 

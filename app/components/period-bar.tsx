@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { GlassPressable as Pressable, GlassSegmented } from "@/components/liquid-glass";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { Animated, Easing, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
@@ -67,12 +68,12 @@ export function WeekModeRow({
   const weeks = period.month === "all" ? [] : weeksOfMonth(period.year, period.month);
   // Đợt 3 tab Windows 14/12: chọn = xanh nhạt #EFF6FF, chữ #1D4ED8 (activeColor giữ tương thích, không còn nền đặc/gần đen).
   const liquid = variant === "liquid";
-  const activeBg = liquid ? "#F4F7FA" : colors.selectedBg;
-  const activeText = liquid ? "#0B0C0E" : colors.primary;
-  const activeBorder = liquid ? "#F4F7FA" : colors.selectedBorder;
-  const inactiveBgColor = liquid ? "rgba(255,255,255,0.06)" : (inactiveBg ?? colors.surface);
-  const inactiveTextColor = liquid ? "#A9B4BE" : (inactiveText ?? colors.foreground);
-  const inactiveBorderColor = liquid ? "rgba(255,255,255,0.28)" : (inactiveBorder ?? colors.border);
+  const activeBg = liquid ? OBSIDIAN.fchipOn : colors.selectedBg;
+  const activeText = liquid ? OBSIDIAN.ink : colors.primary;
+  const activeBorder = liquid ? "transparent" : colors.selectedBorder;
+  const inactiveBgColor = liquid ? "transparent" : (inactiveBg ?? colors.surface);
+  const inactiveTextColor = liquid ? OBSIDIAN.secondary : (inactiveText ?? colors.foreground);
+  const inactiveBorderColor = liquid ? OBSIDIAN.fchipRim : (inactiveBorder ?? colors.border);
 
   const toWeek = () => {
     if (period.month === "all") return;
@@ -86,7 +87,7 @@ export function WeekModeRow({
       {liquid ? (
         <GlassSegmented
           glassLens
-          style={{ flex: 1, minHeight: 40 }}
+          style={{ flex: 1, minHeight: 48 }}
           testID="period-mode-segmented"
           value={isWeek ? "week" : "month"}
           onChange={(key) => (key === "week" ? toWeek() : toMonth())}
@@ -106,7 +107,7 @@ export function WeekModeRow({
       </View>
       )}
         {isWeek && !monthIsAll && !compact ? (
-          <Text style={[styles.modeHint, { color: liquid ? "#A9B4BE" : colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
+          <Text style={[styles.modeHint, { color: liquid ? OBSIDIAN.secondary : colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
         ) : null}
       {isWeek && !monthIsAll && weekChipsVisible ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
@@ -187,12 +188,12 @@ export function PeriodBar({
       return () => clearTimeout(id);
     }
   }, [expanded, period.month]);
-  const activeBg = liquid ? "#F4F7FA" : colors.selectedBg;
-  const activeText = liquid ? "#0B0C0E" : colors.primary;
-  const activeBorder = liquid ? "#F4F7FA" : colors.selectedBorder;
-  const inactiveBgColor = liquid ? "rgba(255,255,255,0.06)" : (inactiveBg ?? colors.surface);
-  const inactiveTextColor = liquid ? "#A9B4BE" : (inactiveText ?? colors.foreground);
-  const inactiveBorderColor = liquid ? "rgba(255,255,255,0.28)" : (inactiveBorder ?? colors.border);
+  const activeBg = liquid ? OBSIDIAN.fchipOn : colors.selectedBg;
+  const activeText = liquid ? OBSIDIAN.ink : colors.primary;
+  const activeBorder = liquid ? "transparent" : colors.selectedBorder;
+  const inactiveBgColor = liquid ? "transparent" : (inactiveBg ?? colors.surface);
+  const inactiveTextColor = liquid ? OBSIDIAN.secondary : (inactiveText ?? colors.foreground);
+  const inactiveBorderColor = liquid ? OBSIDIAN.fchipRim : (inactiveBorder ?? colors.border);
 
   // Đợt v2.0 (lọc Tháng/Tuần): đang ở mode tuần mà đổi năm/tháng thì tính
   // lại tuần mặc định của (năm, tháng) mới; "Cả năm" thì bỏ mode tuần.
@@ -245,13 +246,13 @@ export function PeriodBar({
           style={[
             styles.periodBadge,
             liquid
-              ? { backgroundColor: "rgba(157,197,227,0.10)", borderColor: "rgba(157,197,227,0.35)", flexShrink: 0, marginTop: 8 }
+              ? { backgroundColor: OBSIDIAN.chip, borderColor: OBSIDIAN.rim, alignSelf: "flex-end", marginTop: 0, minHeight: 48, justifyContent: "center", paddingHorizontal: 14 }
               : { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder, flexShrink: 0 },
           ]}
         >
           <Text
             numberOfLines={1}
-            style={[styles.periodBadgeText, { color: liquid ? "#9DC5E3" : colors.primary }]}
+            style={[styles.periodBadgeText, { color: liquid ? OBSIDIAN.secondary : colors.primary }]}
           >
             {periodBadge} {expanded ? "▴" : "▾"}
           </Text>
@@ -377,8 +378,8 @@ export function ToastBanner() {
         },
       ]}
     >
-      <Pressable onPress={clearToast} style={[styles.toast, { backgroundColor: phoneDark ? "rgba(21,24,28,0.90)" : bg, ...(phoneDark ? { borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" } : null) }]}>
-        <Text style={[styles.toastText, phoneDark && { color: "#F4F7FA" }]}>{toast.text}</Text>
+      <Pressable onPress={clearToast} style={[styles.toast, { backgroundColor: phoneDark ? OBSIDIAN.toast : bg, ...(phoneDark ? { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10, alignSelf: "center" } : null) }]}>
+        <Text style={[styles.toastText, phoneDark && { color: OBSIDIAN.onCta }]}>{toast.text}</Text>
       </Pressable>
     </Animated.View>
   );
@@ -390,11 +391,11 @@ const styles = StyleSheet.create({
   // cac hang khac trong cung man.
   wrap: { marginVertical: 0, borderWidth: 1, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 7 },
   periodHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 5 },
-  liquidHeadRow: { marginBottom: 6, alignItems: "flex-start" },
+  liquidHeadRow: { marginBottom: 6, alignItems: "stretch", flexDirection: "column", gap: 8 },
   modeWrapCompact: { marginTop: 0, gap: 6, flex: 1, minWidth: 0 },
-  periodEyebrow: { fontSize: 10, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.4 },
+  periodEyebrow: { fontSize: 10, fontWeight: "500", textTransform: "uppercase", letterSpacing: 0.8 },
   periodBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1, overflow: "hidden" },
-  periodBadgeText: { fontSize: 10.5, fontWeight: "800" },
+  periodBadgeText: { fontSize: 11, fontWeight: "600" },
   row: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 2 },
   chip: {
     paddingHorizontal: 9,
@@ -404,8 +405,8 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: 11, fontWeight: "600" },
   // Hàng năm/tháng/tuần gọn demo 5.0: chip thấp, không thẻ dày 2 hàng.
-  chipLiquid: { paddingHorizontal: 10, paddingVertical: 5 },
-  chipTextLiquid: { fontSize: 11, fontWeight: "700" },
+  chipLiquid: { paddingHorizontal: 14, minHeight: 48, justifyContent: "center" },
+  chipTextLiquid: { fontSize: 13, fontWeight: "600" },
   sep: { width: 1, height: 18, marginHorizontal: 4 },
   // Hàng toggle Tháng/Tuần (đợt v2.0).
   modeWrap: { marginTop: 6, gap: 5 },

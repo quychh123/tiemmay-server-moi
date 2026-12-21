@@ -3,27 +3,18 @@ import { GlassPressable as Pressable, StaggerRise as Rise } from "@/components/l
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Animated,
   Platform,
-  Easing,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import Svg, {
-  Circle,
-  Defs,
-  LinearGradient,
-  Path,
-  Rect,
-  Stop,
-} from "react-native-svg";
+import Svg, { Circle } from "react-native-svg";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { GlassSegmented } from "@/components/liquid-glass";
 import { useStore } from "@/lib/store-provider";
-import { DEMO_MOTION } from "@/lib/motion";
+import { OBSIDIAN, obsidianMicro } from "@/lib/obsidian";
 import { collectedProgress, last7ChartBuckets } from "@/lib/dashboard-liquid-glass";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { useBottomInset } from "@/components/screen-container";
@@ -58,16 +49,16 @@ const C = {
   line: "rgba(255,255,255,0.12)",
   text: "#F4F7FA",
   muted: "#A9B4BE",
-  accent: "#9DC5E3",
-  gold2: "#9DC5E3",
+  accent: OBSIDIAN.glow,
+  gold2: OBSIDIAN.tertiary,
   good: "#8FD3A6",
   goodText: "#8FD3A6",
   danger: "#E8948A",
   dangerText: "#E8948A",
-  blue: "#9DC5E3",
-  blueText: "#9DC5E3",
-  violet: "#9DC5E3",
-  violetText: "#9DC5E3",
+  blue: OBSIDIAN.secondary,
+  blueText: OBSIDIAN.secondary,
+  violet: OBSIDIAN.secondary,
+  violetText: OBSIDIAN.secondary,
   warn: "#F0A93B",
 };
 
@@ -126,7 +117,7 @@ function RevenueChart({
                 styles.barPill,
                 { height: h },
                 active
-                  ? { backgroundColor: "#F4F7FA", borderColor: "#F4F7FA", shadowOpacity: 0, elevation: 0 }
+                  ? { backgroundColor: OBSIDIAN.ink, borderColor: OBSIDIAN.ink, shadowOpacity: 0, elevation: 0 }
                   : null,
               ]}
             />
@@ -214,31 +205,11 @@ export function DashboardAndroid({
   // Fix 15/12: Đã thu = tiền giữ RÒNG (cashCollectedNet, đã trừ hoàn),
   // không phải thu gộp chưa trừ hoàn — khớp Windows + Sổ quỹ.
   const progress = dash ? collectedProgress(dash.cashCollectedNet, dash.realizedRevenue) : null;
+  const fillRatio = progress?.fillRatio ?? 0;
   const progressPct = progress
     ? `${progress.percent % 1 === 0 ? progress.percent.toFixed(0) : progress.percent.toFixed(1).replace(".", ",")}%`
     : "0%";
 
-  // Progress hero (fix lag 18/12): scaleX transform native driver, gốc
-  // trái — trước đây animate width % bằng JS driver 1000ms+delay250 mỗi
-  // lần đổi kỳ: layout + vẽ lại Svg gradient từng frame trên JS thread.
-  // Thời lượng theo DEMO_MOTION.progressMs thống nhất toàn app.
-  const progressAnim = useRef(new Animated.Value(0)).current;
-  const fillRatio = progress?.fillRatio ?? 0;
-  useEffect(() => {
-    if (reducedMotion) {
-      progressAnim.setValue(fillRatio);
-      return;
-    }
-    const timing = Animated.timing(progressAnim, {
-      toValue: fillRatio,
-      duration: DEMO_MOTION.progressMs,
-      delay: DEMO_MOTION.progressDelayMs,
-      easing: Easing.bezier(...DEMO_MOTION.easeOut),
-      useNativeDriver: true,
-    });
-    timing.start();
-    return () => timing.stop();
-  }, [fillRatio, progressAnim, reducedMotion]);
 
   // Actions 4+4 thẻ màu như demo; nhãn/route thật của app (Việc cần làm +
   // Tìm toàn cục đã có ở header khung Android nên không dựng trùng).
@@ -257,9 +228,9 @@ export function DashboardAndroid({
 
   const kpis = dash
     ? [
-        { icon: "chart" as SquircleIconName, label: "DOANH THU THỰC HIỆN", value: dash.realizedRevenue, format: formatVnd, sub: `${dash.orderCount} đơn · ${dash.repairCount} phiếu trong kỳ`, subColor: C.accent, ratio: fillRatio },
+        { icon: "chart" as SquircleIconName, label: "DOANH THU THỰC HIỆN", value: dash.realizedRevenue, format: formatVnd, sub: `${dash.orderCount} đơn · ${dash.repairCount} phiếu trong kỳ`, subColor: C.muted, ratio: fillRatio },
         { icon: "clock" as SquircleIconName, label: "CÒN NỢ · TOÀN THỜI GIAN", value: dash.debtTotal, format: formatVnd, sub: debtRows.length ? `${debtRows.length} khoản đang nợ` : "Không ai đang nợ", subColor: dash.debtTotal > 0 ? C.warn : C.good, ratio: dash.debtTotal + dash.realizedRevenue > 0 ? dash.debtTotal / (dash.debtTotal + dash.realizedRevenue) : 0 },
-        { icon: "wrench" as SquircleIconName, label: "PHIẾU ĐANG SỬA", value: repairingCount, format: (n: number) => `${n} phiếu`, sub: waitingTicketCount ? `${waitingTicketCount} máy xong chờ lấy` : "Chưa máy nào chờ lấy", subColor: C.accent, ratio: totalTicketCount > 0 ? waitingTicketCount / totalTicketCount : 0 },
+        { icon: "wrench" as SquircleIconName, label: "PHIẾU ĐANG SỬA", value: repairingCount, format: (n: number) => `${n} phiếu`, sub: waitingTicketCount ? `${waitingTicketCount} máy xong chờ lấy` : "Chưa máy nào chờ lấy", subColor: C.muted, ratio: totalTicketCount > 0 ? waitingTicketCount / totalTicketCount : 0 },
         { icon: "receipt" as SquircleIconName, label: "ĐƠN HÔM NAY", value: ordersToday.length, format: (n: number) => `${n} đơn`, sub: `Tổng ${formatVnd(ordersToday.reduce((sum, o) => sum + (o.total ?? 0), 0))}`, subColor: C.good, ratio: dash.orderCount > 0 ? Math.min(1, ordersToday.length / dash.orderCount) : 0 },
       ]
     : [];
@@ -344,14 +315,15 @@ export function DashboardAndroid({
                 <View style={styles.ringWrap}>
                   <View testID="liquid-hero-ring" style={styles.ringBox}>
                     <Svg width={84} height={84} viewBox="0 0 84 84">
-                      <Circle cx={42} cy={42} r={36} fill="none" stroke="rgba(255,255,255,0.13)" strokeWidth={9} />
+                      <Circle cx={42} cy={42} r={36} fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth={3} />
                       <Circle
                         cx={42} cy={42} r={36} fill="none"
-                        stroke="#F4F7FA" strokeWidth={9} strokeLinecap="round"
+                        stroke={OBSIDIAN.glow} strokeWidth={3} strokeLinecap="round"
                         strokeDasharray={226}
                         strokeDashoffset={226 * (1 - Math.min(1, Math.max(0, fillRatio)))}
                         transform="rotate(-90 42 42)"
                       />
+                    <Circle cx={42 + 36 * Math.sin(2 * Math.PI * Math.min(1, Math.max(0, fillRatio)))} cy={42 - 36 * Math.cos(2 * Math.PI * Math.min(1, Math.max(0, fillRatio)))} r={4} fill="#FFFFFF" />
                     </Svg>
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -362,27 +334,6 @@ export function DashboardAndroid({
                     {showCost ? <Text style={styles.ringSub}>Lời ròng {formatVnd(dash.netProfit)}</Text> : null}
                     <Text style={styles.ringSub}>Số dư quỹ {formatVnd(cashbook.allTimeBalance)}</Text>
                   </View>
-                </View>
-                <View testID="liquid-progress" style={styles.progressTrack}>
-                  <Animated.View
-                    style={[
-                      styles.progressFill,
-                      {
-                        transform: [{ scaleX: progressAnim }],
-                        transformOrigin: "left center",
-                      } as any,
-                    ]}
-                  >
-                    <Svg width="100%" height="100%" viewBox="0 0 100 8" preserveAspectRatio="none">
-                      <Defs>
-                        <LinearGradient id="dash-toi-progress" x1="0" y1="0" x2="1" y2="0">
-                          <Stop offset="0" stopColor="#9DC5E3" />
-                          <Stop offset="1" stopColor="#F4F7FA" />
-                        </LinearGradient>
-                      </Defs>
-                      <Rect x={0} y={0} width={100} height={8} fill="url(#dash-toi-progress)" />
-                    </Svg>
-                  </Animated.View>
                 </View>
                 <View style={styles.heroActions}>
                   <Pressable testID="dashboard-hero-create" accessibilityRole="button" accessibilityLabel="Tạo đơn" onPress={() => router.navigate("/(tabs)/sales" as never)} style={[styles.heroBtn, styles.heroBtnPrimary]}>
@@ -418,19 +369,6 @@ export function DashboardAndroid({
                     <Text style={[styles.kpiSub, { color: k.subColor }]} numberOfLines={1}>
                       {k.sub}
                     </Text>
-                    <View style={styles.kpiProgressTrack}>
-                      <View style={[styles.kpiProgressFill, { width: `${Math.round(Math.min(1, Math.max(0, k.ratio)) * 100)}%` }]}>
-                        <Svg width="100%" height="100%" viewBox="0 0 100 6" preserveAspectRatio="none">
-                          <Defs>
-                            <LinearGradient id={`dash-toi-kpi-${i}`} x1="0" y1="0" x2="1" y2="0">
-                              <Stop offset="0" stopColor="#9DC5E3" />
-                              <Stop offset="1" stopColor="#F4F7FA" />
-                            </LinearGradient>
-                          </Defs>
-                          <Rect x={0} y={0} width={100} height={6} fill={`url(#dash-toi-kpi-${i})`} />
-                        </Svg>
-                      </View>
-                    </View>
                   </View>
                 </Rise>
               ))}
@@ -472,7 +410,7 @@ export function DashboardAndroid({
                       onPress={() => router.navigate(a.route as never)}
                       style={({ pressed }) => [
                         styles.actionCard,
-                        { backgroundColor: a.cardBg, opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.94 : 1 }] },
+                        { backgroundColor: a.cardBg, opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] },
                       ]}
                     >
                       <View style={styles.actionIcon}>
@@ -539,25 +477,25 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "transparent" },
   backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   scroll: { flex: 1, backgroundColor: "transparent" },
-  container: { paddingHorizontal: 16, paddingTop: 4, gap: 14, maxWidth: 520, width: "100%", alignSelf: "center" },
+  container: { paddingHorizontal: 20, paddingTop: 8, gap: 14, maxWidth: 520, width: "100%", alignSelf: "center" },
   centerBox: { paddingVertical: 60, alignItems: "center", gap: 10 },
   loadingText: { color: C.muted, fontSize: 14 },
   headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },
-  eyebrow: { color: C.gold2, fontSize: 11, fontWeight: "800", letterSpacing: 1.8 },
-  h1: { color: C.text, fontSize: 20, lineHeight: 24, fontWeight: "700", letterSpacing: -0.3 },
-  headerSub: { color: C.muted, fontSize: 12, marginTop: 2 },
+  eyebrow: { ...obsidianMicro },
+  h1: { color: C.text, fontSize: 25, lineHeight: 30, fontWeight: "600", letterSpacing: -0.3 },
+  headerSub: { color: C.muted, fontSize: 14, marginTop: 4 },
   openPill: {
     flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4,
-    backgroundColor: "rgba(143,211,166,0.10)", borderWidth: 1, borderColor: "rgba(5,150,105,0.25)",
+    backgroundColor: OBSIDIAN.chip, borderWidth: 1, borderColor: OBSIDIAN.rim,
     borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5,
   },
   openDot: { width: 7, height: 7, borderRadius: 999, backgroundColor: C.good },
-  openPillText: { color: C.goodText, fontSize: 11, fontWeight: "800" },
+  openPillText: { color: C.goodText, fontSize: 11, fontWeight: "600" },
   heroCard: {
     backgroundColor: C.panel,
     borderWidth: 1,
     borderColor: C.line,
-    borderRadius: 20,
+    borderRadius: 28,
     padding: 16,
     overflow: "hidden",
     ...glassShadow,
@@ -571,12 +509,12 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.07)",
   },
   heroHeadRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  heroLabel: { color: C.muted, fontSize: 12, fontWeight: "600", flexShrink: 1 },
+  heroLabel: { ...obsidianMicro, flexShrink: 1 },
   heroPill: {
     color: C.good,
-    backgroundColor: "rgba(143,211,166,0.10)",
+    backgroundColor: OBSIDIAN.chip,
     borderWidth: 1,
-    borderColor: "rgba(143,211,166,0.28)",
+    borderColor: OBSIDIAN.rim,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -587,77 +525,67 @@ const styles = StyleSheet.create({
   },
   ringWrap: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 4 },
   ringBox: { width: 84, height: 84, flexShrink: 0 },
-  ringNum: { color: C.text, fontSize: 20, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  ringSub: { color: C.muted, fontSize: 11, marginTop: 2 },
+  ringNum: { color: C.text, fontSize: 36, fontWeight: "500", letterSpacing: -0.6, fontVariant: ["tabular-nums"] },
+  ringSub: { color: C.muted, fontSize: 12, marginTop: 2 },
   heroActions: { flexDirection: "row", gap: 8, marginTop: 14 },
   heroBtn: {
-    flex: 1, minHeight: 40, borderRadius: 12, borderWidth: 1, borderColor: C.line,
-    backgroundColor: "rgba(255,255,255,0.03)", alignItems: "center", justifyContent: "center",
+    flex: 1, minHeight: 48, borderRadius: 999, borderWidth: 1, borderColor: OBSIDIAN.fchipRim,
+    backgroundColor: "transparent", alignItems: "center", justifyContent: "center",
   },
-  heroBtnPrimary: { backgroundColor: "#F4F7FA", borderColor: "#F4F7FA" },
-  heroBtnText: { color: C.text, fontSize: 12, fontWeight: "600" },
-  heroBtnPrimaryText: { color: "#0B0C0E", fontSize: 12, fontWeight: "700" },
+  heroBtnPrimary: { backgroundColor: OBSIDIAN.cta, borderColor: "transparent" },
+  heroBtnText: { color: OBSIDIAN.secondary, fontSize: 13, fontWeight: "600" },
+  heroBtnPrimaryText: { color: OBSIDIAN.onCta, fontSize: 13, fontWeight: "600" },
   heroValue: {
-    color: C.text, fontSize: 30, fontWeight: "700", letterSpacing: -0.8,
+    color: C.text, fontSize: 44, fontWeight: "500", letterSpacing: -0.9,
     fontVariant: ["tabular-nums"], marginTop: 8, marginBottom: 12,
   },
   heroSub: { color: "rgba(255,255,255,0.82)", fontSize: 13 },
   heroSubStrong: { color: "#FFFFFF", fontWeight: "800" },
-  progressTrack: {
-    height: 6,
-    borderRadius: 999,
-    overflow: "hidden",
-    backgroundColor: "rgba(255,255,255,0.06)",
-    marginTop: 12,
-  },
-  progressFill: { height: "100%", width: "100%", borderRadius: 999, overflow: "hidden" },
-  grid2: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  grid2: { flexDirection: "row", flexWrap: "wrap", gap: 14 },
   kpiWrap: { flexGrow: 1, flexBasis: "45%", minWidth: 0 },
   kpiCard: {
     backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
-    borderRadius: 20, padding: 14, ...glassShadow,
+    borderRadius: 24, padding: 16, ...glassShadow,
   },
   kpiIcon: {
     width: 31, height: 31, borderRadius: 12, alignItems: "center", justifyContent: "center",
     marginBottom: 7,
   },
-  kpiLabel: { color: C.muted, fontSize: 11, fontWeight: "600" },
+  kpiLabel: { ...obsidianMicro, lineHeight: 14 },
   kpiValue: {
-    color: C.text, fontSize: 19, fontWeight: "700", letterSpacing: -0.3,
+    color: C.text, fontSize: 21, fontWeight: "600", letterSpacing: -0.4,
     fontVariant: ["tabular-nums"], marginTop: 6, marginBottom: 4,
   },
-  kpiProgressTrack: { height: 6, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.06)", marginTop: 8, overflow: "hidden" },
-  kpiProgressFill: { height: "100%", borderRadius: 999, backgroundColor: C.accent },
-  kpiSub: { color: C.muted, fontSize: 11, marginTop: 1 },
+  kpiSub: { color: C.muted, fontSize: 12, marginTop: 1 },
   card: {
     backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
-    borderRadius: 20, padding: 16, ...glassShadow,
+    borderRadius: 24, padding: 16, ...glassShadow,
   },
   cardHeadRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
-  cardTitle: { color: C.text, fontSize: 14, fontWeight: "600" },
-  cardSub: { color: C.muted, fontSize: 13, marginTop: 2, marginBottom: 4 },
+  cardTitle: { ...obsidianMicro, lineHeight: 14 },
+  cardSub: { color: C.muted, fontSize: 12, marginTop: 4, marginBottom: 4 },
   chartBadge: {
-    color: C.accent, backgroundColor: "rgba(157,197,227,0.10)",
-    borderWidth: 1, borderColor: "rgba(157,197,227,0.30)", borderRadius: 999,
-    paddingHorizontal: 9, paddingVertical: 4, fontSize: 11, fontWeight: "800",
+    color: C.text, backgroundColor: OBSIDIAN.chip,
+    borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 999,
+    paddingHorizontal: 9, paddingVertical: 3, fontSize: 11, fontWeight: "600",
     overflow: "hidden", flexShrink: 1,
   },
   barChart: { flexDirection: "row", alignItems: "flex-end", gap: 8, height: 140, paddingTop: 8 },
   barCol: { flex: 1, alignItems: "center", justifyContent: "flex-end", gap: 6, minWidth: 0 },
   barPill: {
     width: "100%", maxWidth: 24, borderRadius: 999, borderWidth: 1,
-    backgroundColor: "rgba(255,255,255,0.07)", borderColor: "rgba(255,255,255,0.12)",
+    backgroundColor: "rgba(255,255,255,0.35)", borderColor: "transparent",
   },
-  taskRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
-  taskText: { flex: 1, minWidth: 0, color: C.text, fontSize: 13, fontWeight: "600" },
-  taskAmt: { color: C.text, fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  taskRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, minHeight: 50, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: OBSIDIAN.divider },
+  taskText: { flex: 1, minWidth: 0, color: C.text, fontSize: 15, fontWeight: "600", letterSpacing: -0.15 },
+  taskAmt: { color: C.text, fontSize: 15, fontWeight: "500", fontVariant: ["tabular-nums"] },
   daysRow: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2, marginTop: 2 },
-  dayLabel: { color: C.muted, fontSize: 10 },
-  actionsRow: { flexDirection: "row", gap: 10 },
+  dayLabel: { color: OBSIDIAN.tertiary, fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase" },
+  actionsRow: { flexDirection: "row", gap: 14 },
   actionWrap: { flex: 1, minWidth: 0 },
   actionCard: {
-    borderWidth: 1, borderColor: C.line, borderRadius: 20,
-    paddingVertical: 13, paddingHorizontal: 4, alignItems: "center", gap: 7,
+    borderWidth: 1, borderColor: C.line, borderRadius: 24,
+    paddingVertical: 16, paddingHorizontal: 4, alignItems: "center", gap: 7,
     ...glassShadow,
   },
   actionIcon: {
@@ -667,25 +595,25 @@ const styles = StyleSheet.create({
     position: "absolute", top: -5, right: -18, minWidth: 17, height: 17, borderRadius: 999,
     backgroundColor: C.danger, alignItems: "center", justifyContent: "center", paddingHorizontal: 4,
   },
-  actionBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "900" },
-  actionLabel: { color: C.text, fontSize: 11, fontWeight: "700", textAlign: "center" },
+  actionBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "600" },
+  actionLabel: { color: C.text, fontSize: 12, fontWeight: "600", textAlign: "center" },
   groupTitle: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
     marginTop: 6, marginHorizontal: 2,
   },
   groupLink: { color: C.muted, fontSize: 12, fontWeight: "700" },
-  list: { gap: 10 },
+  list: { gap: 14 },
   itemCard: {
     flexDirection: "row", alignItems: "center", gap: 12,
     backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
-    borderRadius: 20, padding: 14, ...glassShadow,
+    borderRadius: 24, padding: 16, ...glassShadow,
   },
   avatar: {
-    width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center",
+    width: 48, height: 48, borderRadius: 14, backgroundColor: OBSIDIAN.tile, borderWidth: 1, borderColor: OBSIDIAN.rim, alignItems: "center", justifyContent: "center",
     flexShrink: 0,
   },
   emptyText: { color: C.muted, fontSize: 13 },
-  txTitle: { color: C.text, fontSize: 14, fontWeight: "800" },
+  txTitle: { color: C.text, fontSize: 15, fontWeight: "600", letterSpacing: -0.15 },
   txSub: { color: C.muted, fontSize: 12, marginTop: 2 },
-  txAmt: { fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"], flexShrink: 1, textAlign: "right" },
+  txAmt: { fontSize: 15, fontWeight: "500", fontVariant: ["tabular-nums"], flexShrink: 1, textAlign: "right" },
 });

@@ -67,7 +67,7 @@ describe("V-1/V-2 + Nhẹ vòng 3 (checker 17/12)", () => {
     const glass = read2("../components/liquid-glass.tsx");
     const press = glass.slice(glass.indexOf("export function GlassPressable"), glass.indexOf("export function GlassMaterialize"));
     expect(press).toMatch(/useEffect\(\(\) => \{\s*if \(!reducedMotion\) return;\s*scale\.setValue\(1\);/);
-    expect(press).toContain("setShowShine(false)");
+    expect(press).not.toContain("glass-specular"); // bo specular ao kinh cu
   });
 
   it("Nhẹ: 5 thẻ KPI Sổ quỹ co flexBasis, không rớt thẻ Lời ròng xuống hàng riêng", () => {

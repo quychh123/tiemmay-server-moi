@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import { Alert, Linking, Platform, StyleSheet, Text, View } from "react-native";
 import { ConfirmModal } from "@/components/confirm-modal";
 import { SquircleIcon } from "@/components/squircle-icon";
+import { useIsPhoneFrame } from "@/components/phone-frame";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import {
   applyWebOtaUpdate,
@@ -46,6 +48,7 @@ export function RefreshLatestButton({
   syncing = false,
   onNativeRefresh,
 }: RefreshLatestButtonProps) {
+  const isPhone = useIsPhoneFrame();
   const [phase, setPhase] = useState<"idle" | "checking" | "downloading">("idle");
   const [progress, setProgress] = useState<WindowsUpdateProgress | null>(null);
   const [cancelRequested, setCancelRequested] = useState(false);
@@ -284,7 +287,7 @@ export function RefreshLatestButton({
         disabled={busy}
         onPress={() => void handleRefresh()}
         style={({ pressed }) => [
-          styles.button,
+          styles.button, isPhone && { minHeight: 48, borderRadius: 999, borderColor: OBSIDIAN.fchipRim },
           { backgroundColor, borderColor, opacity: pressed || busy ? 0.65 : 1 },
         ]}
       >
@@ -299,7 +302,7 @@ export function RefreshLatestButton({
           disabled={cancelRequested}
           onPress={() => void handleCancel()}
           style={({ pressed }) => [
-            styles.cancelButton,
+            styles.cancelButton, isPhone && { minHeight: 48, borderRadius: 999 },
             { borderColor, opacity: pressed || cancelRequested ? 0.65 : 1 },
           ]}
         >

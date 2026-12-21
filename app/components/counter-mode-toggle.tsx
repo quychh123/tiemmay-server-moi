@@ -1,4 +1,5 @@
 import React from "react";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import { StyleSheet, Text } from "react-native";
 import { useColors } from "@/hooks/use-colors";
@@ -21,8 +22,9 @@ export function CounterModeToggle() {
       style={[
         styles.pill,
         {
-          backgroundColor: counterMode ? colors.selectedBg : colors.surface,
-          borderColor: counterMode ? colors.selectedBorder : colors.border,
+          backgroundColor: colors.foreground === OBSIDIAN.ink ? (counterMode ? OBSIDIAN.fchipOn : "transparent") : counterMode ? colors.selectedBg : colors.surface,
+          borderColor: colors.foreground === OBSIDIAN.ink ? (counterMode ? "transparent" : OBSIDIAN.fchipRim) : counterMode ? colors.selectedBorder : colors.border,
+          ...(colors.foreground === OBSIDIAN.ink ? { minHeight: 48, justifyContent: "center", paddingHorizontal: 14 } : null),
         },
       ]}
     >

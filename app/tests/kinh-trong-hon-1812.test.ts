@@ -67,30 +67,30 @@ describe("kinh trong hon 18/12 — he token phone", () => {
   it("nav pill/segmented/chip/cart/toast/input theo he moi", () => {
     const tab = read("app/(tabs)/_layout.tsx");
     const pill = tab.slice(tab.indexOf('testID="glass-nav-pill"'), tab.indexOf('testID="glass-nav-lens"'));
-    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.08)"');
-    expect(pill).toContain('borderColor: "rgba(255,255,255,0.12)"');
+    expect(pill).toContain('backgroundColor: OBSIDIAN.nav');
+    expect(pill).toContain('borderColor: OBSIDIAN.rim');
     const lens = tab.slice(tab.indexOf('testID="glass-nav-lens"'), tab.indexOf('testID="screen-enter"'));
-    expect(lens).toContain('backgroundColor: "rgba(255,255,255,0.14)"');
+    expect(lens).toContain('backgroundColor: OBSIDIAN.navLens');
     const liquid = read("components/liquid-glass.tsx");
-    expect(liquid).toContain('? "rgba(255,255,255,0.04)"');
-    expect(liquid).toContain('phoneDark ? "rgba(255,255,255,0.12)"');
+    expect(liquid).toContain('? OBSIDIAN.panel');
+    expect(liquid).toContain('phoneDark ? OBSIDIAN.rim');
     const sales = read("app/(tabs)/sales.tsx");
-    expect(sales).toContain('backgroundColor: "rgba(255,255,255,0.07)"'); // cart bar 50
-    expect(sales).toContain('backgroundColor: "rgba(21,24,28,0.90)"'); // sheet 50
+    expect(sales).toContain('backgroundColor: OBSIDIAN.sheet'); // cart bar 50
+    expect(sales).toContain('backgroundColor: OBSIDIAN.sheet'); // sheet 50
     const period = read("components/period-bar.tsx");
-    expect(period).toContain('backgroundColor: phoneDark ? "rgba(21,24,28,0.90)"');
+    expect(period).toContain('backgroundColor: phoneDark ? OBSIDIAN.toast'); // toast trang demo
     expect(period).not.toContain("rgba(248,250,252,0.97)");
     const css = read("global.css");
     const phoneCss = css.slice(css.indexOf("@media (max-width: 699px)"), css.indexOf("@media (min-width: 700px)"));
-    expect(phoneCss).toContain("background-color: rgba(255,255,255,0.06) !important");
-    expect(phoneCss).toContain("background-color: rgba(255,255,255,0.10) !important");
-    expect(phoneCss).toContain("color: #6C7780 !important");
+    expect(phoneCss).toContain("background-color: #20262D !important");
+    expect(phoneCss).toContain("border-color: rgba(157,197,227,0.70) !important");
+    expect(phoneCss).toContain("color: #9AA7B2 !important");
   });
 
   it("prominent trang chu toi + ghost fix 1626 giu nguyen", () => {
     const liquid = read("components/liquid-glass.tsx");
-    expect(liquid).toContain('backgroundColor: phoneDark ? "#ffffff"');
-    expect(liquid).toContain('phoneDark ? "#0B0C0E"');
+    expect(liquid).toContain('backgroundColor: phoneDark ? OBSIDIAN.cta');
+    expect(liquid).toContain('phoneDark ? OBSIDIAN.cta');
     const tab = read("app/(tabs)/_layout.tsx");
     expect(tab).not.toContain("screenEnter");
     expect(tab).toContain("lazy: false");

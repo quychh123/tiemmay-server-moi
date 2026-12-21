@@ -24,7 +24,7 @@ describe("áp kính trong suốt vòng 2 — 5 Vừa checker", () => {
     expect(TAB).toContain("repairBadgeCount");
     expect(TAB).toContain("repairBadgeCount > 0 ? repairBadgeCount : undefined");
     expect(TAB).toContain('tabBarBadgeStyle');
-    expect(TAB).toContain('"#E8948A"');
+    expect(TAB).toContain("OBSIDIAN.negative");
     // Đếm đúng trạng thái cần xử lý, không đếm đã trả/hủy.
     for (const st of ["nhan_may", "dang_kiem_tra", "dang_sua", "cho_linh_kien", "sua_xong"]) {
       expect(TAB).toContain(`"${st}"`);
@@ -32,7 +32,7 @@ describe("áp kính trong suốt vòng 2 — 5 Vừa checker", () => {
   });
 
   it("R2 nhãn active weight 850, inactive 700 (Name Pill demo)", () => {
-    expect(TAB).toContain('fontWeight: focused ? "850" : "700"');
+    expect(TAB).toContain('fontWeight: focused ? "600" : "500"');
   });
 
   it("R2 Name Pill/lens tôn trọng Giảm chuyển động", () => {
@@ -47,10 +47,10 @@ describe("áp kính trong suốt vòng 2 — 5 Vừa checker", () => {
     expect(SALES).toContain("padding: 0,");
     // Meta SKU/Gốc 1 dòng trọn (không cắt), tên 2 dòng + stepper giữ.
     expect(SALES).toContain("mobileMetaLine50");
-    expect(SALES).toContain("minHeight: 26");
-    expect(SALES).toContain("mobileStepBtn50: { width: 25, height: 25");
+    expect(SALES).toContain("minHeight: 48"); // fchip/vung cham Obsidian
+    expect(SALES).toContain("mobileStepBtn50: { width: 48, height: 48"); // qty 48 Obsidian
     // Bề ngang thẻ theo lưới phẳng 2 cột.
-    expect(SALES).toContain("Math.floor((width - 32 - 8) / 2)");
+    expect(SALES).toContain("Math.floor((width - 40 - 14) / 2)");
   });
 
   it("R7 Sửa chữa strip thống kê số thật + nút Tiếp nhận có nhãn", () => {
@@ -96,7 +96,7 @@ describe("áp kính trong suốt vòng 2 — 5 Vừa checker", () => {
     const base = CSS.slice(0, CSS.indexOf("@media (max-width: 699px)"));
     expect(base).toContain("input::placeholder, textarea::placeholder { color: #94a3b8 !important; opacity: 1; }");
     const narrow = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
-    expect(narrow).toContain("color: #6C7780 !important"); // placeholder tertiary Obsidian
+    expect(narrow).toContain("color: #9AA7B2 !important"); // placeholder demo phieu
     expect(MOTION).toContain("navPressScale: 0.98");
   });
 });

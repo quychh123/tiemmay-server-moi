@@ -38,16 +38,16 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
 
   it("nav pill kinh .78 bo26 elevation 0, lens indigo nhat, icon+nhan active indigo ro", () => {
     const pill = TAB.slice(TAB.indexOf('testID="glass-nav-pill"'), TAB.indexOf('testID="glass-nav-lens"'));
-    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.08)"');
+    expect(pill).toContain('backgroundColor: OBSIDIAN.nav');
     expect(pill).toContain("borderRadius: 999"); // nav pill tron Obsidian
     expect(pill).toContain("elevation: 0");
     expect(pill).not.toContain("#fdfdfe");
     const lens = TAB.slice(TAB.indexOf('testID="glass-nav-lens"'), TAB.indexOf('testID="screen-enter"'));
-    expect(lens).toContain('backgroundColor: "rgba(255,255,255,0.14)"');
+    expect(lens).toContain('backgroundColor: OBSIDIAN.navLens');
     expect(lens).toContain("elevation: 0");
-    expect(TAB).toContain('tabBarActiveTintColor: liquid ? "#F4F7FA"');
+    expect(TAB).toContain('tabBarActiveTintColor: liquid ? OBSIDIAN.ink');
     expect(TAB).not.toContain('tabBarActiveTintColor: liquid ? "#FFFFFF"');
-    expect(TAB).toContain('tabBarInactiveTintColor: liquid ? "#A9B4BE"');
+    expect(TAB).toContain('tabBarInactiveTintColor: liquid ? OBSIDIAN.secondary');
     // tabBar trong suot elevation 0 (khong dai trang/ghost), xep lop
     // theo thu tu ve pill < lens < tabBar.
     expect(TAB).not.toContain("elevation: 14");
@@ -67,10 +67,10 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
 
   it("segmented kinh .62 elevation 0 Android, lens indigo nhat, chu active indigo", () => {
     expect(GLASS).not.toContain("#fcfdfe");
-    expect(GLASS).toContain('"rgba(255,255,255,0.04)"');
+    expect(GLASS).toContain('OBSIDIAN.panel');
     expect(GLASS).toMatch(/Platform\?\.OS === "android" && liquid \? \{ elevation: 0 \}/);
-    expect(GLASS).toContain('backgroundColor: liquid ? (phoneDark ? "#ffffff"');
-    expect(GLASS).toContain('phoneDark ? "#0B0C0E"');
+    expect(GLASS).toContain('backgroundColor: liquid ? (phoneDark ? OBSIDIAN.fchipOn');
+    expect(GLASS).toContain('phoneDark ? OBSIDIAN.ink');
     // GlassPressable: nen mo Android elevation 0 giu nguyen.
     expect(GLASS).toContain("isTranslucentBg");
   });
@@ -78,11 +78,11 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
   it("sheet/modal/input rgba demo, toast trong suot elevation 0", () => {
     expect(THEME).toContain('modalSurface: "rgba(21,24,28,0.90)"');
     expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
-    expect(CONFIRM).toContain('backgroundColor: isPhone ? "rgba(21,24,28,0.90)"');
-    expect(CONFIRM).toContain('backgroundColor: "rgba(255,255,255,0.07)"');
+    expect(CONFIRM).toContain('backgroundColor: isPhone ? OBSIDIAN.sheet');
+    expect(CONFIRM).toContain('backgroundColor: "rgba(255,255,255,0.25)"'); // grab demo
     // Input phone web kinh .62 demo (khong .55 dac hon/lech demo).
     const phoneCss = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
-    expect(phoneCss).toContain("background-color: rgba(255,255,255,0.06) !important");
+    expect(phoneCss).toContain("background-color: #20262D !important");
     expect(PERIOD).not.toContain("elevation: 12");
   });
 });

@@ -1,5 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { GlassPressable as Pressable, StaggerRise } from "@/components/liquid-glass";
+import { OBSIDIAN } from "@/lib/obsidian";
 import { CountUp } from "@/components/dashboard-android";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
@@ -67,11 +68,11 @@ import {
 // màn hẹp; Windows màn rộng giữ Sáng Coban qua useColors() như cũ.
 const DEMO = {
   gold: "#F4F7FA",
-  gold2: "#9DC5E3",
+  gold2: OBSIDIAN.secondary,
   text: "#F4F7FA",
   muted: "#A9B4BE",
   card: "rgba(255,255,255,0.06)",
-  cardSoft: "rgba(255,255,255,0.03)",
+  cardSoft: "transparent",
   line: "rgba(255,255,255,0.12)",
   dark: "#FFFFFF",
 };
@@ -80,29 +81,21 @@ const DEMO = {
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const BADGE_TONES = {
-  blue: { bg: "rgba(96,165,250,0.12)", fg: "#9DC5E3" },
-  orange: { bg: "rgba(251,146,60,0.12)", fg: "#F0A93B" },
-  green: { bg: "rgba(143,211,166,0.11)", fg: "#8FD3A6" },
-  red: { bg: "rgba(251,113,133,0.11)", fg: "#E8948A" },
-  violet: { bg: "rgba(157,197,227,0.12)", fg: "#9DC5E3" },
+  blue: { bg: "rgba(255,255,255,0.10)", fg: "#A9B4BE" },
+  orange: { bg: "rgba(255,255,255,0.10)", fg: "#F0A93B" },
+  green: { bg: "rgba(255,255,255,0.10)", fg: "#8FD3A6" },
+  red: { bg: "rgba(255,255,255,0.10)", fg: "#E8948A" },
+  violet: { bg: "rgba(255,255,255,0.10)", fg: "#A9B4BE" },
 } as const;
 type BadgeTone = keyof typeof BADGE_TONES;
 
 // Thanh tiến độ gradient demo (blue -> gold): không thêm native module
 // gradient (luật OTA 14/12) nên vẽ 16 đoạn màu nội suy, cắt theo % thật.
-function GradientBar({ pct, height = 6 }: { pct: number; height?: number }) {
+function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
   const clamped = Math.max(0, Math.min(100, pct));
-  const from = [165, 180, 252];
-  const to = [49, 87, 213];
   return (
-    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", overflow: "hidden" }}>
-      <View style={{ width: `${clamped}%`, height, flexDirection: "row" }}>
-        {Array.from({ length: 16 }, (_, i) => {
-          const t = i / 15;
-          const c = from.map((v, k) => Math.round(v + (to[k] - v) * t));
-          return <View key={i} style={{ flex: 1, backgroundColor: `rgb(${c[0]},${c[1]},${c[2]})` }} />;
-        })}
-      </View>
+    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.10)", overflow: "hidden" }}>
+      <View style={{ width: `${clamped}%`, height, backgroundColor: OBSIDIAN.ink }} />
     </View>
   );
 }
@@ -867,7 +860,7 @@ export default function RepairsScreen() {
         styles.searchBox,
         isWide && styles.searchBoxWide,
         isPhone
-          ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 17, height: 50, paddingHorizontal: 14 }
+          ? { backgroundColor: OBSIDIAN.panel, borderColor: OBSIDIAN.rim, borderRadius: 999, height: 48, paddingHorizontal: 14 }
           : { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
@@ -892,7 +885,7 @@ export default function RepairsScreen() {
           isWide && styles.containerWide,
           // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
           !isWide && { paddingBottom: 16 },
-          isPhone && { paddingHorizontal: 16, paddingTop: 4 },
+          isPhone && { paddingHorizontal: 20, paddingTop: 8 },
         ]}
       >
         {/* Dọn sót cũ Android 14/12: thẻ Phiên bản/Cập nhật + Nhân viên
@@ -914,7 +907,7 @@ export default function RepairsScreen() {
               style={[
                 styles.pageTitle,
                 isPhone
-                  ? { color: DEMO.text, fontSize: 27, lineHeight: 30, letterSpacing: -0.8, marginTop: 5 }
+                  ? { color: DEMO.text, fontSize: 25, lineHeight: 30, letterSpacing: -0.3, marginTop: 5 }
                   : { color: colors.foreground, fontSize: isWide ? 34 : 22, lineHeight: isWide ? 38 : undefined, letterSpacing: isWide ? -0.5 : undefined },
               ]}
             >
@@ -977,8 +970,8 @@ export default function RepairsScreen() {
               isWide && styles.chipWide,
               isPhone
                 ? statusFilter === "all"
-                  ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
-                  : { backgroundColor: "rgba(255,255,255,0.04)", borderColor: DEMO.line }
+                  ? { backgroundColor: OBSIDIAN.fchipOn, borderColor: "transparent" }
+                  : { backgroundColor: "transparent", borderColor: DEMO.line }
                 : {
                     backgroundColor: statusFilter === "all" ? "#FFF1F2" : colors.surface2,
                     borderColor: statusFilter === "all" ? "#FFF1F2" : colors.border,
@@ -989,7 +982,7 @@ export default function RepairsScreen() {
               style={[
                 styles.chipText,
                 isPhone
-                  ? { color: statusFilter === "all" ? "#0B0C0E" : DEMO.muted, fontWeight: "700" }
+                  ? { color: statusFilter === "all" ? OBSIDIAN.ink : DEMO.muted, fontWeight: "700" }
                   : { color: statusFilter === "all" ? "#35101F" : colors.foreground },
               ]}
             >
@@ -1009,8 +1002,8 @@ export default function RepairsScreen() {
                   isWide && styles.chipWide,
                   isPhone
                     ? active
-                      ? { backgroundColor: DEMO.gold, borderColor: DEMO.gold }
-                      : { backgroundColor: "rgba(255,255,255,0.04)", borderColor: DEMO.line }
+                      ? { backgroundColor: OBSIDIAN.fchipOn, borderColor: "transparent" }
+                      : { backgroundColor: "transparent", borderColor: DEMO.line }
                     : {
                         backgroundColor: active ? "#FFF1F2" : colors.surface2,
                         borderColor: active ? "#FFF1F2" : colors.border,
@@ -1021,7 +1014,7 @@ export default function RepairsScreen() {
                   style={[
                     styles.chipText,
                     isPhone
-                      ? { color: active ? "#0B0C0E" : DEMO.muted, fontWeight: "700" }
+                      ? { color: active ? OBSIDIAN.ink : DEMO.muted, fontWeight: "700" }
                       : { color: active ? "#35101F" : colors.foreground },
                   ]}
                 >
@@ -1110,7 +1103,7 @@ export default function RepairsScreen() {
                   styles.card,
                   isWide && styles.cardWide,
                   isPhone
-                    ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21, padding: 14 }
+                    ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 24, padding: 16, gap: 14 }
                     : { backgroundColor: colors.surface, borderColor: colors.border },
                 ]}
               >
@@ -1377,9 +1370,9 @@ export default function RepairsScreen() {
                       disabled={syncing}
                       onPress={() => openEditModal(t)}
                       style={[
-                        styles.actBtnOutline,
+                        styles.actBtnOutline, isPhone && styles.obsidianBtnPhone,
                         isPhone
-                          ? { borderColor: DEMO.line, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 999 }
+                          ? { borderColor: DEMO.line, backgroundColor: "transparent", borderRadius: 999 }
                           : { borderColor: colors.primary },
                       ]}
                     >
@@ -1396,9 +1389,9 @@ export default function RepairsScreen() {
                       disabled={syncing}
                       onPress={() => updateTicketStatus({ ticketId: t.id, status: nextStatus })}
                       style={[
-                        styles.actBtnOutline,
+                        styles.actBtnOutline, isPhone && styles.obsidianBtnPhone,
                         isPhone
-                          ? { borderColor: DEMO.line, backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 999 }
+                          ? { borderColor: DEMO.line, backgroundColor: "transparent", borderRadius: 999 }
                           : { borderColor: colors.foreground },
                       ]}
                     >
@@ -1423,7 +1416,7 @@ export default function RepairsScreen() {
                         setReturnDueDate("");
                       }}
                       style={[
-                        styles.actBtn,
+                        styles.actBtn, isPhone && styles.obsidianBtnPhone,
                         isPhone
                           ? { backgroundColor: DEMO.gold, borderRadius: 999 }
                           : { backgroundColor: colors.primary },
@@ -1447,7 +1440,7 @@ export default function RepairsScreen() {
                       <Pressable
                         onPress={() => router.navigate("/(tabs)/orders")}
                         style={[
-                          styles.actBtn,
+                          styles.actBtn, isPhone && styles.obsidianBtnPhone,
                           isPhone
                             ? { backgroundColor: BADGE_TONES.green.bg, borderRadius: 999 }
                             : { backgroundColor: colors.success },
@@ -1468,7 +1461,7 @@ export default function RepairsScreen() {
                           setPayMethod("tien_mat");
                         }}
                         style={[
-                          styles.actBtn,
+                          styles.actBtn, isPhone && styles.obsidianBtnPhone,
                           isPhone
                             ? { backgroundColor: BADGE_TONES.green.bg, borderRadius: 999 }
                             : { backgroundColor: colors.success },
@@ -1494,7 +1487,7 @@ export default function RepairsScreen() {
                         setCancelReason("");
                       }}
                       style={[
-                        styles.actBtnOutline,
+                        styles.actBtnOutline, isPhone && styles.obsidianBtnPhone,
                         isPhone
                           ? { borderColor: DEMO.line, backgroundColor: BADGE_TONES.red.bg, borderRadius: 999 }
                           : { borderColor: colors.error },
@@ -1511,7 +1504,7 @@ export default function RepairsScreen() {
                       disabled={syncing}
                       onPress={() => setDeleteTarget(t)}
                       style={[
-                        styles.actBtnOutline,
+                        styles.actBtnOutline, isPhone && styles.obsidianBtnPhone,
                         isPhone
                           ? { borderColor: DEMO.line, backgroundColor: BADGE_TONES.red.bg, borderRadius: 999 }
                           : { borderColor: colors.error },
@@ -1674,7 +1667,7 @@ export default function RepairsScreen() {
       {/* Modal Trả máy */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(returnTarget)} transparent animationType="none" onRequestClose={() => setReturnTarget(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Trả máy · {returnTarget?.model}</Text>
             <Text style={{ color: colors.muted, fontSize: 13 }}>
               Chuyển sang Đã trả máy sẽ tự trừ tồn kho các linh kiện TRONG KHO gắn trong phiếu (không trừ linh kiện ngoài kho) và kích hoạt bảo hành.
@@ -1700,7 +1693,7 @@ export default function RepairsScreen() {
                   key={k}
                   onPress={() => setReturnIntent(k)}
                   style={[
-                    styles.methodBtn,
+                    styles.methodBtn, isPhone && styles.obsidianMethodPhone,
                     {
                       backgroundColor: returnIntent === k ? colors.selectedBg : colors.background,
                       borderColor: returnIntent === k ? colors.selectedBorder : colors.border,
@@ -1736,13 +1729,13 @@ export default function RepairsScreen() {
                 placeholder="Hạn trả phần còn lại (YYYY-MM-DD, tùy chọn)"
                 placeholderTextColor={colors.muted}
                 style={[
-                  styles.textInput,
+                  styles.textInput, isPhone && styles.obsidianInputPhone,
                   { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
                 ]}
               />
             ) : null}
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setReturnTarget(null)} style={[styles.mBtn, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setReturnTarget(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
               </Pressable>
               <Pressable
@@ -1762,7 +1755,7 @@ export default function RepairsScreen() {
                   });
                   setReturnTarget(null);
                 }}
-                style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
                 <Text style={{ color: isPhone ? "#0B0C0E" : "#FFFFFF", fontWeight: "700" }}>
                   {returnTarget
@@ -1787,7 +1780,7 @@ export default function RepairsScreen() {
       {/* Modal Thu nợ / Trả trước phiếu */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(payTarget)} transparent animationType="none" onRequestClose={() => setPayTarget(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Thu tiền phiếu · {payTarget?.model}</Text>
             {payTarget ? (
               <TicketMoneySummary
@@ -1805,7 +1798,7 @@ export default function RepairsScreen() {
                   key={m}
                   onPress={() => setPayMethod(m)}
                   style={[
-                    styles.methodBtn,
+                    styles.methodBtn, isPhone && styles.obsidianMethodPhone,
                     {
                       backgroundColor: payMethod === m ? colors.selectedBg : colors.background,
                       borderColor: payMethod === m ? colors.selectedBorder : colors.border,
@@ -1819,7 +1812,7 @@ export default function RepairsScreen() {
               ))}
             </View>
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setPayTarget(null)} style={[styles.mBtn, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setPayTarget(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
               </Pressable>
               <Pressable
@@ -1835,7 +1828,7 @@ export default function RepairsScreen() {
                   });
                   setPayTarget(null);
                 }}
-                style={[styles.mBtn, { backgroundColor: colors.success, borderColor: colors.success }]}
+                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.success, borderColor: colors.success }]}
               >
                 <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>
                   {payAmt > 0 ? `Xác nhận thu ${formatVnd(payAmt)}` : "Xác nhận thu"}
@@ -1849,7 +1842,7 @@ export default function RepairsScreen() {
       {/* Modal Hủy phiếu: phiếu còn đơn sống sẽ bị server chặn để tránh hoàn trùng. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(cancelTarget)} transparent animationType="none" onRequestClose={() => setCancelTarget(null)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Hủy phiếu · {cancelTarget?.model}</Text>
             <Text style={{ color: colors.muted, fontSize: 13 }}>
               Nếu phiếu còn gắn đơn sống, hãy hủy đơn trước. Tiền đã thu được giữ nguyên dòng thu; số không hoàn là tiền tiệm giữ, không phải công nợ.
@@ -1871,7 +1864,7 @@ export default function RepairsScreen() {
                 <Pressable
                   key={m}
                   onPress={() => setCancelMethod(m)}
-                  style={[styles.methodBtn, { backgroundColor: cancelMethod === m ? colors.selectedBg : colors.background, borderColor: cancelMethod === m ? colors.selectedBorder : colors.border }]}
+                  style={[styles.methodBtn, isPhone && styles.obsidianMethodPhone, { backgroundColor: cancelMethod === m ? colors.selectedBg : colors.background, borderColor: cancelMethod === m ? colors.selectedBorder : colors.border }]}
                 >
                   <Text style={{ color: cancelMethod === m ? colors.primary : colors.foreground, fontWeight: "700" }}>
                     {m === "tien_mat" ? "Tiền mặt" : "Chuyển khoản"}
@@ -1884,10 +1877,10 @@ export default function RepairsScreen() {
               onChangeText={setCancelReason}
               placeholder="Lý do hủy phiếu (bắt buộc)..."
               placeholderTextColor={colors.muted}
-              style={[styles.textInput, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[styles.textInput, isPhone && styles.obsidianInputPhone, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
             />
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setCancelTarget(null)} style={[styles.mBtn, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setCancelTarget(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Quay lại</Text>
               </Pressable>
               <Pressable
@@ -1897,7 +1890,7 @@ export default function RepairsScreen() {
                   await cancelTicket({ ticketId: cancelTarget.id, refundAmount: cancelAmount, method: cancelMethod, reason: cancelReason.trim() });
                   setCancelTarget(null);
                 }}
-                style={[styles.mBtn, { backgroundColor: colors.error, borderColor: colors.error, opacity: syncing || !cancelReason.trim() ? 0.5 : 1 }]}
+                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.error, borderColor: colors.error, opacity: syncing || !cancelReason.trim() ? 0.5 : 1 }]}
               >
                 <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Xác nhận hủy phiếu</Text>
               </Pressable>
@@ -1936,7 +1929,12 @@ export default function RepairsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 12, gap: 10 },
+  obsidianBtnPhone: { minHeight: 48, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
+  obsidianModalPhone: { borderRadius: 24, padding: 20, gap: 14 },
+  obsidianInputPhone: { borderRadius: 14, height: 50, paddingHorizontal: 12, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
+  obsidianMethodPhone: { minHeight: 48, borderRadius: 999, justifyContent: "center" },
+
+  container: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
   containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "transparent" },
@@ -2014,45 +2012,21 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 6 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   // Demo Android 5.0 điện thoại (15/12).
-  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#9DC5E3", fontWeight: "800", textTransform: "uppercase" },
-  demoAddBtn: {
-    width: 118,
-    height: 38,
-    flexShrink: 0,
-    borderRadius: 14,
-    flexDirection: "row",
-    gap: 5,
-    paddingHorizontal: 13,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#9DC5E3",
-    shadowOpacity: 0,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 0,
-  },
-  demoAddBtnText: { color: "#0B0C0E", fontSize: 13, fontWeight: "800" },
+  demoEyebrow: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.tertiary },
+  demoAddBtn: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 48, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center" },
+  demoAddBtnText: { color: OBSIDIAN.onCta, fontSize: 13, fontWeight: "600" },
   // Strip demo .strip/.cell: 3 o kinh, so 16/820, nhan 10.5 muted.
-  demoStrip: { flexDirection: "row", gap: 9 },
-  demoStripCell: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderRadius: 16,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
-    alignItems: "center",
-  },
-  demoStripVal: { color: "#F4F7FA", fontSize: 16, lineHeight: 19, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  demoStripLabel: { color: "#A9B4BE", fontSize: 10.5, fontWeight: "600", marginTop: 2 },
-  demoStatusGrid: { flexDirection: "row", gap: 10 },
-  demoStatusCell: { flex: 1, borderWidth: 1, borderRadius: 20, paddingVertical: 13, paddingHorizontal: 8, alignItems: "center" },
-  demoStatusNum: { color: "#F4F7FA", fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  demoStatusLabel: { fontSize: 11, fontWeight: "700", marginTop: 2, textAlign: "center" },
-  demoChip: { paddingHorizontal: 13, paddingVertical: 8 },
-  demoAvatar: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  demoBadge: { borderRadius: 999, borderWidth: 0, paddingHorizontal: 8, paddingVertical: 5 },
-  demoBadgeText: { fontSize: 10, fontWeight: "800" },
+  demoStrip: { flexDirection: "row", gap: 14 },
+  demoStripCell: { flex: 1, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, borderRadius: 24, padding: 16, alignItems: "center" },
+  demoStripVal: { color: OBSIDIAN.ink, fontSize: 17, lineHeight: 20, fontWeight: "500", fontVariant: ["tabular-nums"] },
+  demoStripLabel: { color: OBSIDIAN.secondary, fontSize: 12, marginTop: 2, textAlign: "center" },
+  demoStatusGrid: { flexDirection: "row", gap: 14 },
+  demoStatusCell: { flex: 1, borderWidth: 1, borderRadius: 24, padding: 16, alignItems: "center" },
+  demoStatusNum: { color: OBSIDIAN.ink, fontSize: 21, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  demoStatusLabel: { fontSize: 12, color: OBSIDIAN.secondary, marginTop: 2, textAlign: "center" },
+  demoChip: { paddingHorizontal: 14, minHeight: 48, justifyContent: "center" },
+  demoAvatar: { width: 48, height: 48, borderRadius: 14, backgroundColor: OBSIDIAN.tile, borderWidth: 1, borderColor: OBSIDIAN.rim, alignItems: "center", justifyContent: "center" },
+  demoBadge: { backgroundColor: OBSIDIAN.chip, borderRadius: 999, borderWidth: 1, borderColor: OBSIDIAN.rim, paddingHorizontal: 9, paddingVertical: 3 },
+  demoBadgeText: { fontSize: 11, fontWeight: "600" },
   demoMoneyRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
 });

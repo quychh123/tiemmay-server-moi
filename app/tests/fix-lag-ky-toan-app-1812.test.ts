@@ -77,9 +77,9 @@ describe("fix lag kỳ + toàn app Android 18/12", () => {
   it("không còn JS-driver layout animation trên Android (width/height %)", () => {
     expect(DASH).not.toContain("useNativeDriver: false");
     expect(TX).not.toContain("useNativeDriver: false");
-    expect(DASH).toContain("scaleX: progressAnim");
-    expect(TX).toContain("scaleX: anim");
-    expect(DASH).toContain("DEMO_MOTION.progressMs");
+    expect(DASH).not.toContain("progressAnim"); // bo progress Obsidian
+    expect(TX).not.toContain("scaleX: anim"); // bar trang tinh Obsidian
+    expect(DASH).not.toContain("DEMO_MOTION.progressMs"); // bo progress
   });
 
   it("bỏ countup setState từng frame: số thật hiện ngay", () => {

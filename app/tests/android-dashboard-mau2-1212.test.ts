@@ -123,7 +123,7 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
     expect(ANDROID_SRC).toContain("Thu 7 ngày gần nhất");
     expect(ANDROID_SRC).toContain("Tổng quan hôm nay");
     expect(ANDROID_SRC).toContain("ĐÃ THU · GIỮ RÒNG");
-    expect(ANDROID_SRC).toContain("liquid-progress");
+    expect(ANDROID_SRC).not.toContain("liquid-progress"); // Obsidian: bo progress gradient, chi 1 arc glow
     // Tình trạng hàng hóa; mục Món sắp hết hàng đã xóa theo anh 15/12.
     expect(ANDROID_SRC).toContain("Bán chạy nhất");
     expect(ANDROID_SRC).not.toContain("Món sắp hết hàng");

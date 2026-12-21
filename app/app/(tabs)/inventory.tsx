@@ -1,5 +1,6 @@
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { GlassPressable as Pressable, StaggerRise } from "@/components/liquid-glass";
+import { OBSIDIAN } from "@/lib/obsidian";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
@@ -50,7 +51,7 @@ const INVENTORY_KINDS = (Object.keys(PRODUCT_KIND_LABELS) as ProductKind[]).filt
 // Dịch vụ, pin xếp Linh kiện, máy giữ nhóm Điện thoại riêng.
 const DEMO50 = {
   gold: "#F4F7FA",
-  gold2: "#9DC5E3",
+  gold2: OBSIDIAN.secondary,
   goldText: "#0B0C0E",
   muted: "#A9B4BE",
   line: "rgba(255,255,255,0.12)",
@@ -486,7 +487,7 @@ export default function InventoryScreen() {
             phoneUi && styles.searchBox50,
             isWide && styles.searchBoxWide,
             {
-              backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.surface,
+              backgroundColor: phoneUi ? OBSIDIAN.panel : colors.surface,
               borderColor: phoneUi ? DEMO50.line : colors.border,
             },
           ]}
@@ -517,14 +518,14 @@ export default function InventoryScreen() {
               {
                 backgroundColor: phoneUi
                   ? kindFilter === "all"
-                    ? DEMO50.gold
-                    : "rgba(255,255,255,0.04)"
+                    ? OBSIDIAN.fchipOn
+                    : "transparent"
                   : kindFilter === "all"
                     ? "#FFF1F2"
                     : colors.surface2,
                 borderColor: phoneUi
                   ? kindFilter === "all"
-                    ? DEMO50.gold
+                    ? OBSIDIAN.fchipOn
                     : DEMO50.line
                   : kindFilter === "all"
                     ? "#FFF1F2"
@@ -540,7 +541,7 @@ export default function InventoryScreen() {
                 {
                   color: phoneUi
                     ? kindFilter === "all"
-                      ? DEMO50.goldText
+                      ? OBSIDIAN.ink
                       : DEMO50.muted
                     : kindFilter === "all"
                       ? "#35101F"
@@ -572,14 +573,14 @@ export default function InventoryScreen() {
                   {
                     backgroundColor: phoneUi
                       ? active
-                        ? DEMO50.gold
-                        : "rgba(255,255,255,0.04)"
+                        ? OBSIDIAN.fchipOn
+                        : "transparent"
                       : active
                         ? colors.selectedBg
                         : colors.surface,
                     borderColor: phoneUi
                       ? active
-                        ? DEMO50.gold
+                        ? OBSIDIAN.fchipOn
                         : DEMO50.line
                       : active
                         ? colors.selectedBorder
@@ -595,7 +596,7 @@ export default function InventoryScreen() {
                     {
                       color: phoneUi
                         ? active
-                          ? DEMO50.goldText
+                          ? OBSIDIAN.ink
                           : DEMO50.muted
                         : active
                           ? "#35101F"
@@ -818,7 +819,7 @@ export default function InventoryScreen() {
                                 styles.stockFill50,
                                 {
                                   width: `${stockPct}%`,
-                                  backgroundColor: p.qty <= 5 ? "#E8948A" : "#8FD3A6",
+                                  backgroundColor: OBSIDIAN.ink,
                                 },
                               ]}
                             />
@@ -967,7 +968,7 @@ export default function InventoryScreen() {
           <ScrollView contentContainerStyle={styles.modalScroll}>
             <View
               style={[
-                styles.modalCard,
+                styles.modalCard, phoneUi && styles.obsidianModalPhone,
                 phoneUi && styles.modalCard50,
                 {
                   backgroundColor: phoneUi ? "rgba(21,24,28,0.90)" : colors.modalSurface,
@@ -1001,12 +1002,12 @@ export default function InventoryScreen() {
                   placeholder="Tên sản phẩm *"
                   placeholderTextColor={colors.muted}
                   style={[
-                    styles.textInput,
+                    styles.textInput, phoneUi && styles.obsidianInputPhone,
                     phoneUi && styles.textInput50,
                     {
                       color: phoneUi ? "#F4F7FA" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.background,
+                      backgroundColor: phoneUi ? OBSIDIAN.inputBg : colors.background,
                     },
                   ]}
                 />
@@ -1019,19 +1020,19 @@ export default function InventoryScreen() {
                       key={k}
                       onPress={() => changeKind(k)}
                       style={[
-                        styles.catChip,
+                        styles.catChip, phoneUi && styles.obsidianBtnPhone,
                         phoneUi && styles.catChip50,
                         {
                           backgroundColor: phoneUi
                             ? kind === k
-                              ? DEMO50.gold
-                              : "rgba(255,255,255,0.04)"
+                              ? OBSIDIAN.fchipOn
+                              : "transparent"
                             : kind === k
                               ? colors.selectedBg
                               : colors.background,
                           borderColor: phoneUi
                             ? kind === k
-                              ? DEMO50.gold
+                              ? OBSIDIAN.fchipOn
                               : DEMO50.line
                             : kind === k
                               ? colors.selectedBorder
@@ -1043,7 +1044,7 @@ export default function InventoryScreen() {
                         style={{
                           color: phoneUi
                             ? kind === k
-                              ? DEMO50.goldText
+                              ? OBSIDIAN.ink
                               : DEMO50.muted
                             : kind === k
                               ? colors.primary
@@ -1070,8 +1071,8 @@ export default function InventoryScreen() {
                           styles.regenBtn,
                           phoneUi && styles.regenBtn50,
                           {
-                            backgroundColor: phoneUi ? "rgba(245,197,24,0.10)" : colors.selectedBg,
-                            borderColor: phoneUi ? "rgba(245,197,24,0.45)" : colors.selectedBorder,
+                            backgroundColor: phoneUi ? OBSIDIAN.fchipOn : colors.selectedBg,
+                            borderColor: phoneUi ? "transparent" : colors.selectedBorder,
                           },
                         ]}
                       >
@@ -1103,12 +1104,12 @@ export default function InventoryScreen() {
                     placeholder="Bấm vào để tự điền SKU..."
                     placeholderTextColor={colors.muted}
                     style={[
-                    styles.textInput,
+                    styles.textInput, phoneUi && styles.obsidianInputPhone,
                     phoneUi && styles.textInput50,
                     {
                       color: phoneUi ? "#F4F7FA" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.background,
+                      backgroundColor: phoneUi ? OBSIDIAN.inputBg : colors.background,
                     },
                   ]}
                   />
@@ -1125,12 +1126,12 @@ export default function InventoryScreen() {
                     placeholder={editorMode === "restock" ? "SL nhập thêm" : "SL tồn"}
                     placeholderTextColor={colors.muted}
                     style={[
-                    styles.textInput,
+                    styles.textInput, phoneUi && styles.obsidianInputPhone,
                     phoneUi && styles.textInput50,
                     {
                       color: phoneUi ? "#F4F7FA" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.background,
+                      backgroundColor: phoneUi ? OBSIDIAN.inputBg : colors.background,
                     },
                   ]}
                   />
@@ -1145,12 +1146,12 @@ export default function InventoryScreen() {
                     placeholder="Đời máy"
                     placeholderTextColor={colors.muted}
                     style={[
-                    styles.textInput,
+                    styles.textInput, phoneUi && styles.obsidianInputPhone,
                     phoneUi && styles.textInput50,
                     {
                       color: phoneUi ? "#F4F7FA" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.background,
+                      backgroundColor: phoneUi ? OBSIDIAN.inputBg : colors.background,
                     },
                   ]}
                   />
@@ -1163,12 +1164,12 @@ export default function InventoryScreen() {
                     placeholder="IMEI (nếu là máy)"
                     placeholderTextColor={colors.muted}
                     style={[
-                    styles.textInput,
+                    styles.textInput, phoneUi && styles.obsidianInputPhone,
                     phoneUi && styles.textInput50,
                     {
                       color: phoneUi ? "#F4F7FA" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.background,
+                      backgroundColor: phoneUi ? OBSIDIAN.inputBg : colors.background,
                     },
                   ]}
                   />
@@ -1190,12 +1191,12 @@ export default function InventoryScreen() {
                   placeholder="Ghi chú món hàng (tùy chọn)"
                   placeholderTextColor={colors.muted}
                   style={[
-                    styles.textInput,
+                    styles.textInput, phoneUi && styles.obsidianInputPhone,
                     phoneUi && styles.textInput50,
                     {
                       color: phoneUi ? "#F4F7FA" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
-                      backgroundColor: phoneUi ? "rgba(255,255,255,0.03)" : colors.background,
+                      backgroundColor: phoneUi ? OBSIDIAN.inputBg : colors.background,
                     },
                   ]}
                 />
@@ -1225,7 +1226,7 @@ export default function InventoryScreen() {
                       setDeleteTarget(target);
                     }}
                     style={[
-                      styles.mBtn,
+                      styles.mBtn, phoneUi && styles.obsidianBtnPhone,
                       phoneUi && styles.mBtn50,
                       { borderColor: phoneUi ? "rgba(251,113,133,0.45)" : colors.error, marginRight: "auto" },
                     ]}
@@ -1238,7 +1239,7 @@ export default function InventoryScreen() {
                 <Pressable
                   onPress={() => setEditorOpen(false)}
                   style={[
-                    styles.mBtn,
+                    styles.mBtn, phoneUi && styles.obsidianBtnPhone,
                     phoneUi && styles.mBtn50,
                     { borderColor: phoneUi ? DEMO50.line : colors.border },
                   ]}
@@ -1251,7 +1252,7 @@ export default function InventoryScreen() {
                   disabled={syncing}
                   onPress={handleSave}
                   style={[
-                    styles.mBtn,
+                    styles.mBtn, phoneUi && styles.obsidianBtnPhone,
                     phoneUi && styles.mBtnSave50,
                     {
                       backgroundColor: phoneUi ? DEMO50.gold : colors.primary,
@@ -1289,7 +1290,12 @@ export default function InventoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 12, gap: 10 },
+  obsidianBtnPhone: { minHeight: 48, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
+  obsidianModalPhone: { borderRadius: 24, padding: 20, gap: 14 },
+  obsidianInputPhone: { borderRadius: 14, height: 50, paddingHorizontal: 12, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
+  obsidianMethodPhone: { minHeight: 48, borderRadius: 999, justifyContent: "center" },
+
+  container: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
   containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "transparent" },
@@ -1366,140 +1372,49 @@ const styles = StyleSheet.create({
   // Thẻ kính rgba(255,255,255,.07-.10), viền .16, muted #A9B4BE,
   // vàng #f5c518 chữ đen. Row thẻ không flexGrow/width% (luật inner
   // measured width của GlassPressable giữ nguyên).
-  container50: { paddingHorizontal: 16, paddingTop: 10, gap: 10 },
+  container50: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
   headerRow50: { alignItems: "center", gap: 12, paddingHorizontal: 2, paddingVertical: 0 },
-  h1_50: {
-    color: "#F4F7FA",
-    fontSize: 20,
-    lineHeight: 24,
-    fontWeight: "700",
-    letterSpacing: -0.3,
-  },
-  searchBox50: {
-    height: 44,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    gap: 8,
-  },
+  h1_50: { color: OBSIDIAN.ink, fontSize: 25, lineHeight: 30, fontWeight: "600", letterSpacing: -0.3 },
+  searchBox50: { height: 48, borderRadius: 999, paddingHorizontal: 14, gap: 8 },
   searchInput50: { fontSize: 14 },
-  chip50: { paddingHorizontal: 14, paddingVertical: 8, minHeight: 36 },
-  chipText50: { fontSize: 12, fontWeight: "600" },
-  list50: { gap: 10 },
-  group50: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    borderRadius: 18,
-    padding: 12,
-    gap: 0,
-  },
-  groupTitle50: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 4,
-  },
-  groupTitleText50: { color: "#F4F7FA", fontSize: 14, fontWeight: "600" },
-  groupCount50: { color: "#A9B4BE", fontSize: 11 },
-  empty50: {
-    color: "#A9B4BE",
-    fontSize: 13,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    borderRadius: 18,
-    padding: 16,
-  },
+  chip50: { paddingHorizontal: 14, paddingVertical: 8, minHeight: 48, justifyContent: "center" },
+  chipText50: { fontSize: 13, fontWeight: "600" },
+  list50: { gap: 14 },
+  group50: { backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 24, padding: 16, gap: 0 },
+  groupTitle50: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, minHeight: 50, marginBottom: 0 },
+  groupTitleText50: { color: OBSIDIAN.ink, fontSize: 15, fontWeight: "600", letterSpacing: -0.15 },
+  groupCount50: { color: OBSIDIAN.secondary, fontSize: 12 },
+  empty50: { color: OBSIDIAN.secondary, fontSize: 14, backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 24, padding: 16 },
   // Hang gon 3 dong (vong 2): ten+gia / meta+chip / Von-Loi+pill,
   // thanh ton absolute o day hang; buoc hang ~63px, ten 2 dong ~76px.
-  card50: {
-    gap: 10,
-    paddingVertical: 4,
-    position: "relative",
-    paddingHorizontal: 0,
-    backgroundColor: "transparent",
-    borderWidth: 0,
-    borderRadius: 0,
-    alignItems: "center",
-  },
-  cardDivider50: { borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.12)" },
-  thumb50: {
-    width: 46,
-    height: 46,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
+  card50: { gap: 10, minHeight: 50, paddingVertical: 8, position: "relative", paddingHorizontal: 0, backgroundColor: "transparent", borderWidth: 0, borderRadius: 0, alignItems: "center" },
+  cardDivider50: { borderTopWidth: 1, borderTopColor: OBSIDIAN.divider },
+  thumb50: { width: 46, height: 46, borderRadius: 14, backgroundColor: OBSIDIAN.tile, borderWidth: 1, borderColor: OBSIDIAN.rim, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   prodTopRow50: { flexDirection: "row", alignItems: "center", gap: 8 },
   prodMetaRow50: { flexDirection: "row", alignItems: "center", gap: 6 },
-  stockChip50: {
-    borderRadius: 999,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    flexShrink: 0,
-  },
+  stockChip50: { backgroundColor: OBSIDIAN.chip, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, flexShrink: 0 },
   stockChipText50: { fontSize: 10, lineHeight: 12, fontWeight: "700" },
-  stockBar50: {
-    position: "absolute",
-    left: 44,
-    right: 0,
-    bottom: 0,
-    height: 3,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    overflow: "hidden",
-  },
+  stockBar50: { position: "absolute", left: 56, right: 0, bottom: 0, height: 3, backgroundColor: "rgba(255,255,255,0.10)", overflow: "hidden" },
   stockFill50: { height: 3, borderRadius: 2 },
-  prodName50: { color: "#F4F7FA", fontSize: 13, lineHeight: 16, fontWeight: "600" },
-  prodMeta50: { color: "#A9B4BE", fontSize: 10.5, lineHeight: 11 },
-  priceText50: {
-    color: "#F4F7FA",
-    fontSize: 13,
-    lineHeight: 16,
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
-    flexShrink: 0,
-  },
+  prodName50: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 18, fontWeight: "600", letterSpacing: -0.15 },
+  prodMeta50: { color: OBSIDIAN.secondary, fontSize: 12, lineHeight: 16 },
+  priceText50: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 18, fontWeight: "500", fontVariant: ["tabular-nums"], flexShrink: 0 },
   stockText50: { fontSize: 11, fontWeight: "600" },
-  restockBtn50: {
-    backgroundColor: "rgba(255,255,255,0.03)",
-    borderColor: "rgba(255,255,255,0.12)",
-    borderRadius: 999,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    minHeight: 21,
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  restockBtnText50: { color: "#F4F7FA", fontSize: 10.5, fontWeight: "600" },
-  overview50: {
-    flexDirection: "row",
-    gap: 8,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    borderRadius: 16,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-  },
+  restockBtn50: { backgroundColor: OBSIDIAN.addBtn, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, borderRadius: 999, paddingHorizontal: 14, minHeight: 48, justifyContent: "center", flexShrink: 0 },
+  restockBtnText50: { color: OBSIDIAN.ink, fontSize: 13, fontWeight: "600" },
+  overview50: { flexDirection: "row", gap: 14, backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 24, padding: 16 },
   overviewCell50: { flex: 1, minWidth: 0, gap: 1 },
-  overviewLabel50: { color: "#A9B4BE", fontSize: 10, fontWeight: "600", letterSpacing: 0.4 },
-  overviewValue50: { color: "#F4F7FA", fontSize: 16, lineHeight: 19, fontWeight: "700" },
-  importBtn50: {
-    minHeight: 48,
-    borderRadius: 14,
-    backgroundColor: "#F4F7FA",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  overviewLabel50: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.tertiary },
+  overviewValue50: { color: OBSIDIAN.ink, fontSize: 17, lineHeight: 20, fontWeight: "500" },
+  importBtn50: { minHeight: 48, borderRadius: 999, backgroundColor: OBSIDIAN.cta, alignItems: "center", justifyContent: "center" },
   importBtnText50: { color: "#0B0C0E", fontSize: 14, fontWeight: "700" },
   modalBackdrop50: { backgroundColor: "rgba(2,6,14,0.58)", padding: 14 },
-  modalCard50: { borderRadius: 24, padding: 16, gap: 12 },
-  modalTitle50: { fontSize: 18 },
-  fieldLabel50: { fontSize: 11, letterSpacing: 0.8, textTransform: "uppercase" },
-  textInput50: { borderRadius: 12, height: 44, paddingHorizontal: 12 },
-  catChip50: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999 },
-  regenBtn50: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5 },
+  modalCard50: { borderRadius: 24, padding: 20, gap: 14 },
+  modalTitle50: { fontSize: 17, fontWeight: "600" },
+  fieldLabel50: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.secondary },
+  textInput50: { borderRadius: 14, height: 50, paddingHorizontal: 12, backgroundColor: OBSIDIAN.inputBg, borderWidth: 1, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
+  catChip50: { paddingHorizontal: 14, minHeight: 48, borderRadius: 999, justifyContent: "center" },
+  regenBtn50: { borderRadius: 999, paddingHorizontal: 14, minHeight: 48, justifyContent: "center" },
   restockSummary50: {
     borderTopWidth: 1,
     borderTopColor: "rgba(255,255,255,0.12)",
@@ -1519,6 +1434,6 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
   },
-  mBtn50: { borderRadius: 14, minHeight: 44, justifyContent: "center" },
-  mBtnSave50: { borderRadius: 14, minHeight: 48, justifyContent: "center", paddingHorizontal: 18 },
+  mBtn50: { borderRadius: 999, minHeight: 48, justifyContent: "center" },
+  mBtnSave50: { borderRadius: 999, minHeight: 48, justifyContent: "center", paddingHorizontal: 18 },
 });
