@@ -494,7 +494,7 @@ export default function CustomersScreen() {
       {/* Modal thu nợ tại màn Khách */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={collectCustomer !== null} transparent animationType="none" onRequestClose={() => setCollectCustomer(null)}>
         <View style={[styles.modalBackdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
-          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: isPhone ? "rgba(21,24,28,0.90)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { maxWidth: 520 } : null) }]}>{isPhone ? <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} /> : null}
+          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: isPhone ? "#15181C" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { maxWidth: 520 } : null) }]}>{isPhone ? <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} /> : null}
             <Text style={[styles.modalTitle, { color: colors.foreground, ...(isPhone ? { fontSize: 25, letterSpacing: -0.3 } : { fontSize: 21, letterSpacing: -0.4 }) }]}>
               Thu nợ — {collectCustomer?.name}
             </Text>
@@ -566,7 +566,7 @@ export default function CustomersScreen() {
       {/* Modal thêm khách: điền sẵn vào Bán nhanh, khách sinh từ đơn thật */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={addOpen} transparent animationType="none" onRequestClose={() => setAddOpen(false)}>
         <View style={[styles.modalBackdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
-          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: isPhone ? "rgba(21,24,28,0.90)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { maxWidth: 520 } : null) }]}>{isPhone ? <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} /> : null}
+          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: isPhone ? "#15181C" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { maxWidth: 520 } : null) }]}>{isPhone ? <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} /> : null}
             <Text style={[styles.modalTitle, { color: colors.foreground, ...(isPhone ? { fontSize: 25, letterSpacing: -0.3 } : { fontSize: 21, letterSpacing: -0.4 }) }]}>Thêm khách hàng</Text>
             <Text style={{ color: isPhone ? "#A9B4BE" : colors.muted, fontSize: 12 }}>
               Khách được lưu khi tạo đơn thật ở Bán nhanh — tên/SĐT sẽ điền sẵn vào giỏ.

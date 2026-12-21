@@ -3144,7 +3144,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "rgba(21,24,28,0.90)",
+    backgroundColor: "#15181C",
     borderRadius: 14,
     padding: 8,
   },
@@ -3203,7 +3203,7 @@ const styles = StyleSheet.create({
   },
   mobileSheet: {
     maxHeight: "88%",
-    backgroundColor: "rgba(21,24,28,0.90)",
+    backgroundColor: "#15181C",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     overflow: "hidden",

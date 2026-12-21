@@ -39,7 +39,7 @@ describe("sua nen suong Obsidian Android 21/12", () => {
 
   it("sheet/modal phone trong hon de suong xuyen, khong dac den .97", () => {
     const tp = read("lib/theme-provider.tsx");
-    expect(tp).toContain('modalSurface: "rgba(21,24,28,0.90)"');
+    expect(tp).toContain('modalSurface: "#15181C"');
     for (const f of [
       "app/(tabs)/cashbook.tsx", "app/(tabs)/customers.tsx",
       "app/(tabs)/inventory.tsx", "app/(tabs)/sales.tsx",
@@ -48,7 +48,7 @@ describe("sua nen suong Obsidian Android 21/12", () => {
       "components/repairs-form-native.tsx", "components/vietqr-modal.tsx",
     ]) {
       expect(read(f), f).not.toContain("rgba(21,24,28,0.97)");
-      expect(read(f), f).toMatch(/rgba\(21,24,28,0\.90\)|OBSIDIAN\.sheet|OBSIDIAN\.toast|OBSIDIAN\.panel/);
+      expect(read(f), f).toMatch(/#15181C|OBSIDIAN\.sheet|OBSIDIAN\.toast|OBSIDIAN\.panel/); // 21/12 sheet dac
     }
   });
 

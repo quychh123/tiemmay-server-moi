@@ -97,20 +97,20 @@ describe("phiếu tiếp nhận demo Android 14/12", () => {
 
   it("form sheet mục 1/2, thẻ Máy #n, LK kho/ngoài, tổng dự kiến", () => {
     const form = read("components/repairs-form-native.tsx");
-    expect(form).toContain("1. KHÁCH HÀNG");
-    expect(form).toContain("1 khách · nhiều máy");
-    expect(form).toContain("2. MÁY TIẾP NHẬN");
+    expect(form).toContain("KHÁCH HÀNG"); // 21/12 demo Obsidian
+    expect(form).not.toContain("1 khách · nhiều máy");
+    expect(form).toContain("MÁY ${index + 1}");
     expect(form).toContain("+ Thêm máy khác");
-    expect(form).toContain("Máy #${activeIdx + 1}");
+    expect(form).not.toContain("Máy #");
     expect(form).toContain("Linh kiện trong kho");
     expect(form).not.toContain("Trừ tồn kho khi phiếu chuyển sang Đã trả máy; lúc tiếp nhận chưa trừ tồn."); // Obsidian 21/12: xoa chu phu giai thich
-    expect(form).toContain("+ LK kho");
+    expect(form).toContain("+ Thêm linh kiện trong kho");
     expect(form).toContain("Linh kiện ngoài kho");
-    expect(form).toContain("+ LK ngoài");
-    expect(form).toContain('label="Giá vốn"');
-    expect(form).toContain('label="Giá tính"');
-    expect(form).toContain('label="Tiền công (đ)"');
-    expect(form).toContain("Tổng dự kiến");
+    expect(form).toContain("+ Thêm linh kiện ngoài kho");
+    expect(form).toContain('label="Giá gốc"');
+    expect(form).toContain('label="Giá khách"');
+    expect(form).toContain('label="Tiền công"');
+    expect(form).toContain("Tổng phiếu");
     expect(form).toContain("Lưu phiếu");
     // Không toggle thanh toán trong form.
     expect(form).not.toContain("Đã thanh toán");

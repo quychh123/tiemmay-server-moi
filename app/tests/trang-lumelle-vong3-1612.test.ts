@@ -85,7 +85,7 @@ describe("Trang Lumelle vong 3 (checker NO-GO W1)", () => {
     const native = read("components/repairs-form-native.tsx");
     const web = read("components/repairs-form-web.tsx");
     expect(native).toMatch(/\{showCost \? \([\s\S]{0,220}label="Giá gốc"/);
-    expect(native).toMatch(/\{showCost \? \([\s\S]{0,220}label="Giá gốc \(vốn kho\)"/);
+    expect(native).toMatch(/\{showCost \? \([\s\S]{0,220}label="Giá gốc"/); // 21/12 demo
     expect(web).toMatch(/\{showCost \? \([\s\S]{0,220}label="Giá gốc \(vốn kho\)"/);
   });
 

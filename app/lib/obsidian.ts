@@ -35,9 +35,16 @@ export const OBSIDIAN = {
   tile: "rgba(255,255,255,0.06)",
   nav: "rgba(255,255,255,0.08)",
   navLens: "rgba(255,255,255,0.14)",
-  // #15181C o 90% de suong nen xuyen qua (ban 1155 sheet .90 da kiem).
-  sheet: "rgba(21,24,28,0.90)",
+  // Sheet/modal phone nen DAC #15181C (21/12 anh chup 1331: alpha .90
+  // thay chu man sau xuyen qua; demo sheetbox dac). Khong alpha.
+  sheet: "#15181C",
   sheetSolid: "#15181C",
+  // The form phieu demo Obsidian: card dac #151A1F vien #39434D,
+  // thanh luu dac #0E1114, placeholder #9AA7B2.
+  cardSolid: "#151A1F",
+  cardRim: "#39434D",
+  saveBar: "#0E1114",
+  placeholder: "#9AA7B2",
   toast: "#F4F7FA",
   qty: "rgba(255,255,255,0.12)",
   glow: "#9DC5E3",
@@ -211,7 +218,7 @@ export const obsidianInput = {
   color: OBSIDIAN.ink,
 } as const;
 
-/** Sheet: #15181C (90%) bo tren 26, rim tren 14%. */
+/** Sheet: #15181C dac bo tren 26, rim tren 14%. */
 export const obsidianSheet = {
   backgroundColor: OBSIDIAN.sheet,
   borderTopWidth: 1,

@@ -28,9 +28,9 @@ describe("V4 khoa tinh: nhan form + chan sale", () => {
     // repairs.tsx sang component form (native mới + web 1028) khi tách
     // form ra khỏi repairs.tsx — ý nghĩa test không đổi: nhãn phải có
     // mặt trong giao diện form, ở cả 2 nền tảng.
-    expect(nativeFormSrc).toContain("Giá vốn");
-    expect(nativeFormSrc).toContain("Giá tính");
-    expect(nativeFormSrc).toContain("Để trống = 0đ, lời tính theo giá thay");
+    expect(nativeFormSrc).toContain('label="Giá gốc"'); // 21/12 demo
+    expect(nativeFormSrc).toContain('label="Giá khách"');
+    expect(nativeFormSrc).not.toContain("Để trống = 0đ"); // 21/12 xoa chu phu, luat gia giu o validation
     expect(webFormSrc).toContain("Giá gốc (nhập ngoài, không bắt buộc)");
     expect(webFormSrc).toContain("Để trống = 0đ, lời tính theo giá thay");
   });

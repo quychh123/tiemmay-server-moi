@@ -28,7 +28,7 @@ describe("áp kính trong suốt Android 18/12", () => {
     expect(THEME).toContain('"#0B0C0E"');
     expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
     expect(THEME).toContain('border: "rgba(255,255,255,0.12)"');
-    expect(THEME).toContain('modalSurface: "rgba(21,24,28,0.90)"');
+    expect(THEME).toContain('modalSurface: "#15181C"');
   });
 
   it("aurora 4 màu demo sky/violet/lens/ok, không aurora slate cũ", () => {

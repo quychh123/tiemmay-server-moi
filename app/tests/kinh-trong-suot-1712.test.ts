@@ -76,7 +76,7 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
   });
 
   it("sheet/modal/input rgba demo, toast trong suot elevation 0", () => {
-    expect(THEME).toContain('modalSurface: "rgba(21,24,28,0.90)"');
+    expect(THEME).toContain('modalSurface: "#15181C"');
     expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
     expect(CONFIRM).toContain('backgroundColor: isPhone ? OBSIDIAN.sheet');
     expect(CONFIRM).toContain('backgroundColor: "rgba(255,255,255,0.25)"'); // grab demo

@@ -964,7 +964,7 @@ export default function CashbookScreen() {
               styles.modalCard, isPhone && styles.obsidianModalPhone,
               styles.reconcileCard,
               {
-                backgroundColor: isPhone ? "rgba(21,24,28,0.90)" : colors.modalSurface,
+                backgroundColor: isPhone ? "#15181C" : colors.modalSurface,
                 borderColor: isPhone ? DEMO.line : colors.border,
               },
             ]}

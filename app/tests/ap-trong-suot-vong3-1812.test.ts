@@ -28,13 +28,13 @@ describe("áp kính trong suốt vòng 3 — chữ trắng trên nền trắng p
     expect(FORM).not.toContain('const GOLD_TEXT = "#FFFFFF";');
     // Nền GOLD (= colors.primary phone) giữ nguyên -> prominent trắng.
     expect(FORM).toContain('const GOLD = OBSIDIAN.cta;');
-    expect((FORM.match(/color: GOLD_TEXT/g) || []).length).toBeGreaterThanOrEqual(3); // +LK nay chu ink tren addBtn
-    for (const label of ["+ LK kho", "+ LK ngoài", "Lưu phiếu"]) {
+    expect((FORM.match(/color: GOLD_TEXT/g) || []).length).toBeGreaterThanOrEqual(1); // 21/12: Luu + chip BH active dung GOLD_TEXT
+    for (const label of ["+ Thêm linh kiện trong kho", "+ Thêm linh kiện ngoài kho", "Lưu phiếu"]) {
       expect(FORM).toContain(label);
     }
-    expect(FORM).toContain("active ? GOLD_TEXT : MUTED");
+    expect(FORM).toContain("active ? GOLD_TEXT :");
     // Cùng họ nền sky sáng: số mục + dấu ✓ dùng GOLD_TEXT tối.
-    expect(FORM).toContain("numBadgeText: { color: GOLD_TEXT");
+    expect(FORM).not.toContain("numBadge"); // 21/12 demo bo so tron
     expect(FORM).not.toContain('color: "#FFFFFF", fontSize: 10');
   });
 

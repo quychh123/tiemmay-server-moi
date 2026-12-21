@@ -150,8 +150,10 @@ export function GlassPressable({
       base,
       liquid
         ? {
-            shadowColor: "#000000",
-            shadowOffset: { width: 0, height: prominent ? 8 : 4 },
+            // Caller dat shadowColor rieng (glow glacier nut Luu phieu
+            // demo Obsidian 21/12) thi giu, khong de den.
+            shadowColor: flat.shadowColor ?? "#000000",
+            shadowOffset: flat.shadowOffset ?? { width: 0, height: prominent ? 8 : 4 },
             shadowOpacity: flat.shadowOpacity ?? (phoneDark ? 0 : prominent ? 0.32 : 0.18),
             shadowRadius: prominent ? 16 : 10,
             ...(androidTranslucent || phoneDark ? { elevation: 0 } : { elevation: flat.elevation ?? (prominent ? 7 : 3) }),

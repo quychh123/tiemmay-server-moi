@@ -27,7 +27,7 @@ describe("ap ao toi Gemini Android 17/12", () => {
   it("theme phone: palette toi demo, nen #0B0C0E aurora sky/slate, khong ao trang", () => {
     expect(THEME).toContain('primary: "#F4F7FA"'); // CTA trang Obsidian
     expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
-    expect(THEME).toContain('modalSurface: "rgba(21,24,28,0.90)"');
+    expect(THEME).toContain('modalSurface: "#15181C"');
     expect(THEME).toContain('foreground: "#F4F7FA"');
     expect(THEME).toContain('muted: "#A9B4BE"');
     expect(THEME).toContain('border: "rgba(255,255,255,0.12)"');

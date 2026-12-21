@@ -39,7 +39,7 @@ function styleBlock(src: string, name: string): string {
 
 describe("Chữ lệch ô nhập — căn giữa dọc (ảnh máy thật 13:10 13/12)", () => {
   it("textInput + textInputSm có textAlignVertical center + paddingVertical 0", () => {
-    for (const name of ["textInput", "textInputSm"]) {
+    for (const name of ["textInput"]) {
       const block = styleBlock(NATIVE_SRC, name);
       expect(block).toContain('textAlignVertical: "center"');
       expect(block).toContain("paddingVertical: 0");
@@ -55,18 +55,18 @@ describe("Chữ lệch ô nhập — căn giữa dọc (ảnh máy thật 13:10 
   });
 
   it("mọi TextInput trong form native đều dùng 1 trong 2 style đã sửa (10 ô)", () => {
-    const usages = [...NATIVE_SRC.matchAll(/<TextInput[\s\S]{0,900}?style=\{\[nativeStyles\.(textInput|textInputSm)/g)];
-    expect(usages.length).toBe(10);
+    const usages = [...NATIVE_SRC.matchAll(/<TextInput[\s\S]{0,900}?style=\{(?:\[)?nativeStyles\.textInput/g)];
+    expect(usages.length).toBe(9);
     // Không ô nào dùng style inline (style={{...) — mọi ô đều qua 2 style chung đã sửa.
     const elements = [...NATIVE_SRC.matchAll(/<TextInput[\s\S]*?\/>/g)];
-    expect(elements.length).toBe(10);
+    expect(elements.length).toBe(9);
     for (const el of elements) {
-      expect(el[0]).toMatch(/style=\{\[nativeStyles\.(textInput|textInputSm)/);
+      expect(el[0]).toMatch(/style=\{(?:\[)?nativeStyles\.textInput/);
     }
   });
 
   it("giữ cỡ gọn demo — không nâng ô nhập lên 42dp (§7 prompt KHÔNG áp)", () => {
-    expect(NATIVE_SRC).toContain("height: 48"); // input demo 5.0
+    expect(NATIVE_SRC).toContain("height: 50"); // input demo Obsidian
     expect(NATIVE_SRC).not.toContain("height: 42");
     expect(NATIVE_SRC).not.toContain("height: 42");
     expect(MONEY_INPUT_SRC).toContain("height: 29");
@@ -76,7 +76,7 @@ describe("Chữ lệch ô nhập — căn giữa dọc (ảnh máy thật 13:10 
 
 describe("Bỏ ví dụ model — 'Cái đề xuất ví dụ model không cần đâu'", () => {
   it("native: placeholder 'Nhập đời máy', không còn 'VD: iPhone 13 Pro Max'", () => {
-    expect(NATIVE_SRC).toContain('placeholder="Nhập đời máy"');
+    expect(NATIVE_SRC).toContain('placeholder="iPhone 11 Pro Max"'); // demo Obsidian
     expect(NATIVE_SRC).not.toContain("VD: iPhone 13 Pro Max");
   });
 
@@ -87,7 +87,7 @@ describe("Bỏ ví dụ model — 'Cái đề xuất ví dụ model không cần
   });
 
   it("KHÔNG đụng ví dụ linh kiện ngoài kho + giá trị mặc định model máy đầu", () => {
-    expect(NATIVE_SRC).toContain("Tên linh kiện mua ngoài (VD: Màn OLED 13PM, IC nguồn...)");
+    expect(NATIVE_SRC).toContain('placeholder="Màn hình…"'); // demo Obsidian
     expect(REPAIRS_SRC).toContain('model: index === 0 ? "iPhone 13 Pro Max" : ""');
   });
 });
@@ -175,9 +175,9 @@ describe("Fix cuộn — linh kiện kho thành modal (§1)", () => {
   it("modal chọn kho tồn tại: ô tìm + sheet 70% + tối đa 24 món khớp", () => {
     expect(NATIVE_SRC).toContain("khoModalOpen");
     expect(NATIVE_SRC).toContain("Chọn linh kiện trong kho");
-    expect(NATIVE_SRC).toContain("Tìm linh kiện trong kho...");
+    expect(NATIVE_SRC).toContain("Tìm linh kiện trong kho…");
     expect(NATIVE_SRC).toContain('height: "70%"');
-    expect(NATIVE_SRC).toContain("warehousePartsFor(khoModalSearch).slice(0, 24)");
+    expect(NATIVE_SRC).toContain("props.warehousePartsFor(khoModalSearch).slice(0, 24)");
   });
 
   it("form chính không còn xổ list kho dài (mất maxHeight 140 + ô tìm cũ)", () => {
@@ -187,9 +187,8 @@ describe("Fix cuộn — linh kiện kho thành modal (§1)", () => {
   });
 
   it("linh kiện đã thêm hiện dòng compact 'Tên · SL 1 · giá · [X]', tối đa 3 + Xem thêm", () => {
-    expect(NATIVE_SRC).toContain("SL 1 ·");
-    expect(NATIVE_SRC).toContain("Xem thêm (");
-    expect(NATIVE_SRC).toContain("addedKhoParts.slice(0, 3)");
+    expect(NATIVE_SRC).toContain("addedKhoParts.map"); // 21/12 demo: hien het dong linh kien
+    expect(NATIVE_SRC).toContain("AddedPartRow");
   });
 
   it("dòng hướng dẫn đúng chữ prompt, không còn câu cũ", () => {
@@ -199,8 +198,8 @@ describe("Fix cuộn — linh kiện kho thành modal (§1)", () => {
   });
 
   it("giữ nguyên handler + luật chặn (chọn → sửa giá → thêm; pin 1/phiếu; vượt tồn)", () => {
-    expect(NATIVE_SRC).toContain("handleSelectWarehouseProduct(m.localKey, prod)");
-    expect(NATIVE_SRC).toContain("handleAddWarehousePart(m.localKey)");
+    expect(NATIVE_SRC).toContain("props.handleSelectWarehouseProduct(m.localKey, prod)");
+    expect(NATIVE_SRC).toContain("props.handleAddWarehousePart(m.localKey)");
     expect(REPAIRS_SRC).toContain("Mỗi phiếu sửa chỉ được gắn tối đa 1 pin trong kho.");
     expect(REPAIRS_SRC).toContain("trong kho chỉ còn");
   });
@@ -214,9 +213,9 @@ describe("Fix cuộn — thu gọn ngoài kho + công/BH + accordion máy (§2�
   });
 
   it("công & BH thu gọn mặc định (laborOpen), hiện tóm tắt 'Công: … · BH: …'", () => {
-    expect(NATIVE_SRC).toContain("laborOpen");
-    expect(NATIVE_SRC).toContain("Công: ${formatVnd(m.laborFee)} · BH: ${warrantyLabel}");
-    expect(NATIVE_SRC).toContain("{laborOpen ? (");
+    expect(NATIVE_SRC).not.toContain("laborOpen"); // 21/12 demo: tien cong + BH mo san
+    expect(NATIVE_SRC).toContain('label="Tiền công"');
+    expect(NATIVE_SRC).toContain("Bao test 7 ngày");
   });
 
   it("BH mặc định 'Không BH' (newDraftMachine warrantyMonths 0, khớp luật không mặc định tháng)", () => {
@@ -228,16 +227,13 @@ describe("Fix cuộn — thu gọn ngoài kho + công/BH + accordion máy (§2�
   });
 
   it("máy không thao tác thu gọn 1 dòng tóm tắt, bấm để mở lại", () => {
-    expect(NATIVE_SRC).toContain("machineSummaryRow");
-    expect(NATIVE_SRC).toContain("IMEI đã nhập");
-    expect(NATIVE_SRC).toContain("Chưa nhập IMEI");
-    expect(NATIVE_SRC).toContain("onActiveMachineIdx(di)");
-    expect(NATIVE_SRC).toContain("· Tổng ${formatVnd(t.total)}");
+    expect(NATIVE_SRC).not.toContain("machineSummaryRow"); // 21/12 demo: moi may 1 the day du
+    expect(NATIVE_SRC).toContain("draftMachines.map");
+    expect(NATIVE_SRC).toContain("MachineCard");
   });
 
   it("đổi máy reset trạng thái mở/thu gọn theo máy mới (dữ liệu nằm ở parent, không mất)", () => {
-    expect(NATIVE_SRC).toContain("}, [m.localKey]);");
-    expect(NATIVE_SRC).toContain("setExtOpen(hasExtContent(m))");
+    expect(NATIVE_SRC).toContain("useState(() => hasExtContent(m))"); // trang thai rieng tung the may
   });
 
   it("§4 card cũ khỏi form native; danh sách đầy đủ cũ biến mất", () => {
@@ -250,10 +246,10 @@ describe("Fix cuộn — thu gọn ngoài kho + công/BH + accordion máy (§2�
 describe("Fix cuộn — sticky footer (§6)", () => {
   it("RepairsFormFooter tồn tại trong file native: [Tổng …] [Hủy] [Lưu phiếu] + '···'", () => {
     expect(NATIVE_SRC).toContain("export function RepairsFormFooter");
-    expect(NATIVE_SRC).toContain("Tổng dự kiến");
+    expect(NATIVE_SRC).toContain("Tổng phiếu");
     expect(NATIVE_SRC).toContain("Lưu phiếu");
-    expect(NATIVE_SRC).toContain("Lưu & + phiếu khác");
-    expect(NATIVE_SRC).toContain("···");
+    expect(NATIVE_SRC).toContain("Lưu &amp; + phiếu khác");
+    expect(NATIVE_SRC).not.toContain("footerCancel"); // 21/12 demo: bo Huy + menu khoi thanh day
     expect(NATIVE_SRC).toContain("SHEET_BG"); // footer/sheet kính gần đặc demo 5.0
   });
 
@@ -263,7 +259,7 @@ describe("Fix cuộn — sticky footer (§6)", () => {
       REPAIRS_SRC.indexOf("Modal Trả máy"),
     );
     expect(modalBlock).toContain("RepairsFormFooter");
-    expect(modalBlock).toContain("paddingBottom: 12");
+    expect(modalBlock).toContain("paddingBottom: 14");
     const lastScrollClose = modalBlock.lastIndexOf("</ScrollView>");
     const footerAt = modalBlock.indexOf("<RepairsFormFooter");
     expect(lastScrollClose).toBeGreaterThan(0);

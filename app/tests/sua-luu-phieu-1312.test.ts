@@ -73,7 +73,7 @@ describe("validateTicketDraft — SĐT/IMEI không nằm trong luật chặn", (
         { customerName: "Nguyễn Văn An", machines: [draft({ slipDate: "2026-13-40" })] },
         TODAY,
       ),
-    ).toBe("Máy số 1: Ngày tiếp nhận trên phiếu không đúng định dạng YYYY-MM-DD.");
+    ).toBe("Máy số 1: Ngày trên phiếu không đúng định dạng YYYY-MM-DD.");
     expect(
       validateTicketDraft(
         { customerName: "Nguyễn Văn An", machines: [draft({ slipDate: "2026-12-20" })] },

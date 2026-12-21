@@ -971,7 +971,7 @@ export default function InventoryScreen() {
                 styles.modalCard, phoneUi && styles.obsidianModalPhone,
                 phoneUi && styles.modalCard50,
                 {
-                  backgroundColor: phoneUi ? "rgba(21,24,28,0.90)" : colors.modalSurface,
+                  backgroundColor: phoneUi ? "#15181C" : colors.modalSurface,
                   borderColor: phoneUi ? DEMO50.line : colors.border,
                 },
               ]}

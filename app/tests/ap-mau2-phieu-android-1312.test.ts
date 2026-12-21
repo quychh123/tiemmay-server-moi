@@ -144,11 +144,11 @@ describe("Ngày tiếp nhận trên phiếu (slipDate) — lưu theo từng máy
 describe("Áp mẫu 2 tối — form native mới (components/repairs-form-native.tsx)", () => {
   it("tồn tại và có đủ 3 mục + footer (13/12: §4 dời ra footer cố định đáy màn hình)", () => {
     expect(fs.existsSync(NATIVE_PATH)).toBe(true);
-    expect(NATIVE_SRC).toContain("1. KHÁCH HÀNG");
-    expect(NATIVE_SRC).toContain("THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN");
-    expect(NATIVE_SRC).toContain("Tổng dự kiến ("); // dọn sót cũ 14/12: mục 3 gọn như demo
-    expect(NATIVE_SRC).toContain("Tổng dự kiến");
-    expect(NATIVE_SRC).toContain("Lời dự kiến:"); // dọn sót cũ 14/12
+    expect(NATIVE_SRC).toContain("KHÁCH HÀNG");
+    expect(NATIVE_SRC).toContain("MÁY ${index + 1}");
+    expect(NATIVE_SRC).toContain("Tổng phiếu"); // 21/12 demo Obsidian
+    expect(NATIVE_SRC).toContain("Tổng máy");
+    expect(NATIVE_SRC).toContain("Lời dự kiến · ADMIN:");
     // §4 không còn nằm cuối form — nút Hủy/Lưu ở RepairsFormFooter (ngoài ScrollView).
     expect(NATIVE_SRC).not.toContain("4. NÚT THAO TÁC");
     expect(NATIVE_SRC).toContain("RepairsFormFooter");
@@ -158,7 +158,7 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
   it("ô 'Ngày tiếp nhận trên phiếu' có mặt + pill 'Chi tiết công'", () => {
     expect(NATIVE_SRC).toContain("Ngày trên phiếu"); // dọn sót cũ 14/12: nhãn rút gọn
     expect(NATIVE_SRC).toContain("slipDate");
-    expect(NATIVE_SRC).toContain("TIỀN CÔNG & BẢO HÀNH");
+    expect(NATIVE_SRC).toContain("Bảo hành");
     expect(NATIVE_SRC).toContain("Xóa");
   });
 
@@ -175,7 +175,7 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
     expect(NATIVE_SRC).not.toContain("#6366f1");
     expect(NATIVE_SRC).not.toContain("#6366F1");
     // Input gọn 29px như demo (không phải 42px của form cũ).
-    expect(NATIVE_SRC).toContain("height: 48"); // input demo 5.0
+    expect(NATIVE_SRC).toContain("height: 50"); // input demo Obsidian
     // Không hardcode số mẫu demo.
     expect(NATIVE_SRC).not.toContain("STOCK_ITEMS");
   });
@@ -187,7 +187,7 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
     expect(NATIVE_SRC).toContain("warehousePartsFor");
     // 2 nút thêm máy như demo (không phải 1 nút như form web).
     expect(NATIVE_SRC).toContain("+ Thêm máy khác");
-    expect(NATIVE_SRC).toContain("Máy #");
+    expect(NATIVE_SRC).not.toContain("Máy #");
     // Tab chuyển máy.
     expect(NATIVE_SRC).toContain("activeMachineIdx");
   });
@@ -195,7 +195,7 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
   it("tổng từng máy + toàn phiếu tính bằng helper shared, không tự tính", () => {
     expect(NATIVE_SRC).toContain("ticketMachineTotals");
     expect(NATIVE_SRC).toContain("ticketMachinesGrandTotals");
-    expect(NATIVE_SRC).toContain("TỔNG TIỀN MÁY NÀY");
+    expect(NATIVE_SRC).toContain("Tổng máy ${index + 1}");
   });
 });
 

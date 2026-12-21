@@ -56,6 +56,10 @@ html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textare
 /* Input phone ao toi Gemini (man hep): nen soft trang .05, chu
    #f4f7fb, caret sky. Windows rong giu input Lumelle o duoi. */
 @media (max-width: 699px) {
+  /* Form/sheet phone: khong thanh cuon xam tho (21/12 anh chup 1331);
+     Windows rong giu thanh cuon. Native dung showsVerticalScrollIndicator. */
+  html { scrollbar-width: none; }
+  ::-webkit-scrollbar { width: 0; height: 0; display: none; }
   /* Nen suong Obsidian phone (demo stringers): body sau app/overscroll
      cung gradient, khong den phang; Windows rong khong dung khoi nay. */
   html[data-theme="dark"] body {

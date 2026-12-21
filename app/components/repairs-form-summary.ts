@@ -77,6 +77,9 @@ export interface TicketDraftMachineInput {
 export function validateTicketDraft(
   input: { customerName: string; machines: TicketDraftMachineInput[] },
   today: string = todayYmd(),
+  // Form phone nhap dd/mm/yyyy (21/12 demo), web Windows giu YYYY-MM-DD:
+  // cau loi ngay phai dung dinh dang nguoi dung dang thay.
+  dateFormat: "dmy" | "iso" = "iso",
 ): string | null {
   if (!input.customerName.trim()) return "Vui lòng nhập tên khách hàng.";
   for (let i = 0; i < input.machines.length; i++) {
@@ -86,12 +89,14 @@ export function validateTicketDraft(
     // định); ngày tương lai / sai định dạng thì chặn ngay trên giao diện.
     const intakeDateYmd = m.intakeDate.trim() || today;
     const intakeDateError = validateIntakeDate(intakeDateYmd, today);
-    if (intakeDateError) return `Máy số ${i + 1}: ${intakeDateError}`;
+    if (intakeDateError) {
+      return `Máy số ${i + 1}: ${dateFormat === "dmy" ? intakeDateError.replace("YYYY-MM-DD", "dd/mm/yyyy") : intakeDateError}`;
+    }
     // Ngày tiếp nhận trên phiếu (13/12, Android): trống thì lấy ngày
     // tiếp nhận; sai định dạng / tương lai thì chặn như ngày tiếp nhận.
     const slipDateYmd = m.slipDate.trim() || intakeDateYmd;
     if (!isYmd(slipDateYmd)) {
-      return `Máy số ${i + 1}: Ngày tiếp nhận trên phiếu không đúng định dạng YYYY-MM-DD.`;
+      return `Máy số ${i + 1}: Ngày trên phiếu không đúng định dạng ${dateFormat === "dmy" ? "dd/mm/yyyy" : "YYYY-MM-DD"}.`;
     }
     if (slipDateYmd > today) {
       return `Máy số ${i + 1}: Ngày tiếp nhận trên phiếu không được là ngày tương lai.`;

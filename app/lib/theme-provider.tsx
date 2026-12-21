@@ -93,7 +93,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         background: "transparent",
         surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)",
         surface2: solid ? "rgba(27,29,32,0.92)" : "rgba(255,255,255,0.10)",
-        modalSurface: "rgba(21,24,28,0.90)",
+        modalSurface: "#15181C", // dac: modal phone khong xuyen chu man sau (21/12)
         foreground: "#F4F7FA",
         muted: "#A9B4BE",
         border: "rgba(255,255,255,0.12)",

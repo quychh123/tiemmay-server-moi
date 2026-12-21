@@ -1,46 +1,31 @@
 /**
- * repairs-form-native.tsx — Form phiếu tiếp nhận theo demo Android light
- * compact v2 (anh gửi 11:57 13/12), CHỈ DÙNG TRÊN NATIVE (Android).
- * Web (Windows) giữ RepairsFormWeb 1028, không đụng.
+ * repairs-form-native.tsx — Form phiếu tiếp nhận Android theo demo
+ * Obsidian Mist (stringers-phieu-2112/demo.html, anh chốt 21/12, chụp
+ * app 1331 lệch demo). CHỈ phone (Android native + web hẹp); Windows
+ * giữ RepairsFormWeb Lumelle, không đụng.
  *
- * Bố cục theo demo `phieu-tiep-nhan-android-light-compact-v2_1_9x7x.html`:
- * khung 384, font gốc 12.5px, input cao 29, bo thẻ 10 — §1 khách nhập
- * 1 lần · §2 tab chuyển máy + thẻ máy đang chọn (2 ô ngày, linh kiện
- * kho + ngoài kho hiện cùng lúc, BH lưới 3 cột, tổng từng máy, 2 nút
- * thêm máy) · §3 tổng hợp toàn phiếu · nút Hủy/Lưu ở footer cố định đáy
- * màn hình (`RepairsFormFooter`, render ngoài ScrollView ở repairs.tsx).
+ * Số đo demo: margin ngang 18, gap thẻ 14, thẻ đặc #151A1F viền
+ * #39434D radius 24 padding 16; section 12 uppercase tracking 1.4
+ * #A9B4BE; label 10.5 uppercase tracking 1; input #20262D viền
+ * #39434D radius 14 cao 50 chữ 15.5 placeholder #9AA7B2; grid2 gap 10;
+ * addbtn dashed min 52 radius 14; chip BH min 48 pill, chọn trắng đặc;
+ * totrow tổng máy 21/800, lời 12.5 #8FD3A6 (chỉ ADMIN/showCost);
+ * thanh đáy đặc #0E1114: TỔNG PHIẾU + Lưu phiếu pill trắng min 56
+ * padding ngang 26, glow glacier duy nhất của màn.
  *
- * Đổi sang sáng Coban (anh chốt 13/12): dùng `colors.*` đã forced
- * light trong theme.config — coban #1D4ED8 thay xanh/indigo demo,
- * `colors.success` cho accent ngoài kho (khớp form web live), hộp tổng
- * nền sáng.
+ * Thứ tự demo: KHÁCH HÀNG (Tên full, SĐT không bắt buộc full) → từng
+ * thẻ MÁY N + chip tổng góc phải (Đời máy full, IMEI không bắt buộc +
+ * Mật khẩu máy 2 cột, Lỗi khách báo full, 2 ngày dd/mm/yyyy, linh
+ * kiện trong kho, linh kiện ngoài kho, tiền công, bảo hành, tổng
+ * máy/lời) → nút thêm máy. Không số 1 tròn, không thanh pill máy riêng, không Hủy/··· ở thanh đáy (đóng bằng X/back; "Lưu & + phiếu
+ * khác" nằm cuối form).
  *
- * Khác demo (đã chốt, xem PLAN.md):
- * - KHÔNG có nút trạng thái thanh toán lúc tạo phiếu — form chỉ đưa giá;
- *   trạng thái thanh toán chỉ có ngoài phiếu, lúc bấm "Trả máy & kết sổ"
- *   (anh chốt 09:44 + 11:59 13/12). §4 chỉ còn Hủy / Lưu phiếu /
- *   Lưu & + phiếu khác.
- * - Linh kiện kho: "Tự trừ tồn kho khi TRẢ MÁY" (luật live). Giữ luồng
- *   live 2 bước (chọn → sửa giá → thêm) + kiểm pin/tồn, không bấm chọn
- *   1 chạm như demo.
- * - 2 ô ngày giữ cả 2: `intakeDate` (ngày tiếp nhận thật) + `slipDate`
- *   (ngày ghi trên phiếu, mặc định = ngày tiếp nhận, lưu theo từng máy).
- * - Dòng "Trong kho / Ngoài kho" ở §3 giữ tổng GIÁ GỐC live (demo tính
- *   theo giá thay) — khớp form web + native cũ.
- * - Danh sách linh kiện đã thêm giữ sửa trực tiếp giá gốc/thay (live).
- *
- * Mọi state/handler đều từ parent (repairs.tsx) qua props — component này
- * không tự gọi store, không tự tạo dòng tiền. Tổng tiền tính bằng helper
- * shared (ticketMachineTotals / ticketMachinesGrandTotals) như parent.
- *
- * 13/12 fix chữ lệch + cuộn quá dài (prompt Manus FIX_CUON):
- * - Chữ lệch: mọi TextInput có `textAlignVertical: "center"` +
- *   `paddingVertical: 0` (ô 29/28px, chữ bị cắt phần trên trên máy thật).
- * - Cuộn: linh kiện kho chỉ còn ô tìm + nút mở modal (không xổ list dài);
- *   ngoài kho + công/BH thu gọn mặc định; chỉ máy đang thao tác mở đầy đủ,
- *   máy khác thu gọn 1 dòng tóm tắt; ẩn dòng tổng = 0đ; nút Hủy/Lưu dời ra
- *   footer cố định (`RepairsFormFooter`, render ngoài ScrollView ở repairs.tsx).
- *   Không đổi công thức tiền, thời điểm trừ kho, API/schema, luồng trả máy.
+ * Luật giữ nguyên: state/handler từ parent (repairs.tsx), SĐT/IMEI
+ * không bắt buộc, nhiều máy, pin kho giá khách + chặn chưa giá bán
+ * không lấy giá gốc, linh kiện ngoài kho tên/giá gốc/giá khách, BH
+ * "Không BH" sáng sẵn chip tháng/Bao test không sáng, SALES không
+ * vốn/lời (showCost), không trạng thái thanh toán/nợ trong form.
+ * Ngày lưu ISO YYYY-MM-DD như cũ, chỉ hiển thị/nhập dd/mm/yyyy.
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liquid-glass";
@@ -57,20 +42,11 @@ import {
   type Product,
 } from "@/shared/money-engine";
 import type { DraftMachine, DraftPart } from "@/app/(tabs)/repairs";
-import { machineSummaryDetailRows } from "./repairs-form-summary";
 
-// Demo Android 5.0 (15/12): form phiếu native chỉ chạy phone nên áp thẳng
-// tông demo — vàng #f5c518, thẻ kính rgba, viền .16, muted #A9B4BE,
-// devicebox bo22, input bo16, chip linh kiện/BH, sheet bo30 + grab.
 const GOLD = OBSIDIAN.cta;
-// GOLD = colors.primary phone -> GlassPressable prominent doi nen trang
-// #ffffff (demo .btn.primary/.chip.on chu #0B0C0E). Chu trang = vo hinh
-// (checker vong 2 R7: Luu phieu/+LK/chip BH trang-trang).
 const GOLD_TEXT = OBSIDIAN.onCta;
 const MUTED = OBSIDIAN.secondary;
-const LINE = OBSIDIAN.rim;
-const GLASS = OBSIDIAN.panel;
-const GLASS2 = "transparent";
+const LINE = OBSIDIAN.cardRim;
 const INPUT_BG = OBSIDIAN.inputBg;
 const SHEET_BG = OBSIDIAN.sheet;
 
@@ -100,24 +76,35 @@ export interface RepairsFormNativeProps {
   handleAddExternalPart: (machineKey: string) => void;
   updateDraftPartPrice: (machineKey: string, localKey: string, field: "cost" | "sale", val: number) => void;
   removeDraftPart: (machineKey: string, localKey: string) => void;
+  editingTicketId?: string | null;
+  syncing?: boolean;
+  handleSaveAndAddAnother?: () => Promise<boolean>;
 }
 
-/**
- * Footer cố định đáy màn hình form (13/12 fix cuộn §6): render NGOÀI
- * ScrollView ở repairs.tsx (nhánh native). Chỉ gọi handler hiện có, không
- * tạo logic thanh toán mới; nút thanh toán vẫn chỉ ngoài phiếu lúc trả máy.
- */
 export interface RepairsFormFooterProps {
   colors: ThemeColorPalette;
   syncing: boolean;
   editingTicketId: string | null;
-  // 13/12 fix lưu phiếu: lỗi validation hiện NGAY TRONG footer (luôn thấy,
-  // kề nút Lưu) vì ToastBanner bị Modal form che.
   formError: string | null;
   draftMachines: DraftMachine[];
   handleSaveTicket: () => Promise<boolean>;
   handleSaveAndAddAnother: () => Promise<boolean>;
   onClose: () => void;
+}
+
+/** ISO YYYY-MM-DD -> dd/mm/yyyy để hiện (demo); không phải ISO thì giữ nguyên. */
+export function formatDateDmy(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
+
+/** dd/mm/yyyy hợp lệ (ngày thật) -> ISO; sai -> null. */
+export function parseDateDmy(v: string): string | null {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v.trim());
+  if (!m) return null;
+  const d = new Date(+m[3], +m[2] - 1, +m[1]);
+  if (d.getDate() !== +m[1] || d.getMonth() !== +m[2] - 1 || d.getFullYear() !== +m[3]) return null;
+  return `${m[3]}-${m[2]}-${m[1]}`;
 }
 
 function hasExtContent(dm: DraftMachine): boolean {
@@ -129,39 +116,75 @@ function hasExtContent(dm: DraftMachine): boolean {
   );
 }
 
-/** Dòng linh kiện đã thêm — compact "Tên · SL 1 · giá · [X]", bấm để mở sửa giá. */
+function FieldLabel({ children, opt }: { children: string; opt?: string }) {
+  return (
+    <Text style={nativeStyles.fieldLabel}>
+      {children}
+      {opt ? <Text style={nativeStyles.fieldOpt}>{` ${opt}`}</Text> : null}
+    </Text>
+  );
+}
+
+/** Ô ngày dd/mm/yyyy: ngày thật thì lưu ISO, sai thì giữ chữ đã gõ để
+ *  validation chặn bằng câu tiếng Việt (không lưu ngày sai). */
+function DateField(props: { label: string; valueIso: string; onChangeIso: (v: string) => void }) {
+  const [text, setText] = useState(() => formatDateDmy(props.valueIso));
+  useEffect(() => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(props.valueIso) && parseDateDmy(text) !== props.valueIso) {
+      setText(formatDateDmy(props.valueIso));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.valueIso]);
+  return (
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <FieldLabel>{props.label}</FieldLabel>
+      <TextInput
+        value={text}
+        onChangeText={(v) => {
+          setText(v);
+          const iso = parseDateDmy(v);
+          props.onChangeIso(iso ?? v.trim());
+        }}
+        placeholder="dd/mm/yyyy"
+        keyboardType="numeric"
+        placeholderTextColor={OBSIDIAN.placeholder}
+        style={nativeStyles.textInput}
+      />
+    </View>
+  );
+}
+
+/** Dòng linh kiện đã thêm — bấm để mở sửa giá gốc/giá khách, ✕ để xóa. */
 function AddedPartRow(props: {
-  colors: ThemeColorPalette;
-  cardBg: string;
   part: DraftPart;
   expanded: boolean;
   onToggle: () => void;
   onRemove: () => void;
   onPriceChange: (field: "cost" | "sale", val: number) => void;
 }) {
-  const { colors, cardBg, part, expanded, onToggle, onRemove, onPriceChange } = props;
+  const { part, expanded, onToggle, onRemove, onPriceChange } = props;
   const showCost = useShowCost();
   return (
-    <View style={[nativeStyles.addedPartRow, { backgroundColor: cardBg, borderColor: LINE }]}>
+    <View style={nativeStyles.addedPartRow}>
       <View style={nativeStyles.addedPartRowMain}>
-        <Pressable onPress={onToggle} style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ color: colors.foreground, fontSize: 10.5, fontWeight: "600" }} numberOfLines={1}>
-            {`${part.name} · SL 1 · ${formatVnd(part.sale)}`}
+        <Pressable onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: 48, justifyContent: "center" }}>
+          <Text style={{ color: OBSIDIAN.ink, fontSize: 15, fontWeight: "600" }} numberOfLines={1}>
+            {`${part.name} · ${formatVnd(part.sale)}`}
           </Text>
         </Pressable>
-        <Pressable onPress={onRemove} style={{ paddingHorizontal: 4 }}>
-          <Text style={{ color: colors.error, fontWeight: "800", fontSize: 12 }}>×</Text>
+        <Pressable onPress={onRemove} style={nativeStyles.delBtn} accessibilityLabel={`Xóa ${part.name}`}>
+          <Text style={{ color: OBSIDIAN.ink, fontWeight: "700", fontSize: 15 }}>✕</Text>
         </Pressable>
       </View>
       {expanded ? (
         <View style={nativeStyles.row2}>
           {showCost ? (
-          <View style={{ flex: 1 }}>
-            <MoneyInput compact label="Giá gốc" value={part.cost} editable={part.productKind !== "pin"} onChangeValue={(v) => onPriceChange("cost", v)} />
-          </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <MoneyInput label="Giá gốc" value={part.cost} editable={part.productKind !== "pin"} onChangeValue={(v) => onPriceChange("cost", v)} />
+            </View>
           ) : null}
-          <View style={{ flex: 1 }}>
-            <MoneyInput compact label="Giá thay" value={part.sale} editable={part.productKind !== "pin"} onChangeValue={(v) => onPriceChange("sale", v)} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <MoneyInput label="Giá khách" value={part.sale} editable={part.productKind !== "pin"} onChangeValue={(v) => onPriceChange("sale", v)} />
           </View>
         </View>
       ) : null}
@@ -169,606 +192,301 @@ function AddedPartRow(props: {
   );
 }
 
-export function RepairsFormNative(props: RepairsFormNativeProps) {
+function MachineCard(props: {
+  colors: ThemeColorPalette;
+  m: DraftMachine;
+  index: number;
+  total: number;
+  machineCount: number;
+  warrantyPresets: WarrantyPreset[];
+  warehousePartsFor: (search: string) => Product[];
+  selectedWarehouseProductFor: (m: DraftMachine) => Product | null;
+  updateMachine: (localKey: string, patch: Partial<DraftMachine>) => void;
+  removeMachine: (localKey: string) => void;
+  handleSelectWarehouseProduct: (machineKey: string, prod: Product) => void;
+  handleAddWarehousePart: (machineKey: string) => void;
+  handleAddExternalPart: (machineKey: string) => void;
+  updateDraftPartPrice: (machineKey: string, localKey: string, field: "cost" | "sale", val: number) => void;
+  removeDraftPart: (machineKey: string, localKey: string) => void;
+}) {
+  const { colors, m, index, total, machineCount, warrantyPresets } = props;
   const showCost = useShowCost();
-  const {
-    colors,
-    customerName,
-    customerPhone,
-    onCustomerName,
-    onCustomerPhone,
-    draftMachines,
-    warrantyPresets,
-    activeMachineIdx,
-    onActiveMachineIdx,
-    warehousePartsFor,
-    selectedWarehouseProductFor,
-    updateMachine,
-    addMachineTo,
-    removeMachine,
-    handleSelectWarehouseProduct,
-    handleAddWarehousePart,
-    handleAddExternalPart,
-    updateDraftPartPrice,
-    removeDraftPart,
-  } = props;
-
-  // Tổng tiền: dùng đúng helper shared như parent (không tự tính số mới).
-  const summary = useMemo(() => {
-    const perMachine = draftMachines.map((m) => ({ localKey: m.localKey, ...ticketMachineTotals(m) }));
-    const grand = ticketMachinesGrandTotals(
-      draftMachines.map((m) => ({ ...m, id: m.id ?? m.localKey, date: m.intakeDate })),
-    );
-    let khoCostTotal = 0;
-    let ngoaiCostTotal = 0;
-    for (const m of draftMachines) {
-      for (const p of m.parts) {
-        if (p.src === "kho") khoCostTotal += p.cost;
-        else ngoaiCostTotal += p.cost;
-      }
-    }
-    const costTotal = grand.partsCost;
-    const customerTotal = grand.total;
-    return {
-      perMachine,
-      grand,
-      khoCostTotal,
-      ngoaiCostTotal,
-      costTotal,
-      partsSaleTotal: grand.partsSale,
-      customerTotal,
-      expectedProfit: customerTotal - costTotal,
-    };
-  }, [draftMachines]);
-
-  const activeIdx = Math.min(Math.max(0, activeMachineIdx), Math.max(0, draftMachines.length - 1));
-  const m = draftMachines[activeIdx];
-  const mSummary = summary.perMachine.find((p) => p.localKey === m.localKey) ?? {
-    partsCost: 0,
-    partsSale: 0,
-    laborFee: 0,
-    total: 0,
-  };
-  // 13/12 fix cuộn: trạng thái thu gọn/mở chỉ của máy đang thao tác.
   const [khoModalOpen, setKhoModalOpen] = useState(false);
   const [khoModalSearch, setKhoModalSearch] = useState("");
-  const [khoShowAll, setKhoShowAll] = useState(false);
   const [extOpen, setExtOpen] = useState(() => hasExtContent(m));
-  const [laborOpen, setLaborOpen] = useState(false);
   const [expandedPartKey, setExpandedPartKey] = useState<string | null>(null);
-  // Đổi máy thì reset trạng thái mở/thu gọn theo máy mới (dữ liệu máy cũ vẫn
-  // nằm trong draftMachines ở parent — chỉ đổi render, không mất dữ liệu).
-  useEffect(() => {
-    setKhoModalOpen(false);
-    setKhoModalSearch("");
-    setKhoShowAll(false);
-    setExtOpen(hasExtContent(m));
-    setLaborOpen(false);
-    setExpandedPartKey(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [m.localKey]);
-  const modalParts = warehousePartsFor(khoModalSearch).slice(0, 24);
-  const mSelectedWarehouseProduct = selectedWarehouseProductFor(m);
+  const modalParts = props.warehousePartsFor(khoModalSearch).slice(0, 24);
+  const selected = props.selectedWarehouseProductFor(m);
   const addedKhoParts = m.parts.filter((p) => p.src === "kho");
   const addedNgoaiParts = m.parts.filter((p) => p.src === "ngoai");
-  const visibleKhoParts = khoShowAll ? addedKhoParts : addedKhoParts.slice(0, 3);
-  const activeWarranty = warrantyPresets.find((w) => w.months === m.warrantyMonths && w.test7 === m.warrantyTest7);
-  const warrantyLabel = activeWarranty ? activeWarranty.label : "Không BH";
-  const mDetailRows = machineSummaryDetailRows({
-    partsCost: mSummary.partsCost,
-    partsSale: mSummary.partsSale,
-    laborFee: mSummary.laborFee,
-    total: mSummary.total,
-  });
-  const mAllZero = mSummary.total === 0 && mDetailRows.length === 0;
-
-  const inputBg = INPUT_BG;
-  const cardBg = GLASS;
-  const summaryBg = GLASS2;
+  const totals = ticketMachineTotals(m);
+  const profit = totals.total - totals.partsCost;
+  const upd = (patch: Partial<DraftMachine>) => props.updateMachine(m.localKey, patch);
 
   return (
-    <View style={{ gap: 11 }}>
-      {/* §1 THÔNG TIN KHÁCH HÀNG — nhập 1 lần (theo demo). */}
-      <View style={[nativeStyles.sectionCard, { backgroundColor: cardBg, borderColor: LINE }]}>
-        <View style={nativeStyles.sectionHead}>
-          <View style={[nativeStyles.numBadge, { backgroundColor: GOLD }]}>
-            <Text style={nativeStyles.numBadgeText}>1</Text>
-          </View>
-          <Text style={[nativeStyles.sectionTitle, { color: colors.foreground }]}>1. KHÁCH HÀNG</Text>
-          <Text style={{ color: MUTED, fontSize: 10, fontWeight: "700" }}>1 khách · nhiều máy</Text>
-        </View>
-        <View style={nativeStyles.row2}>
-          <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: MUTED }]}>Tên khách *</Text>
-            <TextInput
-              value={customerName}
-              onChangeText={onCustomerName}
-              placeholder="Nhập tên khách"
-              placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: MUTED }]}>SĐT</Text>
-            <TextInput
-              value={customerPhone}
-              onChangeText={onCustomerPhone}
-              placeholder="090..."
-              keyboardType="phone-pad"
-              placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
-            />
-          </View>
-        </View>
-      </View>
-
-      {/* §2 THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN */}
+    <View style={nativeStyles.card}>
       <View style={nativeStyles.sectionHead}>
-        <Text style={[nativeStyles.sectionTitle, { color: OBSIDIAN.secondary }]}>
-          2. MÁY TIẾP NHẬN</Text>
-      </View>
-
-
-      {/* 13/12 fix cuộn §4: máy KHÔNG thao tác thu gọn thành 1 dòng tóm tắt
-          (bấm để mở lại; chuyển máy tự thu gọn máy cũ). Dữ liệu vẫn nằm
-          trong draftMachines — chỉ đổi render, không mất/không gán nhầm. */}
-      {draftMachines.map((dm, di) => {
-        if (di === activeIdx) return null;
-        const t = summary.perMachine.find((p) => p.localKey === dm.localKey) ?? { total: 0 };
-        return (
-          <Pressable
-            key={dm.localKey}
-            onPress={() => onActiveMachineIdx(di)}
-            style={[nativeStyles.machineSummaryRow, { backgroundColor: inputBg, borderColor: LINE }]}
-          >
-            <Text style={{ color: colors.foreground, fontSize: 10.5, fontWeight: "700", flex: 1 }} numberOfLines={1}>
-              {`Máy #${di + 1} — ${dm.model.trim() ? dm.model.trim() : "Chưa nhập dòng máy"} · ${
-                dm.imei.trim() ? "IMEI đã nhập" : "Chưa nhập IMEI"
-              } · Tổng ${formatVnd(t.total)}`}
-            </Text>
-            <Text style={{ color: OBSIDIAN.secondary, fontSize: 11, fontWeight: "800" }}>{">"}</Text>
-          </Pressable>
-        );
-      })}
-
-      {/* Thanh thông tin máy đang chọn (theo demo). */}
-      <View
-        style={[
-          nativeStyles.metaBar,
-          { backgroundColor: OBSIDIAN.chip, borderColor: OBSIDIAN.rim },
-        ]}
-      >
-        <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700", flex: 1 }}>
-          {`Máy #${activeIdx + 1}${m.model.trim() ? ` — ${m.model.trim()}` : ""}`}
-        </Text>
-        {draftMachines.length > 1 ? (
-          <Pressable onPress={() => removeMachine(m.localKey)} style={{ padding: 3 }}>
-            <Text style={{ color: colors.error, fontSize: 10.5, fontWeight: "700" }}>Xóa</Text>
+        <Text style={nativeStyles.sectionTitle}>{`MÁY ${index + 1}`}</Text>
+        <View style={nativeStyles.countChip}>
+          <Text style={nativeStyles.countChipText}>{formatVnd(total)}</Text>
+        </View>
+        {machineCount > 1 ? (
+          <Pressable onPress={() => props.removeMachine(m.localKey)} style={nativeStyles.delMachineBtn}>
+            <Text style={{ color: OBSIDIAN.ink, fontSize: 13, fontWeight: "700" }}>Xóa</Text>
           </Pressable>
         ) : null}
       </View>
 
-      {/* Thẻ máy đang chọn. */}
-      <View style={[nativeStyles.machineCard, { backgroundColor: "transparent", borderColor: OBSIDIAN.divider }]}>
-        <View style={nativeStyles.row2}>
-          <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: MUTED }]}>Dòng máy</Text>
-            <TextInput
-              value={m.model}
-              onChangeText={(v) => updateMachine(m.localKey, { model: v })}
-              placeholder="Nhập đời máy"
-              placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: MUTED }]}>IMEI / Serial</Text>
-            <TextInput
-              value={m.imei}
-              onChangeText={(v) => updateMachine(m.localKey, { imei: v })}
-              placeholder="Phân biệt cây máy..."
-              placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
-            />
-          </View>
+      <View>
+        <FieldLabel>Đời máy *</FieldLabel>
+        <TextInput
+          value={m.model}
+          onChangeText={(v) => upd({ model: v })}
+          placeholder="iPhone 11 Pro Max"
+          placeholderTextColor={OBSIDIAN.placeholder}
+          style={nativeStyles.textInput}
+        />
+      </View>
+      <View style={nativeStyles.row2}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <FieldLabel opt="(không bắt buộc)">IMEI</FieldLabel>
+          <TextInput
+            value={m.imei}
+            onChangeText={(v) => upd({ imei: v })}
+            placeholder="35…"
+            keyboardType="numeric"
+            placeholderTextColor={OBSIDIAN.placeholder}
+            style={nativeStyles.textInput}
+          />
         </View>
-        <View style={nativeStyles.row2}>
-          <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: MUTED }]}>Mật khẩu mở máy</Text>
-            <TextInput
-              value={m.unlockPassword}
-              onChangeText={(v) => updateMachine(m.localKey, { unlockPassword: v })}
-              placeholder="Mật khẩu / passcode"
-              placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: MUTED }]}>Lỗi báo khách</Text>
-            <TextInput
-              value={m.intake}
-              onChangeText={(v) => updateMachine(m.localKey, { intake: v })}
-              placeholder="VD: Hư màn, thay pin..."
-              placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
-            />
-          </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <FieldLabel>Mật khẩu máy</FieldLabel>
+          <TextInput
+            value={m.unlockPassword}
+            onChangeText={(v) => upd({ unlockPassword: v })}
+            placeholder="0000 / hình vẽ"
+            placeholderTextColor={OBSIDIAN.placeholder}
+            style={nativeStyles.textInput}
+          />
         </View>
-        <View style={nativeStyles.row2}>
-          <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: MUTED }]}>Ngày tiếp nhận</Text>
-            <TextInput
-              value={m.intakeDate}
-              onChangeText={(v) => updateMachine(m.localKey, { intakeDate: v })}
-              placeholder="Ngày tiếp nhận (YYYY-MM-DD)"
-              placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[nativeStyles.fieldLabel, { color: MUTED }]}>Ngày trên phiếu</Text>
-            <TextInput
-              value={m.slipDate}
-              onChangeText={(v) => updateMachine(m.localKey, { slipDate: v })}
-              placeholder="Ngày trên phiếu (YYYY-MM-DD)"
-              placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
-            />
-          </View>
-        </View>
+      </View>
+      <View>
+        <FieldLabel>Lỗi khách báo *</FieldLabel>
+        <TextInput
+          value={m.intake}
+          onChangeText={(v) => upd({ intake: v })}
+          placeholder="Pin chai, sập nguồn…"
+          placeholderTextColor={OBSIDIAN.placeholder}
+          multiline
+          style={[nativeStyles.textInput, nativeStyles.textArea]}
+        />
+      </View>
+      <View style={nativeStyles.row2}>
+        <DateField label="Ngày tiếp nhận" valueIso={m.intakeDate} onChangeIso={(v) => upd({ intakeDate: v })} />
+        <DateField label="Ngày trên phiếu" valueIso={m.slipDate} onChangeIso={(v) => upd({ slipDate: v })} />
+      </View>
 
-        {/* LINH KIỆN THAY THẾ — 2 panel hiện cùng lúc (theo demo, bỏ tab kho/ngoài kho của form cũ). */}
-        <View style={[nativeStyles.subBox, { backgroundColor: "transparent", borderColor: OBSIDIAN.divider }]}>
-          <View style={nativeStyles.subBoxHead}>
-            <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>Linh kiện trong kho</Text>
-          </View>
-          {/* 13/12 fix cuộn §1: không xổ toàn bộ danh sách kho trong form chính —
-              chỉ ô tìm + nút mở modal (danh sách nằm trong modal, có cuộn riêng). */}
-          <Pressable
-            onPress={() => {
-              setKhoModalSearch("");
-              setKhoModalOpen(true);
-            }}
-            style={[nativeStyles.textInputSm, { borderColor: LINE, backgroundColor: cardBg, justifyContent: "center" }]}
-          >
-            <Text style={{ color: MUTED, fontSize: 11 }}>Tìm linh kiện trong kho...</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setKhoModalSearch("");
-              setKhoModalOpen(true);
-            }}
-            style={[nativeStyles.btnAddDev, { backgroundColor: OBSIDIAN.chip, borderColor: OBSIDIAN.rim }]}
-          >
-            <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700", textAlign: "center" }}>
-              + Thêm linh kiện trong kho
+      <View style={{ gap: 10 }}>
+        <FieldLabel>Linh kiện trong kho</FieldLabel>
+        <Pressable
+          onPress={() => {
+            setKhoModalSearch("");
+            setKhoModalOpen(true);
+          }}
+          style={[nativeStyles.textInput, { justifyContent: "center" }]}
+        >
+          <Text style={{ color: OBSIDIAN.placeholder, fontSize: 15.5 }}>Tìm linh kiện trong kho…</Text>
+        </Pressable>
+        {selected ? (
+          <View style={nativeStyles.addPartCard}>
+            <Text style={{ color: OBSIDIAN.ink, fontSize: 15, fontWeight: "600" }}>
+              {selected.name} · Giá khách {formatVnd(selected.price)}
             </Text>
-          </Pressable>
-          {mSelectedWarehouseProduct ? (
-            <View style={[nativeStyles.addPartCard, { backgroundColor: cardBg, borderColor: OBSIDIAN.rim }]}>
-              <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: "700" }}>
-                Đã chọn kho: {mSelectedWarehouseProduct.name} (còn {mSelectedWarehouseProduct.qty})
-              </Text>
-              <View style={nativeStyles.row2}>
-                {showCost ? (
-                <View style={{ flex: 1 }}>
-                  <MoneyInput compact label="Giá gốc (vốn kho)" value={m.khoCost} editable={mSelectedWarehouseProduct?.kind !== "pin"} onChangeValue={(v) => updateMachine(m.localKey, { khoCost: v })} />
+            <View style={nativeStyles.row2}>
+              {showCost ? (
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <MoneyInput label="Giá gốc" value={m.khoCost} editable={selected.kind !== "pin"} onChangeValue={(v) => upd({ khoCost: v })} />
                 </View>
-                ) : null}
-                <View style={{ flex: 1 }}>
-                  <MoneyInput compact label="Giá thay (tính khách)" value={m.khoSale} editable={mSelectedWarehouseProduct?.kind !== "pin"} onChangeValue={(v) => updateMachine(m.localKey, { khoSale: v })} />
-                </View>
+              ) : null}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <MoneyInput label="Giá khách" value={m.khoSale} editable={selected.kind !== "pin"} onChangeValue={(v) => upd({ khoSale: v })} />
               </View>
-              <View style={nativeStyles.headerRow}>
-                {showCost ? (
-                <Text style={{ color: m.khoSale - m.khoCost >= 0 ? colors.success : colors.error, fontSize: 10.5, fontWeight: "700" }}>
+            </View>
+            <View style={nativeStyles.headerRow}>
+              {showCost ? (
+                <Text style={{ color: m.khoSale - m.khoCost >= 0 ? OBSIDIAN.positive : OBSIDIAN.negative, fontSize: 12.5, fontWeight: "700" }}>
                   Lời linh kiện: {formatVnd(m.khoSale - m.khoCost)}
                 </Text>
-                ) : <View />}
-                <Pressable
-                  onPress={() => handleAddWarehousePart(m.localKey)}
-                  style={nativeStyles.smallAddBtn}
-                >
-                  <Text style={{ color: OBSIDIAN.ink, fontSize: 13, fontWeight: "600" }}>+ LK kho</Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : null}
-          {/* 13/12 fix cuộn §1: linh kiện đã thêm hiện dòng compact, tối đa
-              3 dòng đầu + "Xem thêm (n)"; bấm dòng để mở sửa giá. */}
-          {addedKhoParts.length > 0 ? (
-            <View style={{ gap: 4 }}>
-              {visibleKhoParts.map((part) => (
-                <AddedPartRow
-                  key={part.localKey}
-                  colors={colors}
-                  cardBg={cardBg}
-                  part={part}
-                  expanded={expandedPartKey === part.localKey}
-                  onToggle={() => setExpandedPartKey((k) => (k === part.localKey ? null : part.localKey))}
-                  onRemove={() => removeDraftPart(m.localKey, part.localKey)}
-                  onPriceChange={(field, v) => updateDraftPartPrice(m.localKey, part.localKey, field, v)}
-                />
-              ))}
-              {addedKhoParts.length > 3 && !khoShowAll ? (
-                <Pressable onPress={() => setKhoShowAll(true)} style={{ paddingVertical: 2 }}>
-                  <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700" }}>
-                    Xem thêm ({addedKhoParts.length - 3})
-                  </Text>
-                </Pressable>
-              ) : null}
-              {addedKhoParts.length > 3 && khoShowAll ? (
-                <Pressable onPress={() => setKhoShowAll(false)} style={{ paddingVertical: 2 }}>
-                  <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700" }}>Thu gọn</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-
-        {/* 13/12 fix cuộn §2: thu gọn mặc định nếu chưa có linh kiện ngoài kho
-            (chỉ tiêu đề + nút mở); đã thêm thì hiện dòng compact có nút xóa. */}
-        <View style={[nativeStyles.subBox, { backgroundColor: "transparent", borderColor: OBSIDIAN.divider }]}>
-          <View style={nativeStyles.subBoxHead}>
-            <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>Linh kiện ngoài kho</Text>
-            <View style={[nativeStyles.tagPill, { backgroundColor: OBSIDIAN.chip }]}>
-              <Text style={{ color: colors.warning, fontSize: 10, fontWeight: "700" }}>Mua ngoài - Không trừ tồn kho</Text>
+              ) : (
+                <View />
+              )}
+              <Pressable onPress={() => props.handleAddWarehousePart(m.localKey)} style={nativeStyles.smallAddBtn}>
+                <Text style={{ color: OBSIDIAN.ink, fontSize: 13.5, fontWeight: "700" }}>+ Thêm vào phiếu</Text>
+              </Pressable>
             </View>
           </View>
-          {extOpen ? (
-            <>
-              <TextInput
-                value={m.extName}
-                onChangeText={(v) => updateMachine(m.localKey, { extName: v })}
-                placeholder="Tên linh kiện mua ngoài (VD: Màn OLED 13PM, IC nguồn...)"
-                placeholderTextColor={MUTED}
-                style={[nativeStyles.textInputSm, { color: colors.foreground, borderColor: LINE, backgroundColor: cardBg }]}
-              />
-              <View style={nativeStyles.row2}>
-                {showCost ? (
-                <View style={{ flex: 1 }}>
-                  <MoneyInput
-                    compact
-                    label="Giá vốn"
-                    value={m.extCost}
-                    onChangeValue={(v) => updateMachine(m.localKey, { extCost: v })}
-                    helperText="Để trống = 0đ, lời tính theo giá thay"
-                  />
-                </View>
-                ) : null}
-                <View style={{ flex: 1 }}>
-                  <MoneyInput compact label="Giá tính" value={m.extSale} onChangeValue={(v) => updateMachine(m.localKey, { extSale: v })} />
-                </View>
-              </View>
-              <View style={nativeStyles.headerRow}>
-                {showCost ? (
-                <Text style={{ color: m.extSale - m.extCost >= 0 ? colors.success : colors.error, fontSize: 10.5, fontWeight: "700" }}>
-                  Lời linh kiện: {formatVnd(m.extSale - m.extCost)}
-                </Text>
-                ) : <View />}
-                <Pressable
-                  onPress={() => handleAddExternalPart(m.localKey)}
-                  style={nativeStyles.smallAddBtn}
-                >
-                  <Text style={{ color: OBSIDIAN.ink, fontSize: 13, fontWeight: "600" }}>+ LK ngoài</Text>
-                </Pressable>
-              </View>
-              <Pressable onPress={() => setExtOpen(false)} style={{ paddingVertical: 2 }}>
-                <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700" }}>Thu gọn</Text>
-              </Pressable>
-            </>
-          ) : (
-            <Pressable
-              onPress={() => setExtOpen(true)}
-              style={[nativeStyles.btnAddDev, { backgroundColor: "transparent", borderColor: OBSIDIAN.fchipRim }]}
-            >
-              <Text style={{ color: colors.warning, fontSize: 10.5, fontWeight: "700", textAlign: "center" }}>
-                + Thêm linh kiện ngoài kho
-              </Text>
-            </Pressable>
-          )}
-          {addedNgoaiParts.length > 0 ? (
-            <View style={{ gap: 4 }}>
-              {addedNgoaiParts.map((part) => (
-                <AddedPartRow
-                  key={part.localKey}
-                  colors={colors}
-                  cardBg={cardBg}
-                  part={part}
-                  expanded={expandedPartKey === part.localKey}
-                  onToggle={() => setExpandedPartKey((k) => (k === part.localKey ? null : part.localKey))}
-                  onRemove={() => removeDraftPart(m.localKey, part.localKey)}
-                  onPriceChange={(field, v) => updateDraftPartPrice(m.localKey, part.localKey, field, v)}
-                />
-              ))}
-            </View>
-          ) : null}
-        </View>
-
-        {/* TIỀN CÔNG & BẢO HÀNH của máy này — 13/12 fix cuộn §3: gom 1 card
-            compact, bấm để mở chi tiết; mặc định thu gọn, hiện tóm tắt. */}
-        <View style={[nativeStyles.subBox, { backgroundColor: "transparent", borderColor: OBSIDIAN.divider }]}>
-          <Pressable onPress={() => setLaborOpen((v) => !v)} style={{ gap: 2 }}>
-            <View style={nativeStyles.subBoxHead}>
-              <Text style={[nativeStyles.subBoxTitle, { color: colors.foreground }]}>TIỀN CÔNG &amp; BẢO HÀNH</Text>
-              <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700" }}>
-                {laborOpen ? "Thu gọn" : "Mở rộng"}
-              </Text>
-            </View>
-            <Text style={{ color: MUTED, fontSize: 10.5 }}>
-              {`Công: ${formatVnd(m.laborFee)} · BH: ${warrantyLabel}`}
-            </Text>
-          </Pressable>
-          {laborOpen ? (
-            <>
-              <MoneyInput compact label="Tiền công (đ)" value={m.laborFee} onChangeValue={(v) => updateMachine(m.localKey, { laborFee: v })} />
-              <Text style={[nativeStyles.fieldLabel, { color: MUTED }]}>Mức bảo hành</Text>
-              <View style={nativeStyles.bhGrid}>
-                {warrantyPresets.map((w) => {
-                  const active = m.warrantyMonths === w.months && m.warrantyTest7 === w.test7;
-                  return (
-                    <Pressable
-                      key={w.label}
-                      onPress={() => updateMachine(m.localKey, { warrantyMonths: w.months, warrantyTest7: w.test7 })}
-                      style={[
-                        nativeStyles.bhBtn,
-                        {
-                          backgroundColor: active ? GOLD : INPUT_BG,
-                          borderColor: active ? GOLD : LINE,
-                        },
-                      ]}
-                    >
-                      <Text style={{ color: active ? GOLD_TEXT : MUTED, fontSize: 12, fontWeight: active ? "800" : "700", textAlign: "center" }}>
-                        {w.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </>
-          ) : null}
-        </View>
-
-        {/* TỔNG KẾT TỪNG MÁY — 13/12 fix cuộn §5: ẩn dòng = 0đ; tất cả 0đ chỉ
-            hiện "Tổng tiền máy: 0đ"; TỔNG TIỀN MÁY NÀY luôn hiện. */}
-        <View style={[nativeStyles.devSummary, { backgroundColor: summaryBg }]}>
-          {mAllZero ? (
-            <View style={nativeStyles.sumItem}>
-              <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: "800" }}>Tổng tiền máy: 0đ</Text>
-            </View>
-          ) : (
-            <>
-              {mDetailRows.map((r) => (
-                <View key={r.key} style={nativeStyles.sumItem}>
-                  <Text style={{ color: MUTED, fontSize: 10.5 }}>{r.label}</Text>
-                  <Text
-                    style={{
-                      color: r.profit ? colors.success : colors.foreground,
-                      fontSize: 10.5,
-                      fontWeight: r.profit ? "800" : "700",
-                    }}
-                  >
-                    {formatVnd(r.value)}
-                  </Text>
-                </View>
-              ))}
-              <View style={[nativeStyles.sumItemHi, { borderTopColor: LINE }]}>
-                <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: "800" }}>TỔNG TIỀN MÁY NÀY:</Text>
-                <Text style={{ color: OBSIDIAN.secondary, fontSize: 12, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
-                  {formatVnd(mSummary.total)}
-                </Text>
-              </View>
-            </>
-          )}
-        </View>
-
+        ) : null}
+        {addedKhoParts.map((part) => (
+          <AddedPartRow
+            key={part.localKey}
+            part={part}
+            expanded={expandedPartKey === part.localKey}
+            onToggle={() => setExpandedPartKey((k) => (k === part.localKey ? null : part.localKey))}
+            onRemove={() => props.removeDraftPart(m.localKey, part.localKey)}
+            onPriceChange={(field, v) => props.updateDraftPartPrice(m.localKey, part.localKey, field, v)}
+          />
+        ))}
         <Pressable
-          onPress={() => addMachineTo(draftMachines.length + 1)}
-          style={[nativeStyles.btnAddDev, { backgroundColor: GLASS, borderColor: LINE }]}
+          onPress={() => {
+            setKhoModalSearch("");
+            setKhoModalOpen(true);
+          }}
+          style={nativeStyles.addBtn}
         >
-          <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "800", textAlign: "center" }}>
-            + Thêm máy khác
-          </Text>
+          <Text style={nativeStyles.addBtnText}>+ Thêm linh kiện trong kho</Text>
         </Pressable>
       </View>
 
-      {/* §3 TỔNG DỰ KIẾN — gọn như demo: một thẻ đáy, chi tiết từng máy
-          đã có ở thẻ máy; footer cố định hiện Tổng + Lưu phiếu. */}
-      <View style={[nativeStyles.sectionCard, { backgroundColor: cardBg, borderColor: LINE }]}>
-        <View style={nativeStyles.totalGrand}>
-          <Text style={{ color: colors.foreground, fontSize: 12.5, fontWeight: "800" }}>
-            {`Tổng dự kiến (${summary.grand.machineCount} máy):`}
-          </Text>
-          <Text style={{ color: OBSIDIAN.secondary, fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
-            {formatVnd(summary.customerTotal)}
-          </Text>
-        </View>
-        {showCost ? (
-        <View style={nativeStyles.totalLine}>
-          <Text style={{ color: MUTED, fontSize: 10.5, fontWeight: "700" }}>Lời dự kiến:</Text>
-          <Text
-            style={{
-              color: summary.expectedProfit >= 0 ? colors.success : colors.error,
-              fontSize: 10.5,
-              fontWeight: "800",
-              fontVariant: ["tabular-nums"],
-            }}
-          >
-            {formatVnd(summary.expectedProfit)}
-          </Text>
-        </View>
+      <View style={{ gap: 10 }}>
+        <FieldLabel>Linh kiện ngoài kho</FieldLabel>
+        {addedNgoaiParts.map((part) => (
+          <AddedPartRow
+            key={part.localKey}
+            part={part}
+            expanded={expandedPartKey === part.localKey}
+            onToggle={() => setExpandedPartKey((k) => (k === part.localKey ? null : part.localKey))}
+            onRemove={() => props.removeDraftPart(m.localKey, part.localKey)}
+            onPriceChange={(field, v) => props.updateDraftPartPrice(m.localKey, part.localKey, field, v)}
+          />
+        ))}
+        {extOpen ? (
+          <View style={{ gap: 10 }}>
+            <View>
+              <FieldLabel>Tên món</FieldLabel>
+              <TextInput
+                value={m.extName}
+                onChangeText={(v) => upd({ extName: v })}
+                placeholder="Màn hình…"
+                placeholderTextColor={OBSIDIAN.placeholder}
+                style={nativeStyles.textInput}
+              />
+            </View>
+            <View style={nativeStyles.row2}>
+              {showCost ? (
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <MoneyInput label="Giá gốc" value={m.extCost} onChangeValue={(v) => upd({ extCost: v })} />
+                </View>
+              ) : null}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <MoneyInput label="Giá khách" value={m.extSale} onChangeValue={(v) => upd({ extSale: v })} />
+              </View>
+            </View>
+            <View style={nativeStyles.headerRow}>
+              {showCost ? (
+                <Text style={{ color: m.extSale - m.extCost >= 0 ? OBSIDIAN.positive : OBSIDIAN.negative, fontSize: 12.5, fontWeight: "700" }}>
+                  Lời linh kiện: {formatVnd(m.extSale - m.extCost)}
+                </Text>
+              ) : (
+                <View />
+              )}
+              <Pressable onPress={() => props.handleAddExternalPart(m.localKey)} style={nativeStyles.smallAddBtn}>
+                <Text style={{ color: OBSIDIAN.ink, fontSize: 13.5, fontWeight: "700" }}>+ Thêm vào phiếu</Text>
+              </Pressable>
+            </View>
+          </View>
         ) : null}
+        <Pressable onPress={() => setExtOpen(true)} style={nativeStyles.addBtn}>
+          <Text style={nativeStyles.addBtnText}>+ Thêm linh kiện ngoài kho</Text>
+        </Pressable>
       </View>
 
-      <View style={{ borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.chip, borderRadius: 14, paddingHorizontal: 13, paddingVertical: 11 }}>
-        <Text style={{ color: OBSIDIAN.secondary, fontSize: 12, lineHeight: 17 }}>
-          Form phiếu chỉ ghi giá, không đặt trạng thái thanh toán. Thu tiền khi bấm Đã trả máy &amp; kết sổ.
+      <MoneyInput label="Tiền công" value={m.laborFee} onChangeValue={(v) => upd({ laborFee: v })} />
+
+      <View style={{ gap: 5 }}>
+        <FieldLabel>Bảo hành</FieldLabel>
+        <View style={nativeStyles.chips}>
+          {warrantyPresets.map((w) => {
+            const active = m.warrantyMonths === w.months && m.warrantyTest7 === w.test7;
+            const label = w.test7 ? "Bao test 7 ngày" : w.label;
+            return (
+              <Pressable
+                key={w.label}
+                onPress={() => upd({ warrantyMonths: w.months, warrantyTest7: w.test7 })}
+                style={[nativeStyles.chip, { backgroundColor: active ? GOLD : INPUT_BG, borderColor: active ? GOLD : LINE }]}
+              >
+                <Text style={{ color: active ? GOLD_TEXT : "#D7E0E8", fontSize: 13.5, fontWeight: "700" }}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <View style={nativeStyles.totRow}>
+        <Text style={{ color: OBSIDIAN.ink, fontSize: 13.5, fontWeight: "700" }}>{`Tổng máy ${index + 1}`}</Text>
+        <Text style={{ color: OBSIDIAN.ink, fontSize: 21, fontWeight: "800", letterSpacing: -0.3, fontVariant: ["tabular-nums"] }}>
+          {formatVnd(totals.total)}
         </Text>
       </View>
+      {showCost ? (
+        <Text style={{ color: OBSIDIAN.positive, fontSize: 12.5, textAlign: "right", marginTop: -8 }}>
+          {`Lời dự kiến · ADMIN: ${formatVnd(profit)}`}
+        </Text>
+      ) : null}
 
-      {/* 13/12 fix cuộn §1: modal chọn linh kiện trong kho (bottom sheet 70%
-          chiều cao màn hình, có tìm kiếm + cuộn riêng; form chính không xổ
-          list dài). Chọn xong đóng modal → card "Đã chọn kho" + dòng compact. */}
-      {/* Fix lag 18/12: bỏ animationType slide của hệ điều hành (trượt
-          cả cửa sổ modal + mount list cùng frame = giật), dùng chung
-          GlassMaterialize transform nhẹ như mọi sheet Android. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={khoModalOpen} transparent animationType="none" onRequestClose={() => setKhoModalOpen(false)}>
         <View style={nativeStyles.sheetBackdrop}>
-          <GlassMaterialize style={[nativeStyles.sheet, { backgroundColor: SHEET_BG, borderColor: "rgba(255,255,255,0.14)" }]}>
+          <GlassMaterialize style={[nativeStyles.sheet, { backgroundColor: SHEET_BG }]}>
             <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} />
             <View style={nativeStyles.sheetHead}>
               <Text style={{ color: colors.foreground, fontSize: 22, fontWeight: "800", letterSpacing: -0.5 }}>Chọn linh kiện trong kho</Text>
-              <Pressable onPress={() => setKhoModalOpen(false)} style={{ padding: 4 }}>
+              <Pressable onPress={() => setKhoModalOpen(false)} style={{ padding: 4, minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" }}>
                 <IconSymbol name="xmark" size={18} color={MUTED} />
               </Pressable>
             </View>
             <TextInput
               value={khoModalSearch}
               onChangeText={setKhoModalSearch}
-              placeholder="Tìm tên / mã / model linh kiện..."
-              placeholderTextColor={MUTED}
-              style={[nativeStyles.textInput, { color: colors.foreground, borderColor: OBSIDIAN.inputRim, backgroundColor: inputBg }]}
+              placeholder="Tìm tên / mã / model linh kiện…"
+              placeholderTextColor={OBSIDIAN.placeholder}
+              style={nativeStyles.textInput}
             />
-            <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
+            <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               {modalParts.length === 0 ? (
-                <Text style={{ color: MUTED, fontSize: 10.5, paddingVertical: 4 }}>
-                  Không tìm thấy linh kiện phù hợp
-                </Text>
+                <Text style={{ color: MUTED, fontSize: 13, paddingVertical: 8 }}>Không tìm thấy linh kiện phù hợp</Text>
               ) : (
                 modalParts.map((prod) => {
                   const active = m.selectedProdId === prod.id;
+                  const pinNoPrice = prod.kind === "pin" && prod.price <= 0;
                   return (
                     <Pressable
                       key={prod.id}
+                      disabled={pinNoPrice}
                       onPress={() => {
-                        handleSelectWarehouseProduct(m.localKey, prod);
+                        props.handleSelectWarehouseProduct(m.localKey, prod);
                         setKhoModalOpen(false);
                       }}
                       style={[
                         nativeStyles.stockItem,
                         {
-                          backgroundColor: active ? OBSIDIAN.fchipOn : cardBg,
+                          backgroundColor: active ? OBSIDIAN.fchipOn : OBSIDIAN.cardSolid,
                           borderColor: active ? "transparent" : LINE,
+                          opacity: pinNoPrice ? 0.55 : 1,
                         },
                       ]}
                     >
-                      <View
-                        style={[
-                          nativeStyles.checkBox,
-                          { borderColor: active ? GOLD : LINE, backgroundColor: active ? GOLD : "transparent" },
-                        ]}
-                      >
-                        {active ? <Text style={{ color: GOLD_TEXT, fontSize: 10, fontWeight: "800" }}>✓</Text> : null}
-                      </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: "600" }} numberOfLines={1}>
+                        <Text style={{ color: OBSIDIAN.ink, fontSize: 15, fontWeight: "600" }} numberOfLines={1}>
                           {prod.name}
                         </Text>
                         <Text style={{ color: MUTED, fontSize: 12 }} numberOfLines={1}>
-                          Tồn {prod.qty}{showCost ? ` - Gốc: ${formatVnd(prod.cost)}` : ""} - Bán: {formatVnd(prod.price)}
+                          {pinNoPrice
+                            ? "Chưa có giá bán — không thêm được"
+                            : `Tồn ${prod.qty}${showCost ? ` · Gốc: ${formatVnd(prod.cost)}` : ""} · Giá khách: ${formatVnd(prod.price)}`}
                         </Text>
                       </View>
-                      <Text style={{ color: OBSIDIAN.secondary, fontSize: 10.5, fontWeight: "700" }}>{formatVnd(prod.price)}</Text>
+                      {pinNoPrice ? null : (
+                        <Text style={{ color: MUTED, fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{formatVnd(prod.price)}</Text>
+                      )}
                     </Pressable>
                   );
                 })
@@ -781,59 +499,73 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
   );
 }
 
-/**
- * Footer cố định đáy màn hình form (13/12 fix cuộn §6). Render NGOÀI
- * ScrollView ở repairs.tsx (nhánh native). Tông sáng Coban (nền surface
- * trắng + viền trên), chừa padding đáy cho thanh điều hướng hệ thống.
- */
-export function RepairsFormFooter(props: RepairsFormFooterProps) {
-  const { colors, syncing, editingTicketId, formError, draftMachines, handleSaveTicket, handleSaveAndAddAnother, onClose } = props;
-  const [menuOpen, setMenuOpen] = useState(false);
-  const grand = ticketMachinesGrandTotals(
-    draftMachines.map((dm) => ({ ...dm, id: dm.id ?? dm.localKey, date: dm.intakeDate })),
+export function RepairsFormNative(props: RepairsFormNativeProps) {
+  const { colors, customerName, customerPhone, onCustomerName, onCustomerPhone, draftMachines, warrantyPresets } = props;
+  const perMachine = useMemo(
+    () => draftMachines.map((m) => ({ localKey: m.localKey, total: ticketMachineTotals(m).total })),
+    [draftMachines],
   );
   return (
-    <View style={[nativeStyles.footerBar, { backgroundColor: SHEET_BG, borderTopColor: LINE }]}>
-      {formError ? (
-        <View
-          testID="form-error-banner"
-          style={[nativeStyles.noteLine, { borderWidth: 1, borderColor: colors.error, backgroundColor: colors.error + "14" }]}
-        >
-          <Text style={{ color: colors.error, fontSize: 10.5, fontWeight: "700" }}>{formError}</Text>
+    <View style={{ gap: 14 }}>
+      <View style={nativeStyles.card}>
+        <View style={nativeStyles.sectionHead}>
+          <Text style={nativeStyles.sectionTitle}>KHÁCH HÀNG</Text>
         </View>
-      ) : null}
-      {menuOpen && !editingTicketId ? (
-        <Pressable
-          disabled={syncing}
-          onPress={() => {
-            setMenuOpen(false);
-            handleSaveAndAddAnother();
-          }}
-          style={[nativeStyles.footerSaveNext, { backgroundColor: GLASS, borderWidth: 1, borderColor: LINE }]}
-        >
-          <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "800", textAlign: "center" }}>Lưu & + phiếu khác</Text>
-        </Pressable>
-      ) : null}
-      <View style={nativeStyles.footerRow}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ color: OBSIDIAN.secondary, fontSize: 10, fontWeight: "600", letterSpacing: 0.4, textTransform: "uppercase" }} numberOfLines={1}>Tổng dự kiến</Text>
-          <Text style={{ color: OBSIDIAN.ink, fontSize: 21, fontWeight: "800", letterSpacing: -0.3 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{formatVnd(grand.total)}</Text>
+        <View>
+          <FieldLabel>Tên khách *</FieldLabel>
+          <TextInput
+            value={customerName}
+            onChangeText={onCustomerName}
+            placeholder="Tên khách mẫu"
+            placeholderTextColor={OBSIDIAN.placeholder}
+            style={nativeStyles.textInput}
+          />
         </View>
-        <Pressable onPress={onClose} style={[nativeStyles.footerCancel, { borderColor: LINE }]}>
-          <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "600", textAlign: "center" }}>Hủy</Text>
+        <View>
+          <FieldLabel opt="(không bắt buộc)">Số điện thoại</FieldLabel>
+          <TextInput
+            value={customerPhone}
+            onChangeText={onCustomerPhone}
+            placeholder="09…"
+            keyboardType="phone-pad"
+            placeholderTextColor={OBSIDIAN.placeholder}
+            style={nativeStyles.textInput}
+          />
+        </View>
+      </View>
+
+      {draftMachines.map((m, i) => (
+        <MachineCard
+          key={m.localKey}
+          colors={colors}
+          m={m}
+          index={i}
+          total={perMachine.find((p) => p.localKey === m.localKey)?.total ?? 0}
+          machineCount={draftMachines.length}
+          warrantyPresets={warrantyPresets}
+          warehousePartsFor={props.warehousePartsFor}
+          selectedWarehouseProductFor={props.selectedWarehouseProductFor}
+          updateMachine={props.updateMachine}
+          removeMachine={props.removeMachine}
+          handleSelectWarehouseProduct={props.handleSelectWarehouseProduct}
+          handleAddWarehousePart={props.handleAddWarehousePart}
+          handleAddExternalPart={props.handleAddExternalPart}
+          updateDraftPartPrice={props.updateDraftPartPrice}
+          removeDraftPart={props.removeDraftPart}
+        />
+      ))}
+
+      <View style={nativeStyles.card}>
+        <Pressable onPress={() => props.addMachineTo(draftMachines.length + 1)} style={nativeStyles.addBtn}>
+          <Text style={nativeStyles.addBtnText}>+ Thêm máy khác</Text>
         </Pressable>
-        <Pressable
-          disabled={syncing}
-          onPress={handleSaveTicket}
-          style={[nativeStyles.footerSave, { backgroundColor: GOLD }]}
-        >
-          <Text style={{ color: GOLD_TEXT, fontSize: 15, fontWeight: "700", textAlign: "center" }}>
-            {editingTicketId ? "Cập nhật phiếu" : "Lưu phiếu"}
-          </Text>
-        </Pressable>
-        {!editingTicketId ? (
-          <Pressable onPress={() => setMenuOpen((v) => !v)} style={[nativeStyles.footerMenu, { borderColor: LINE }]}>
-            <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: "800", textAlign: "center" }}>···</Text>
+        {!props.editingTicketId && props.handleSaveAndAddAnother ? (
+          <Pressable
+            disabled={props.syncing}
+            onPress={() => props.handleSaveAndAddAnother?.()}
+            style={[nativeStyles.addBtn, { borderStyle: "solid", backgroundColor: "transparent" }]}
+          >
+            <Text style={nativeStyles.addBtnText}>Lưu &amp; + phiếu khác</Text>
           </Pressable>
         ) : null}
       </View>
@@ -841,58 +573,133 @@ export function RepairsFormFooter(props: RepairsFormFooterProps) {
   );
 }
 
+/**
+ * Thanh đáy demo: chỉ TỔNG PHIẾU + Lưu phiếu pill trắng glow, nền đặc
+ * #0E1114. Đóng form bằng X trên đầu/back (không Hủy/··· ở đáy).
+ */
+export function RepairsFormFooter(props: RepairsFormFooterProps) {
+  const { colors, syncing, editingTicketId, formError, draftMachines, handleSaveTicket } = props;
+  const grand = ticketMachinesGrandTotals(
+    draftMachines.map((dm) => ({ ...dm, id: dm.id ?? dm.localKey, date: dm.intakeDate })),
+  );
+  return (
+    <View style={nativeStyles.footerBar}>
+      {formError ? (
+        <View
+          testID="form-error-banner"
+          style={[nativeStyles.noteLine, { borderWidth: 1, borderColor: colors.error, backgroundColor: colors.error + "14" }]}
+        >
+          <Text style={{ color: colors.error, fontSize: 12.5, fontWeight: "700" }}>{formError}</Text>
+        </View>
+      ) : null}
+      <View style={nativeStyles.footerRow}>
+        <View style={{ minWidth: 0 }}>
+          <Text style={nativeStyles.footerLabel} numberOfLines={1}>Tổng phiếu</Text>
+          <Text style={nativeStyles.footerGrand} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            {formatVnd(grand.total)}
+          </Text>
+        </View>
+        <Pressable disabled={syncing} onPress={handleSaveTicket} style={nativeStyles.footerSave}>
+          <Text style={{ color: GOLD_TEXT, fontSize: 16, fontWeight: "800", textAlign: "center" }}>
+            {editingTicketId ? "Cập nhật phiếu" : "Lưu phiếu"}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 const nativeStyles = StyleSheet.create({
-  sectionCard: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 14 },
-  sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
-  numBadge: { width: 24, height: 24, borderRadius: 999, alignItems: "center", justifyContent: "center" },
-  numBadgeText: { color: GOLD_TEXT, fontSize: 11, fontWeight: "800" },
-  sectionTitle: { fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1.4, color: OBSIDIAN.secondary, flex: 1 },
-  fieldLabel: { fontSize: 10.5, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase", color: OBSIDIAN.secondary, marginBottom: 5 },
-  textInput: { borderWidth: 1, borderRadius: 14, height: 50, paddingHorizontal: 12, fontSize: 15, textAlignVertical: "center", paddingVertical: 0 },
-  textInputSm: { borderWidth: 1, borderRadius: 14, height: 50, paddingHorizontal: 12, fontSize: 15, textAlignVertical: "center", paddingVertical: 0 },
+  card: {
+    backgroundColor: OBSIDIAN.cardSolid,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.cardRim,
+    borderRadius: 24,
+    padding: 16,
+    gap: 10,
+    shadowColor: "#000000",
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  sectionHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 2 },
+  sectionTitle: { fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1.4, color: MUTED, flex: 1 },
+  countChip: { backgroundColor: "#242D35", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  countChipText: { color: "#C7D2DB", fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  delMachineBtn: { backgroundColor: "#242D35", borderRadius: 12, minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
+  fieldLabel: { fontSize: 10.5, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase", color: MUTED, marginBottom: 5 },
+  fieldOpt: { fontWeight: "500", color: OBSIDIAN.tertiary, textTransform: "uppercase" },
+  textInput: {
+    backgroundColor: INPUT_BG,
+    borderWidth: 1,
+    borderColor: LINE,
+    borderRadius: 14,
+    height: 50,
+    paddingHorizontal: 12,
+    fontSize: 15.5,
+    color: OBSIDIAN.ink,
+    textAlignVertical: "center",
+    paddingVertical: 0,
+  },
+  textArea: { height: undefined, minHeight: 62, paddingVertical: 11, textAlignVertical: "top" },
   noteLine: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11 },
   row2: { flexDirection: "row", gap: 10 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 },
-  metaBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, minHeight: 48 },
-  // 13/12 fix cuộn §4: dòng tóm tắt máy thu gọn (bấm để mở lại).
-  machineSummaryRow: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: 24, padding: 16, minHeight: 50 },
-  machineCard: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 14 },
-  subBox: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 14 },
-  subBoxHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4 },
-  subBoxTitle: { fontSize: 15, fontWeight: "600", color: OBSIDIAN.ink },
-  tagPill: { backgroundColor: OBSIDIAN.chip, borderWidth: 1, borderColor: OBSIDIAN.rim, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999 },
-  stockItem: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 24, padding: 16, minHeight: 50, marginTop: 10 },
-  checkBox: { width: 20, height: 20, borderRadius: 7, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  addPartCard: { borderWidth: 1, borderStyle: "dashed", borderRadius: 14, padding: 16, gap: 14, marginTop: 5 },
+  addPartCard: { borderWidth: 1, borderColor: LINE, borderRadius: 14, padding: 12, gap: 10, backgroundColor: "#1A2026" },
   smallAddBtn: { backgroundColor: OBSIDIAN.addBtn, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, paddingHorizontal: 14, minHeight: 48, borderRadius: 999, justifyContent: "center" },
-  // 13/12 fix cuộn §1/§2: dòng linh kiện đã thêm (compact "Tên · SL 1 · giá · [X]").
-  addedPartRow: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 8 },
+  addedPartRow: { borderWidth: 1, borderColor: LINE, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 4, gap: 8, backgroundColor: INPUT_BG },
   addedPartRowMain: { flexDirection: "row", alignItems: "center", gap: 4 },
-  bhGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 4 },
-  bhBtn: { flexGrow: 1, flexBasis: "30%", minHeight: 48, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  devSummary: { borderRadius: 24, padding: 16, gap: 6, marginTop: 1 },
-  sumItem: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 4 },
-  sumItemHi: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderTopWidth: 1, borderStyle: "dashed", paddingTop: 5, marginTop: 2 },
-  addDevRow: { flexDirection: "row", gap: 6, marginTop: 1 },
-  btnAddDev: { flex: 1, minHeight: 52, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", justifyContent: "center", alignItems: "center" },
-  totalLine: { flexDirection: "row", justifyContent: "space-between", gap: 6 },
-  totalGrand: {
+  delBtn: { width: 48, height: 48, borderRadius: 12, backgroundColor: "#242D35", alignItems: "center", justifyContent: "center" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  chip: { minHeight: 48, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  addBtn: {
+    minHeight: 52,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: "#66727E",
+    backgroundColor: "#1A2026",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 12,
+  },
+  addBtnText: { color: OBSIDIAN.ink, fontSize: 15, fontWeight: "800", textAlign: "center" },
+  totRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    paddingTop: 5,
+    alignItems: "baseline",
+    gap: 10,
+    paddingTop: 10,
     marginTop: 2,
     borderTopWidth: 1,
+    borderTopColor: "rgba(255,255,255,0.10)",
   },
-  // 13/12 fix cuộn §1: bottom sheet chọn linh kiện trong kho (70% màn hình).
-  sheetBackdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.65)", justifyContent: "flex-end" },
-  sheet: { height: "70%", borderWidth: 1, borderBottomWidth: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, paddingTop: 10, gap: 14 },
-  sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  // 13/12 fix cuộn §6: footer cố định đáy màn hình form (tối mẫu 2).
-  footerBar: { borderTopWidth: 1, paddingTop: 10, paddingBottom: 10, paddingHorizontal: 20, gap: 10 },
-  footerRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  footerCancel: { paddingHorizontal: 12, minHeight: 48, borderRadius: 999, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, backgroundColor: "transparent", justifyContent: "center" },
-  footerSave: { paddingHorizontal: 18, minHeight: 56, borderRadius: 999, justifyContent: "center" },
-  footerMenu: { width: 48, height: 48, borderRadius: 999, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, backgroundColor: OBSIDIAN.chip, alignItems: "center", justifyContent: "center" },
-  footerSaveNext: { minHeight: 48, borderRadius: 999, justifyContent: "center" },
+  stockItem: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, minHeight: 56, marginTop: 10 },
+  sheetBackdrop: { flex: 1, backgroundColor: "rgba(5,8,14,0.65)", justifyContent: "flex-end" },
+  sheet: { height: "70%", borderTopWidth: 1, borderColor: "rgba(255,255,255,0.14)", borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, paddingTop: 10, gap: 14 },
+  sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  footerBar: {
+    backgroundColor: OBSIDIAN.saveBar,
+    borderTopWidth: 1,
+    borderTopColor: OBSIDIAN.cardRim,
+    paddingTop: 10,
+    paddingBottom: 10,
+    paddingHorizontal: 18,
+    gap: 10,
+  },
+  footerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  footerLabel: { color: MUTED, fontSize: 10, lineHeight: 13, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase" },
+  footerGrand: { color: OBSIDIAN.ink, fontSize: 21, lineHeight: 25, fontWeight: "800", letterSpacing: -0.3, fontVariant: ["tabular-nums"] },
+  footerSave: {
+    marginLeft: "auto",
+    backgroundColor: GOLD,
+    paddingHorizontal: 26,
+    minHeight: 56,
+    borderRadius: 999,
+    justifyContent: "center",
+    shadowColor: "rgba(157,197,227,1)",
+    shadowOpacity: 0.55,
+    shadowRadius: 13,
+    shadowOffset: { width: 0, height: 0 },
+  },
 });

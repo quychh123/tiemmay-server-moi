@@ -72,9 +72,9 @@ describe("dọn sót cũ Android 14/12", () => {
     expect(form).not.toContain("Chọn được ngày đi qua");
     expect(form).not.toContain("Dòng máy (Máy #");
     expect(form).not.toContain("Linh kiện trong kho (Máy #");
-    expect(form).toContain("1. KHÁCH HÀNG");
-    expect(form).toContain("2. MÁY TIẾP NHẬN");
-    expect(form).toContain("Tổng dự kiến (");
+    expect(form).toContain("KHÁCH HÀNG");
+    expect(form).toContain("MÁY ${index + 1}");
+    expect(form).toContain("Tổng phiếu");
     // Chỉ còn 1 nút + Thêm máy khác (ở đầu mục 2).
     expect(form.split("+ Thêm máy khác").length - 1).toBe(1);
   });

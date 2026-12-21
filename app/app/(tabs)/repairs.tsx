@@ -761,7 +761,7 @@ export default function RepairsScreen() {
     // Lỗi hiện NGAY TRONG modal form (formError, banner đỏ ở footer/§4) —
     // notify/ToastBanner nằm ở cây màn hình, bị Modal form che nên bấm Lưu
     // khi dữ liệu sai trông như nút chết.
-    const validationError = validateTicketDraft({ customerName, machines: draftMachines });
+    const validationError = validateTicketDraft({ customerName, machines: draftMachines }, undefined, isWeb ? "iso" : "dmy");
     if (validationError) {
       setFormError(validationError);
       return false;
@@ -1551,7 +1551,7 @@ export default function RepairsScreen() {
 
       {/* Modal Tiếp nhận mới / Sửa phiếu tiếp nhận */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={formOpen} transparent animationType="none" onRequestClose={closeForm}>
-        <View style={styles.modalBackdrop}>
+        <View style={[styles.modalBackdrop, !isWeb && { padding: 0, backgroundColor: OBSIDIAN.sheet }]}>
           {/* 13/12 fix cuộn §6: nhánh native tách khỏi nhánh web để footer
               (RepairsFormFooter) nằm NGOÀI ScrollView, cố định đáy màn hình
               form. Nhánh web giữ nguyên ScrollView + card cũ, không đụng. */}
@@ -1607,26 +1607,27 @@ export default function RepairsScreen() {
             </ScrollView>
           ) : (
             <View
-              style={[
-                styles.modalCardWide,
-                {
-                  backgroundColor: colors.modalSurface,
-                  borderColor: colors.border,
-                  maxWidth: 620,
-                  flex: 1,
-                  alignSelf: "center",
-                },
-              ]}
+              style={{
+                // 21/12 demo Obsidian: sheet form phone nen DAC #15181C
+                // toan man, khong thay chu man sau xuyen qua; margin
+                // ngang 18 nhu demo, tieu de lon 30.
+                backgroundColor: OBSIDIAN.sheet,
+                width: "100%",
+                maxWidth: 620,
+                flex: 1,
+                alignSelf: "center",
+                paddingTop: 14,
+              }}
             >
-              <View style={styles.headerRow}>
-                <Text style={[styles.modalTitle, { color: colors.foreground }]}>
-                  {editingTicketId ? "Chỉnh sửa phiếu & linh kiện" : "+ Thêm phiếu tiếp nhận sửa chữa"}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 18, paddingBottom: 12 }}>
+                <Text style={{ flex: 1, color: OBSIDIAN.ink, fontSize: 30, fontWeight: "800", letterSpacing: -0.6 }}>
+                  {editingTicketId ? "Sửa phiếu tiếp nhận" : "+ Phiếu tiếp nhận"}
                 </Text>
-                <Pressable onPress={closeForm} style={{ padding: 4 }}>
+                <Pressable onPress={closeForm} style={{ minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Đóng form phiếu">
                   <SquircleIcon name="x" size={28} />
                 </Pressable>
               </View>
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 14 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
                 <RepairsFormNative
                   colors={colors}
                   customerName={customerName}
@@ -1647,6 +1648,9 @@ export default function RepairsScreen() {
                   handleAddExternalPart={handleAddExternalPart}
                   updateDraftPartPrice={updateDraftPartPrice}
                   removeDraftPart={removeDraftPart}
+                  editingTicketId={editingTicketId}
+                  syncing={syncing}
+                  handleSaveAndAddAnother={handleSaveAndAddAnother}
                 />
               </ScrollView>
               <RepairsFormFooter

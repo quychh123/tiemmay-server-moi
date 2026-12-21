@@ -43,7 +43,7 @@ describe("ap Obsidian ruot tung tab Android 21/12", () => {
       'addBtn: "rgba(255,255,255,0.14)"',
       'nav: "rgba(255,255,255,0.08)"',
       'navLens: "rgba(255,255,255,0.14)"',
-      'sheet: "rgba(21,24,28,0.90)"', // #15181C 90% de suong xuyen
+      'sheet: "#15181C"', // #15181C 90% de suong xuyen
       'qty: "rgba(255,255,255,0.12)"',
       'tertiary: "#6C7780"', 'secondary: "#A9B4BE"', 'ink: "#F4F7FA"',
       'glow: "#9DC5E3"', 'positive: "#8FD3A6"',

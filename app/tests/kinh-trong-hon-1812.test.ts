@@ -30,7 +30,7 @@ describe("kinh trong hon 18/12 — he token phone", () => {
   it("theme phone: the/lop trong/modal/vien/aurora/muted moi", () => {
     expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
     expect(THEME).toContain('surface2: solid ? "rgba(27,29,32,0.92)" : "rgba(255,255,255,0.10)"');
-    expect(THEME).toContain('modalSurface: "rgba(21,24,28,0.90)"');
+    expect(THEME).toContain('modalSurface: "#15181C"');
     expect(THEME).toContain('border: "rgba(255,255,255,0.12)"');
     expect(THEME).toContain('glassRegular: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
     expect(THEME).toContain('glassClear: solid ? "rgba(27,29,32,0.92)" : "rgba(255,255,255,0.10)"');
