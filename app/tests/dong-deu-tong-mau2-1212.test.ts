@@ -138,8 +138,8 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
   });
 
   it("palette Dashboard Android là Liquid Glass Demo 8 (anh chốt 22:21 14/12, thay Sáng Coban riêng màn này)", () => {
-    expect(ANDROID_SRC).toContain('bg: "#070b12"');
-    expect(ANDROID_SRC).toContain('accent: "#38bdf8"');
+    expect(ANDROID_SRC).toContain('bg: "#0B0C0E"');
+    expect(ANDROID_SRC).toContain('accent: "#9DC5E3"');
     expect(ANDROID_SRC).toContain("liquid-chart");
     expect(ANDROID_SRC).not.toContain("SchemeColors.light");
     for (const hex of ["#101517", "#192225", "#243033", "#334144", "#b18be8", "#81d4bd", "#e9c16e", "#9aa9a5", "#eff5f2"]) {
@@ -154,8 +154,8 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
     // Bán nhanh màn hẹp theo demo 6.67" 14/12 dùng thẻ trắng/nền
     // #F1F5F9/thanh giỏ #0F172A có chủ đích; các màn còn lại giữ theme.
     const sales = read("app/(tabs)/sales.tsx");
-    expect(sales).toContain('backgroundColor: "rgba(255,255,255,0.045)"');
-    expect(sales).toContain('backgroundColor: "rgba(13,20,33,0.88)"');
+    expect(sales).toContain('backgroundColor: "rgba(255,255,255,0.06)"');
+    expect(sales).toContain('backgroundColor: "rgba(21,24,28,0.97)"');
     expect(sales).not.toContain('backgroundColor: "#1C2026"');
     expect(sales).not.toContain('backgroundColor: "#101517"');
     for (const rel of [
@@ -182,16 +182,16 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
 
   it("tab bar theo theme (nền surface sáng, tab chọn coban, tab thường mờ)", () => {
     // Tab thường theo theme; riêng route Tổng quan Liquid Glass tint vàng.
-    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? "#f2f8b8" : windowsSales ? "#FACC15" : colors.primary');
-    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? "#c3d0e2" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? "#F4F7FA" : windowsSales ? "#FACC15" : colors.primary');
+    expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? "#A9B4BE" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
     expect(TAB_LAYOUT_SRC).toContain("backgroundColor: colors.surface");
     expect(TAB_LAYOUT_SRC).toContain("borderTopColor: colors.border");
   });
 
   it("splash native sáng theo Sáng Coban (có hiệu lực ở bản APK sau, không qua OTA)", () => {
-    expect(APP_CONFIG_SRC).toContain('backgroundColor: "#F1F5F9"');
+    expect(APP_CONFIG_SRC).toContain('backgroundColor: "#0B0C0E"'); // splash Obsidian VC20
     expect(APP_CONFIG_SRC).not.toContain("#101517");
     expect(APP_CONFIG_SRC).not.toContain('userInterfaceStyle: "automatic"');
-    expect(APP_CONFIG_SRC).toContain('userInterfaceStyle: "light"');
+    expect(APP_CONFIG_SRC).toContain('userInterfaceStyle: "dark"'); // Obsidian VC20
   });
 });

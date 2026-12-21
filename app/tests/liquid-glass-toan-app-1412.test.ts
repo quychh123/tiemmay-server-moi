@@ -19,7 +19,7 @@ const SALES = read("app/(tabs)/sales.tsx");
 describe("Liquid Glass toàn app Android/màn hẹp", () => {
   it("palette dark Liquid/Vitrea, light Coban dự phòng", () => {
     expect(THEME).toContain('background: "transparent"');
-    expect(PROVIDER).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.045)"'); // trang cao cap phone
+    expect(PROVIDER).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"'); // trang cao cap phone
     expect(THEME).toContain('foreground: "#FFFFFF"');
     expect(THEME).toContain('background: "#F1F5F9"');
     expect(THEME).toContain("dark: liquid");
@@ -51,7 +51,7 @@ describe("Liquid Glass toàn app Android/màn hẹp", () => {
     expect(mobile).not.toContain('backgroundColor: "#FFFFFF"');
     expect(mobile).not.toContain('backgroundColor: "#F1F5F9"');
     expect(mobile).not.toContain('color: "#0F172A"');
-    expect(mobile).toContain("rgba(255,255,255,0.045)");
+    expect(mobile).toContain("rgba(255,255,255,0.06)");
   });
 
   it("kỳ dữ liệu gọn 2 hàng chính: badge + Tháng/Tuần cùng hàng đầu", () => {
@@ -87,7 +87,7 @@ describe("Sửa NO-GO checker: modal đặc + hydration + backdrop", () => {
   ];
   it("V1: token modalSurface gần đặc, thẻ thường vẫn trong suốt", () => {
     expect(THEME).toContain('modalSurface: "rgba(47,55,66,0.96)"');
-    expect(PROVIDER).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.045)"'); // trang cao cap phone
+    expect(PROVIDER).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"'); // trang cao cap phone
     expect(THEME).toContain("modalSurface: { light: cobalt.modalSurface, dark: liquid.modalSurface }");
   });
   it("V1: mọi modal/sheet/form dùng modalSurface, không colors.surface trong suốt", () => {

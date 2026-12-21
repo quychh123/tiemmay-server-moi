@@ -109,7 +109,7 @@ describe("bo cuc demo Ban nhanh (phone)", () => {
     expect(sales).toMatch(/mobileSearchBox50: \{[^}]*height: 40[^}]*borderRadius: 14[^}]*backgroundColor: "rgba\(255,255,255,0\.03\)"/);
     expect(sales).toContain('placeholder={demo50 ? "Tìm tên món, SKU…"');
     expect(sales).toMatch(/mobilePill50: \{[^}]*backgroundColor: "rgba\(255,255,255,0\.03\)"[^}]*paddingHorizontal: 14[^}]*paddingVertical: 8/);
-    expect(sales).toMatch(/mobilePillActive50: \{ backgroundColor: "#ffffff", borderColor: "#ffffff" \}/);
+    expect(sales).toMatch(/mobilePillActive50: \{ backgroundColor: "#F4F7FA", borderColor: "#F4F7FA" \}/);
     expect(sales).toMatch(/mobilePillText50: \{[^}]*fontSize: 12[^}]*fontWeight: "600"/);
     expect(sales).toMatch(/mobileHeader50: \{[^}]*paddingHorizontal: 16[^}]*gap: 6/);
     expect(sales).toMatch(/mobileCatalogContent50: \{[^}]*paddingHorizontal: 16[^}]*gap: 8/);
@@ -158,7 +158,7 @@ describe("bo cuc demo Kho hang (phone)", () => {
   });
 
   it("card nhom bo18 padding12, hang gon divider icon46 squircle mau2, ten13/600, meta10.5, gia13/700, von-loi ADMIN", () => {
-    expect(inv).toMatch(/group50: \{[^}]*backgroundColor: "rgba\(255,255,255,0\.045\)"[^}]*borderRadius: 18[^}]*padding: 12/);
+    expect(inv).toMatch(/group50: \{[^}]*backgroundColor: "rgba\(255,255,255,0\.06\)"[^}]*borderRadius: 18[^}]*padding: 12/);
     expect(inv).toMatch(/groupTitleText50: \{[^}]*fontSize: 14[^}]*fontWeight: "600"/);
     expect(inv).toMatch(/card50: \{[^}]*gap: 10[^}]*paddingVertical: 4[^}]*paddingHorizontal: 0[^}]*backgroundColor: "transparent"/);
     expect(inv).not.toMatch(/card50: \{[^}]*borderRadius: 21/);
@@ -173,7 +173,7 @@ describe("bo cuc demo Kho hang (phone)", () => {
   });
 
   it("nut + Nhap hang 48 bo14 trang chu toi o cuoi danh sach, Nhap them tung mon giu testID", () => {
-    expect(inv).toMatch(/importBtn50: \{[^}]*minHeight: 48[^}]*borderRadius: 14[^}]*backgroundColor: "#ffffff"/);
+    expect(inv).toMatch(/importBtn50: \{[^}]*minHeight: 48[^}]*borderRadius: 14[^}]*backgroundColor: "#F4F7FA"/);
     expect(inv).toContain('testID="inventory-import-bottom"');
     expect(inv).toContain("+ Nhập hàng");
     expect(inv).toContain("testID={`restock-${p.id}`}");

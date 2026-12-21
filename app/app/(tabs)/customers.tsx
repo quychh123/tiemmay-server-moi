@@ -241,7 +241,7 @@ export default function CustomersScreen() {
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide, !isWide && { paddingBottom: isPhone ? contentBottomPadding(bottomInset) : 16 }]}>
         <View style={styles.headerRow}>
           {!isWindows ? (
-            <Pressable onPress={() => router.back()} style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : colors.surface, ...(isPhone ? { borderRadius: 14 } : null) }]}>
+            <Pressable onPress={() => router.back()} style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, ...(isPhone ? { borderRadius: 14 } : null) }]}>
               <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
             </Pressable>
           ) : null}
@@ -257,7 +257,7 @@ export default function CustomersScreen() {
           ) : (
           <View style={{ flex: 1 }}>
             <Text style={[styles.pageTitle, { color: colors.foreground, fontSize: 22, letterSpacing: -0.5 }]}>Khách hàng &amp; Công nợ</Text>
-            <Text style={{ color: "#c3d0e2", fontSize: 12, marginTop: 2 }}>
+            <Text style={{ color: "#A9B4BE", fontSize: 12, marginTop: 2 }}>
               Ưu tiên khách đang nợ lên đầu
             </Text>
           </View>
@@ -267,7 +267,7 @@ export default function CustomersScreen() {
             onPress={() => { setAddError(""); setAddOpen(true); }}
             style={[styles.primaryBtn, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, ...(isPhone ? { borderRadius: 17, paddingVertical: 12 } : null) }]}
           >
-            <Text style={[styles.primaryBtnText, { color: isPhone ? "#0b1220" : colors.onAccent }]}>{isWindows ? "+ Thêm khách" : "+ Khách"}</Text>
+            <Text style={[styles.primaryBtnText, { color: isPhone ? "#0B0C0E" : colors.onAccent }]}>{isWindows ? "+ Thêm khách" : "+ Khách"}</Text>
           </Pressable>
         </View>
 
@@ -299,16 +299,16 @@ export default function CustomersScreen() {
           />
         ) : (
         <View style={styles.kpiRow}>
-          <View style={[styles.kpiCard, { backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 14 } : null) }]}>
-            <Text style={[styles.heroLbl, { color: isPhone ? "#c3d0e2" : colors.muted, ...(isWindows ? { fontSize: 11, letterSpacing: 0.8 } : null) }]}>TỔNG KHÁCH HÀNG</Text>
+          <View style={[styles.kpiCard, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 14 } : null) }]}>
+            <Text style={[styles.heroLbl, { color: isPhone ? "#A9B4BE" : colors.muted, ...(isWindows ? { fontSize: 11, letterSpacing: 0.8 } : null) }]}>TỔNG KHÁCH HÀNG</Text>
             <Text style={[styles.heroVal, { color: colors.foreground, ...(isWindows ? { fontSize: 27, marginTop: 6 } : null) }]}>{allCustomers.length} khách</Text>
           </View>
-          <View style={[styles.kpiCard, { backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 14 } : null) }]}>
-            <Text style={[styles.heroLbl, { color: isPhone ? "#c3d0e2" : colors.muted, ...(isWindows ? { fontSize: 11, letterSpacing: 0.8 } : null) }]}>KHÁCH ĐANG NỢ</Text>
+          <View style={[styles.kpiCard, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 14 } : null) }]}>
+            <Text style={[styles.heroLbl, { color: isPhone ? "#A9B4BE" : colors.muted, ...(isWindows ? { fontSize: 11, letterSpacing: 0.8 } : null) }]}>KHÁCH ĐANG NỢ</Text>
             <Text style={[styles.heroVal, { color: colors.error, ...(isWindows ? { fontSize: 27, marginTop: 6 } : null) }]}>{debtCustomerCount}</Text>
           </View>
-          <View style={[styles.kpiCard, { backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 14 } : null) }]}>
-            <Text style={[styles.heroLbl, { color: isPhone ? "#c3d0e2" : colors.muted, ...(isWindows ? { fontSize: 11, letterSpacing: 0.8 } : null) }]}>TỔNG CÔNG NỢ ({debtCheck.match ? "KHỚP SỔ QUỸ" : "LỆCH"})</Text>
+          <View style={[styles.kpiCard, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 14 } : null) }]}>
+            <Text style={[styles.heroLbl, { color: isPhone ? "#A9B4BE" : colors.muted, ...(isWindows ? { fontSize: 11, letterSpacing: 0.8 } : null) }]}>TỔNG CÔNG NỢ ({debtCheck.match ? "KHỚP SỔ QUỸ" : "LỆCH"})</Text>
             <Text style={[styles.heroVal, { color: debtCheck.customerDebt > 0 ? colors.error : colors.success, ...(isWindows ? { fontSize: 27, marginTop: 6 } : null) }]}>
               {formatVnd(debtCheck.customerDebt)}
             </Text>
@@ -317,13 +317,13 @@ export default function CustomersScreen() {
         )}
 
         <View style={styles.filterRow}>
-          <View style={[styles.searchBox, { flex: 1, backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : focusedField === "search" ? colors.surface : colors.surface2, borderColor: isPhone ? "rgba(255,255,255,0.30)" : focusedField === "search" ? "rgba(250,204,21,0.85)" : colors.border, ...(isPhone ? { borderRadius: 17, height: 50, paddingHorizontal: 14 } : null) }]}>
+          <View style={[styles.searchBox, { flex: 1, backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : focusedField === "search" ? colors.surface : colors.surface2, borderColor: isPhone ? "rgba(255,255,255,0.12)" : focusedField === "search" ? "rgba(250,204,21,0.85)" : colors.border, ...(isPhone ? { borderRadius: 17, height: 50, paddingHorizontal: 14 } : null) }]}>
             <SquircleIcon name="search" size={32} />
             <TextInput onFocus={() => setFocusedField("search")} onBlur={() => setFocusedField("")}
               value={query}
               onChangeText={setQuery}
               placeholder="Tìm tên / SĐT"
-              placeholderTextColor={isPhone ? "#c3d0e2" : colors.muted}
+              placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
               style={[styles.searchInput, { color: colors.foreground }]}
             />
           </View>
@@ -344,12 +344,12 @@ export default function CustomersScreen() {
                   styles.filterChip,
                   {
                     backgroundColor: isPhone ? (active ? "#ffffff" : "rgba(255,255,255,0.04)") : active ? colors.accent2 : colors.surface,
-                    borderColor: isPhone ? (active ? "#f4f7fb" : "rgba(255,255,255,0.30)") : active ? colors.accent2 : colors.border,
+                    borderColor: isPhone ? (active ? "#F4F7FA" : "rgba(255,255,255,0.12)") : active ? colors.accent2 : colors.border,
                     ...(isWindows ? { height: 48, paddingHorizontal: 18 } : null),
                   },
                 ]}
               >
-                <Text style={{ color: isPhone ? (active ? "#0b1220" : "#c3d0e2") : active ? colors.onAccent : colors.foreground, fontSize: isWindows ? 13 : 12, fontWeight: "700" }}>
+                <Text style={{ color: isPhone ? (active ? "#0B0C0E" : "#A9B4BE") : active ? colors.onAccent : colors.foreground, fontSize: isWindows ? 13 : 12, fontWeight: "700" }}>
                   {chip.label}
                 </Text>
               </Pressable>
@@ -362,14 +362,14 @@ export default function CustomersScreen() {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: "100%" }} contentContainerStyle={{ flexGrow: 1 }}>
             <View style={[styles.tableCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <View style={[styles.tableHead, { backgroundColor: colors.surface2 }]}>
-                <Text style={[styles.th, styles.colCustomer, { color: isPhone ? "#c3d0e2" : colors.muted }]}>KHÁCH HÀNG</Text>
-                <Text style={[styles.th, styles.colTx, { color: isPhone ? "#c3d0e2" : colors.muted }]}>GIAO DỊCH</Text>
-                <Text style={[styles.th, styles.colMoney, { color: isPhone ? "#c3d0e2" : colors.muted }]}>TỔNG CHI</Text>
-                <Text style={[styles.th, styles.colMoney, { color: isPhone ? "#c3d0e2" : colors.muted }]}>CÒN NỢ</Text>
-                <Text style={[styles.th, styles.colAction, { color: isPhone ? "#c3d0e2" : colors.muted }]}>THAO TÁC</Text>
+                <Text style={[styles.th, styles.colCustomer, { color: isPhone ? "#A9B4BE" : colors.muted }]}>KHÁCH HÀNG</Text>
+                <Text style={[styles.th, styles.colTx, { color: isPhone ? "#A9B4BE" : colors.muted }]}>GIAO DỊCH</Text>
+                <Text style={[styles.th, styles.colMoney, { color: isPhone ? "#A9B4BE" : colors.muted }]}>TỔNG CHI</Text>
+                <Text style={[styles.th, styles.colMoney, { color: isPhone ? "#A9B4BE" : colors.muted }]}>CÒN NỢ</Text>
+                <Text style={[styles.th, styles.colAction, { color: isPhone ? "#A9B4BE" : colors.muted }]}>THAO TÁC</Text>
               </View>
               {filtered.length === 0 ? (
-                <Text style={[styles.empty, { color: isPhone ? "#c3d0e2" : colors.muted }]}>Không tìm thấy khách hàng.</Text>
+                <Text style={[styles.empty, { color: isPhone ? "#A9B4BE" : colors.muted }]}>Không tìm thấy khách hàng.</Text>
               ) : (
                 filtered.map((c) => {
                   const open = expandedKey === c.key;
@@ -382,12 +382,12 @@ export default function CustomersScreen() {
                           </View>
                           <View style={{ flex: 1, minWidth: 0 }}>
                             <Text style={[styles.cellStrong, { color: colors.foreground }]}>{c.name}</Text>
-                            <Text style={[styles.cellSub, { color: isPhone ? "#c3d0e2" : colors.muted }]}>{c.phone || "Không có SĐT"}</Text>
+                            <Text style={[styles.cellSub, { color: isPhone ? "#A9B4BE" : colors.muted }]}>{c.phone || "Không có SĐT"}</Text>
                           </View>
                         </View>
                         <View style={styles.colTx}>
                           <Text style={[styles.cell, { color: colors.foreground }]}>{c.purchaseCount} giao dịch</Text>
-                          <Text style={[styles.cellSub, { color: isPhone ? "#c3d0e2" : colors.muted }]}>Gần nhất {formatDisplayDate(c.lastDate)}</Text>
+                          <Text style={[styles.cellSub, { color: isPhone ? "#A9B4BE" : colors.muted }]}>Gần nhất {formatDisplayDate(c.lastDate)}</Text>
                         </View>
                         <Text style={[styles.cellMoney, styles.colMoney, { color: colors.success }]}>{formatVnd(c.totalPaid)}</Text>
                         <View style={styles.colMoney}>
@@ -401,8 +401,8 @@ export default function CustomersScreen() {
                         </View>
                         <View style={styles.colAction}>
                           {c.debt > 0 ? (
-                            <Pressable testID={`collect-debt-${c.key}`} onPress={() => openCollect(c)} style={[styles.collectBtn, { backgroundColor: isPhone && !isWide ? "#ffffff" : "rgba(124,196,255,0.10)", borderColor: isPhone && !isWide ? "#f4f7fb" : "rgba(124,196,255,0.45)", ...(isPhone && !isWide ? { borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 } : null) }]}>
-                              <Text style={{ color: isPhone && !isWide ? "#0b1220" : colors.primary, fontSize: 12, fontWeight: "800" }}>Thu nợ</Text>
+                            <Pressable testID={`collect-debt-${c.key}`} onPress={() => openCollect(c)} style={[styles.collectBtn, { backgroundColor: isPhone && !isWide ? "#ffffff" : "rgba(124,196,255,0.10)", borderColor: isPhone && !isWide ? "#F4F7FA" : "rgba(124,196,255,0.45)", ...(isPhone && !isWide ? { borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 } : null) }]}>
+                              <Text style={{ color: isPhone && !isWide ? "#0B0C0E" : colors.primary, fontSize: 12, fontWeight: "800" }}>Thu nợ</Text>
                             </Pressable>
                           ) : (
                             <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: "rgba(74,222,128,0.12)", borderWidth: 1, borderColor: "rgba(74,222,128,0.4)" }}><Text style={{ color: colors.success, fontSize: 11.5, fontWeight: "700" }}>Đã xong</Text></View>
@@ -433,11 +433,11 @@ export default function CustomersScreen() {
               <Pressable
                 key={c.key}
                 onPress={() => setExpandedKey(open ? null : c.key)}
-                style={[styles.card, { backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 14 } : null) }]}>
+                style={[styles.card, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 21, padding: 14 } : null) }]}>
                 <View style={styles.cardTop}>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.name, { color: colors.foreground }]}>{c.name}</Text>
-                    <Text style={[styles.meta, { color: isPhone ? "#c3d0e2" : colors.muted }]}>
+                    <Text style={[styles.meta, { color: isPhone ? "#A9B4BE" : colors.muted }]}>
                       {c.phone || "Không có SĐT"} · {c.purchaseCount} giao dịch · Gần nhất {formatDisplayDate(c.lastDate)}
                     </Text>
                   </View>
@@ -455,13 +455,13 @@ export default function CustomersScreen() {
                   <Pressable
                     testID={`collect-debt-${c.key}`}
                     onPress={() => openCollect(c)}
-                    style={[styles.collectBtn, { backgroundColor: isPhone && !isWide ? "#ffffff" : "rgba(124,196,255,0.10)", borderColor: isPhone && !isWide ? "#f4f7fb" : "rgba(124,196,255,0.45)", ...(isPhone && !isWide ? { borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 } : null) }]}>
-                    <Text style={{ color: isPhone && !isWide ? "#0b1220" : colors.primary, fontSize: 12, fontWeight: "800" }}>Thu nợ</Text>
+                    style={[styles.collectBtn, { backgroundColor: isPhone && !isWide ? "#ffffff" : "rgba(124,196,255,0.10)", borderColor: isPhone && !isWide ? "#F4F7FA" : "rgba(124,196,255,0.45)", ...(isPhone && !isWide ? { borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 } : null) }]}>
+                    <Text style={{ color: isPhone && !isWide ? "#0B0C0E" : colors.primary, fontSize: 12, fontWeight: "800" }}>Thu nợ</Text>
                   </Pressable>
                 ) : null}
 
                 {open && c.lines.length > 0 ? (
-                  <View style={[styles.historyBox, { backgroundColor: isPhone ? "rgba(255,255,255,0.04)" : colors.surface2, borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, ...(isPhone ? { borderRadius: 18 } : null) }]}>
+                  <View style={[styles.historyBox, { backgroundColor: isPhone ? "rgba(255,255,255,0.04)" : colors.surface2, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 18 } : null) }]}>
                     {c.lines.map((line) => (
                       <View key={line.id} style={styles.historyRow}>
                         <Text style={[styles.historyText, { color: colors.foreground }]}>
@@ -478,7 +478,7 @@ export default function CustomersScreen() {
             );
           })}
           {filtered.length === 0 ? (
-            <Text style={{ color: isPhone ? "#c3d0e2" : colors.muted, fontSize: 13, paddingVertical: 16, ...(isPhone ? { textAlign: "center", padding: 28, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)", borderRadius: 24, backgroundColor: colors.surface, overflow: "hidden" } : null) }}>
+            <Text style={{ color: isPhone ? "#A9B4BE" : colors.muted, fontSize: 13, paddingVertical: 16, ...(isPhone ? { textAlign: "center", padding: 28, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)", borderRadius: 24, backgroundColor: colors.surface, overflow: "hidden" } : null) }}>
               {filter === "regular"
                 ? "Chưa có khách quen nào từ 3 lần mua."
                 : filter === "debt"
@@ -493,7 +493,7 @@ export default function CustomersScreen() {
       {/* Modal thu nợ tại màn Khách */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={collectCustomer !== null} transparent animationType="none" onRequestClose={() => setCollectCustomer(null)}>
         <View style={[styles.modalBackdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
-          <View style={[styles.modalCard, { backgroundColor: isPhone ? "rgba(13,20,33,0.88)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12 } : null) }]}>{isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", alignSelf: "center", marginBottom: 6 }} /> : null}
+          <View style={[styles.modalCard, { backgroundColor: isPhone ? "rgba(21,24,28,0.97)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12 } : null) }]}>{isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", alignSelf: "center", marginBottom: 6 }} /> : null}
             <Text style={[styles.modalTitle, { color: colors.foreground, ...(isPhone ? { fontSize: 22, letterSpacing: -0.5 } : { fontSize: 21, letterSpacing: -0.4 }) }]}>
               Thu nợ — {collectCustomer?.name}
             </Text>
@@ -508,7 +508,7 @@ export default function CustomersScreen() {
                     styles.debtItem,
                     {
                       backgroundColor: isPhone ? (active ? "rgba(245,197,24,0.12)" : "rgba(255,255,255,0.04)") : active ? "rgba(250,204,21,0.11)" : colors.surface2,
-                      borderColor: isPhone ? (active ? "rgba(255,223,107,0.8)" : "rgba(255,255,255,0.30)") : active ? "rgba(250,204,21,0.6)" : colors.border,
+                      borderColor: isPhone ? (active ? "rgba(255,223,107,0.8)" : "rgba(255,255,255,0.12)") : active ? "rgba(250,204,21,0.6)" : colors.border,
                       ...(isPhone ? { borderRadius: 18, padding: 14 } : null),
                     },
                   ]}
@@ -530,7 +530,7 @@ export default function CustomersScreen() {
                     styles.methodBtn,
                     {
                       backgroundColor: isPhone ? (collectMethod === m ? "rgba(245,197,24,0.12)" : "rgba(255,255,255,0.04)") : collectMethod === m ? "rgba(250,204,21,0.11)" : colors.surface2,
-                      borderColor: isPhone ? (collectMethod === m ? "rgba(255,223,107,0.8)" : "rgba(255,255,255,0.30)") : collectMethod === m ? "rgba(250,204,21,0.6)" : colors.border,
+                      borderColor: isPhone ? (collectMethod === m ? "rgba(255,223,107,0.8)" : "rgba(255,255,255,0.12)") : collectMethod === m ? "rgba(250,204,21,0.6)" : colors.border,
                       ...(isPhone ? { borderRadius: 18, padding: 14 } : null),
                     },
                   ]}
@@ -547,15 +547,15 @@ export default function CustomersScreen() {
               </Text>
             ) : null}
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setCollectCustomer(null)} style={[styles.mBtn, { borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13, alignItems: "center", backgroundColor: "rgba(255,255,255,0.06)" } : null) }]}>
+              <Pressable onPress={() => setCollectCustomer(null)} style={[styles.mBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13, alignItems: "center", backgroundColor: "rgba(255,255,255,0.06)" } : null) }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Hủy</Text>
               </Pressable>
               <Pressable
                 testID="collect-debt-confirm"
                 disabled={syncing}
                 onPress={handleCollect}
-                style={[styles.mBtn, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, borderColor: isPhone ? "#38bdf8" : colors.accent2, opacity: syncing ? 0.65 : 1, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13, alignItems: "center" } : null) }]}>
-                <Text style={{ color: isPhone ? "#0b1220" : colors.onAccent, fontWeight: "700" }}>Thu {formatVnd(collectAmount)}</Text>
+                style={[styles.mBtn, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, borderColor: isPhone ? "#9DC5E3" : colors.accent2, opacity: syncing ? 0.65 : 1, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13, alignItems: "center" } : null) }]}>
+                <Text style={{ color: isPhone ? "#0B0C0E" : colors.onAccent, fontWeight: "700" }}>Thu {formatVnd(collectAmount)}</Text>
               </Pressable>
             </View>
           </View>
@@ -565,36 +565,36 @@ export default function CustomersScreen() {
       {/* Modal thêm khách: điền sẵn vào Bán nhanh, khách sinh từ đơn thật */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={addOpen} transparent animationType="none" onRequestClose={() => setAddOpen(false)}>
         <View style={[styles.modalBackdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
-          <View style={[styles.modalCard, { backgroundColor: isPhone ? "rgba(13,20,33,0.88)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12 } : null) }]}>{isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", alignSelf: "center", marginBottom: 6 }} /> : null}
+          <View style={[styles.modalCard, { backgroundColor: isPhone ? "rgba(21,24,28,0.97)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12 } : null) }]}>{isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", alignSelf: "center", marginBottom: 6 }} /> : null}
             <Text style={[styles.modalTitle, { color: colors.foreground, ...(isPhone ? { fontSize: 22, letterSpacing: -0.5 } : { fontSize: 21, letterSpacing: -0.4 }) }]}>Thêm khách hàng</Text>
-            <Text style={{ color: isPhone ? "#c3d0e2" : colors.muted, fontSize: 12 }}>
+            <Text style={{ color: isPhone ? "#A9B4BE" : colors.muted, fontSize: 12 }}>
               Khách được lưu khi tạo đơn thật ở Bán nhanh — tên/SĐT sẽ điền sẵn vào giỏ.
             </Text>
-            {isPhone ? <Text style={{ color: "#c3d0e2", fontSize: 11, fontWeight: "800", letterSpacing: 0.77, textTransform: "uppercase", marginBottom: -4 }}>Tên khách</Text> : null}
+            {isPhone ? <Text style={{ color: "#A9B4BE", fontSize: 11, fontWeight: "800", letterSpacing: 0.77, textTransform: "uppercase", marginBottom: -4 }}>Tên khách</Text> : null}
             <TextInput onFocus={() => setFocusedField("f1")} onBlur={() => setFocusedField("")}
               testID="add-customer-name"
               value={addName}
               onChangeText={setAddName}
               placeholder="Tên khách"
-              placeholderTextColor={isPhone ? "#c3d0e2" : colors.muted}
-              style={[styles.textInput, { color: isPhone ? "#f4f7fb" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.30)" : focusedField === "f1" ? "rgba(250,204,21,0.85)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.03)" : focusedField === "f1" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) }]}
+              placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
+              style={[styles.textInput, { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.12)" : focusedField === "f1" ? "rgba(250,204,21,0.85)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.03)" : focusedField === "f1" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) }]}
             />
-            {isPhone ? <Text style={{ color: "#c3d0e2", fontSize: 11, fontWeight: "800", letterSpacing: 0.77, textTransform: "uppercase", marginBottom: -4 }}>Số điện thoại</Text> : null}
+            {isPhone ? <Text style={{ color: "#A9B4BE", fontSize: 11, fontWeight: "800", letterSpacing: 0.77, textTransform: "uppercase", marginBottom: -4 }}>Số điện thoại</Text> : null}
             <TextInput onFocus={() => setFocusedField("f2")} onBlur={() => setFocusedField("")}
               testID="add-customer-phone"
               value={addPhone}
               onChangeText={setAddPhone}
               placeholder="Số điện thoại"
-              placeholderTextColor={isPhone ? "#c3d0e2" : colors.muted}
+              placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
               keyboardType="phone-pad"
-              style={[styles.textInput, { color: isPhone ? "#f4f7fb" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.30)" : focusedField === "f2" ? "rgba(250,204,21,0.85)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.03)" : focusedField === "f2" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) }]}
+              style={[styles.textInput, { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.12)" : focusedField === "f2" ? "rgba(250,204,21,0.85)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.03)" : focusedField === "f2" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) }]}
             />
             <TextInput onFocus={() => setFocusedField("f3")} onBlur={() => setFocusedField("")}
               value={addNote}
               onChangeText={setAddNote}
               placeholder="Ghi chú (không bắt buộc)"
-              placeholderTextColor={isPhone ? "#c3d0e2" : colors.muted}
-              style={[styles.textInput, { color: isPhone ? "#f4f7fb" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.30)" : focusedField === "f3" ? "rgba(250,204,21,0.85)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.03)" : focusedField === "f3" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) }]}
+              placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
+              style={[styles.textInput, { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.12)" : focusedField === "f3" ? "rgba(250,204,21,0.85)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.03)" : focusedField === "f3" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 16, height: 48, paddingHorizontal: 14 } : null) }]}
             />
             {addError ? (
               <Text testID="add-customer-error" style={{ color: colors.error, fontSize: 13, fontWeight: "700" }}>
@@ -602,14 +602,14 @@ export default function CustomersScreen() {
               </Text>
             ) : null}
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setAddOpen(false)} style={[styles.mBtn, { borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13, alignItems: "center", backgroundColor: "rgba(255,255,255,0.06)" } : null) }]}>
+              <Pressable onPress={() => setAddOpen(false)} style={[styles.mBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13, alignItems: "center", backgroundColor: "rgba(255,255,255,0.06)" } : null) }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Hủy</Text>
               </Pressable>
               <Pressable
                 testID="add-customer-confirm"
                 onPress={handleAddCustomer}
-                style={[styles.mBtn, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, borderColor: isPhone ? "#38bdf8" : colors.accent2, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13, alignItems: "center" } : null) }]}>
-                <Text style={{ color: isPhone ? "#0b1220" : colors.onAccent, fontWeight: "700" }}>Tạo đơn cho khách này</Text>
+                style={[styles.mBtn, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, borderColor: isPhone ? "#9DC5E3" : colors.accent2, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13, alignItems: "center" } : null) }]}>
+                <Text style={{ color: isPhone ? "#0B0C0E" : colors.onAccent, fontWeight: "700" }}>Tạo đơn cho khách này</Text>
               </Pressable>
             </View>
           </View>

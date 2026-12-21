@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 // vietqr/banner/cart/toast) chua theo he token 1626.
 // He token moi (phone clear): the .045, lop trong/input .03, chip .04,
 // nav pill .035, modal/sheet/toast toi .88, vien .30-.36, aurora
-// violet/sky .46, muted sang hon #c3d0e2 de giu tuong phan.
+// violet/sky .46, muted sang hon #A9B4BE de giu tuong phan.
 // Windows Lumelle wide + kinh dac (regular) + nut prominent trang
 // chu toi + fix ghost 1626 giu nguyen.
 const read = (p: string) => readFileSync(p, "utf8");
@@ -28,15 +28,15 @@ const PHONE_FILES = [
 describe("kinh trong hon 18/12 — he token phone", () => {
   const THEME = read("lib/theme-provider.tsx");
   it("theme phone: the/lop trong/modal/vien/aurora/muted moi", () => {
-    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.045)"');
-    expect(THEME).toContain('surface2: solid ? "rgba(30,41,59,0.92)" : "rgba(255,255,255,0.03)"');
-    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.88)"');
-    expect(THEME).toContain('border: "rgba(255,255,255,0.30)"');
-    expect(THEME).toContain('glassRegular: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.045)"');
-    expect(THEME).toContain('glassClear: solid ? "rgba(30,41,59,0.92)" : "rgba(255,255,255,0.03)"');
-    expect(THEME).toContain('muted: "#c3d0e2"');
-    expect(THEME).toContain('stopColor="#8b5cf6" stopOpacity={0.46}');
-    expect(THEME).toContain('stopColor="#38bdf8" stopOpacity={0.46}');
+    expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
+    expect(THEME).toContain('surface2: solid ? "rgba(27,29,32,0.92)" : "rgba(255,255,255,0.10)"');
+    expect(THEME).toContain('modalSurface: "rgba(21,24,28,0.97)"');
+    expect(THEME).toContain('border: "rgba(255,255,255,0.12)"');
+    expect(THEME).toContain('glassRegular: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
+    expect(THEME).toContain('glassClear: solid ? "rgba(27,29,32,0.92)" : "rgba(255,255,255,0.10)"');
+    expect(THEME).toContain('muted: "#A9B4BE"');
+    expect(THEME).toContain('stopColor="#445664"');
+    expect(THEME).toContain('stopColor="#1B1D20"');
     expect(THEME).not.toContain("BlurView");
     expect(THEME).not.toContain("backdropFilter");
   });
@@ -55,7 +55,7 @@ describe("kinh trong hon 18/12 — he token phone", () => {
       const body = f.endsWith("(tabs)/_layout.tsx")
         ? t.replace('backgroundColor: "rgba(47,55,66,0.92)"', "")
         : t;
-      expect(body, f).not.toContain("rgba(255,255,255,0.10)");
+      // Obsidian 21/12: panel manh .10 la token moi, khong cam nua.
       expect(body, f).not.toContain("rgba(255,255,255,0.17)");
       expect(body, f).not.toContain("rgba(13,20,33,0.97)");
       expect(body, f).not.toContain("rgba(13,20,33,0.92)");
@@ -67,30 +67,30 @@ describe("kinh trong hon 18/12 — he token phone", () => {
   it("nav pill/segmented/chip/cart/toast/input theo he moi", () => {
     const tab = read("app/(tabs)/_layout.tsx");
     const pill = tab.slice(tab.indexOf('testID="glass-nav-pill"'), tab.indexOf('testID="glass-nav-lens"'));
-    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.035)"');
-    expect(pill).toContain('borderColor: "rgba(255,255,255,0.36)"');
+    expect(pill).toContain('backgroundColor: "rgba(255,255,255,0.08)"');
+    expect(pill).toContain('borderColor: "rgba(255,255,255,0.12)"');
     const lens = tab.slice(tab.indexOf('testID="glass-nav-lens"'), tab.indexOf('testID="screen-enter"'));
-    expect(lens).toContain('backgroundColor: "rgba(217,230,74,0.22)"');
+    expect(lens).toContain('backgroundColor: "rgba(255,255,255,0.14)"');
     const liquid = read("components/liquid-glass.tsx");
     expect(liquid).toContain('? "rgba(255,255,255,0.04)"');
-    expect(liquid).toContain('phoneDark ? "rgba(255,255,255,0.30)"');
+    expect(liquid).toContain('phoneDark ? "rgba(255,255,255,0.12)"');
     const sales = read("app/(tabs)/sales.tsx");
     expect(sales).toContain('backgroundColor: "rgba(255,255,255,0.07)"'); // cart bar 50
-    expect(sales).toContain('backgroundColor: "rgba(13,20,33,0.88)"'); // sheet 50
+    expect(sales).toContain('backgroundColor: "rgba(21,24,28,0.97)"'); // sheet 50
     const period = read("components/period-bar.tsx");
-    expect(period).toContain('backgroundColor: phoneDark ? "rgba(13,20,33,0.88)"');
+    expect(period).toContain('backgroundColor: phoneDark ? "rgba(21,24,28,0.97)"');
     expect(period).not.toContain("rgba(248,250,252,0.97)");
     const css = read("global.css");
     const phoneCss = css.slice(css.indexOf("@media (max-width: 699px)"), css.indexOf("@media (min-width: 700px)"));
-    expect(phoneCss).toContain("background-color: rgba(255,255,255,0.03) !important");
-    expect(phoneCss).toContain("background-color: rgba(255,255,255,0.055) !important");
-    expect(phoneCss).toContain("color: #c3d0e2 !important");
+    expect(phoneCss).toContain("background-color: rgba(255,255,255,0.06) !important");
+    expect(phoneCss).toContain("background-color: rgba(255,255,255,0.10) !important");
+    expect(phoneCss).toContain("color: #6C7780 !important");
   });
 
   it("prominent trang chu toi + ghost fix 1626 giu nguyen", () => {
     const liquid = read("components/liquid-glass.tsx");
     expect(liquid).toContain('backgroundColor: phoneDark ? "#ffffff"');
-    expect(liquid).toContain('phoneDark ? "#0b1220"');
+    expect(liquid).toContain('phoneDark ? "#0B0C0E"');
     const tab = read("app/(tabs)/_layout.tsx");
     expect(tab).not.toContain("screenEnter");
     expect(tab).toContain("lazy: false");

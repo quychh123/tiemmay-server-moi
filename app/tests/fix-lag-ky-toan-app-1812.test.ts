@@ -112,6 +112,6 @@ describe("fix lag kỳ + toàn app Android 18/12", () => {
   it("giữ kính 1727 + không blur/native module mới", () => {
     expect(GLASS).not.toContain("backdropFilter");
     expect(GLASS).not.toContain("BlurView");
-    expect(DASH).toContain("rgba(255,255,255,0.045)");
+    expect(DASH).toContain("rgba(255,255,255,0.06)");
   });
 });

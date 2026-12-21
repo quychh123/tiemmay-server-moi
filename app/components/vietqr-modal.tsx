@@ -81,28 +81,28 @@ export function VietQrModal({
   return (
     <Modal statusBarTranslucent navigationBarTranslucent visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View style={[styles.backdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
-        <View style={[styles.card, { backgroundColor: isPhone ? "rgba(13,20,33,0.88)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
+        <View style={[styles.card, { backgroundColor: isPhone ? "rgba(21,24,28,0.97)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
           {isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)" }} /> : null}
           <Text style={[styles.title, { color: colors.foreground, ...(isPhone ? { fontSize: 22, letterSpacing: -0.5 } : null) }]}>Mã VietQR chuyển khoản</Text>
-          <Text style={[styles.amount, { color: isPhone ? "#38bdf8" : colors.primary }]}>{formatVnd(amount)}</Text>
+          <Text style={[styles.amount, { color: isPhone ? "#9DC5E3" : colors.primary }]}>{formatVnd(amount)}</Text>
           {shownQr ? (
             <View style={[styles.qrFrame, isPhone && { borderRadius: 22, padding: 14 }]}>
               <Image source={{ uri: shownQr }} style={styles.qrImg} resizeMode="contain" />
             </View>
           ) : (
-            <Text testID="vietqr-not-configured" style={[styles.empty, { color: isPhone ? "#c3d0e2" : colors.muted }]}>
+            <Text testID="vietqr-not-configured" style={[styles.empty, { color: isPhone ? "#A9B4BE" : colors.muted }]}>
               {!bankConfigured && isAdmin
                 ? "Chưa cài STK — vào Tài khoản để nhập STK thật của cửa hàng."
                 : "Chưa cấu hình tài khoản ngân hàng hoặc số tiền bằng 0đ."}
             </Text>
           )}
-          <View style={[styles.infoBox, { backgroundColor: isPhone ? "rgba(255,255,255,0.04)" : colors.background, borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 14 } : null) }]}>
+          <View style={[styles.infoBox, { backgroundColor: isPhone ? "rgba(255,255,255,0.04)" : colors.background, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 14 } : null) }]}>
             {bankConfigured ? (
               <>
-                <Text style={[styles.infoLine, { color: isPhone ? "#c3d0e2" : colors.muted }]}>
+                <Text style={[styles.infoLine, { color: isPhone ? "#A9B4BE" : colors.muted }]}>
                   Chủ TK: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{bank.name}</Text>
                 </Text>
-                <Text style={[styles.infoLine, { color: isPhone ? "#c3d0e2" : colors.muted }]}>
+                <Text style={[styles.infoLine, { color: isPhone ? "#A9B4BE" : colors.muted }]}>
                   Số TK: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{bank.account}</Text>
                 </Text>
               </>
@@ -111,11 +111,11 @@ export function VietQrModal({
                 Chưa cài STK — vào Tài khoản để nhập.
               </Text>
             ) : null}
-            <Text style={[styles.infoLine, { color: isPhone ? "#c3d0e2" : colors.muted }]}>
+            <Text style={[styles.infoLine, { color: isPhone ? "#A9B4BE" : colors.muted }]}>
               Nội dung: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{shownContent}</Text>
             </Text>
             {boaCode ? (
-              <Text style={[styles.infoLine, { color: isPhone ? "#c3d0e2" : colors.muted }]}>
+              <Text style={[styles.infoLine, { color: isPhone ? "#A9B4BE" : colors.muted }]}>
                 Mã QR này chỉ dùng cho đơn này — tiền về sẽ tự khớp theo mã {boaCode}.
               </Text>
             ) : null}
@@ -127,7 +127,7 @@ export function VietQrModal({
                 onPress={onCheckPayment}
                 style={[styles.checkBtn, { borderColor: isPhone ? "rgba(255,223,107,0.8)" : colors.primary, opacity: checking ? 0.6 : 1, ...(isPhone ? { borderRadius: 17, paddingVertical: 13, backgroundColor: "rgba(245,197,24,0.12)" } : null) }]}
               >
-                <Text style={{ color: isPhone ? "#38bdf8" : colors.primary, fontWeight: "700", fontSize: 14 }}>
+                <Text style={{ color: isPhone ? "#9DC5E3" : colors.primary, fontWeight: "700", fontSize: 14 }}>
                   {checking ? "Đang kiểm tra..." : "Đã chuyển khoản? Kiểm tra"}
                 </Text>
               </Pressable>
@@ -145,7 +145,7 @@ export function VietQrModal({
           ) : null}
           {boaHostedUrl ? (
             <Pressable onPress={() => void Linking.openURL(boaHostedUrl)}>
-              <Text style={[styles.hostedLink, { color: isPhone ? "#38bdf8" : colors.primary }]}>Mở trang thanh toán</Text>
+              <Text style={[styles.hostedLink, { color: isPhone ? "#9DC5E3" : colors.primary }]}>Mở trang thanh toán</Text>
             </Pressable>
           ) : null}
           {vietQrCloseGuard(checkPaid).showPaidWarning ? (
@@ -166,7 +166,7 @@ export function VietQrModal({
                   setCopyFeedback(msg);
                   notify(copied ? "success" : "info", msg);
                 }}
-                style={[styles.copyBtn, { borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : colors.background, ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}
+                style={[styles.copyBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.background, ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}
               >
                 <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>Chép STK</Text>
               </Pressable>
@@ -180,7 +180,7 @@ export function VietQrModal({
                 setCopyFeedback(msg);
                 notify(copied ? "success" : "info", msg);
               }}
-              style={[styles.copyBtn, { borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : colors.background, ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}
+              style={[styles.copyBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.background, ...(isPhone ? { borderRadius: 17, paddingVertical: 13 } : null) }]}
             >
               <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>Chép nội dung</Text>
             </Pressable>
@@ -198,7 +198,7 @@ export function VietQrModal({
               <Text style={[styles.closeBtnText, isPhone && { color: colors.onAccent, fontWeight: "900" }]}>Đã nhận tiền &amp; Hoàn tất</Text>
             </Pressable>
           ) : null}
-          <Pressable onPress={onClose} style={[styles.closeBtn, { backgroundColor: isPhone ? (onConfirmReceived ? "rgba(255,255,255,0.045)" : "#f4f7fb") : colors.primary, ...(isPhone ? { borderRadius: 17, paddingVertical: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)" } : null) }]}>
+          <Pressable onPress={onClose} style={[styles.closeBtn, { backgroundColor: isPhone ? (onConfirmReceived ? "rgba(255,255,255,0.06)" : "#F4F7FA") : colors.primary, ...(isPhone ? { borderRadius: 17, paddingVertical: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)" } : null) }]}>
             <Text style={[styles.closeBtnText, isPhone && { color: onConfirmReceived ? colors.foreground : colors.onAccent, fontWeight: "900" }]}>{vietQrCloseGuard(checkPaid).closeLabel}</Text>
           </Pressable>
         </View>

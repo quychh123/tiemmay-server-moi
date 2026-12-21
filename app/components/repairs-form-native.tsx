@@ -59,19 +59,19 @@ import type { DraftMachine, DraftPart } from "@/app/(tabs)/repairs";
 import { machineSummaryDetailRows } from "./repairs-form-summary";
 
 // Demo Android 5.0 (15/12): form phiếu native chỉ chạy phone nên áp thẳng
-// tông demo — vàng #f5c518, thẻ kính rgba, viền .16, muted #aeb8c8,
+// tông demo — vàng #f5c518, thẻ kính rgba, viền .16, muted #A9B4BE,
 // devicebox bo22, input bo16, chip linh kiện/BH, sheet bo30 + grab.
-const GOLD = "#38bdf8";
+const GOLD = "#9DC5E3";
 // GOLD = colors.primary phone -> GlassPressable prominent doi nen trang
-// #ffffff (demo .btn.primary/.chip.on chu #0b1220). Chu trang = vo hinh
+// #ffffff (demo .btn.primary/.chip.on chu #0B0C0E). Chu trang = vo hinh
 // (checker vong 2 R7: Luu phieu/+LK/chip BH trang-trang).
-const GOLD_TEXT = "#0b1220";
-const MUTED = "#c3d0e2";
-const LINE = "rgba(255,255,255,0.30)";
-const GLASS = "rgba(255,255,255,0.045)";
+const GOLD_TEXT = "#0B0C0E";
+const MUTED = "#A9B4BE";
+const LINE = "rgba(255,255,255,0.12)";
+const GLASS = "rgba(255,255,255,0.06)";
 const GLASS2 = "rgba(255,255,255,0.04)";
 const INPUT_BG = "rgba(255,255,255,0.03)";
-const SHEET_BG = "rgba(13,20,33,0.88)";
+const SHEET_BG = "rgba(21,24,28,0.97)";
 
 export interface WarrantyPreset {
   label: string;
@@ -334,7 +334,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       <View
         style={[
           nativeStyles.metaBar,
-          { backgroundColor: "rgba(56,189,248,0.12)", borderColor: GOLD },
+          { backgroundColor: "rgba(157,197,227,0.12)", borderColor: GOLD },
         ]}
       >
         <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700", flex: 1 }}>
@@ -423,9 +423,6 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           </View>
           {/* 13/12 fix cuộn §1: không xổ toàn bộ danh sách kho trong form chính —
               chỉ ô tìm + nút mở modal (danh sách nằm trong modal, có cuộn riêng). */}
-          <Text style={{ color: colors.success, fontSize: 10, fontWeight: "700" }}>
-            Trừ tồn kho khi phiếu chuyển sang Đã trả máy; lúc tiếp nhận chưa trừ tồn.
-          </Text>
           <Pressable
             onPress={() => {
               setKhoModalSearch("");
@@ -440,7 +437,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
               setKhoModalSearch("");
               setKhoModalOpen(true);
             }}
-            style={[nativeStyles.btnAddDev, { backgroundColor: "rgba(56,189,248,0.12)", borderColor: GOLD }]}
+            style={[nativeStyles.btnAddDev, { backgroundColor: "rgba(157,197,227,0.12)", borderColor: GOLD }]}
           >
             <Text style={{ color: GOLD, fontSize: 10.5, fontWeight: "700", textAlign: "center" }}>
               + Thêm linh kiện trong kho
@@ -703,7 +700,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       </View>
 
       <View style={{ borderWidth: 1, borderColor: "rgba(91,127,232,0.3)", backgroundColor: "rgba(91,127,232,0.12)", borderRadius: 16, paddingHorizontal: 13, paddingVertical: 11 }}>
-        <Text style={{ color: "#38bdf8", fontSize: 12, lineHeight: 17 }}>
+        <Text style={{ color: "#9DC5E3", fontSize: 12, lineHeight: 17 }}>
           Form phiếu chỉ ghi giá, không đặt trạng thái thanh toán. Thu tiền khi bấm Đã trả máy &amp; kết sổ.
         </Text>
       </View>
@@ -749,7 +746,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
                       style={[
                         nativeStyles.stockItem,
                         {
-                          backgroundColor: active ? "rgba(56,189,248,0.12)" : cardBg,
+                          backgroundColor: active ? "rgba(157,197,227,0.12)" : cardBg,
                           borderColor: active ? GOLD : LINE,
                         },
                       ]}
@@ -949,8 +946,8 @@ const nativeStyles = StyleSheet.create({
   // 13/12 fix cuộn §6: footer cố định đáy màn hình form (tối mẫu 2).
   footerBar: { borderTopWidth: 1, paddingTop: 12, paddingBottom: 14, paddingHorizontal: 16, gap: 10 },
   footerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  footerCancel: { paddingHorizontal: 16, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.045)" },
+  footerCancel: { paddingHorizontal: 16, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.06)" },
   footerSave: { paddingHorizontal: 16, paddingVertical: 14, borderRadius: 17 },
-  footerMenu: { paddingHorizontal: 13, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.045)" },
+  footerMenu: { paddingHorizontal: 13, paddingVertical: 13, borderRadius: 17, borderWidth: 1, backgroundColor: "rgba(255,255,255,0.06)" },
   footerSaveNext: { paddingVertical: 13, borderRadius: 17 },
 });

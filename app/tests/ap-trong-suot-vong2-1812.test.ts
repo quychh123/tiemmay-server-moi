@@ -24,7 +24,7 @@ describe("áp kính trong suốt vòng 2 — 5 Vừa checker", () => {
     expect(TAB).toContain("repairBadgeCount");
     expect(TAB).toContain("repairBadgeCount > 0 ? repairBadgeCount : undefined");
     expect(TAB).toContain('tabBarBadgeStyle');
-    expect(TAB).toContain('"#fb7185"');
+    expect(TAB).toContain('"#E8948A"');
     // Đếm đúng trạng thái cần xử lý, không đếm đã trả/hủy.
     for (const st of ["nhan_may", "dang_kiem_tra", "dang_sua", "cho_linh_kien", "sua_xong"]) {
       expect(TAB).toContain(`"${st}"`);
@@ -96,7 +96,7 @@ describe("áp kính trong suốt vòng 2 — 5 Vừa checker", () => {
     const base = CSS.slice(0, CSS.indexOf("@media (max-width: 699px)"));
     expect(base).toContain("input::placeholder, textarea::placeholder { color: #94a3b8 !important; opacity: 1; }");
     const narrow = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
-    expect(narrow).toContain("color: #c3d0e2 !important");
-    expect(MOTION).toContain("navPressScale: 0.965");
+    expect(narrow).toContain("color: #6C7780 !important"); // placeholder tertiary Obsidian
+    expect(MOTION).toContain("navPressScale: 0.98");
   });
 });

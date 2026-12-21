@@ -81,41 +81,41 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const colors = useMemo<ThemeColorPalette>(() => {
     const base = Colors[colorScheme];
     // Kinh trong hon 18/12 (anh uy quyen theo anh dashboard kinh):
-    // nen #070b12 aurora sky/violet .46, the trang-alpha .045 vien
-    // .30, chu #f4f7fb muted #c3d0e2, lens #d9e64a. Kinh dac (regular)
+    // nen #0B0C0E aurora sky/violet .46, the trang-alpha .045 vien
+    // .30, chu #F4F7FA muted #A9B4BE, lens #F4F7FA. Kinh dac (regular)
     // = slate .96 nhu html.solid demo. Windows rong giu Lumelle.
     // background van "transparent" de nhanh liquid chay nhu cu.
     if (isPhone && colorScheme === "dark") {
       const solid = glassDensity === "regular";
       return {
         ...base,
-        primary: "#38bdf8",
+        primary: "#9DC5E3",
         background: "transparent",
-        surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.045)",
-        surface2: solid ? "rgba(30,41,59,0.92)" : "rgba(255,255,255,0.03)",
-        modalSurface: "rgba(13,20,33,0.88)",
-        foreground: "#f4f7fb",
-        muted: "#c3d0e2",
-        border: "rgba(255,255,255,0.30)",
-        success: "#34d399",
-        warning: "#fbbf24",
-        error: "#fb7185",
-        info: "#38bdf8",
-        primarySoft: "rgba(56,189,248,0.10)",
-        selectedBg: "rgba(255,255,255,0.10)",
-        selectedBorder: "rgba(255,255,255,0.42)",
-        successSoft: "rgba(52,211,153,0.10)",
-        errorSoft: "rgba(248,113,113,0.10)",
-        warningSoft: "rgba(251,191,36,0.10)",
-        infoSoft: "rgba(56,189,248,0.10)",
-        glassRegular: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.045)",
-        glassClear: solid ? "rgba(30,41,59,0.92)" : "rgba(255,255,255,0.03)",
+        surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)",
+        surface2: solid ? "rgba(27,29,32,0.92)" : "rgba(255,255,255,0.10)",
+        modalSurface: "rgba(21,24,28,0.97)",
+        foreground: "#F4F7FA",
+        muted: "#A9B4BE",
+        border: "rgba(255,255,255,0.12)",
+        success: "#8FD3A6",
+        warning: "#F0A93B",
+        error: "#E8948A",
+        info: "#9DC5E3",
+        primarySoft: "rgba(157,197,227,0.10)",
+        selectedBg: "rgba(255,255,255,0.14)",
+        selectedBorder: "rgba(255,255,255,0.16)",
+        successSoft: "rgba(143,211,166,0.10)",
+        errorSoft: "rgba(232,148,138,0.10)",
+        warningSoft: "rgba(240,169,59,0.10)",
+        infoSoft: "rgba(157,197,227,0.10)",
+        glassRegular: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)",
+        glassClear: solid ? "rgba(27,29,32,0.92)" : "rgba(255,255,255,0.10)",
         glassIdentity: "#FFFFFF",
-        glassProminent: "#ffffff",
-        glassBorderDark: "rgba(255,255,255,0.30)",
-        glassSpecular: "rgba(255,255,255,0.55)",
-        accent2: "#d9e64a",
-        onAccent: "#1c2405",
+        glassProminent: "#F4F7FA",
+        glassBorderDark: "rgba(255,255,255,0.12)",
+        glassSpecular: "rgba(255,255,255,0.12)",
+        accent2: "#F4F7FA",
+        onAccent: "#0B0C0E",
       };
     }
     if (!isPhone) {
@@ -221,7 +221,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       // kịp render (đang tải chunk) thì phần hiện ra là body/html — mặc
       // định trắng nên lóe trắng chói trên nền tối của app (VC10.1).
       // Nay nền theme đã sáng (#F1F5F9) nên phần hiện ra vẫn khớp tông.
-      const pageBg = isPhone ? (scheme === "dark" ? "#070b12" : palette.background) : winTheme === "light" ? "#FFF4EC" : "#160D16";
+      const pageBg = isPhone ? (scheme === "dark" ? "#0B0C0E" : palette.background) : winTheme === "light" ? "#FFF4EC" : "#160D16";
       root.style.backgroundColor = pageBg;
       document.body.style.backgroundColor = pageBg;
     }
@@ -281,7 +281,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     <ThemeContext.Provider value={value}>
       <View
         style={[
-          { flex: 1, backgroundColor: isPhone ? (colorScheme === "dark" ? "#070b12" : undefined) : winTheme === "light" ? "#FFF4EC" : "#160D16" },
+          { flex: 1, backgroundColor: isPhone ? (colorScheme === "dark" ? "#0B0C0E" : undefined) : winTheme === "light" ? "#FFF4EC" : "#160D16" },
           themeVariables,
         ]}
       >
@@ -290,34 +290,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           // cong trên Android/Windows, demo là gradient mềm). Nền phẳng
           // tối demo: phone #0B1020, Windows #05070C, không đốm trang trí.
           isPhone ? (
-            // Kinh trong hon 18/12: nen #070b12 + aurora 4 mau
-            // (sky/violet .46, lens .24, ok .30) de the .045 co cai xuyen
-            // qua. SVG radial mem tinh, khong blur native, frame nhe.
+            // Obsidian Mist 21/12: canvas #0B0C0E, sương #445664 ->
+            // #1B1D20 ở đỉnh màn (đúng demo), không aurora màu.
             <View pointerEvents="none" style={liquidBackdrop}>
               <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <Defs>
-                  <RadialGradient id="trongsuot-aurora-sky" cx="0.88" cy="0" r="0.62">
-                    <Stop offset="0" stopColor="#38bdf8" stopOpacity={0.46} />
-                    <Stop offset="1" stopColor="#38bdf8" stopOpacity={0} />
-                  </RadialGradient>
-                  <RadialGradient id="trongsuot-aurora-violet" cx="0" cy="0.34" r="0.65">
-                    <Stop offset="0" stopColor="#8b5cf6" stopOpacity={0.46} />
-                    <Stop offset="1" stopColor="#a78bfa" stopOpacity={0} />
-                  </RadialGradient>
-                  <RadialGradient id="trongsuot-aurora-lens" cx="1" cy="0.82" r="0.55">
-                    <Stop offset="0" stopColor="#d9e64a" stopOpacity={0.24} />
-                    <Stop offset="1" stopColor="#d9e64a" stopOpacity={0} />
-                  </RadialGradient>
-                  <RadialGradient id="trongsuot-aurora-ok" cx="0.08" cy="1" r="0.5">
-                    <Stop offset="0" stopColor="#34d399" stopOpacity={0.30} />
-                    <Stop offset="1" stopColor="#34d399" stopOpacity={0} />
+                  <RadialGradient id="obsidian-mist" cx="0.5" cy="-0.1" r="0.85">
+                    <Stop offset="0" stopColor="#445664" />
+                    <Stop offset="0.42" stopColor="#1B1D20" />
+                    <Stop offset="0.78" stopColor="#0B0C0E" />
+                    <Stop offset="1" stopColor="#0B0C0E" />
                   </RadialGradient>
                 </Defs>
-                <Rect x={0} y={0} width={100} height={100} fill="#070b12" />
-                <Rect x={0} y={0} width={100} height={100} fill="url(#trongsuot-aurora-sky)" />
-                <Rect x={0} y={0} width={100} height={100} fill="url(#trongsuot-aurora-violet)" />
-                <Rect x={0} y={0} width={100} height={100} fill="url(#trongsuot-aurora-lens)" />
-                <Rect x={0} y={0} width={100} height={100} fill="url(#trongsuot-aurora-ok)" />
+                <Rect x={0} y={0} width={100} height={100} fill="url(#obsidian-mist)" />
               </Svg>
             </View>
           ) : (

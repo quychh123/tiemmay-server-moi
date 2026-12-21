@@ -37,7 +37,7 @@ describe("squircle toàn app", () => {
   });
   it("lens vàng nav gọn: cao 48, hẹp hơn slot, bo 18", () => {
     const src = read("app/(tabs)/_layout.tsx");
-    expect(src).toContain("height: 48");
+    expect(src).toContain("height: 44"); // lens Obsidian trong nav 60
     expect(src).toContain("navLensWidth - 10");
     expect(src).not.toContain("height: 58");
   });

@@ -95,8 +95,8 @@ export function AutoUpdateBanner() {
         { flexDirection: isPhone ? "column" : "row", alignItems: isPhone ? "stretch" : "center", gap: 8, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: 1 },
         {
           paddingTop: Math.max(insets.top, 8) + 4,
-          backgroundColor: isPhone ? "rgba(13,20,33,0.88)" : colors.surface,
-          borderBottomColor: isPhone ? "rgba(56,189,248,0.35)" : colors.border,
+          backgroundColor: isPhone ? "rgba(21,24,28,0.97)" : colors.surface,
+          borderBottomColor: isPhone ? "rgba(157,197,227,0.35)" : colors.border,
         },
       ]}
     >
@@ -104,7 +104,7 @@ export function AutoUpdateBanner() {
         <Text style={[{ fontSize: 13, fontWeight: "800" }, { color: colors.foreground }]}>
           Đã có bản cập nhật mới
         </Text>
-        <Text style={[{ fontSize: 11, marginTop: 2, lineHeight: 15 }, { color: isPhone ? "#c3d0e2" : colors.muted }]}>
+        <Text style={[{ fontSize: 11, marginTop: 2, lineHeight: 15 }, { color: isPhone ? "#A9B4BE" : colors.muted }]}>
           {error ||
             "Bản mới đã tải xong. Khởi động lại app để áp dụng, hoặc để sau — bản đang dùng vẫn chạy bình thường."}
         </Text>
@@ -126,7 +126,7 @@ export function AutoUpdateBanner() {
           },
         ]}
       >
-        <Text style={[{ fontSize: 12, fontWeight: "800" }, { color: isPhone ? "#38bdf8" : colors.primary }]}>
+        <Text style={[{ fontSize: 12, fontWeight: "800" }, { color: isPhone ? "#9DC5E3" : colors.primary }]}>
           Để sau
         </Text>
       </Pressable>
@@ -143,7 +143,7 @@ export function AutoUpdateBanner() {
           },
         ]}
       >
-        <Text style={[{ fontSize: 12, fontWeight: "900" }, { color: isPhone ? "#0b1220" : "#fff" }]}>
+        <Text style={[{ fontSize: 12, fontWeight: "900" }, { color: isPhone ? "#0B0C0E" : "#fff" }]}>
           {busy ? "Đang khởi động lại..." : "Khởi động lại"}
         </Text>
       </Pressable>

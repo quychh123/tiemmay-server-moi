@@ -50,31 +50,31 @@ import { buildDebtTaskRows, formatVnd, todayYmd, weeksOfMonth } from "@/shared/m
 // Demo trang cao cap 16/12: kinh trang trong, muc slate, accent indigo,
 // hero navy->indigo->teal, chart indigo/lavender, badge pastel giam bao hoa.
 const C = {
-  bg: "#070b12",
+  bg: "#0B0C0E",
   // Kinh trong suot 18/12: the trang-alpha .10 vien .17 bo20,
   // elevation 0 o glassShadow (nen mo Android khong bong khoi).
-  panel: "rgba(255,255,255,0.045)",
-  panel2: "rgba(255,255,255,0.03)",
-  line: "rgba(255,255,255,0.32)",
-  text: "#f4f7fb",
-  muted: "#c3d0e2",
-  accent: "#38bdf8",
-  gold2: "#38bdf8",
-  good: "#34d399",
-  goodText: "#34d399",
-  danger: "#fb7185",
-  dangerText: "#fb7185",
-  blue: "#38bdf8",
-  blueText: "#38bdf8",
-  violet: "#a78bfa",
-  violetText: "#a78bfa",
-  warn: "#fbbf24",
+  panel: "rgba(255,255,255,0.06)",
+  panel2: "rgba(255,255,255,0.10)",
+  line: "rgba(255,255,255,0.12)",
+  text: "#F4F7FA",
+  muted: "#A9B4BE",
+  accent: "#9DC5E3",
+  gold2: "#9DC5E3",
+  good: "#8FD3A6",
+  goodText: "#8FD3A6",
+  danger: "#E8948A",
+  dangerText: "#E8948A",
+  blue: "#9DC5E3",
+  blueText: "#9DC5E3",
+  violet: "#9DC5E3",
+  violetText: "#9DC5E3",
+  warn: "#F0A93B",
 };
 
 const glassShadow = {
   shadowColor: "#000000",
   shadowOffset: { width: 0, height: 12 },
-  shadowOpacity: 0.35,
+  shadowOpacity: 0,
   shadowRadius: 32,
   // Nen kinh mo: elevation 0 (Android), bong slate chi con web/iOS.
   elevation: 0,
@@ -126,7 +126,7 @@ function RevenueChart({
                 styles.barPill,
                 { height: h },
                 active
-                  ? { backgroundColor: "#38bdf8", borderColor: "#38bdf8", shadowColor: "#38bdf8", shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 0 }, elevation: 0 }
+                  ? { backgroundColor: "#F4F7FA", borderColor: "#F4F7FA", shadowOpacity: 0, elevation: 0 }
                   : null,
               ]}
             />
@@ -347,7 +347,7 @@ export function DashboardAndroid({
                       <Circle cx={42} cy={42} r={36} fill="none" stroke="rgba(255,255,255,0.13)" strokeWidth={9} />
                       <Circle
                         cx={42} cy={42} r={36} fill="none"
-                        stroke="#d9e64a" strokeWidth={9} strokeLinecap="round"
+                        stroke="#F4F7FA" strokeWidth={9} strokeLinecap="round"
                         strokeDasharray={226}
                         strokeDashoffset={226 * (1 - Math.min(1, Math.max(0, fillRatio)))}
                         transform="rotate(-90 42 42)"
@@ -376,8 +376,8 @@ export function DashboardAndroid({
                     <Svg width="100%" height="100%" viewBox="0 0 100 8" preserveAspectRatio="none">
                       <Defs>
                         <LinearGradient id="dash-toi-progress" x1="0" y1="0" x2="1" y2="0">
-                          <Stop offset="0" stopColor="#38bdf8" />
-                          <Stop offset="1" stopColor="#d9e64a" />
+                          <Stop offset="0" stopColor="#9DC5E3" />
+                          <Stop offset="1" stopColor="#F4F7FA" />
                         </LinearGradient>
                       </Defs>
                       <Rect x={0} y={0} width={100} height={8} fill="url(#dash-toi-progress)" />
@@ -423,8 +423,8 @@ export function DashboardAndroid({
                         <Svg width="100%" height="100%" viewBox="0 0 100 6" preserveAspectRatio="none">
                           <Defs>
                             <LinearGradient id={`dash-toi-kpi-${i}`} x1="0" y1="0" x2="1" y2="0">
-                              <Stop offset="0" stopColor="#38bdf8" />
-                              <Stop offset="1" stopColor="#d9e64a" />
+                              <Stop offset="0" stopColor="#9DC5E3" />
+                              <Stop offset="1" stopColor="#F4F7FA" />
                             </LinearGradient>
                           </Defs>
                           <Rect x={0} y={0} width={100} height={6} fill={`url(#dash-toi-kpi-${i})`} />
@@ -548,7 +548,7 @@ const styles = StyleSheet.create({
   headerSub: { color: C.muted, fontSize: 12, marginTop: 2 },
   openPill: {
     flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4,
-    backgroundColor: "rgba(52,211,153,0.10)", borderWidth: 1, borderColor: "rgba(5,150,105,0.25)",
+    backgroundColor: "rgba(143,211,166,0.10)", borderWidth: 1, borderColor: "rgba(5,150,105,0.25)",
     borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5,
   },
   openDot: { width: 7, height: 7, borderRadius: 999, backgroundColor: C.good },
@@ -574,9 +574,9 @@ const styles = StyleSheet.create({
   heroLabel: { color: C.muted, fontSize: 12, fontWeight: "600", flexShrink: 1 },
   heroPill: {
     color: C.good,
-    backgroundColor: "rgba(52,211,153,0.10)",
+    backgroundColor: "rgba(143,211,166,0.10)",
     borderWidth: 1,
-    borderColor: "rgba(52,211,153,0.28)",
+    borderColor: "rgba(143,211,166,0.28)",
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -594,9 +594,9 @@ const styles = StyleSheet.create({
     flex: 1, minHeight: 40, borderRadius: 12, borderWidth: 1, borderColor: C.line,
     backgroundColor: "rgba(255,255,255,0.03)", alignItems: "center", justifyContent: "center",
   },
-  heroBtnPrimary: { backgroundColor: "#ffffff", borderColor: "#f4f7fb" },
+  heroBtnPrimary: { backgroundColor: "#F4F7FA", borderColor: "#F4F7FA" },
   heroBtnText: { color: C.text, fontSize: 12, fontWeight: "600" },
-  heroBtnPrimaryText: { color: "#0b1220", fontSize: 12, fontWeight: "700" },
+  heroBtnPrimaryText: { color: "#0B0C0E", fontSize: 12, fontWeight: "700" },
   heroValue: {
     color: C.text, fontSize: 30, fontWeight: "700", letterSpacing: -0.8,
     fontVariant: ["tabular-nums"], marginTop: 8, marginBottom: 12,
@@ -607,7 +607,7 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 999,
     overflow: "hidden",
-    backgroundColor: "rgba(255,255,255,0.045)",
+    backgroundColor: "rgba(255,255,255,0.06)",
     marginTop: 12,
   },
   progressFill: { height: "100%", width: "100%", borderRadius: 999, overflow: "hidden" },
@@ -626,7 +626,7 @@ const styles = StyleSheet.create({
     color: C.text, fontSize: 19, fontWeight: "700", letterSpacing: -0.3,
     fontVariant: ["tabular-nums"], marginTop: 6, marginBottom: 4,
   },
-  kpiProgressTrack: { height: 6, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.045)", marginTop: 8, overflow: "hidden" },
+  kpiProgressTrack: { height: 6, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.06)", marginTop: 8, overflow: "hidden" },
   kpiProgressFill: { height: "100%", borderRadius: 999, backgroundColor: C.accent },
   kpiSub: { color: C.muted, fontSize: 11, marginTop: 1 },
   card: {
@@ -637,8 +637,8 @@ const styles = StyleSheet.create({
   cardTitle: { color: C.text, fontSize: 14, fontWeight: "600" },
   cardSub: { color: C.muted, fontSize: 13, marginTop: 2, marginBottom: 4 },
   chartBadge: {
-    color: C.accent, backgroundColor: "rgba(56,189,248,0.10)",
-    borderWidth: 1, borderColor: "rgba(56,189,248,0.30)", borderRadius: 999,
+    color: C.accent, backgroundColor: "rgba(157,197,227,0.10)",
+    borderWidth: 1, borderColor: "rgba(157,197,227,0.30)", borderRadius: 999,
     paddingHorizontal: 9, paddingVertical: 4, fontSize: 11, fontWeight: "800",
     overflow: "hidden", flexShrink: 1,
   },
@@ -646,7 +646,7 @@ const styles = StyleSheet.create({
   barCol: { flex: 1, alignItems: "center", justifyContent: "flex-end", gap: 6, minWidth: 0 },
   barPill: {
     width: "100%", maxWidth: 24, borderRadius: 999, borderWidth: 1,
-    backgroundColor: "rgba(255,255,255,0.07)", borderColor: "rgba(255,255,255,0.30)",
+    backgroundColor: "rgba(255,255,255,0.07)", borderColor: "rgba(255,255,255,0.12)",
   },
   taskRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
   taskText: { flex: 1, minWidth: 0, color: C.text, fontSize: 13, fontWeight: "600" },

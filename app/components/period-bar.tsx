@@ -67,11 +67,11 @@ export function WeekModeRow({
   const weeks = period.month === "all" ? [] : weeksOfMonth(period.year, period.month);
   // Đợt 3 tab Windows 14/12: chọn = xanh nhạt #EFF6FF, chữ #1D4ED8 (activeColor giữ tương thích, không còn nền đặc/gần đen).
   const liquid = variant === "liquid";
-  const activeBg = liquid ? "#f4f7fb" : colors.selectedBg;
-  const activeText = liquid ? "#0b1220" : colors.primary;
-  const activeBorder = liquid ? "#f4f7fb" : colors.selectedBorder;
-  const inactiveBgColor = liquid ? "rgba(255,255,255,0.045)" : (inactiveBg ?? colors.surface);
-  const inactiveTextColor = liquid ? "#c3d0e2" : (inactiveText ?? colors.foreground);
+  const activeBg = liquid ? "#F4F7FA" : colors.selectedBg;
+  const activeText = liquid ? "#0B0C0E" : colors.primary;
+  const activeBorder = liquid ? "#F4F7FA" : colors.selectedBorder;
+  const inactiveBgColor = liquid ? "rgba(255,255,255,0.06)" : (inactiveBg ?? colors.surface);
+  const inactiveTextColor = liquid ? "#A9B4BE" : (inactiveText ?? colors.foreground);
   const inactiveBorderColor = liquid ? "rgba(255,255,255,0.28)" : (inactiveBorder ?? colors.border);
 
   const toWeek = () => {
@@ -106,7 +106,7 @@ export function WeekModeRow({
       </View>
       )}
         {isWeek && !monthIsAll && !compact ? (
-          <Text style={[styles.modeHint, { color: liquid ? "#c3d0e2" : colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
+          <Text style={[styles.modeHint, { color: liquid ? "#A9B4BE" : colors.muted }]}>Tuần Thứ 2 – Chủ nhật trong tháng</Text>
         ) : null}
       {isWeek && !monthIsAll && weekChipsVisible ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
@@ -187,11 +187,11 @@ export function PeriodBar({
       return () => clearTimeout(id);
     }
   }, [expanded, period.month]);
-  const activeBg = liquid ? "#f4f7fb" : colors.selectedBg;
-  const activeText = liquid ? "#0b1220" : colors.primary;
-  const activeBorder = liquid ? "#f4f7fb" : colors.selectedBorder;
-  const inactiveBgColor = liquid ? "rgba(255,255,255,0.045)" : (inactiveBg ?? colors.surface);
-  const inactiveTextColor = liquid ? "#c3d0e2" : (inactiveText ?? colors.foreground);
+  const activeBg = liquid ? "#F4F7FA" : colors.selectedBg;
+  const activeText = liquid ? "#0B0C0E" : colors.primary;
+  const activeBorder = liquid ? "#F4F7FA" : colors.selectedBorder;
+  const inactiveBgColor = liquid ? "rgba(255,255,255,0.06)" : (inactiveBg ?? colors.surface);
+  const inactiveTextColor = liquid ? "#A9B4BE" : (inactiveText ?? colors.foreground);
   const inactiveBorderColor = liquid ? "rgba(255,255,255,0.28)" : (inactiveBorder ?? colors.border);
 
   // Đợt v2.0 (lọc Tháng/Tuần): đang ở mode tuần mà đổi năm/tháng thì tính
@@ -245,13 +245,13 @@ export function PeriodBar({
           style={[
             styles.periodBadge,
             liquid
-              ? { backgroundColor: "rgba(56,189,248,0.10)", borderColor: "rgba(56,189,248,0.35)", flexShrink: 0, marginTop: 8 }
+              ? { backgroundColor: "rgba(157,197,227,0.10)", borderColor: "rgba(157,197,227,0.35)", flexShrink: 0, marginTop: 8 }
               : { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder, flexShrink: 0 },
           ]}
         >
           <Text
             numberOfLines={1}
-            style={[styles.periodBadgeText, { color: liquid ? "#38bdf8" : colors.primary }]}
+            style={[styles.periodBadgeText, { color: liquid ? "#9DC5E3" : colors.primary }]}
           >
             {periodBadge} {expanded ? "▴" : "▾"}
           </Text>
@@ -362,7 +362,7 @@ export function ToastBanner() {
       : toast.type === "error"
         ? colors.error
          : colors.primary;
-  const phoneDark = colors.foreground === "#f4f7fb";
+  const phoneDark = colors.foreground === "#F4F7FA";
 
   return (
     <Animated.View
@@ -377,8 +377,8 @@ export function ToastBanner() {
         },
       ]}
     >
-      <Pressable onPress={clearToast} style={[styles.toast, { backgroundColor: phoneDark ? "rgba(13,20,33,0.88)" : bg, ...(phoneDark ? { borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.32)" } : null) }]}>
-        <Text style={[styles.toastText, phoneDark && { color: "#f4f7fb" }]}>{toast.text}</Text>
+      <Pressable onPress={clearToast} style={[styles.toast, { backgroundColor: phoneDark ? "rgba(21,24,28,0.97)" : bg, ...(phoneDark ? { borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)" } : null) }]}>
+        <Text style={[styles.toastText, phoneDark && { color: "#F4F7FA" }]}>{toast.text}</Text>
       </Pressable>
     </Animated.View>
   );

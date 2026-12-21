@@ -298,26 +298,26 @@ export function filterOrderRows<T extends OrderSearchRow>(
 // Demo Android 5.0 (15/12, anh chốt): màn phụ của Giao dịch đổi áo cùng
 // tông kính tối + vàng trên điện thoại/màn hẹp; Windows giữ Sáng Coban.
 const DEMO = {
-  gold: "#ffffff",
-  gold2: "#38bdf8",
-  text: "#f4f7fb",
-  muted: "#c3d0e2",
-  card: "rgba(255,255,255,0.045)",
+  gold: "#F4F7FA",
+  gold2: "#9DC5E3",
+  text: "#F4F7FA",
+  muted: "#A9B4BE",
+  card: "rgba(255,255,255,0.06)",
   cardSoft: "rgba(255,255,255,0.04)",
-  line: "rgba(255,255,255,0.32)",
+  line: "rgba(255,255,255,0.12)",
   dark: "#FFFFFF",
-  green: "#34d399",
-  red: "#fb7185",
+  green: "#8FD3A6",
+  red: "#E8948A",
 };
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const BADGE_TONES = {
-  green: { bg: "rgba(52,211,153,0.11)", fg: "#34d399" },
-  orange: { bg: "rgba(251,146,60,0.12)", fg: "#fbbf24" },
-  red: { bg: "rgba(251,113,133,0.11)", fg: "#fb7185" },
-  violet: { bg: "rgba(167,139,250,0.12)", fg: "#a78bfa" },
+  green: { bg: "rgba(143,211,166,0.11)", fg: "#8FD3A6" },
+  orange: { bg: "rgba(251,146,60,0.12)", fg: "#F0A93B" },
+  red: { bg: "rgba(251,113,133,0.11)", fg: "#E8948A" },
+  violet: { bg: "rgba(157,197,227,0.12)", fg: "#9DC5E3" },
 } as const;
 
 // Thanh tiến độ gradient demo (blue -> gold), vẽ đoạn nội suy thay native
@@ -690,7 +690,7 @@ export default function OrdersScreen() {
       >
         <View style={styles.sumHead}>
           <View style={[styles.sumNum, isWide && styles.sumNumWide, { backgroundColor: isPhone ? DEMO.gold : isWide ? colors.accent2 : colors.primary }]}>
-            <Text style={[styles.sumNumText, { color: isPhone ? "#0b1220" : DEMO.dark }]}>{cfg.num}</Text>
+            <Text style={[styles.sumNumText, { color: isPhone ? "#0B0C0E" : DEMO.dark }]}>{cfg.num}</Text>
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.sumTitle, { color: isPhone ? DEMO.text : colors.foreground }]}>{cfg.title}</Text>
@@ -721,7 +721,7 @@ export default function OrdersScreen() {
               <Text
                 style={[
                   styles.sumPillText,
-                  { color: isPhone ? (p.active ? "#0b1220" : DEMO.muted) : p.active ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
+                  { color: isPhone ? (p.active ? "#0B0C0E" : DEMO.muted) : p.active ? (isWide ? "#FFFFFF" : colors.primary) : colors.foreground },
                 ]}
               >
                 {p.label}
@@ -908,7 +908,7 @@ export default function OrdersScreen() {
                 <Text
                   style={[
                     styles.chipText,
-                    { color: isPhone ? (active ? "#0b1220" : DEMO.muted) : active ? "#35101F" : colors.foreground },
+                    { color: isPhone ? (active ? "#0B0C0E" : DEMO.muted) : active ? "#35101F" : colors.foreground },
                     isPhone && { fontWeight: "700" },
                   ]}
                 >
@@ -944,7 +944,7 @@ export default function OrdersScreen() {
                 <Text
                   style={[
                     styles.chipText,
-                    { color: isPhone ? (active ? "#0b1220" : DEMO.muted) : active ? "#35101F" : colors.foreground },
+                    { color: isPhone ? (active ? "#0B0C0E" : DEMO.muted) : active ? "#35101F" : colors.foreground },
                     isPhone && { fontWeight: "700" },
                   ]}
                 >
@@ -1012,7 +1012,7 @@ export default function OrdersScreen() {
                   adjustsFontSizeToFit={isPhone}
                   style={[
                     styles.groupTabText,
-                    { color: isPhone ? (active ? "#0b1220" : DEMO.muted) : active ? "#35101F" : colors.foreground },
+                    { color: isPhone ? (active ? "#0B0C0E" : DEMO.muted) : active ? "#35101F" : colors.foreground },
                   ]}
                 >
                   {g === 1 ? `Phụ kiện & dịch vụ (${n})` : `Điện thoại & phiếu (${n})`}
@@ -1417,7 +1417,7 @@ export default function OrdersScreen() {
                             : { backgroundColor: colors.primary },
                         ]}
                       >
-                        <Text style={[styles.actBtnTextWhite, isPhone && { color: "#0b1220" }]}>+ Thu thêm tiền</Text>
+                        <Text style={[styles.actBtnTextWhite, isPhone && { color: "#0B0C0E" }]}>+ Thu thêm tiền</Text>
                       </Pressable>
                     ) : null}
 
@@ -1437,7 +1437,7 @@ export default function OrdersScreen() {
                             : { backgroundColor: colors.primary },
                         ]}
                       >
-                        <Text style={[styles.actBtnTextWhite, isPhone && { color: "#0b1220" }]}>+ Thu thêm tiền</Text>
+                        <Text style={[styles.actBtnTextWhite, isPhone && { color: "#0B0C0E" }]}>+ Thu thêm tiền</Text>
                       </Pressable>
                     ) : null}
 
@@ -1534,7 +1534,7 @@ export default function OrdersScreen() {
                         }}
                         style={[styles.actBtn, { backgroundColor: colors.primary }]}
                       >
-                        <Text style={[styles.actBtnTextWhite, isPhone && { color: "#0b1220" }]}>
+                        <Text style={[styles.actBtnTextWhite, isPhone && { color: "#0B0C0E" }]}>
                           Hoàn tiền (tối đa {formatVnd(maxRefund)})
                         </Text>
                       </Pressable>
@@ -1564,9 +1564,9 @@ export default function OrdersScreen() {
                           <IconSymbol
                             name="arrow.counterclockwise"
                             size={15}
-                            color={unrefundCheck?.ok ? (isPhone ? "#0b1220" : "#FFFFFF") : colors.muted}
+                            color={unrefundCheck?.ok ? (isPhone ? "#0B0C0E" : "#FFFFFF") : colors.muted}
                           />
-                          <Text style={[styles.actBtnTextWhite, isPhone && unrefundCheck?.ok && { color: "#0b1220" }, !unrefundCheck?.ok && { color: colors.muted }]}>
+                          <Text style={[styles.actBtnTextWhite, isPhone && unrefundCheck?.ok && { color: "#0B0C0E" }, !unrefundCheck?.ok && { color: colors.muted }]}>
                             Khôi phục đơn đã hoàn tiền
                           </Text>
                         </Pressable>
@@ -1712,7 +1712,7 @@ export default function OrdersScreen() {
                   { borderColor: colors.primary, backgroundColor: colors.primary, opacity: bankQr.creating ? 0.6 : 1 },
                 ]}
               >
-                <Text style={{ color: isPhone ? "#0b1220" : "#FFFFFF", fontWeight: "700" }}>
+                <Text style={{ color: isPhone ? "#0B0C0E" : "#FFFFFF", fontWeight: "700" }}>
                   {bankQr.creating ? "Đang tạo..." : "Tạo mã QR"}
                 </Text>
               </Pressable>
@@ -1846,7 +1846,7 @@ export default function OrdersScreen() {
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
-                <Text style={{ color: isPhone ? "#0b1220" : "#FFFFFF", fontWeight: "700" }}>Ghi nhận hoàn tiền</Text>
+                <Text style={{ color: isPhone ? "#0B0C0E" : "#FFFFFF", fontWeight: "700" }}>Ghi nhận hoàn tiền</Text>
               </Pressable>
             </View>
           </View>
@@ -1956,7 +1956,7 @@ export default function OrdersScreen() {
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
-                <Text style={{ color: isPhone ? "#0b1220" : "#FFFFFF", fontWeight: "700" }}>Ghi nhận trả hàng</Text>
+                <Text style={{ color: isPhone ? "#0B0C0E" : "#FFFFFF", fontWeight: "700" }}>Ghi nhận trả hàng</Text>
               </Pressable>
             </View>
           </View>
@@ -2051,7 +2051,7 @@ export default function OrdersScreen() {
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
-                <Text style={{ color: isPhone ? "#0b1220" : "#FFFFFF", fontWeight: "700" }}>Sao chép mã đơn</Text>
+                <Text style={{ color: isPhone ? "#0B0C0E" : "#FFFFFF", fontWeight: "700" }}>Sao chép mã đơn</Text>
               </Pressable>
               <Pressable onPress={() => setInvoiceRow(null)} style={[styles.mBtn, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
@@ -2225,8 +2225,8 @@ const styles = StyleSheet.create({
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   qtyBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   // Demo Android 5.0 điện thoại (15/12).
-  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#38bdf8", fontWeight: "800", textTransform: "uppercase" },
-  demoH1: { color: "#f4f7fb", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
+  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#9DC5E3", fontWeight: "800", textTransform: "uppercase" },
+  demoH1: { color: "#F4F7FA", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
   demoChip: { paddingHorizontal: 13, paddingVertical: 8 },
   demoBadge: { borderRadius: 999, borderWidth: 0, paddingHorizontal: 8, paddingVertical: 5 },
   demoBadgeText: { fontSize: 10, fontWeight: "800" },

@@ -25,7 +25,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(DEMO_MOTION.cartMs).toBe(300);
     expect(DEMO_MOTION.sheetMs).toBe(320);
     expect(DEMO_MOTION.easeSheet).toEqual([0.34, 1.35, 0.4, 1]);
-    expect(DEMO_MOTION.navPressScale).toBe(0.965);
+    expect(DEMO_MOTION.navPressScale).toBe(0.98);
   });
 
   it("Windows Lumelle day du (17/12 anh bao bat ma khong thay): lens/panel/rise/chart/sidebar", () => {

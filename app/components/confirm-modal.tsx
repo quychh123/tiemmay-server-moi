@@ -41,10 +41,10 @@ export function ConfirmModal({
     // thai/dieu huong loe trang khi mo sheet tren MIUI. Web bo qua.
     <Modal statusBarTranslucent navigationBarTranslucent visible={visible} transparent animationType="none" onRequestClose={onCancel}>
       <View style={[styles.backdrop, isPhone && { justifyContent: "flex-end", padding: 10, backgroundColor: "rgba(4,7,14,0.66)" }]}>
-        <GlassMaterialize style={[styles.card, { backgroundColor: isPhone ? "rgba(13,20,33,0.88)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.32)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
+        <GlassMaterialize style={[styles.card, { backgroundColor: isPhone ? "rgba(21,24,28,0.97)" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 30, padding: 16, paddingTop: 12, maxWidth: 520 } : null) }]}>
           {isPhone ? <View style={{ width: 46, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.07)", alignSelf: "center" }} /> : null}
           <Text style={[styles.title, { color: colors.foreground, ...(isPhone ? { fontSize: 22, letterSpacing: -0.5 } : null) }]}>{title}</Text>
-          <Text style={[styles.message, { color: isPhone ? "#c3d0e2" : colors.muted }]}>{message}</Text>
+          <Text style={[styles.message, { color: isPhone ? "#A9B4BE" : colors.muted }]}>{message}</Text>
           <View style={[styles.actions, isPhone && { gap: 10 }]}>
             {singleAction ? null : (
               <Pressable
@@ -53,8 +53,8 @@ export function ConfirmModal({
                 style={({ pressed }) => [
                   styles.btn,
                   {
-                    borderColor: isPhone ? "rgba(255,255,255,0.30)" : colors.border,
-                    backgroundColor: isPhone ? "rgba(255,255,255,0.045)" : colors.background,
+                    borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border,
+                    backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.background,
                     ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13 } : null),
                     opacity: pressed || busy ? 0.65 : 1,
                   },
@@ -70,14 +70,14 @@ export function ConfirmModal({
               style={({ pressed }) => [
                 styles.btn,
                 {
-                  borderColor: destructive ? colors.error : isPhone ? "#f4f7fb" : colors.primary,
+                  borderColor: destructive ? colors.error : isPhone ? "#F4F7FA" : colors.primary,
                   backgroundColor: destructive ? colors.error : isPhone ? "#ffffff" : colors.primary,
                   ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13 } : null),
                   opacity: pressed || busy ? 0.75 : 1,
                 },
               ]}
             >
-              <Text style={[styles.btnText, { color: isPhone && !destructive ? "#0b1220" : "#FFFFFF", ...(isPhone ? { fontWeight: "900" } : null) }]}>
+              <Text style={[styles.btnText, { color: isPhone && !destructive ? "#0B0C0E" : "#FFFFFF", ...(isPhone ? { fontWeight: "900" } : null) }]}>
                 {busy ? "Đang xử lý..." : confirmLabel}
               </Text>
             </Pressable>

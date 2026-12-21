@@ -77,7 +77,7 @@ describe("Liquid Glass — áo Demo 8 scope Dashboard, không rò", () => {
     expect(DASH).toContain("dash.chart");
     expect(DASH).toContain("collectedProgress(dash.cashCollectedNet, dash.realizedRevenue)");
     expect(DASH).toContain("Thu 7 ngày gần nhất");
-    expect(DASH).toContain("#38bdf8");
+    expect(DASH).toContain("#9DC5E3");
     expect(DASH).not.toContain("Đang mở");
     expect(DASH).not.toContain("SchemeColors.light");
   });

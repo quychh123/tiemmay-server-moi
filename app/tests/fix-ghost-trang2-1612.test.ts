@@ -73,7 +73,7 @@ describe("fix ghost trang vong 2 — native Android (16/12)", () => {
     const inv = read("app/(tabs)/inventory.tsx");
     expect(cash).not.toContain('"#141a26"');
     expect(inv).not.toContain("rgba(24,31,46,0.96)");
-    expect(cash).toContain('backgroundColor: isPhone ? "rgba(13,20,33,0.88)" : colors.modalSurface');
-    expect(inv).toContain('backgroundColor: phoneUi ? "rgba(13,20,33,0.88)" : colors.modalSurface');
+    expect(cash).toContain('backgroundColor: isPhone ? "rgba(21,24,28,0.97)" : colors.modalSurface');
+    expect(inv).toContain('backgroundColor: phoneUi ? "rgba(21,24,28,0.97)" : colors.modalSurface');
   });
 });

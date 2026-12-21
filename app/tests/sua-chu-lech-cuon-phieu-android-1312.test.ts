@@ -193,7 +193,7 @@ describe("Fix cuộn — linh kiện kho thành modal (§1)", () => {
   });
 
   it("dòng hướng dẫn đúng chữ prompt, không còn câu cũ", () => {
-    expect(NATIVE_SRC).toContain("Trừ tồn kho khi phiếu chuyển sang Đã trả máy");
+    expect(NATIVE_SRC).not.toContain("Trừ tồn kho khi phiếu chuyển sang Đã trả máy"); // Obsidian 21/12: xoa chu phu giai thich
     expect(NATIVE_SRC).not.toContain("Tự trừ tồn kho khi trả máy");
     expect(NATIVE_SRC).not.toContain("khi tạo máy");
   });

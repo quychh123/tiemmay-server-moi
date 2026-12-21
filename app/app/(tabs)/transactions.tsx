@@ -26,26 +26,26 @@ import {
 // Demo Android 5.0 (15/12, anh chốt): tông kính tối + vàng cho điện thoại/
 // màn hẹp; Windows màn rộng giữ Sáng Coban qua useColors() như cũ.
 const DEMO = {
-  gold: "#ffffff",
-  gold2: "#38bdf8",
-  text: "#f4f7fb",
-  muted: "#c3d0e2",
-  card: "rgba(255,255,255,0.045)",
-  line: "rgba(255,255,255,0.32)",
+  gold: "#F4F7FA",
+  gold2: "#9DC5E3",
+  text: "#F4F7FA",
+  muted: "#A9B4BE",
+  card: "rgba(255,255,255,0.06)",
+  line: "rgba(255,255,255,0.12)",
   dark: "#FFFFFF",
-  green: "#34d399",
-  red: "#fb7185",
+  green: "#8FD3A6",
+  red: "#E8948A",
 };
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const AVATAR_TONES = {
-  green: { bg: "rgba(52,211,153,0.11)", fg: "#34d399" },
-  gold: { bg: "rgba(56,189,248,0.12)", fg: "#38bdf8" },
-  red: { bg: "rgba(251,113,133,0.11)", fg: "#fb7185" },
-  violet: { bg: "rgba(167,139,250,0.12)", fg: "#a78bfa" },
-  orange: { bg: "rgba(251,146,60,0.12)", fg: "#fbbf24" },
+  green: { bg: "rgba(143,211,166,0.11)", fg: "#8FD3A6" },
+  gold: { bg: "rgba(157,197,227,0.12)", fg: "#9DC5E3" },
+  red: { bg: "rgba(251,113,133,0.11)", fg: "#E8948A" },
+  violet: { bg: "rgba(157,197,227,0.12)", fg: "#9DC5E3" },
+  orange: { bg: "rgba(251,146,60,0.12)", fg: "#F0A93B" },
 } as const;
 
 // Thanh Số dư quỹ gradient demo (gold -> green): không thêm native module
@@ -289,7 +289,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                       : { backgroundColor: colors.surface, borderColor: DEMO.line },
                   ]}
                 >
-                  <Text style={{ color: active ? "#0b1220" : DEMO.muted, fontSize: 12, fontWeight: "700" }}>
+                  <Text style={{ color: active ? "#0B0C0E" : DEMO.muted, fontSize: 12, fontWeight: "700" }}>
                     {chip.label}
                   </Text>
                 </Pressable>
@@ -364,7 +364,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                       onPress={() => router.navigate("/(tabs)/orders")}
                       style={[styles.collectBtn, { backgroundColor: DEMO.gold, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 }]}
                     >
-                      <Text style={[styles.collectBtnText, { color: "#0b1220" }]}>+ Thu</Text>
+                      <Text style={[styles.collectBtnText, { color: "#0B0C0E" }]}>+ Thu</Text>
                     </Pressable>
                   ) : (
                     <Text style={{ color: DEMO.muted, fontSize: 12 }}>Hoàn tất</Text>
@@ -651,16 +651,16 @@ const styles = StyleSheet.create({
   collectBtn: { borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5 },
   collectBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   // Demo Android 5.0 điện thoại (15/12).
-  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#38bdf8", fontWeight: "800", textTransform: "uppercase" },
-  demoH1: { color: "#f4f7fb", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
-  demoSub: { color: "#c3d0e2", fontSize: 13, marginTop: 3 },
+  demoEyebrow: { fontSize: 11, letterSpacing: 1.8, color: "#9DC5E3", fontWeight: "800", textTransform: "uppercase" },
+  demoH1: { color: "#F4F7FA", fontSize: 27, lineHeight: 30, letterSpacing: -0.8, fontWeight: "800", marginTop: 5 },
+  demoSub: { color: "#A9B4BE", fontSize: 13, marginTop: 3 },
   demoSummaryRow: { flexDirection: "row", gap: 11 },
   demoSummaryCard: { flex: 1, borderWidth: 1, borderRadius: 21, padding: 15 },
   demoSummaryLabel: { fontSize: 13, fontWeight: "700" },
   demoSummaryVal: { fontSize: 20, fontWeight: "800", marginTop: 4, fontVariant: ["tabular-nums"] },
   demoSummarySub: { fontSize: 13, marginTop: 2 },
   demoBalanceCard: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 10 },
-  demoBalanceVal: { color: "#f4f7fb", fontSize: 32, fontWeight: "900", letterSpacing: -1, fontVariant: ["tabular-nums"] },
+  demoBalanceVal: { color: "#F4F7FA", fontSize: 32, fontWeight: "900", letterSpacing: -1, fontVariant: ["tabular-nums"] },
   demoPill: { fontSize: 11, fontWeight: "800", paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, borderWidth: 1, overflow: "hidden" },
   demoGroupTitle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4, paddingHorizontal: 2 },
   demoAvatar: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },

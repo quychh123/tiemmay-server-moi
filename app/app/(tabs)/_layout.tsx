@@ -234,16 +234,16 @@ export default function TabLayout() {
               bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP,
               height: FLOATING_NAV_HEIGHT,
               maxHeight: FLOATING_NAV_HEIGHT,
-              borderRadius: 28,
-              // Kinh trong hon 18/12: nav kinh trang .035 vien .36
+              borderRadius: 999,
+              // Obsidian 21/12: nav panel trang .08 vien .12 pill tron
               // bo28, aurora xuyen qua. Elevation 0: nen mo +
               // elevation = khoi trang chu nhat trong pill (anh 1812).
-              backgroundColor: "rgba(255,255,255,0.035)",
+              backgroundColor: "rgba(255,255,255,0.08)",
               borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.36)",
+              borderColor: "rgba(255,255,255,0.12)",
               shadowColor: "#000000",
               shadowOffset: { width: 0, height: 14 },
-              shadowOpacity: 0.45,
+              shadowOpacity: 0,
               shadowRadius: 34,
               elevation: 0,
             }}
@@ -254,22 +254,22 @@ export default function TabLayout() {
             style={{
               position: "absolute",
               left: navSide + 7 + 5,
-              bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP + 12,
+              bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP + 8,
               width: navLensWidth - 10,
-              height: 48,
-              maxHeight: 48,
+              height: 44,
+              maxHeight: 44,
               overflow: "hidden",
-              borderRadius: 18,
+              borderRadius: 22,
               // Glass Lens 18/12: lens vang chanh alpha .22 vien
-              // #eef6a0 .65 bo22 truot transform spring .3s, chu
-              // active #f2f8b8 (Name Pill). Elevation 0 nen mo.
-              backgroundColor: "rgba(217,230,74,0.22)",
+              // #F4F7FA .65 bo22 truot transform spring .3s, chu
+              // active #F4F7FA (Name Pill). Elevation 0 nen mo.
+              backgroundColor: "rgba(255,255,255,0.14)",
               borderWidth: 1,
-              borderColor: "rgba(238,246,160,0.65)",
+              borderColor: "rgba(255,255,255,0.12)",
               elevation: 0,
               shadowColor: "#000000",
               shadowOffset: { width: 0, height: 4 },
-              shadowOpacity: 0.25,
+              shadowOpacity: 0,
               shadowRadius: 12,
               transform: [{ translateX: navLensX }],
             }}
@@ -302,11 +302,11 @@ export default function TabLayout() {
         // Web giu mac dinh cu (Windows khong doi hanh vi).
         detachInactiveScreens={Platform.OS === "web"}
         screenOptions={{
-        tabBarActiveTintColor: liquid ? "#f2f8b8" : windowsSales ? "#FACC15" : colors.primary,
+        tabBarActiveTintColor: liquid ? "#F4F7FA" : windowsSales ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
         tabBarActiveBackgroundColor: liquid || windowsSales ? "transparent" : colors.selectedBg,
         tabBarItemStyle: { borderRadius: liquid ? 22 : windowsSales ? 999 : 12, marginHorizontal: liquid || windowsSales ? 0 : 2 },
-        tabBarInactiveTintColor: liquid ? "#c3d0e2" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
+        tabBarInactiveTintColor: liquid ? "#A9B4BE" : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted,
         headerShown: false,
         // lazy: false — nạp sẵn cả 5 tab ngay khi vào app. Mặc định lazy
         // (chỉ mount tab khi bấm lần đầu) khiến lần bấm đầu phải tải chunk
@@ -373,7 +373,7 @@ export default function TabLayout() {
           title: "Sửa chữa",
           tabBarBadge: liquid && repairBadgeCount > 0 ? repairBadgeCount : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: "#fb7185",
+            backgroundColor: "#E8948A",
             color: "#ffffff",
             fontSize: 10,
             fontWeight: "850",

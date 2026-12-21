@@ -68,9 +68,9 @@ export function GlassPressable({
   // scale(.98); truoc day press scale chi chay o liquid nen Windows
   // bat chuyen dong van dung yen. Giam chuyen dong thi tat.
   const pressAnim = liquid || (RN as any).Platform?.OS === "web";
-  // Kinh trong suot: phone foreground #f4f7fb; Windows rong
+  // Kinh trong suot: phone foreground #F4F7FA; Windows rong
   // foreground Lumelle khac -> prominent/shadow giu nguyen ben wide.
-  const phoneDark = colors.foreground === "#f4f7fb";
+  const phoneDark = colors.foreground === "#F4F7FA";
   const scale = useRef(new Animated.Value(1)).current;
   const shine = useRef(new Animated.Value(0)).current;
   const [showShine, setShowShine] = useState(false);
@@ -88,7 +88,7 @@ export function GlassPressable({
     if (pressed && liquid) setShowShine(true);
     Animated.parallel([
       Animated.timing(scale, {
-        toValue: pressed ? (liquid ? 0.965 : 0.98) : 1,
+        toValue: pressed ? 0.98 : 1,
         duration: pressed ? (phoneDark ? DEMO_MOTION.pressMs : 180) : 220,
         easing: pressed
           ? (RN as any).Easing?.bezier(...DEMO_MOTION.easeOut)
@@ -161,7 +161,7 @@ export function GlassPressable({
         ? {
             shadowColor: "#000000",
             shadowOffset: { width: 0, height: prominent ? 8 : 4 },
-            shadowOpacity: flat.shadowOpacity ?? (phoneDark ? (prominent ? 0.35 : 0.18) : prominent ? 0.32 : 0.18),
+            shadowOpacity: flat.shadowOpacity ?? (phoneDark ? 0 : prominent ? 0.32 : 0.18),
             shadowRadius: prominent ? 16 : 10,
             ...(androidTranslucent ? { elevation: 0 } : { elevation: flat.elevation ?? (prominent ? 7 : 3) }),
             ...(prominent
@@ -262,7 +262,7 @@ export function GlassMaterialize({
 }) {
   const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
   const colors = useColors();
-  const phoneDark = colors.foreground === "#f4f7fb";
+  const phoneDark = colors.foreground === "#F4F7FA";
   const progress = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
   useEffect(() => {
     if (reducedMotion) { progress.setValue(1); return; }
@@ -419,7 +419,7 @@ export function GlassSegmented({
 }) {
   const colors = useColors();
   const liquid = colors.background === "transparent";
-  const phoneDark = colors.foreground === "#f4f7fb";
+  const phoneDark = colors.foreground === "#F4F7FA";
   const [width, setWidth] = useState(0);
   // Lens lạc quan: chạm là lens + nhãn active đổi ngay ở render rẻ của
   // riêng segmented; value thật bắt kịp sau onChange. Pending chỉ xóa
@@ -492,7 +492,7 @@ export function GlassSegmented({
               ? "rgba(255,255,255,0.04)"
               : colors.glassClear
             : colors.surface2,
-          borderColor: liquid ? (phoneDark ? "rgba(255,255,255,0.30)" : "rgba(255,255,255,0.34)") : colors.border,
+          borderColor: liquid ? (phoneDark ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.34)") : colors.border,
           borderRadius: phoneDark ? 999 : 999,
           minHeight: compact ? 30 : 40,
           ...((RN as any).Platform?.OS === "android" && liquid ? { elevation: 0 } : null),
@@ -509,7 +509,7 @@ export function GlassSegmented({
               borderRadius: phoneDark ? 999 : 999,
               width: segmentWidth,
               backgroundColor: liquid ? (phoneDark ? "#ffffff" : glassLens ? "rgba(255,255,255,0.24)" : colors.glassProminent) : colors.selectedBg,
-              borderColor: liquid ? (phoneDark ? "#f4f7fb" : "rgba(255,255,255,0.55)") : colors.selectedBorder,
+              borderColor: liquid ? (phoneDark ? "#F4F7FA" : "rgba(255,255,255,0.55)") : colors.selectedBorder,
               transform: [{ translateX: lensX }],
             },
           ]}
@@ -533,10 +533,10 @@ export function GlassSegmented({
                 {
                   color: active
                     ? liquid
-                      ? (phoneDark ? "#0b1220" : glassLens ? "#FFFFFF" : "#1C1917")
+                      ? (phoneDark ? "#0B0C0E" : glassLens ? "#FFFFFF" : "#1C1917")
                       : colors.primary
                     : liquid
-                      ? (phoneDark ? "#c3d0e2" : "#FFFFFF")
+                      ? (phoneDark ? "#A9B4BE" : "#FFFFFF")
                       : colors.muted,
                 },
               ]}
@@ -547,7 +547,7 @@ export function GlassSegmented({
               <Text
                 style={[
                   styles.segmentCount,
-                  { color: active && liquid ? (phoneDark ? "rgba(7,11,18,0.62)" : "#44403C") : liquid ? (phoneDark ? "#c3d0e2" : "rgba(255,255,255,0.72)") : colors.muted },
+                  { color: active && liquid ? (phoneDark ? "rgba(11,12,14,0.62)" : "#44403C") : liquid ? (phoneDark ? "#A9B4BE" : "rgba(255,255,255,0.72)") : colors.muted },
                 ]}
               >
                 {option.count}
@@ -564,7 +564,7 @@ export function GlassSegmented({
 export function ScrollEdgeFade({ edge }: { edge: "top" | "bottom" }) {
   const colors = useColors();
   if (colors.background !== "transparent") return null;
-  const phoneDark = colors.foreground === "#f4f7fb";
+  const phoneDark = colors.foreground === "#F4F7FA";
   const strips = [0.34, 0.22, 0.12, 0.05];
   const ordered = edge === "top" ? strips : [...strips].reverse();
   return (
@@ -576,7 +576,7 @@ export function ScrollEdgeFade({ edge }: { edge: "top" | "bottom" }) {
       {ordered.map((alpha, i) => (
         <View
           key={i}
-          style={{ height: 5, backgroundColor: phoneDark ? `rgba(7,11,18,${alpha})` : `rgba(47,55,66,${alpha})` }}
+          style={{ height: 5, backgroundColor: phoneDark ? `rgba(11,12,14,${alpha})` : `rgba(47,55,66,${alpha})` }}
         />
       ))}
     </View>
@@ -601,7 +601,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     shadowColor: "#000000",
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.22,
+    shadowOpacity: 0,
     shadowRadius: 18,
     elevation: 0,
   },

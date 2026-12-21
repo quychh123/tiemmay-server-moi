@@ -79,10 +79,9 @@ const config: ExpoConfig = {
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
-  // Tông Sáng Coban (anh chốt 13/12): ép giao diện hệ thống sáng để
-  // status bar / navigation bar hệ thống khớp tông sáng toàn app.
-  // Trước đây "automatic" theo máy; splash + adaptive icon cũng sáng.
-  userInterfaceStyle: "light",
+  // Obsidian Mist Android (anh chốt 21/12): ép giao diện hệ thống tối
+  // để status/nav bar khớp canvas #0B0C0E; splash + adaptive icon tối.
+  userInterfaceStyle: "dark",
   ios: {
     supportsTablet: true,
     bundleIdentifier: env.iosBundleId,
@@ -92,11 +91,14 @@ const config: ExpoConfig = {
   },
   android: {
     adaptiveIcon: {
-      backgroundColor: "#F1F5F9",
+      backgroundColor: "#0B0C0E",
       foregroundImage: "./assets/images/android-icon-foreground.png",
       backgroundImage: "./assets/images/android-icon-background.png",
       monochromeImage: "./assets/images/android-icon-monochrome.png",
     },
+    // APK VC20 (sau checker GO): chứa expo-clipboard native + splash/
+    // icon Obsidian; cài đè VC19, keystore EAS-managed giữ nguyên.
+    versionCode: 20,
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
     permissions: ["POST_NOTIFICATIONS"],
@@ -142,12 +144,10 @@ const config: ExpoConfig = {
         image: "./assets/images/splash-icon.png",
         imageWidth: 200,
         resizeMode: "contain",
-        // Tông Sáng Coban: nền splash sáng (ảnh splash-icon.png nền trong
-        // suốt nên màu nền này hiện ra). Cả 2 variant đều sáng vì app ép
-        // 1 theme sáng duy nhất. Trước đây tối mẫu 2.
-        backgroundColor: "#F1F5F9",
+        // Obsidian Mist: nền splash canvas #0B0C0E cả 2 variant.
+        backgroundColor: "#0B0C0E",
         dark: {
-          backgroundColor: "#F1F5F9",
+          backgroundColor: "#0B0C0E",
         },
       },
     ],

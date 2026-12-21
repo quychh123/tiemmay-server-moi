@@ -119,22 +119,22 @@ const SERVICE_PRESETS = [
 ];
 
 const MOBILE_BADGE_COLORS = {
-  neutral: { backgroundColor: "rgba(255,255,255,0.07)", color: "#c3d0e2" },
-  ok: { backgroundColor: "rgba(74,222,128,0.12)", color: "#34d399" },
-  low: { backgroundColor: "rgba(56,189,248,0.12)", color: "#38bdf8" },
+  neutral: { backgroundColor: "rgba(255,255,255,0.07)", color: "#A9B4BE" },
+  ok: { backgroundColor: "rgba(74,222,128,0.12)", color: "#8FD3A6" },
+  low: { backgroundColor: "rgba(157,197,227,0.12)", color: "#9DC5E3" },
   one: { backgroundColor: "rgba(253,164,175,0.12)", color: "#FDA4AF" },
-  warn: { backgroundColor: "rgba(56,189,248,0.12)", color: "#38bdf8" },
+  warn: { backgroundColor: "rgba(157,197,227,0.12)", color: "#9DC5E3" },
 } as const;
 
 // Demo Android 5.0 (15/12, anh chốt): palette kính tối + vàng cho màn
 // hẹp <700. Chỉ áo trình bày; giỏ/checkout/nợ/QR giữ nguyên handler cũ.
 const DEMO50 = {
-  gold: "#ffffff",
-  gold2: "#38bdf8",
-  goldText: "#0b1220",
-  muted: "#c3d0e2",
-  line: "rgba(255,255,255,0.32)",
-  glass: "rgba(255,255,255,0.045)",
+  gold: "#F4F7FA",
+  gold2: "#9DC5E3",
+  goldText: "#0B0C0E",
+  muted: "#A9B4BE",
+  line: "rgba(255,255,255,0.12)",
+  glass: "rgba(255,255,255,0.06)",
 } as const;
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
@@ -262,11 +262,11 @@ const MobileProductRow = React.memo(function MobileProductRow({
           : (chipBadge?.label ?? "");
     const chipTone = hasStockChip
       ? product.qty <= 5
-        ? { backgroundColor: "rgba(248,113,113,0.11)", color: "#fb7185" }
-        : { backgroundColor: "rgba(52,211,153,0.10)", color: "#34d399" }
+        ? { backgroundColor: "rgba(232,148,138,0.11)", color: "#E8948A" }
+        : { backgroundColor: "rgba(143,211,166,0.10)", color: "#8FD3A6" }
       : chipBadge?.tone === "warn"
-        ? { backgroundColor: "rgba(251,191,36,0.11)", color: "#fbbf24" }
-        : { backgroundColor: "rgba(56,189,248,0.12)", color: "#7dd3fc" };
+        ? { backgroundColor: "rgba(240,169,59,0.11)", color: "#F0A93B" }
+        : { backgroundColor: "rgba(157,197,227,0.12)", color: "#9DC5E3" };
     const metaExtra =
       product.price <= 0
         ? product.kind === "cuong_luc" && !canEditCuongLucPrice
@@ -365,7 +365,7 @@ const MobileProductRow = React.memo(function MobileProductRow({
               styles.mobileMeta50,
               styles.mobileMetaLine50,
               { fontSize: metaLineFontSize, flex: 1, minWidth: 0 },
-              product.price <= 0 && { color: "#fbbf24", fontWeight: "700" },
+              product.price <= 0 && { color: "#F0A93B", fontWeight: "700" },
             ]}
             numberOfLines={1}
           >
@@ -398,7 +398,7 @@ const MobileProductRow = React.memo(function MobileProductRow({
                 styles.mobileStockFill50,
                 {
                   width: `${stockPct}%`,
-                  backgroundColor: product.qty <= 5 ? "#fb7185" : "#34d399",
+                  backgroundColor: product.qty <= 5 ? "#E8948A" : "#8FD3A6",
                 },
               ]}
             />
@@ -1198,7 +1198,7 @@ export default function SalesScreen() {
               <Text style={{ color: colors.muted, fontSize: 12 }}>Giá bán khách là giá tính cho khách.</Text>
             )}
             <Pressable onPress={addQuickServiceToCart} style={[styles.smallBtn, { backgroundColor: colors.primary }]}>
-              <Text style={{ color: isPhoneFrame ? "#0b1220" : "#FFFFFF", fontSize: 12, fontWeight: "800" }}>+ Thêm vào giỏ</Text>
+              <Text style={{ color: isPhoneFrame ? "#0B0C0E" : "#FFFFFF", fontSize: 12, fontWeight: "800" }}>+ Thêm vào giỏ</Text>
             </Pressable>
           </View>
         </View>
@@ -1304,7 +1304,7 @@ export default function SalesScreen() {
                     </Text>
                     {inCartQty > 0 ? (
                       <View style={[styles.inCartPill, { backgroundColor: colors.primary }]}>
-                        <Text style={{ color: isPhoneFrame ? "#0b1220" : "#FFFFFF", fontSize: 10, fontWeight: "800" }}>×{inCartQty}</Text>
+                        <Text style={{ color: isPhoneFrame ? "#0B0C0E" : "#FFFFFF", fontSize: 10, fontWeight: "800" }}>×{inCartQty}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -1817,7 +1817,7 @@ export default function SalesScreen() {
                 style={[styles.qrBtn, { borderColor: colors.primary, backgroundColor: colors.primary, opacity: bankQr.creating ? 0.6 : 1 }]}
               >
                 <SquircleIcon name="qr" size={28} />
-                <Text style={{ color: isPhoneFrame ? "#0b1220" : "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
+                <Text style={{ color: isPhoneFrame ? "#0B0C0E" : "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
                   {bankQr.creating ? "Đang tạo..." : "Tạo mã QR"}
                 </Text>
               </Pressable>
@@ -1835,7 +1835,7 @@ export default function SalesScreen() {
                 { flex: 1, backgroundColor: isWide ? colors.accent2 : colors.primary, opacity: pressed || syncing ? 0.75 : 1 },
               ]}
             >
-              <Text style={[styles.checkoutBtnText, isWide && { color: colors.onAccent }, isPhoneFrame && { color: "#0b1220" }]}>
+              <Text style={[styles.checkoutBtnText, isWide && { color: colors.onAccent }, isPhoneFrame && { color: "#0B0C0E" }]}>
                 {syncing ? "Đang lưu..." : `Thanh toán ${formatVnd(effectivePaid)}`}
               </Text>
             </Pressable>
@@ -1980,7 +1980,7 @@ export default function SalesScreen() {
               <Text
                 style={[
                   styles.mobileOverviewValue50,
-                  mobileOverview.low > 0 && { color: "#fb7185" },
+                  mobileOverview.low > 0 && { color: "#E8948A" },
                 ]}
               >
                 {mobileOverview.low}
@@ -1999,7 +1999,7 @@ export default function SalesScreen() {
             value={query}
             onChangeText={setQuery}
             placeholder={demo50 ? "Tìm tên món, SKU…" : "Tìm đời máy, BAKO, IMEI, dây, sạc, SIM..."}
-            placeholderTextColor={demo50 ? "#c3d0e2" : "#94A3B8"}
+            placeholderTextColor={demo50 ? "#A9B4BE" : "#94A3B8"}
             style={[styles.mobileSearchInput, demo50 && styles.mobileSearchInput50]}
           />
           {query ? (
@@ -2586,7 +2586,7 @@ export default function SalesScreen() {
                 onPress={() => setDoneOrder(null)}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
-                <Text style={{ color: isPhoneFrame ? "#0b1220" : "#FFFFFF", fontWeight: "700" }}>+ Tạo đơn mới</Text>
+                <Text style={{ color: isPhoneFrame ? "#0B0C0E" : "#FFFFFF", fontWeight: "700" }}>+ Tạo đơn mới</Text>
               </Pressable>
             </View>
           </View>
@@ -2649,7 +2649,7 @@ export default function SalesScreen() {
                 }}
                 style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary }]}
               >
-                <Text style={{ color: isPhoneFrame ? "#0b1220" : "#FFFFFF", fontWeight: "700" }}>Lưu giá</Text>
+                <Text style={{ color: isPhoneFrame ? "#0B0C0E" : "#FFFFFF", fontWeight: "700" }}>Lưu giá</Text>
               </Pressable>
             </View>
           </View>
@@ -2765,7 +2765,7 @@ export default function SalesScreen() {
                       onPress={() => void saveCuongLuc()}
                       style={[styles.mBtn, { backgroundColor: colors.primary, borderColor: colors.primary, opacity: syncing ? 0.7 : 1 }]}
                     >
-                      <Text style={{ color: isPhoneFrame ? "#0b1220" : "#FFFFFF", fontWeight: "800" }}>
+                      <Text style={{ color: isPhoneFrame ? "#0B0C0E" : "#FFFFFF", fontWeight: "800" }}>
                         {syncing ? "Đang lưu..." : cuongEditTarget ? "Lưu sửa" : "Lưu cường lực"}
                       </Text>
                     </Pressable>
@@ -2901,8 +2901,8 @@ const styles = StyleSheet.create({
   // Đợt 20/12: form cường lực + nút Sửa trên thẻ.
   cuongModalCard: { maxHeight: "92%", alignSelf: "center" },
   cuongTypeChip: { flex: 1, minHeight: 42, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
-  cuongEditBtn50: { borderRadius: 999, borderWidth: 1, borderColor: "rgba(56,189,248,0.45)", backgroundColor: "rgba(56,189,248,0.12)", paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
-  cuongEditText50: { color: "#7dd3fc", fontSize: 10.5, lineHeight: 13, fontWeight: "800" },
+  cuongEditBtn50: { borderRadius: 999, borderWidth: 1, borderColor: "rgba(157,197,227,0.45)", backgroundColor: "rgba(157,197,227,0.12)", paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
+  cuongEditText50: { color: "#9DC5E3", fontSize: 10.5, lineHeight: 13, fontWeight: "800" },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
   // Đợt v2.0 (Bán nhanh): gợi ý nhanh tiền khách đưa + thanh giỏ cố định.
   cashQuickRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
@@ -2912,7 +2912,7 @@ const styles = StyleSheet.create({
   mobileHeader: {
     backgroundColor: "rgba(255,255,255,0.03)",
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.36)",
+    borderBottomColor: "rgba(255,255,255,0.12)",
     paddingHorizontal: 10,
     paddingTop: 8,
     paddingBottom: 8,
@@ -2934,11 +2934,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
   },
-  mobileDeviceTagText: { color: "#5EEAD4", fontSize: 10.5, fontWeight: "800" },
+  mobileDeviceTagText: { color: "#8FD3A6", fontSize: 10.5, fontWeight: "800" },
   mobileResetBtn: {
     minHeight: 32,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 10,
     paddingHorizontal: 11,
     alignItems: "center",
@@ -2953,9 +2953,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 7,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.045)",
+    backgroundColor: "rgba(255,255,255,0.06)",
     paddingLeft: 10,
     paddingRight: 4,
   },
@@ -2981,7 +2981,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 40,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 10,
     backgroundColor: "rgba(255,255,255,0.03)",
     alignItems: "center",
@@ -3003,7 +3003,7 @@ const styles = StyleSheet.create({
   mobilePill: {
     minHeight: 32,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 999,
     backgroundColor: "rgba(255,255,255,0.03)",
     paddingHorizontal: 11,
@@ -3023,12 +3023,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  mobileServicePillText: { color: "#5EEAD4", fontSize: 11.5, fontWeight: "800" },
+  mobileServicePillText: { color: "#8FD3A6", fontSize: 11.5, fontWeight: "800" },
   mobileCatalogContent: { padding: 10, paddingBottom: 188, gap: 8 },
   mobileGroupCard: {
     backgroundColor: "rgba(255,255,255,0.03)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 14,
     overflow: "hidden",
   },
@@ -3037,9 +3037,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
-    backgroundColor: "rgba(255,255,255,0.045)",
+    backgroundColor: "rgba(255,255,255,0.06)",
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.36)",
+    borderBottomColor: "rgba(255,255,255,0.12)",
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
@@ -3055,7 +3055,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     backgroundColor: "rgba(255,255,255,0.03)",
   },
-  mobileProductRowDivider: { borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.30)" },
+  mobileProductRowDivider: { borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.12)" },
   mobileProductRowSelected: { backgroundColor: "rgba(94,234,212,0.11)" },
   mobilePressed: { opacity: 0.78 },
   mobileProductIndex: {
@@ -3072,10 +3072,10 @@ const styles = StyleSheet.create({
   mobileBadge: { borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1, minWidth: 0, flexShrink: 1 },
   mobileBadgeText: { fontSize: 10.5, lineHeight: 13, fontWeight: "700" },
   mobileCostBadge: { backgroundColor: "rgba(147,197,253,0.12)", flexShrink: 0 },
-  mobileCostBadgeText: { color: "#93C5FD" },
+  mobileCostBadgeText: { color: "#9DC5E3" },
   mobileProductRight: { alignItems: "flex-end", gap: 2, flexShrink: 0 },
   mobileProductPrice: {
-    color: "#93C5FD",
+    color: "#9DC5E3",
     fontSize: 13,
     lineHeight: 15,
     fontWeight: "800",
@@ -3090,14 +3090,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  mobileStepBtnMinus: { backgroundColor: "rgba(255,255,255,0.03)", borderColor: "rgba(255,255,255,0.30)" },
-  mobileStepBtnDisabled: { backgroundColor: "rgba(255,255,255,0.045)", borderColor: "rgba(255,255,255,0.30)" },
+  mobileStepBtnMinus: { backgroundColor: "rgba(255,255,255,0.03)", borderColor: "rgba(255,255,255,0.12)" },
+  mobileStepBtnDisabled: { backgroundColor: "rgba(255,255,255,0.06)", borderColor: "rgba(255,255,255,0.12)" },
   mobileStepBtnPlus: { backgroundColor: "rgba(94,234,212,0.11)", borderColor: "rgba(94,234,212,0.55)" },
   mobileStepBtnPlusSelected: { backgroundColor: "#0F766E", borderColor: "#0F766E" },
   mobileStepBtnText: { fontSize: 19, lineHeight: 22, fontWeight: "800" },
   mobileStepBtnTextMinus: { color: "#FFFFFF" },
   mobileStepBtnTextDisabled: { color: "#CBD5E1" },
-  mobileStepBtnTextPlus: { color: "#5EEAD4" },
+  mobileStepBtnTextPlus: { color: "#8FD3A6" },
   mobileStepBtnTextPlusSelected: { color: "#FFFFFF" },
   mobileStepQty: {
     minWidth: 22,
@@ -3110,7 +3110,7 @@ const styles = StyleSheet.create({
   mobileEmptyCard: {
     backgroundColor: "rgba(255,255,255,0.03)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 14,
     padding: 22,
     alignItems: "center",
@@ -3138,7 +3138,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "rgba(13,20,33,0.88)",
+    backgroundColor: "rgba(21,24,28,0.97)",
     borderRadius: 14,
     padding: 8,
   },
@@ -3185,7 +3185,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 5,
   },
-  mobileCartCountText: { color: "#5EEAD4", fontSize: 11, fontWeight: "800" },
+  mobileCartCountText: { color: "#8FD3A6", fontSize: 11, fontWeight: "800" },
   mobileSheetKeyboard: { flex: 1, justifyContent: "flex-end" },
   mobileSheetBackdrop: {
     position: "absolute",
@@ -3197,7 +3197,7 @@ const styles = StyleSheet.create({
   },
   mobileSheet: {
     maxHeight: "88%",
-    backgroundColor: "rgba(13,20,33,0.88)",
+    backgroundColor: "rgba(21,24,28,0.97)",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     overflow: "hidden",
@@ -3209,13 +3209,13 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: "rgba(255,255,255,0.03)",
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.36)",
+    borderBottomColor: "rgba(255,255,255,0.12)",
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   mobileSheetTitle: { flex: 1, color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
   mobileSheetClear: { paddingHorizontal: 6, paddingVertical: 8 },
-  mobileSheetClearText: { color: "#fb7185", fontSize: 12, fontWeight: "800" },
+  mobileSheetClearText: { color: "#E8948A", fontSize: 12, fontWeight: "800" },
   mobileSheetClose: {
     width: 38,
     height: 38,
@@ -3229,7 +3229,7 @@ const styles = StyleSheet.create({
   mobileSheetLines: {
     backgroundColor: "rgba(255,255,255,0.03)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 14,
     overflow: "hidden",
   },
@@ -3237,7 +3237,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 9,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.30)",
+    borderBottomColor: "rgba(255,255,255,0.12)",
     gap: 7,
   },
   mobileSheetLineTop: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -3246,7 +3246,7 @@ const styles = StyleSheet.create({
   mobileSheetLineMeta: { color: "rgba(255,255,255,0.82)", fontSize: 11, lineHeight: 14 },
   mobileSheetLineRight: { alignItems: "flex-end", gap: 4 },
   mobileSheetLineTotal: {
-    color: "#93C5FD",
+    color: "#9DC5E3",
     fontSize: 13.5,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],
@@ -3261,11 +3261,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  mobileSheetDeleteText: { color: "#fb7185", fontSize: 20, lineHeight: 22, fontWeight: "700" },
+  mobileSheetDeleteText: { color: "#E8948A", fontSize: 20, lineHeight: 22, fontWeight: "700" },
   mobileSheetEmpty: {
     backgroundColor: "rgba(255,255,255,0.03)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 14,
     padding: 22,
     alignItems: "center",
@@ -3290,7 +3290,7 @@ const styles = StyleSheet.create({
     gap: 10,
     backgroundColor: "rgba(255,255,255,0.03)",
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.36)",
+    borderTopColor: "rgba(255,255,255,0.12)",
     paddingHorizontal: 12,
     paddingTop: 10,
     paddingBottom: 14,
@@ -3317,7 +3317,7 @@ const styles = StyleSheet.create({
   mobileServiceContent: { padding: 10, paddingBottom: 18 },
   // ===== Demo Android 5.0 Bán nhanh (15/12) — chỉ phone/narrow <700 =====
   // Nền trong suốt, thẻ kính rgba(255,255,255,.07-.10), viền .16,
-  // muted #aeb8c8, vàng #f5c518 chữ đen. Không flexGrow/width% ở row
+  // muted #A9B4BE, vàng #f5c518 chữ đen. Không flexGrow/width% ở row
   // (luật inner measured width của GlassPressable giữ nguyên).
   mobileHeader50: {
     backgroundColor: "transparent",
@@ -3327,45 +3327,45 @@ const styles = StyleSheet.create({
     paddingBottom: 0,
     gap: 6,
   },
-  mobileH1_50: { color: "#f4f7fb", fontSize: 19, lineHeight: 22, fontWeight: "700", letterSpacing: -0.3 },
+  mobileH1_50: { color: "#F4F7FA", fontSize: 19, lineHeight: 22, fontWeight: "700", letterSpacing: -0.3 },
   mobileResetBtn50: {
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 999,
     backgroundColor: "rgba(255,255,255,0.04)",
     paddingHorizontal: 13,
     paddingVertical: 8,
     minHeight: 34,
   },
-  mobileResetText50: { color: "#c3d0e2", fontSize: 12 },
+  mobileResetText50: { color: "#A9B4BE", fontSize: 12 },
   mobileSearchBox50: {
     height: 40,
     gap: 8,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 14,
     backgroundColor: "rgba(255,255,255,0.03)",
     paddingLeft: 14,
     paddingRight: 6,
   },
-  mobileSearchInput50: { height: 38, fontSize: 14, color: "#f4f7fb" },
-  mobileSearchClearText50: { color: "#c3d0e2" },
+  mobileSearchInput50: { height: 38, fontSize: 14, color: "#F4F7FA" },
+  mobileSearchClearText50: { color: "#A9B4BE" },
   mobilePill50: {
     minHeight: 32,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     backgroundColor: "rgba(255,255,255,0.03)",
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
-  mobilePillActive50: { backgroundColor: "#ffffff", borderColor: "#ffffff" },
-  mobilePillText50: { color: "#c3d0e2", fontSize: 12, fontWeight: "600" },
-  mobilePillTextActive50: { color: "#0b1220" },
+  mobilePillActive50: { backgroundColor: "#F4F7FA", borderColor: "#F4F7FA" },
+  mobilePillText50: { color: "#A9B4BE", fontSize: 12, fontWeight: "600" },
+  mobilePillTextActive50: { color: "#0B0C0E" },
   mobileServicePill50: {
     minHeight: 32,
-    borderColor: "rgba(56,189,248,0.25)",
-    backgroundColor: "rgba(56,189,248,0.12)",
+    borderColor: "rgba(157,197,227,0.25)",
+    backgroundColor: "rgba(157,197,227,0.12)",
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
-  mobileServicePillText50: { color: "#38bdf8", fontSize: 12, fontWeight: "600" },
+  mobileServicePillText50: { color: "#9DC5E3", fontSize: 12, fontWeight: "600" },
   mobileCatalogContent50: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 188, gap: 8 },
   // Vong 2: nhom phang nhu demo prod-grid (khong the boc padding an
   // chieu cao) — group-head + luoi 2 cot, 8 mon tron/man 412.
@@ -3387,8 +3387,8 @@ const styles = StyleSheet.create({
     marginTop: 0,
     marginBottom: 5,
   },
-  mobileGroupTitle50: { fontSize: 14, fontWeight: "600", color: "#f4f7fb" },
-  mobileGroupCount50: { color: "#c3d0e2", fontSize: 11 },
+  mobileGroupTitle50: { fontSize: 14, fontWeight: "600", color: "#F4F7FA" },
+  mobileGroupCount50: { color: "#A9B4BE", fontSize: 11 },
   // Luoi 2 cot the mon (dot gon 17/12, vong 2 meta 2 dong): the cao
   // ~117px, 4 hang luoi = 8 mon tron ven o 412x880. Thanh ton day the.
   mobileGrid50: { flexDirection: "row", flexWrap: "wrap", gap: 8, width: "100%" },
@@ -3398,13 +3398,13 @@ const styles = StyleSheet.create({
     padding: 6,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
-    backgroundColor: "rgba(255,255,255,0.045)",
+    borderColor: "rgba(255,255,255,0.12)",
+    backgroundColor: "rgba(255,255,255,0.06)",
     overflow: "hidden",
   },
   mobileProductRowSelected50: {
-    backgroundColor: "rgba(56,189,248,0.10)",
-    borderColor: "rgba(56,189,248,0.55)",
+    backgroundColor: "rgba(157,197,227,0.10)",
+    borderColor: "rgba(157,197,227,0.55)",
   },
   mobileCardTop50: {
     flexDirection: "row",
@@ -3430,13 +3430,13 @@ const styles = StyleSheet.create({
   },
   mobileStockChipText50: { fontSize: 10.5, lineHeight: 13, fontWeight: "700" },
   mobileProductName50: {
-    color: "#f4f7fb",
+    color: "#F4F7FA",
     fontSize: 13,
     lineHeight: 13,
     fontWeight: "600",
     minHeight: 26,
   },
-  mobileMeta50: { color: "#c3d0e2", fontSize: 10, lineHeight: 11 },
+  mobileMeta50: { color: "#A9B4BE", fontSize: 10, lineHeight: 11 },
   mobileCardBottom50: {
     flexDirection: "row",
     alignItems: "center",
@@ -3444,7 +3444,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   mobileProductPrice50: {
-    color: "#f4f7fb",
+    color: "#F4F7FA",
     fontSize: 13,
     lineHeight: 16,
     fontWeight: "700",
@@ -3456,62 +3456,62 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     height: 3,
-    backgroundColor: "rgba(255,255,255,0.045)",
+    backgroundColor: "rgba(255,255,255,0.06)",
   },
   mobileStockFill50: { height: 3, borderRadius: 2 },
   mobileStepper50: { gap: 4 },
   mobileStepBtn50: { width: 25, height: 25, borderRadius: 8 },
   mobileStepBtnMinus50: {
     backgroundColor: "rgba(255,255,255,0.03)",
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
   },
   mobileStepBtnDisabled50: {
     backgroundColor: "rgba(255,255,255,0.03)",
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     opacity: 0.45,
   },
   mobileStepBtnPlus50: {
     backgroundColor: "rgba(255,255,255,0.03)",
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
   },
-  mobileStepBtnPlusSelected50: { backgroundColor: "#ffffff", borderColor: "#f4f7fb" },
-  mobileStepBtnTextMinus50: { color: "#f4f7fb", fontSize: 16, lineHeight: 19, fontWeight: "600" },
-  mobileStepBtnTextDisabled50: { color: "#c3d0e2", fontSize: 16, lineHeight: 19, fontWeight: "600" },
-  mobileStepBtnTextPlus50: { color: "#f4f7fb", fontSize: 16, lineHeight: 19, fontWeight: "600" },
-  mobileStepBtnTextPlusSelected50: { color: "#0b1220" },
-  mobileStepQty50: { minWidth: 11, color: "#f4f7fb", fontSize: 13, fontWeight: "700", textAlign: "center" },
+  mobileStepBtnPlusSelected50: { backgroundColor: "#F4F7FA", borderColor: "#F4F7FA" },
+  mobileStepBtnTextMinus50: { color: "#F4F7FA", fontSize: 16, lineHeight: 19, fontWeight: "600" },
+  mobileStepBtnTextDisabled50: { color: "#A9B4BE", fontSize: 16, lineHeight: 19, fontWeight: "600" },
+  mobileStepBtnTextPlus50: { color: "#F4F7FA", fontSize: 16, lineHeight: 19, fontWeight: "600" },
+  mobileStepBtnTextPlusSelected50: { color: "#0B0C0E" },
+  mobileStepQty50: { minWidth: 11, color: "#F4F7FA", fontSize: 13, fontWeight: "700", textAlign: "center" },
   mobileThuDuPill50: {
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    backgroundColor: "rgba(56,189,248,0.12)",
+    backgroundColor: "rgba(157,197,227,0.12)",
     borderWidth: 1,
-    borderColor: "rgba(56,189,248,0.25)",
+    borderColor: "rgba(157,197,227,0.25)",
     flexShrink: 0,
   },
-  mobileThuDuPillText50: { color: "#7dd3fc", fontSize: 11, fontWeight: "700" },
+  mobileThuDuPillText50: { color: "#9DC5E3", fontSize: 11, fontWeight: "700" },
   mobileOverview50: {
     flexDirection: "row",
     gap: 8,
-    backgroundColor: "rgba(255,255,255,0.045)",
+    backgroundColor: "rgba(255,255,255,0.06)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 16,
     paddingVertical: 6,
     paddingHorizontal: 12,
   },
   mobileOverviewCell50: { flex: 1, minWidth: 0, gap: 1 },
-  mobileOverviewLabel50: { color: "#c3d0e2", fontSize: 10, fontWeight: "600", letterSpacing: 0.4 },
-  mobileOverviewValue50: { color: "#f4f7fb", fontSize: 15, lineHeight: 17, fontWeight: "700" },
+  mobileOverviewLabel50: { color: "#A9B4BE", fontSize: 10, fontWeight: "600", letterSpacing: 0.4 },
+  mobileOverviewValue50: { color: "#F4F7FA", fontSize: 15, lineHeight: 17, fontWeight: "700" },
   mobileEmptyCard50: {
-    backgroundColor: "rgba(255,255,255,0.045)",
-    borderColor: "rgba(255,255,255,0.30)",
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 18,
     padding: 16,
   },
-  mobileEmptyText50: { color: "#c3d0e2" },
-  mobileEmptyReset50: { backgroundColor: "#ffffff", borderRadius: 14 },
-  mobileEmptyResetText50: { color: "#0b1220" },
+  mobileEmptyText50: { color: "#A9B4BE" },
+  mobileEmptyReset50: { backgroundColor: "#F4F7FA", borderRadius: 14 },
+  mobileEmptyResetText50: { color: "#0B0C0E" },
   mobileCartBar50: {
     left: 14,
     right: 14,
@@ -3526,48 +3526,48 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 12,
   },
-  mobileCartText50: { color: "#c3d0e2", fontSize: 12, lineHeight: 15, fontWeight: "600" },
-  mobileCartTotal50: { color: "#f4f7fb", fontSize: 15, lineHeight: 18, fontWeight: "700" },
+  mobileCartText50: { color: "#A9B4BE", fontSize: 12, lineHeight: 15, fontWeight: "600" },
+  mobileCartTotal50: { color: "#F4F7FA", fontSize: 15, lineHeight: 18, fontWeight: "700" },
   mobileCartClear50: {
     minWidth: 44,
     height: 40,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     backgroundColor: "rgba(255,255,255,0.04)",
     borderRadius: 12,
   },
-  mobileCartClearText50: { color: "#fb7185" },
+  mobileCartClearText50: { color: "#E8948A" },
   mobileCartView50: {
     height: 40,
     borderRadius: 12,
-    backgroundColor: "#d9e64a",
+    backgroundColor: "#F4F7FA",
     borderWidth: 1,
-    borderColor: "rgba(238,246,160,0.65)",
+    borderColor: "rgba(255,255,255,0.12)",
     paddingHorizontal: 15,
   },
-  mobileCartViewText50: { color: "#1c2405", fontWeight: "800" },
+  mobileCartViewText50: { color: "#0B0C0E", fontWeight: "800" },
   mobileCartCountPill50: { backgroundColor: "rgba(255,255,255,0.08)" },
-  mobileCartCountText50: { color: "#f4f7fb" },
+  mobileCartCountText50: { color: "#F4F7FA" },
   mobileSheet50: {
-    backgroundColor: "rgba(13,20,33,0.88)",
+    backgroundColor: "rgba(21,24,28,0.97)",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderTopWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
   },
   mobileSheetHeader50: {
     backgroundColor: "transparent",
-    borderBottomColor: "rgba(255,255,255,0.30)",
+    borderBottomColor: "rgba(255,255,255,0.12)",
     paddingHorizontal: 18,
   },
-  mobileSheetTitle50: { color: "#f4f7fb", fontSize: 17 },
-  mobileSheetClearText50: { color: "#fb7185" },
+  mobileSheetTitle50: { color: "#F4F7FA", fontSize: 17 },
+  mobileSheetClearText50: { color: "#E8948A" },
   mobileSheetClose50: { backgroundColor: "rgba(255,255,255,0.04)", borderRadius: 14 },
-  mobileSheetCloseText50: { color: "#f4f7fb" },
+  mobileSheetCloseText50: { color: "#F4F7FA" },
   mobileSheetContent50: { padding: 16, paddingBottom: 18, gap: 12 },
   mobileSheetLines50: {
-    backgroundColor: "rgba(255,255,255,0.045)",
+    backgroundColor: "rgba(255,255,255,0.06)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
+    borderColor: "rgba(255,255,255,0.12)",
     borderRadius: 18,
     overflow: "visible",
     padding: 16,
@@ -3581,9 +3581,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingVertical: 12,
   },
-  mobileSheetLineName50: { color: "#f4f7fb", fontSize: 13, lineHeight: 16, fontWeight: "600" },
-  mobileSheetLineMeta50: { color: "#c3d0e2", fontSize: 11, lineHeight: 14 },
-  mobileSheetLineTotal50: { color: "#f4f7fb", fontSize: 13, fontWeight: "700" },
+  mobileSheetLineName50: { color: "#F4F7FA", fontSize: 13, lineHeight: 16, fontWeight: "600" },
+  mobileSheetLineMeta50: { color: "#A9B4BE", fontSize: 11, lineHeight: 14 },
+  mobileSheetLineTotal50: { color: "#F4F7FA", fontSize: 13, fontWeight: "700" },
   mobileSheetDelete50: {
     width: 30,
     height: 30,
@@ -3591,17 +3591,17 @@ const styles = StyleSheet.create({
     borderColor: "rgba(251,113,133,0.40)",
     backgroundColor: "rgba(251,113,133,0.10)",
   },
-  mobileSheetDeleteText50: { color: "#fb7185" },
-  mobilePaymentTitle50: { color: "#f4f7fb", fontSize: 17 },
+  mobileSheetDeleteText50: { color: "#E8948A" },
+  mobilePaymentTitle50: { color: "#F4F7FA", fontSize: 17 },
   mobileSheetFooter50: {
-    backgroundColor: "rgba(13,20,33,0.88)",
-    borderTopColor: "rgba(255,255,255,0.30)",
+    backgroundColor: "rgba(21,24,28,0.97)",
+    borderTopColor: "rgba(255,255,255,0.12)",
     paddingHorizontal: 16,
     paddingBottom: 18,
   },
-  mobileSheetFooterLabel50: { color: "#c3d0e2" },
-  mobileSheetFooterAmount50: { color: "#f4f7fb" },
-  mobileCheckoutBtn50: { minHeight: 48, borderRadius: 14, backgroundColor: "#ffffff" },
-  mobileCheckoutBtnText50: { color: "#0b1220" },
+  mobileSheetFooterLabel50: { color: "#A9B4BE" },
+  mobileSheetFooterAmount50: { color: "#F4F7FA" },
+  mobileCheckoutBtn50: { minHeight: 48, borderRadius: 14, backgroundColor: "#F4F7FA" },
+  mobileCheckoutBtnText50: { color: "#0B0C0E" },
 
 });

@@ -24,7 +24,7 @@ vi.mock("@/components/auto-update-banner", () => ({ AutoUpdateBanner: () => null
 vi.mock("@/lib/store-provider", () => ({
   useStoreData: () => ({ refreshState: async () => {}, clearState: () => {}, showCachedDataset: async () => false }),
 }));
-vi.mock("@/hooks/use-colors", () => ({ useColors: () => ({ primary: "#38bdf8", error: "#f00" }) }));
+vi.mock("@/hooks/use-colors", () => ({ useColors: () => ({ primary: "#9DC5E3", error: "#f00" }) }));
 vi.mock("expo-linking", () => ({ createURL: (p: string) => `manus://test${p}`, canOpenURL: async () => true, openURL: async () => {} }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: undefined } }));
 vi.mock("expo-secure-store", () => ({

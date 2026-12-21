@@ -69,12 +69,12 @@ export function GlobalSearchTasks({ compact = false, hideSearchButton = false }:
           onPress={() => setMode("search")} style={{ width: 0, height: 0, opacity: 0, position: "absolute" }} />
       ) : (
       <Pressable testID="global-search-open" accessibilityRole="button" accessibilityLabel="Tìm kiếm toàn cục"
-        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.045)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.30)" : colors.border }]}>
+        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.06)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.12)" : colors.border }]}>
         <SquircleIcon name="search" size={compact ? 32 : 28} />
       </Pressable>
       )}
       <Pressable testID="tasks-open" accessibilityRole="button" accessibilityLabel={tasks.length > 0 ? `Việc cần làm, ${tasks.length} việc` : "Việc cần làm"}
-        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.045)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.30)" : colors.border }]}>
+        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.06)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.12)" : colors.border }]}>
         <SquircleIcon name="bell" size={compact ? 32 : 28} />
       </Pressable>
       <Modal statusBarTranslucent navigationBarTranslucent visible={mode !== null} transparent animationType="none" onRequestClose={() => setMode(null)}>

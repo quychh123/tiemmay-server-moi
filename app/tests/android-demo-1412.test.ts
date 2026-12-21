@@ -103,7 +103,7 @@ describe("phiếu tiếp nhận demo Android 14/12", () => {
     expect(form).toContain("+ Thêm máy khác");
     expect(form).toContain("Máy #${activeIdx + 1}");
     expect(form).toContain("Linh kiện trong kho");
-    expect(form).toContain("Trừ tồn kho khi phiếu chuyển sang Đã trả máy; lúc tiếp nhận chưa trừ tồn.");
+    expect(form).not.toContain("Trừ tồn kho khi phiếu chuyển sang Đã trả máy; lúc tiếp nhận chưa trừ tồn."); // Obsidian 21/12: xoa chu phu giai thich
     expect(form).toContain("+ LK kho");
     expect(form).toContain("Linh kiện ngoài kho");
     expect(form).toContain("+ LK ngoài");

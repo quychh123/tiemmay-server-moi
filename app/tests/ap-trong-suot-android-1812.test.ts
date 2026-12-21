@@ -21,26 +21,26 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 describe("áp kính trong suốt Android 18/12", () => {
-  it("token phone demo: bg #070b12, ink #f4f7fb, muted #9fb0c3, lens #d9e64a, thẻ trắng-alpha", () => {
-    expect(THEME).toContain('foreground: "#f4f7fb"');
-    expect(THEME).toContain('muted: "#c3d0e2"');
-    expect(THEME).toContain('accent2: "#d9e64a"');
-    expect(THEME).toContain('"#070b12"');
-    expect(THEME).toContain('surface: solid ? "rgba(30,41,59,0.96)" : "rgba(255,255,255,0.045)"');
-    expect(THEME).toContain('border: "rgba(255,255,255,0.30)"');
-    expect(THEME).toContain('modalSurface: "rgba(13,20,33,0.88)"');
+  it("token phone demo: bg #0B0C0E, ink #F4F7FA, muted #9fb0c3, lens #F4F7FA, thẻ trắng-alpha", () => {
+    expect(THEME).toContain('foreground: "#F4F7FA"');
+    expect(THEME).toContain('muted: "#A9B4BE"');
+    expect(THEME).toContain('accent2: "#F4F7FA"');
+    expect(THEME).toContain('"#0B0C0E"');
+    expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
+    expect(THEME).toContain('border: "rgba(255,255,255,0.12)"');
+    expect(THEME).toContain('modalSurface: "rgba(21,24,28,0.97)"');
   });
 
   it("aurora 4 màu demo sky/violet/lens/ok, không aurora slate cũ", () => {
-    for (const c of ["#38bdf8", "#a78bfa", "#d9e64a", "#34d399"]) expect(THEME).toContain(c);
+    for (const c of ["#9DC5E3", "#9DC5E3", "#F4F7FA", "#8FD3A6"]) expect(THEME).toContain(c);
     expect(THEME).not.toContain("toi-aurora-slate");
   });
 
-  it("nav Glass Lens vàng chanh bo22 + pill kính bo28, active #f2f8b8", () => {
-    expect(TAB).toContain('backgroundColor: "rgba(217,230,74,0.22)"');
-    expect(TAB).toContain('borderColor: "rgba(238,246,160,0.65)"');
-    expect(TAB).toContain('tabBarActiveTintColor: liquid ? "#f2f8b8"');
-    expect(TAB).toContain('backgroundColor: "rgba(255,255,255,0.035)"');
+  it("nav Glass Lens vàng chanh bo22 + pill kính bo28, active #F4F7FA", () => {
+    expect(TAB).toContain('backgroundColor: "rgba(255,255,255,0.14)"');
+    expect(TAB).toContain('borderColor: "rgba(255,255,255,0.12)"');
+    expect(TAB).toContain('tabBarActiveTintColor: liquid ? "#F4F7FA"');
+    expect(TAB).toContain('backgroundColor: "rgba(255,255,255,0.08)"');
   });
 
   it("motion demo: panel 260ms/26px, lens/seg 300ms spring, sheet 320ms, press 160ms", () => {
@@ -48,18 +48,18 @@ describe("áp kính trong suốt Android 18/12", () => {
     expect(MOTION).toContain("navLensMs: 300");
     expect(MOTION).toContain("segLensMs: 300");
     expect(MOTION).toContain("sheetMs: 320");
-    expect(MOTION).toContain("pressMs: 160");
+    expect(MOTION).toContain("pressMs: 120"); // Obsidian nhan .98/120ms
     expect(MOTION).toContain("easeLens: [0.34, 1.35, 0.4, 1]");
   });
 
   it("seg pill bo999 thumb trắng, phoneDark marker mới", () => {
-    expect(GLASS).toContain('const phoneDark = colors.foreground === "#f4f7fb"');
+    expect(GLASS).toContain('const phoneDark = colors.foreground === "#F4F7FA"');
     expect(GLASS).toContain("borderRadius: phoneDark ? 999 : 999");
   });
 
   it("header avatar kính tròn sky + tên ink mới", () => {
-    expect(HEADER).toContain('backgroundColor: "rgba(255,255,255,0.045)"');
-    expect(HEADER).toContain('color: "#f4f7fb"');
+    expect(HEADER).toContain('backgroundColor: "rgba(255,255,255,0.06)"');
+    expect(HEADER).toContain('color: "#F4F7FA"');
   });
 
   it("grep token áo cũ narrow = 0 (app/components/lib/hooks/global.css)", () => {

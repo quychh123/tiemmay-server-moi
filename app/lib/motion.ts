@@ -37,9 +37,9 @@ export const DEMO_MOTION = {
   cartShiftPx: 26,
   sheetMs: 320,
   scrimMs: 180,
-  pressMs: 160,
-  navPressMs: 180,
-  navPressScale: 0.965,
+  pressMs: 120,
+  navPressMs: 120,
+  navPressScale: 0.98,
   toastMs: 300,
   toastShiftPx: -12,
 } as const;
