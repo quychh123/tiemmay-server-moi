@@ -122,7 +122,7 @@ describe("ap Obsidian ruot tung tab Android 21/12", () => {
       // khi !isPhone) — phone khong duoc dung: cam mau nay dung sau isPhone ?.
       expect(s, f).not.toMatch(/isPhone \?[^:\n]*rgba\(250,204,21/);
     }
-    expect(read("components/repairs-form-native.tsx")).toContain("borderTopLeftRadius: 26");
+    expect(read("components/repairs-form-native.tsx")).toContain("borderTopLeftRadius: OBSIDIAN_FORM.sheetRadius"); // 22/12 gon sheet r20
   });
 
   it("theme phone: primary/soft khong con glacier/vang fill, chip trang 10%", () => {
@@ -158,9 +158,9 @@ describe("ap Obsidian ruot tung tab Android 21/12", () => {
 
   it("Khach: modal thu no/tao khach chuan sheet demo r26 tren pad20 grab40x5 trang25%", () => {
     const c = read("app/(tabs)/customers.tsx");
-    expect(c).toContain("borderTopLeftRadius: 26");
-    expect(c).toContain("borderTopRightRadius: 26");
-    expect(c).toContain("padding: 20");
+    expect(c).toContain("borderRadius: OBSIDIAN_FORM.sheetRadius"); // 22/12 gon sheet r20
+    expect(c).not.toContain("borderTopRightRadius: 26"); // 22/12 gon r20 token
+    expect(c).toContain("padding: OBSIDIAN_FORM.sheetPadding"); // 22/12 gon sheet pad16
     expect(c).not.toContain("borderRadius: 30");
     expect(c).not.toContain("paddingTop: 12");
     const grabs = c.match(/width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba\(255,255,255,0\.25\)"/g) ?? [];

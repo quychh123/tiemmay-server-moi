@@ -211,8 +211,8 @@ export const obsidianInput = {
   backgroundColor: OBSIDIAN.inputBg,
   borderWidth: 1,
   borderColor: OBSIDIAN.inputRim,
-  borderRadius: 14,
-  minHeight: 50,
+  borderRadius: 12,
+  minHeight: 44,
   paddingHorizontal: 12,
   fontSize: 15,
   color: OBSIDIAN.ink,
@@ -223,9 +223,9 @@ export const obsidianSheet = {
   backgroundColor: OBSIDIAN.sheet,
   borderTopWidth: 1,
   borderColor: "rgba(255,255,255,0.14)",
-  borderTopLeftRadius: 26,
-  borderTopRightRadius: 26,
-  padding: 20,
+  borderTopLeftRadius: 20,
+  borderTopRightRadius: 20,
+  padding: 16,
 } as const;
 
 /** Toast: trang chu den pill. */
@@ -244,4 +244,49 @@ export const obsidianQtyBtn = {
   height: 48,
   alignItems: "center",
   justifyContent: "center",
+} as const;
+
+/**
+ * Token FORM GON Android (22/12, anh chup form phieu 18:31: o/card/chu
+ * qua to, moi toi Linh kien trong kho da het man Xiaomi 11T 393x873,
+ * thanh Tong/Luu de nut dieu huong he thong; "Chinh sao du vua kich
+ * thuoc dien thoai anh"). Chuan da luu: Full HD+ 1080x2400 6.67",
+ * khung chinh 412x880, may anh 393x873, kiem them 360.
+ * Mot he so do cho MOI form/sheet phone (phieu, them hang, cuong luc,
+ * thu no, tao khach, gio/thanh toan): input 44 chu 15, chip/nut them
+ * 44, nut Luu/thanh toan 48, card padding 12 radius 18 gap 7, margin
+ * ngang 14, sheet padding 16 gap 10 radius 20. Vung cham >=44, nut
+ * chinh 48. Chi gate phone; Windows Lumelle khong dung token nay.
+ * Thanh day form phai cong insets.bottom that (useBottomInset) va
+ * tieu de cong insets.top — Modal translucent ve sau thanh he thong.
+ */
+export const OBSIDIAN_FORM = {
+  margin: 14,
+  cardPadding: 12,
+  cardRadius: 18,
+  gap: 7,
+  rowGap: 8,
+  sectionFont: 11,
+  labelFont: 10,
+  labelMargin: 3,
+  inputHeight: 44,
+  inputRadius: 12,
+  inputFont: 15,
+  inputPaddingH: 11,
+  textAreaMin: 52,
+  chipHeight: 44,
+  chipPaddingH: 12,
+  chipFont: 13,
+  addBtnHeight: 44,
+  addBtnFont: 14.5,
+  btnHeight: 44,
+  saveHeight: 48,
+  savePaddingH: 22,
+  saveFont: 15.5,
+  titleFont: 24,
+  sheetPadding: 16,
+  sheetGap: 10,
+  sheetRadius: 20,
+  footerPaddingTop: 8,
+  footerPaddingBottom: 8,
 } as const;

@@ -4,14 +4,14 @@
  * app 1331 lệch demo). CHỈ phone (Android native + web hẹp); Windows
  * giữ RepairsFormWeb Lumelle, không đụng.
  *
- * Số đo demo: margin ngang 18, gap thẻ 14, thẻ đặc #151A1F viền
- * #39434D radius 24 padding 16; section 12 uppercase tracking 1.4
- * #A9B4BE; label 10.5 uppercase tracking 1; input #20262D viền
- * #39434D radius 14 cao 50 chữ 15.5 placeholder #9AA7B2; grid2 gap 10;
- * addbtn dashed min 52 radius 14; chip BH min 48 pill, chọn trắng đặc;
- * totrow tổng máy 21/800, lời 12.5 #8FD3A6 (chỉ ADMIN/showCost);
- * thanh đáy đặc #0E1114: TỔNG PHIẾU + Lưu phiếu pill trắng min 56
- * padding ngang 26, glow glacier duy nhất của màn.
+ * Số đo GỌN 22/12 (anh chụp 18:31 ô/card/chữ quá to, mới tới Linh
+ * kiện trong kho đã hết màn 393x873; chuẩn 412x880 chính, 393x873 máy
+ * anh, kiểm 360): token OBSIDIAN_FORM — margin 14, gap thẻ 10, thẻ đặc
+ * #151A1F viền #39434D radius 18 padding 12 gap 7; section 11, label
+ * 10; input #20262D radius 12 cao 44 chữ 15; grid2 gap 8; addbtn dashed
+ * min 44; chip BH min 44 pill chọn trắng đặc; totrow tổng máy 19/800,
+ * lời 12 (chỉ ADMIN/showCost); thanh đáy đặc #0E1114 + insets.bottom
+ * thật (không đè nav hệ thống): TỔNG PHIẾU + Lưu pill trắng min 48.
  *
  * Thứ tự demo: KHÁCH HÀNG (Tên full, SĐT không bắt buộc full) → từng
  * thẻ MÁY N + chip tổng góc phải (Đời máy full, IMEI không bắt buộc +
@@ -29,7 +29,8 @@
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liquid-glass";
-import { OBSIDIAN } from "@/lib/obsidian";
+import { OBSIDIAN, OBSIDIAN_FORM } from "@/lib/obsidian";
+import { useBottomInset } from "@/components/screen-container";
 import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { MoneyInput } from "@/components/money-input";
 import { useShowCost } from "@/lib/counter-mode";
@@ -167,8 +168,8 @@ function AddedPartRow(props: {
   return (
     <View style={nativeStyles.addedPartRow}>
       <View style={nativeStyles.addedPartRowMain}>
-        <Pressable onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: 48, justifyContent: "center" }}>
-          <Text style={{ color: OBSIDIAN.ink, fontSize: 15, fontWeight: "600" }} numberOfLines={1}>
+        <Pressable onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: OBSIDIAN_FORM.btnHeight, justifyContent: "center" }}>
+          <Text style={{ color: OBSIDIAN.ink, fontSize: 14.5, fontWeight: "600" }} numberOfLines={1}>
             {`${part.name} · ${formatVnd(part.sale)}`}
           </Text>
         </Pressable>
@@ -286,20 +287,13 @@ function MachineCard(props: {
         <DateField label="Ngày trên phiếu" valueIso={m.slipDate} onChangeIso={(v) => upd({ slipDate: v })} />
       </View>
 
-      <View style={{ gap: 10 }}>
+      <View style={{ gap: OBSIDIAN_FORM.gap }}>
         <FieldLabel>Linh kiện trong kho</FieldLabel>
-        <Pressable
-          onPress={() => {
-            setKhoModalSearch("");
-            setKhoModalOpen(true);
-          }}
-          style={[nativeStyles.textInput, { justifyContent: "center" }]}
-        >
-          <Text style={{ color: OBSIDIAN.placeholder, fontSize: 15.5 }}>Tìm linh kiện trong kho…</Text>
-        </Pressable>
+        {/* 22/12 gọn: bỏ ô tìm kho trùng nút Thêm
+            ngay dưới (cả hai mở cùng modal chọn kho) — một nút duy nhất. */}
         {selected ? (
           <View style={nativeStyles.addPartCard}>
-            <Text style={{ color: OBSIDIAN.ink, fontSize: 15, fontWeight: "600" }}>
+            <Text style={{ color: OBSIDIAN.ink, fontSize: 14.5, fontWeight: "600" }}>
               {selected.name} · Giá khách {formatVnd(selected.price)}
             </Text>
             <View style={nativeStyles.row2}>
@@ -314,14 +308,14 @@ function MachineCard(props: {
             </View>
             <View style={nativeStyles.headerRow}>
               {showCost ? (
-                <Text style={{ color: m.khoSale - m.khoCost >= 0 ? OBSIDIAN.positive : OBSIDIAN.negative, fontSize: 12.5, fontWeight: "700" }}>
+                <Text style={{ color: m.khoSale - m.khoCost >= 0 ? OBSIDIAN.positive : OBSIDIAN.negative, fontSize: 12, fontWeight: "700" }}>
                   Lời linh kiện: {formatVnd(m.khoSale - m.khoCost)}
                 </Text>
               ) : (
                 <View />
               )}
               <Pressable onPress={() => props.handleAddWarehousePart(m.localKey)} style={nativeStyles.smallAddBtn}>
-                <Text style={{ color: OBSIDIAN.ink, fontSize: 13.5, fontWeight: "700" }}>+ Thêm vào phiếu</Text>
+                <Text style={{ color: OBSIDIAN.ink, fontSize: 13, fontWeight: "700" }}>+ Thêm vào phiếu</Text>
               </Pressable>
             </View>
           </View>
@@ -347,7 +341,7 @@ function MachineCard(props: {
         </Pressable>
       </View>
 
-      <View style={{ gap: 10 }}>
+      <View style={{ gap: OBSIDIAN_FORM.gap }}>
         <FieldLabel>Linh kiện ngoài kho</FieldLabel>
         {addedNgoaiParts.map((part) => (
           <AddedPartRow
@@ -360,7 +354,7 @@ function MachineCard(props: {
           />
         ))}
         {extOpen ? (
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: OBSIDIAN_FORM.gap }}>
             <View>
               <FieldLabel>Tên món</FieldLabel>
               <TextInput
@@ -383,14 +377,14 @@ function MachineCard(props: {
             </View>
             <View style={nativeStyles.headerRow}>
               {showCost ? (
-                <Text style={{ color: m.extSale - m.extCost >= 0 ? OBSIDIAN.positive : OBSIDIAN.negative, fontSize: 12.5, fontWeight: "700" }}>
+                <Text style={{ color: m.extSale - m.extCost >= 0 ? OBSIDIAN.positive : OBSIDIAN.negative, fontSize: 12, fontWeight: "700" }}>
                   Lời linh kiện: {formatVnd(m.extSale - m.extCost)}
                 </Text>
               ) : (
                 <View />
               )}
               <Pressable onPress={() => props.handleAddExternalPart(m.localKey)} style={nativeStyles.smallAddBtn}>
-                <Text style={{ color: OBSIDIAN.ink, fontSize: 13.5, fontWeight: "700" }}>+ Thêm vào phiếu</Text>
+                <Text style={{ color: OBSIDIAN.ink, fontSize: 13, fontWeight: "700" }}>+ Thêm vào phiếu</Text>
               </Pressable>
             </View>
           </View>
@@ -402,7 +396,7 @@ function MachineCard(props: {
 
       <MoneyInput label="Tiền công" value={m.laborFee} onChangeValue={(v) => upd({ laborFee: v })} />
 
-      <View style={{ gap: 5 }}>
+      <View style={{ gap: 4 }}>
         <FieldLabel>Bảo hành</FieldLabel>
         <View style={nativeStyles.chips}>
           {warrantyPresets.map((w) => {
@@ -414,7 +408,7 @@ function MachineCard(props: {
                 onPress={() => upd({ warrantyMonths: w.months, warrantyTest7: w.test7 })}
                 style={[nativeStyles.chip, { backgroundColor: active ? GOLD : INPUT_BG, borderColor: active ? GOLD : LINE }]}
               >
-                <Text style={{ color: active ? GOLD_TEXT : "#D7E0E8", fontSize: 13.5, fontWeight: "700" }}>{label}</Text>
+                <Text style={{ color: active ? GOLD_TEXT : "#D7E0E8", fontSize: 13, fontWeight: "700" }}>{label}</Text>
               </Pressable>
             );
           })}
@@ -422,13 +416,13 @@ function MachineCard(props: {
       </View>
 
       <View style={nativeStyles.totRow}>
-        <Text style={{ color: OBSIDIAN.ink, fontSize: 13.5, fontWeight: "700" }}>{`Tổng máy ${index + 1}`}</Text>
-        <Text style={{ color: OBSIDIAN.ink, fontSize: 21, fontWeight: "800", letterSpacing: -0.3, fontVariant: ["tabular-nums"] }}>
+        <Text style={{ color: OBSIDIAN.ink, fontSize: 13, fontWeight: "700" }}>{`Tổng máy ${index + 1}`}</Text>
+        <Text style={{ color: OBSIDIAN.ink, fontSize: 19, fontWeight: "800", letterSpacing: -0.3, fontVariant: ["tabular-nums"] }}>
           {formatVnd(totals.total)}
         </Text>
       </View>
       {showCost ? (
-        <Text style={{ color: OBSIDIAN.positive, fontSize: 12.5, textAlign: "right", marginTop: -8 }}>
+        <Text style={{ color: OBSIDIAN.positive, fontSize: 12, textAlign: "right", marginTop: -4 }}>
           {`Lời dự kiến · ADMIN: ${formatVnd(profit)}`}
         </Text>
       ) : null}
@@ -438,8 +432,8 @@ function MachineCard(props: {
           <GlassMaterialize style={[nativeStyles.sheet, { backgroundColor: SHEET_BG }]}>
             <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} />
             <View style={nativeStyles.sheetHead}>
-              <Text style={{ color: colors.foreground, fontSize: 22, fontWeight: "800", letterSpacing: -0.5 }}>Chọn linh kiện trong kho</Text>
-              <Pressable onPress={() => setKhoModalOpen(false)} style={{ padding: 4, minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ color: colors.foreground, fontSize: 19, fontWeight: "800", letterSpacing: -0.4 }}>Chọn linh kiện trong kho</Text>
+              <Pressable onPress={() => setKhoModalOpen(false)} style={{ padding: 4, minWidth: OBSIDIAN_FORM.btnHeight, minHeight: OBSIDIAN_FORM.btnHeight, alignItems: "center", justifyContent: "center" }}>
                 <IconSymbol name="xmark" size={18} color={MUTED} />
               </Pressable>
             </View>
@@ -475,7 +469,7 @@ function MachineCard(props: {
                       ]}
                     >
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={{ color: OBSIDIAN.ink, fontSize: 15, fontWeight: "600" }} numberOfLines={1}>
+                        <Text style={{ color: OBSIDIAN.ink, fontSize: 14.5, fontWeight: "600" }} numberOfLines={1}>
                           {prod.name}
                         </Text>
                         <Text style={{ color: MUTED, fontSize: 12 }} numberOfLines={1}>
@@ -506,7 +500,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
     [draftMachines],
   );
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: 10 }}>
       <View style={nativeStyles.card}>
         <View style={nativeStyles.sectionHead}>
           <Text style={nativeStyles.sectionTitle}>KHÁCH HÀNG</Text>
@@ -579,17 +573,20 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
  */
 export function RepairsFormFooter(props: RepairsFormFooterProps) {
   const { colors, syncing, editingTicketId, formError, draftMachines, handleSaveTicket } = props;
+  // 22/12: Modal translucent vẽ sau thanh điều hướng hệ thống — thanh
+  // đáy phải cộng insets.bottom thật, không đè nút nav (ảnh anh 18:31).
+  const bottomInset = useBottomInset();
   const grand = ticketMachinesGrandTotals(
     draftMachines.map((dm) => ({ ...dm, id: dm.id ?? dm.localKey, date: dm.intakeDate })),
   );
   return (
-    <View style={nativeStyles.footerBar}>
+    <View style={[nativeStyles.footerBar, { paddingBottom: OBSIDIAN_FORM.footerPaddingBottom + bottomInset }]}>
       {formError ? (
         <View
           testID="form-error-banner"
           style={[nativeStyles.noteLine, { borderWidth: 1, borderColor: colors.error, backgroundColor: colors.error + "14" }]}
         >
-          <Text style={{ color: colors.error, fontSize: 12.5, fontWeight: "700" }}>{formError}</Text>
+          <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>{formError}</Text>
         </View>
       ) : null}
       <View style={nativeStyles.footerRow}>
@@ -600,7 +597,7 @@ export function RepairsFormFooter(props: RepairsFormFooterProps) {
           </Text>
         </View>
         <Pressable disabled={syncing} onPress={handleSaveTicket} style={nativeStyles.footerSave}>
-          <Text style={{ color: GOLD_TEXT, fontSize: 16, fontWeight: "800", textAlign: "center" }}>
+          <Text style={{ color: GOLD_TEXT, fontSize: OBSIDIAN_FORM.saveFont, fontWeight: "800", textAlign: "center" }}>
             {editingTicketId ? "Cập nhật phiếu" : "Lưu phiếu"}
           </Text>
         </Pressable>
@@ -614,47 +611,47 @@ const nativeStyles = StyleSheet.create({
     backgroundColor: OBSIDIAN.cardSolid,
     borderWidth: 1,
     borderColor: OBSIDIAN.cardRim,
-    borderRadius: 24,
-    padding: 16,
-    gap: 10,
+    borderRadius: OBSIDIAN_FORM.cardRadius,
+    padding: OBSIDIAN_FORM.cardPadding,
+    gap: OBSIDIAN_FORM.gap,
     shadowColor: "#000000",
     shadowOpacity: 0.28,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
   },
-  sectionHead: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 2 },
-  sectionTitle: { fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1.4, color: MUTED, flex: 1 },
+  sectionHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sectionTitle: { fontSize: OBSIDIAN_FORM.sectionFont, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1.4, color: MUTED, flex: 1 },
   countChip: { backgroundColor: "#242D35", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
   countChipText: { color: "#C7D2DB", fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  delMachineBtn: { backgroundColor: "#242D35", borderRadius: 12, minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
-  fieldLabel: { fontSize: 10.5, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase", color: MUTED, marginBottom: 5 },
+  delMachineBtn: { backgroundColor: "#242D35", borderRadius: 12, minWidth: OBSIDIAN_FORM.btnHeight, minHeight: OBSIDIAN_FORM.btnHeight, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
+  fieldLabel: { fontSize: OBSIDIAN_FORM.labelFont, fontWeight: "700", letterSpacing: 0.8, textTransform: "uppercase", color: MUTED, marginBottom: OBSIDIAN_FORM.labelMargin },
   fieldOpt: { fontWeight: "500", color: OBSIDIAN.tertiary, textTransform: "uppercase" },
   textInput: {
     backgroundColor: INPUT_BG,
     borderWidth: 1,
     borderColor: LINE,
-    borderRadius: 14,
-    height: 50,
-    paddingHorizontal: 12,
-    fontSize: 15.5,
+    borderRadius: OBSIDIAN_FORM.inputRadius,
+    height: OBSIDIAN_FORM.inputHeight,
+    paddingHorizontal: OBSIDIAN_FORM.inputPaddingH,
+    fontSize: OBSIDIAN_FORM.inputFont,
     color: OBSIDIAN.ink,
     textAlignVertical: "center",
     paddingVertical: 0,
   },
-  textArea: { height: undefined, minHeight: 62, paddingVertical: 11, textAlignVertical: "top" },
-  noteLine: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11 },
-  row2: { flexDirection: "row", gap: 10 },
+  textArea: { height: undefined, minHeight: OBSIDIAN_FORM.textAreaMin, paddingVertical: 8, textAlignVertical: "top" },
+  noteLine: { borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8 },
+  row2: { flexDirection: "row", gap: OBSIDIAN_FORM.rowGap },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 },
-  addPartCard: { borderWidth: 1, borderColor: LINE, borderRadius: 14, padding: 12, gap: 10, backgroundColor: "#1A2026" },
-  smallAddBtn: { backgroundColor: OBSIDIAN.addBtn, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, paddingHorizontal: 14, minHeight: 48, borderRadius: 999, justifyContent: "center" },
-  addedPartRow: { borderWidth: 1, borderColor: LINE, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 4, gap: 8, backgroundColor: INPUT_BG },
+  addPartCard: { borderWidth: 1, borderColor: LINE, borderRadius: 12, padding: 10, gap: OBSIDIAN_FORM.gap, backgroundColor: "#1A2026" },
+  smallAddBtn: { backgroundColor: OBSIDIAN.addBtn, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, paddingHorizontal: 12, minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
+  addedPartRow: { borderWidth: 1, borderColor: LINE, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 2, gap: 6, backgroundColor: INPUT_BG },
   addedPartRowMain: { flexDirection: "row", alignItems: "center", gap: 4 },
-  delBtn: { width: 48, height: 48, borderRadius: 12, backgroundColor: "#242D35", alignItems: "center", justifyContent: "center" },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  chip: { minHeight: 48, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  delBtn: { width: OBSIDIAN_FORM.btnHeight, height: OBSIDIAN_FORM.btnHeight, borderRadius: 12, backgroundColor: "#242D35", alignItems: "center", justifyContent: "center" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chip: { minHeight: OBSIDIAN_FORM.chipHeight, paddingHorizontal: OBSIDIAN_FORM.chipPaddingH, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   addBtn: {
-    minHeight: 52,
-    borderRadius: 14,
+    minHeight: OBSIDIAN_FORM.addBtnHeight,
+    borderRadius: OBSIDIAN_FORM.inputRadius,
     borderWidth: 1.5,
     borderStyle: "dashed",
     borderColor: "#66727E",
@@ -663,38 +660,38 @@ const nativeStyles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 12,
   },
-  addBtnText: { color: OBSIDIAN.ink, fontSize: 15, fontWeight: "800", textAlign: "center" },
+  addBtnText: { color: OBSIDIAN.ink, fontSize: OBSIDIAN_FORM.addBtnFont, fontWeight: "800", textAlign: "center" },
   totRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "baseline",
     gap: 10,
-    paddingTop: 10,
-    marginTop: 2,
+    paddingTop: 7,
+    marginTop: 0,
     borderTopWidth: 1,
     borderTopColor: "rgba(255,255,255,0.10)",
   },
-  stockItem: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, minHeight: 56, marginTop: 10 },
+  stockItem: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, paddingHorizontal: 11, minHeight: 50, marginTop: 8 },
   sheetBackdrop: { flex: 1, backgroundColor: "rgba(5,8,14,0.65)", justifyContent: "flex-end" },
-  sheet: { height: "70%", borderTopWidth: 1, borderColor: "rgba(255,255,255,0.14)", borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, paddingTop: 10, gap: 14 },
+  sheet: { height: "72%", borderTopWidth: 1, borderColor: "rgba(255,255,255,0.14)", borderTopLeftRadius: OBSIDIAN_FORM.sheetRadius, borderTopRightRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, paddingTop: 8, gap: OBSIDIAN_FORM.sheetGap },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   footerBar: {
     backgroundColor: OBSIDIAN.saveBar,
     borderTopWidth: 1,
     borderTopColor: OBSIDIAN.cardRim,
-    paddingTop: 10,
-    paddingBottom: 10,
-    paddingHorizontal: 18,
-    gap: 10,
+    paddingTop: OBSIDIAN_FORM.footerPaddingTop,
+    paddingBottom: OBSIDIAN_FORM.footerPaddingBottom,
+    paddingHorizontal: OBSIDIAN_FORM.margin,
+    gap: 8,
   },
   footerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   footerLabel: { color: MUTED, fontSize: 10, lineHeight: 13, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase" },
-  footerGrand: { color: OBSIDIAN.ink, fontSize: 21, lineHeight: 25, fontWeight: "800", letterSpacing: -0.3, fontVariant: ["tabular-nums"] },
+  footerGrand: { color: OBSIDIAN.ink, fontSize: 19, lineHeight: 23, fontWeight: "800", letterSpacing: -0.3, fontVariant: ["tabular-nums"] },
   footerSave: {
     marginLeft: "auto",
     backgroundColor: GOLD,
-    paddingHorizontal: 26,
-    minHeight: 56,
+    paddingHorizontal: OBSIDIAN_FORM.savePaddingH,
+    minHeight: OBSIDIAN_FORM.saveHeight,
     borderRadius: 999,
     justifyContent: "center",
     shadowColor: "rgba(157,197,227,1)",

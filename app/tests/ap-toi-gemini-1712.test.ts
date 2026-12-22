@@ -139,7 +139,7 @@ describe("ap ao toi Gemini Android 17/12", () => {
     expect(footer).toContain('backgroundColor: OBSIDIAN.sheet');
     expect(footer).not.toContain("rgba(255,255,255,0.92)");
     expect(footer).toContain('mobileSheetFooterAmount50: { color: "#F4F7FA" }');
-    expect(footer).toContain('mobileCheckoutBtn50: { minHeight: 56, borderRadius: 999, backgroundColor: OBSIDIAN.cta }'); // CTA pill Obsidian
+    expect(footer).toContain('mobileCheckoutBtn50: { minHeight: OBSIDIAN_FORM.saveHeight, borderRadius: 999, backgroundColor: OBSIDIAN.cta }'); // 22/12 gon CTA 48
     // Nut Xem gio phan biet cartbar trang .97: nen toi + vien + chu sang.
     const view = SALES.slice(SALES.indexOf("mobileCartView50: {"), SALES.indexOf("mobileCartCountPill50: {"));
     expect(view).toContain('backgroundColor: OBSIDIAN.cta');

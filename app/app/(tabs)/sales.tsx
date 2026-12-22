@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { GlassMaterialize, GlassPressable as Pressable, GlassSegmented, StaggerRise } from "@/components/liquid-glass";
-import { OBSIDIAN } from "@/lib/obsidian";
+import { OBSIDIAN, OBSIDIAN_FORM } from "@/lib/obsidian";
 import { useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -2620,7 +2620,7 @@ export default function SalesScreen() {
               {checkoutError}
             </Text>
           ) : null}
-          <View style={[styles.mobileSheetFooter, demo50 && styles.mobileSheetFooter50]}>
+          <View style={[styles.mobileSheetFooter, demo50 && styles.mobileSheetFooter50, demo50 && { paddingBottom: 12 + bottomInset }]}>
             <View style={styles.mobileSheetFooterTotal}>
               <Text style={[styles.mobileSheetFooterLabel, demo50 && styles.mobileSheetFooterLabel50]}>
                 {partialMode ? "Đã thu lần này" : "Tổng phải thu"}
@@ -2977,10 +2977,10 @@ export default function SalesScreen() {
 }
 
 const styles = StyleSheet.create({
-  obsidianBtnPhone: { minHeight: 48, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
-  obsidianModalPhone: { borderRadius: 24, padding: 20, gap: 14 },
-  obsidianInputPhone: { borderRadius: 14, height: 50, paddingHorizontal: 12, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
-  obsidianMethodPhone: { minHeight: 48, borderRadius: 999, justifyContent: "center" },
+  obsidianBtnPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
+  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
+  obsidianInputPhone: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
+  obsidianMethodPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
 
   container: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
   containerWide: { width: "100%", alignSelf: "center", paddingHorizontal: 4, paddingTop: 2, gap: 14 },
@@ -3090,7 +3090,7 @@ const styles = StyleSheet.create({
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 6 },
   // Đợt 20/12: form cường lực + nút Sửa trên thẻ.
   cuongModalCard: { maxHeight: "92%", alignSelf: "center" },
-  cuongTypeChip: { flex: 1, minHeight: 42, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+  cuongTypeChip: { flex: 1, minHeight: OBSIDIAN_FORM.chipHeight, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
   cuongEditBtn50: { borderRadius: 999, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.chip, paddingHorizontal: 9, paddingVertical: 3, minHeight: 48, justifyContent: "center", flexShrink: 0 },
   cuongEditText50: { color: OBSIDIAN.secondary, fontSize: 11, lineHeight: 13, fontWeight: "600" },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
@@ -3602,13 +3602,13 @@ const styles = StyleSheet.create({
   mobileCartViewText50: { color: "#0B0C0E", fontWeight: "800" },
   mobileCartCountPill50: { backgroundColor: "rgba(255,255,255,0.08)" },
   mobileCartCountText50: { color: "#F4F7FA" },
-  mobileSheet50: { backgroundColor: OBSIDIAN.sheet, borderTopLeftRadius: 26, borderTopRightRadius: 26, borderTopWidth: 1, borderColor: "rgba(255,255,255,0.14)" },
-  mobileSheetHeader50: { backgroundColor: "transparent", borderBottomColor: OBSIDIAN.divider, paddingHorizontal: 20, minHeight: 56 },
+  mobileSheet50: { backgroundColor: OBSIDIAN.sheet, borderTopLeftRadius: OBSIDIAN_FORM.sheetRadius, borderTopRightRadius: OBSIDIAN_FORM.sheetRadius, borderTopWidth: 1, borderColor: "rgba(255,255,255,0.14)" },
+  mobileSheetHeader50: { backgroundColor: "transparent", borderBottomColor: OBSIDIAN.divider, paddingHorizontal: OBSIDIAN_FORM.sheetPadding, minHeight: 50 },
   mobileSheetTitle50: { color: OBSIDIAN.ink, fontSize: 17, fontWeight: "600" },
   mobileSheetClearText50: { color: OBSIDIAN.negative },
-  mobileSheetClose50: { backgroundColor: OBSIDIAN.chip, borderRadius: 999, width: 48, height: 48, alignItems: "center", justifyContent: "center" },
+  mobileSheetClose50: { backgroundColor: OBSIDIAN.chip, borderRadius: 999, width: OBSIDIAN_FORM.btnHeight, height: OBSIDIAN_FORM.btnHeight, alignItems: "center", justifyContent: "center" },
   mobileSheetCloseText50: { color: OBSIDIAN.ink },
-  mobileSheetContent50: { padding: 20, paddingBottom: 20, gap: 14 },
+  mobileSheetContent50: { padding: OBSIDIAN_FORM.sheetPadding, paddingBottom: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
   mobileSheetLines50: { backgroundColor: "transparent", borderWidth: 0, borderRadius: 0, overflow: "visible", padding: 0, gap: 0 },
   mobileSheetLine50: { backgroundColor: "transparent", borderWidth: 0, borderBottomWidth: 1, borderBottomColor: OBSIDIAN.divider, borderRadius: 0, paddingHorizontal: 0, paddingVertical: 8, minHeight: 50 },
   mobileSheetLineName50: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 18, fontWeight: "600" },
@@ -3617,10 +3617,10 @@ const styles = StyleSheet.create({
   mobileSheetDelete50: { width: 48, height: 48, borderRadius: 999, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.chip },
   mobileSheetDeleteText50: { color: "#E8948A" },
   mobilePaymentTitle50: { color: OBSIDIAN.tertiary, fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase" },
-  mobileSheetFooter50: { backgroundColor: OBSIDIAN.sheet, borderTopColor: OBSIDIAN.divider, paddingHorizontal: 20, paddingBottom: 20, paddingTop: 14 },
+  mobileSheetFooter50: { backgroundColor: OBSIDIAN.sheet, borderTopColor: OBSIDIAN.divider, paddingHorizontal: OBSIDIAN_FORM.sheetPadding, paddingBottom: 12, paddingTop: 10 },
   mobileSheetFooterLabel50: { color: "#A9B4BE" },
   mobileSheetFooterAmount50: { color: "#F4F7FA" },
-  mobileCheckoutBtn50: { minHeight: 56, borderRadius: 999, backgroundColor: OBSIDIAN.cta },
+  mobileCheckoutBtn50: { minHeight: OBSIDIAN_FORM.saveHeight, borderRadius: 999, backgroundColor: OBSIDIAN.cta },
   mobileCheckoutBtnText50: { color: "#0B0C0E" },
 
 });

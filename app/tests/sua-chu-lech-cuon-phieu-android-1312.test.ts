@@ -66,11 +66,11 @@ describe("Chữ lệch ô nhập — căn giữa dọc (ảnh máy thật 13:10 
   });
 
   it("giữ cỡ gọn demo — không nâng ô nhập lên 42dp (§7 prompt KHÔNG áp)", () => {
-    expect(NATIVE_SRC).toContain("height: 50"); // input demo Obsidian
+    expect(NATIVE_SRC).toContain("height: OBSIDIAN_FORM.inputHeight"); // 22/12 gon input 44
     expect(NATIVE_SRC).not.toContain("height: 42");
     expect(NATIVE_SRC).not.toContain("height: 42");
     expect(MONEY_INPUT_SRC).toContain("height: 29");
-    expect(MONEY_INPUT_SRC).toContain("height: 50"); // input demo phieu
+    expect(MONEY_INPUT_SRC).toContain("height: OBSIDIAN_FORM.inputHeight"); // 22/12 gon input 44
   });
 });
 
@@ -175,8 +175,8 @@ describe("Fix cuộn — linh kiện kho thành modal (§1)", () => {
   it("modal chọn kho tồn tại: ô tìm + sheet 70% + tối đa 24 món khớp", () => {
     expect(NATIVE_SRC).toContain("khoModalOpen");
     expect(NATIVE_SRC).toContain("Chọn linh kiện trong kho");
-    expect(NATIVE_SRC).toContain("Tìm linh kiện trong kho…");
-    expect(NATIVE_SRC).toContain('height: "70%"');
+    expect(NATIVE_SRC).toContain("+ Thêm linh kiện trong kho"); // 22/12 bo o tim trung nut Them
+    expect(NATIVE_SRC).toContain('height: "72%"'); // 22/12 gon sheet kho
     expect(NATIVE_SRC).toContain("props.warehousePartsFor(khoModalSearch).slice(0, 24)");
   });
 
@@ -259,7 +259,7 @@ describe("Fix cuộn — sticky footer (§6)", () => {
       REPAIRS_SRC.indexOf("Modal Thu nợ"),
     );
     expect(modalBlock).toContain("RepairsFormFooter");
-    expect(modalBlock).toContain("paddingBottom: 14");
+    expect(modalBlock).toContain("paddingBottom: 10"); // 22/12 gon
     const lastScrollClose = modalBlock.lastIndexOf("</ScrollView>");
     const footerAt = modalBlock.indexOf("<RepairsFormFooter");
     expect(lastScrollClose).toBeGreaterThan(0);

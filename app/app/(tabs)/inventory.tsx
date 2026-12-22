@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { GlassPressable as Pressable, StaggerRise } from "@/components/liquid-glass";
-import { OBSIDIAN } from "@/lib/obsidian";
+import { OBSIDIAN, OBSIDIAN_FORM } from "@/lib/obsidian";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
@@ -1290,10 +1290,10 @@ export default function InventoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  obsidianBtnPhone: { minHeight: 48, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
-  obsidianModalPhone: { borderRadius: 24, padding: 20, gap: 14 },
-  obsidianInputPhone: { borderRadius: 14, height: 50, paddingHorizontal: 12, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
-  obsidianMethodPhone: { minHeight: 48, borderRadius: 999, justifyContent: "center" },
+  obsidianBtnPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
+  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
+  obsidianInputPhone: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
+  obsidianMethodPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
 
   container: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
   containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
@@ -1409,12 +1409,12 @@ const styles = StyleSheet.create({
   importBtn50: { minHeight: 48, borderRadius: 999, backgroundColor: OBSIDIAN.cta, alignItems: "center", justifyContent: "center" },
   importBtnText50: { color: "#0B0C0E", fontSize: 14, fontWeight: "700" },
   modalBackdrop50: { backgroundColor: "rgba(2,6,14,0.58)", padding: 14 },
-  modalCard50: { borderRadius: 24, padding: 20, gap: 14 },
+  modalCard50: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
   modalTitle50: { fontSize: 17, fontWeight: "600" },
   fieldLabel50: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.secondary },
-  textInput50: { borderRadius: 14, height: 50, paddingHorizontal: 12, backgroundColor: OBSIDIAN.inputBg, borderWidth: 1, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
-  catChip50: { paddingHorizontal: 14, minHeight: 48, borderRadius: 999, justifyContent: "center" },
-  regenBtn50: { borderRadius: 999, paddingHorizontal: 14, minHeight: 48, justifyContent: "center" },
+  textInput50: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderWidth: 1, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
+  catChip50: { paddingHorizontal: 12, minHeight: OBSIDIAN_FORM.chipHeight, borderRadius: 999, justifyContent: "center" },
+  regenBtn50: { borderRadius: 999, paddingHorizontal: 12, minHeight: OBSIDIAN_FORM.btnHeight, justifyContent: "center" },
   restockSummary50: {
     borderTopWidth: 1,
     borderTopColor: "rgba(255,255,255,0.12)",

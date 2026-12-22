@@ -190,7 +190,7 @@ describe("Bán nhanh Android demo 6.67 — áo mới, luật cũ", () => {
       "minHeight: 58",
       "width: 40,\n    height: 40",
       'backgroundColor: OBSIDIAN.sheet',
-      "borderTopLeftRadius: 26",
+      "borderTopLeftRadius: OBSIDIAN_FORM.sheetRadius", // 22/12 gon sheet r20
     ]) {
       expect(sales).toContain(marker);
     }

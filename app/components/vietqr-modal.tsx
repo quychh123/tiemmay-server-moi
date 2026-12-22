@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { OBSIDIAN } from "@/lib/obsidian";
+import { OBSIDIAN, OBSIDIAN_FORM } from "@/lib/obsidian";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import { Image, Linking, Modal, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
@@ -82,9 +82,9 @@ export function VietQrModal({
   return (
     <Modal statusBarTranslucent navigationBarTranslucent visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View style={[styles.backdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
-        <View style={[styles.card, { backgroundColor: isPhone ? OBSIDIAN.sheet : colors.modalSurface, borderColor: isPhone ? OBSIDIAN.rim : colors.border, ...(isPhone ? { borderRadius: 24, padding: 20, gap: 14, maxWidth: 520 } : null) }]}>
+        <View style={[styles.card, { backgroundColor: isPhone ? OBSIDIAN.sheet : colors.modalSurface, borderColor: isPhone ? OBSIDIAN.rim : colors.border, ...(isPhone ? { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap, maxWidth: 520 } : null) }]}>
           {isPhone ? <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)" }} /> : null}
-          <Text style={[styles.title, { color: colors.foreground, ...(isPhone ? { fontSize: 25, letterSpacing: -0.3 } : null) }]}>Mã VietQR chuyển khoản</Text>
+          <Text style={[styles.title, { color: colors.foreground, ...(isPhone ? { fontSize: 19, letterSpacing: -0.4 } : null) }]}>Mã VietQR chuyển khoản</Text>
           <Text style={[styles.amount, { color: isPhone ? OBSIDIAN.secondary : colors.primary }]}>{formatVnd(amount)}</Text>
           {shownQr ? (
             <View style={[styles.qrFrame, isPhone && { borderRadius: 14, padding: 14 }]}>

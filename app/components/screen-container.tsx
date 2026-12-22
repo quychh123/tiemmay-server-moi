@@ -79,3 +79,8 @@ export function ScreenContainer({
 export function useBottomInset(): number {
   return useSafeAreaInsets().bottom;
 }
+
+/** Inset đỉnh thật (thanh trạng thái) cho tiêu đề form toàn màn phone. */
+export function useTopInset(): number {
+  return useSafeAreaInsets().top;
+}

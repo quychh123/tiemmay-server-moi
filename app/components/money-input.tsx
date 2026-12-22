@@ -1,5 +1,5 @@
 import React from "react";
-import { OBSIDIAN } from "@/lib/obsidian";
+import { OBSIDIAN, OBSIDIAN_FORM } from "@/lib/obsidian";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { formatMoneyInput, parseMoneyInput } from "@/shared/money-engine";
@@ -33,12 +33,12 @@ export function MoneyInput({
   return (
     <View style={styles.wrap}>
       {label ? (
-        <Text style={[compact ? styles.labelCompact : styles.label, { color: colors.muted }, phoneDark && { fontSize: 10.5, letterSpacing: 1, textTransform: "uppercase" }]}>{label}</Text>
+        <Text style={[compact ? styles.labelCompact : styles.label, { color: colors.muted }, phoneDark && { fontSize: OBSIDIAN_FORM.labelFont, letterSpacing: 0.8, textTransform: "uppercase" }]}>{label}</Text>
       ) : null}
       <View
         style={[
           compact ? styles.inputBoxCompact : styles.inputBox,
-          phoneDark ? { backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, borderRadius: 14, height: 50 } : { backgroundColor: colors.background, borderColor: colors.border },
+          phoneDark ? { backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH } : { backgroundColor: colors.background, borderColor: colors.border },
         ]}
       >
         <TextInput

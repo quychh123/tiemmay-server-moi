@@ -1,5 +1,5 @@
 import React from "react";
-import { OBSIDIAN } from "@/lib/obsidian";
+import { OBSIDIAN, OBSIDIAN_FORM } from "@/lib/obsidian";
 import { GlassMaterialize, GlassPressable as Pressable } from "@/components/liquid-glass";
 import { Modal, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
@@ -42,9 +42,9 @@ export function ConfirmModal({
     // thai/dieu huong loe trang khi mo sheet tren MIUI. Web bo qua.
     <Modal statusBarTranslucent navigationBarTranslucent visible={visible} transparent animationType="none" onRequestClose={onCancel}>
       <View style={[styles.backdrop, isPhone && { justifyContent: "flex-end", padding: 10, backgroundColor: "rgba(4,7,14,0.66)" }]}>
-        <GlassMaterialize style={[styles.card, { backgroundColor: isPhone ? OBSIDIAN.sheet : colors.modalSurface, borderColor: isPhone ? OBSIDIAN.rim : colors.border, ...(isPhone ? { borderRadius: 24, padding: 20, gap: 14, maxWidth: 520 } : null) }]}>
+        <GlassMaterialize style={[styles.card, { backgroundColor: isPhone ? OBSIDIAN.sheet : colors.modalSurface, borderColor: isPhone ? OBSIDIAN.rim : colors.border, ...(isPhone ? { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap, maxWidth: 520 } : null) }]}>
           {isPhone ? <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} /> : null}
-          <Text style={[styles.title, { color: colors.foreground, ...(isPhone ? { fontSize: 22, letterSpacing: -0.5 } : null) }]}>{title}</Text>
+          <Text style={[styles.title, { color: colors.foreground, ...(isPhone ? { fontSize: 19, letterSpacing: -0.4 } : null) }]}>{title}</Text>
           <Text style={[styles.message, { color: isPhone ? "#A9B4BE" : colors.muted }]}>{message}</Text>
           <View style={[styles.actions, isPhone && { gap: 10 }]}>
             {singleAction ? null : (
@@ -56,7 +56,7 @@ export function ConfirmModal({
                   {
                     borderColor: isPhone ? OBSIDIAN.rim : colors.border,
                     backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.background,
-                    ...(isPhone ? { flex: 1, borderRadius: 999, paddingVertical: 13 } : null),
+                    ...(isPhone ? { flex: 1, borderRadius: 999, paddingVertical: 10, minHeight: OBSIDIAN_FORM.btnHeight, justifyContent: "center" } : null),
                     opacity: pressed || busy ? 0.65 : 1,
                   },
                 ]}
@@ -73,7 +73,7 @@ export function ConfirmModal({
                 {
                   borderColor: destructive ? colors.error : isPhone ? "#F4F7FA" : colors.primary,
                   backgroundColor: destructive ? colors.error : isPhone ? OBSIDIAN.cta : colors.primary,
-                  ...(isPhone ? { flex: 1, borderRadius: 999, paddingVertical: 13 } : null),
+                  ...(isPhone ? { flex: 1, borderRadius: 999, paddingVertical: 10, minHeight: OBSIDIAN_FORM.btnHeight, justifyContent: "center" } : null),
                   opacity: pressed || busy ? 0.75 : 1,
                 },
               ]}

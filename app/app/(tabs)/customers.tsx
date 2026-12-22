@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { GlassPressable as Pressable, GlassSegmented } from "@/components/liquid-glass";
-import { OBSIDIAN } from "@/lib/obsidian";
+import { OBSIDIAN, OBSIDIAN_FORM } from "@/lib/obsidian";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Modal,
@@ -500,7 +500,7 @@ export default function CustomersScreen() {
       <Modal statusBarTranslucent navigationBarTranslucent visible={collectCustomer !== null} transparent animationType="none" onRequestClose={() => setCollectCustomer(null)}>
         <View style={[styles.modalBackdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
           <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: isPhone ? "#15181C" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { maxWidth: 520 } : null) }]}>{isPhone ? <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} /> : null}
-            <Text style={[styles.modalTitle, { color: colors.foreground, ...(isPhone ? { fontSize: 25, letterSpacing: -0.3 } : { fontSize: 21, letterSpacing: -0.4 }) }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground, ...(isPhone ? { fontSize: 19, letterSpacing: -0.4 } : { fontSize: 21, letterSpacing: -0.4 }) }]}>
               Thu nợ — {collectCustomer?.name}
             </Text>
             {collectItems.map((item) => {
@@ -553,14 +553,14 @@ export default function CustomersScreen() {
               </Text>
             ) : null}
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setCollectCustomer(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13, alignItems: "center", backgroundColor: "rgba(255,255,255,0.06)" } : null) }]}>
+              <Pressable onPress={() => setCollectCustomer(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 10, alignItems: "center", backgroundColor: "rgba(255,255,255,0.06)" } : null) }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Hủy</Text>
               </Pressable>
               <Pressable
                 testID="collect-debt-confirm"
                 disabled={syncing}
                 onPress={handleCollect}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, borderColor: isPhone ? OBSIDIAN.secondary : colors.accent2, opacity: syncing ? 0.65 : 1, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13, alignItems: "center" } : null) }]}>
+                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, borderColor: isPhone ? OBSIDIAN.secondary : colors.accent2, opacity: syncing ? 0.65 : 1, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 10, alignItems: "center" } : null) }]}>
                 <Text style={{ color: isPhone ? "#0B0C0E" : colors.onAccent, fontWeight: "700" }}>Thu {formatVnd(collectAmount)}</Text>
               </Pressable>
             </View>
@@ -572,7 +572,7 @@ export default function CustomersScreen() {
       <Modal statusBarTranslucent navigationBarTranslucent visible={addOpen} transparent animationType="none" onRequestClose={() => setAddOpen(false)}>
         <View style={[styles.modalBackdrop, isPhone && { justifyContent: "flex-end", padding: 10 }]}>
           <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: isPhone ? "#15181C" : colors.modalSurface, borderColor: isPhone ? "rgba(255,255,255,0.28)" : colors.border, ...(isPhone ? { maxWidth: 520 } : null) }]}>{isPhone ? <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} /> : null}
-            <Text style={[styles.modalTitle, { color: colors.foreground, ...(isPhone ? { fontSize: 25, letterSpacing: -0.3 } : { fontSize: 21, letterSpacing: -0.4 }) }]}>Thêm khách hàng</Text>
+            <Text style={[styles.modalTitle, { color: colors.foreground, ...(isPhone ? { fontSize: 19, letterSpacing: -0.4 } : { fontSize: 21, letterSpacing: -0.4 }) }]}>Thêm khách hàng</Text>
             <Text style={{ color: isPhone ? "#A9B4BE" : colors.muted, fontSize: 12 }}>
               Khách được lưu khi tạo đơn thật ở Bán nhanh — tên/SĐT sẽ điền sẵn vào giỏ.
             </Text>
@@ -583,7 +583,7 @@ export default function CustomersScreen() {
               onChangeText={setAddName}
               placeholder="Tên khách"
               placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
-              style={[styles.textInput, isPhone && styles.obsidianInputPhone, { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.12)" : focusedField === "f1" ? "rgba(250,204,21,0.85)" : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : focusedField === "f1" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 14 } : null) }]}
+              style={[styles.textInput, isPhone && styles.obsidianInputPhone, { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.12)" : focusedField === "f1" ? "rgba(250,204,21,0.85)" : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : focusedField === "f1" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH } : null) }]}
             />
             {isPhone ? <Text style={{ color: "#A9B4BE", fontSize: 11, fontWeight: "800", letterSpacing: 0.77, textTransform: "uppercase", marginBottom: -4 }}>Số điện thoại</Text> : null}
             <TextInput onFocus={() => setFocusedField("f2")} onBlur={() => setFocusedField("")}
@@ -593,14 +593,14 @@ export default function CustomersScreen() {
               placeholder="Số điện thoại"
               placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
               keyboardType="phone-pad"
-              style={[styles.textInput, isPhone && styles.obsidianInputPhone, { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.12)" : focusedField === "f2" ? "rgba(250,204,21,0.85)" : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : focusedField === "f2" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 14 } : null) }]}
+              style={[styles.textInput, isPhone && styles.obsidianInputPhone, { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.12)" : focusedField === "f2" ? "rgba(250,204,21,0.85)" : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : focusedField === "f2" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH } : null) }]}
             />
             <TextInput onFocus={() => setFocusedField("f3")} onBlur={() => setFocusedField("")}
               value={addNote}
               onChangeText={setAddNote}
               placeholder="Ghi chú (không bắt buộc)"
               placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
-              style={[styles.textInput, isPhone && styles.obsidianInputPhone, { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.12)" : focusedField === "f3" ? "rgba(250,204,21,0.85)" : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : focusedField === "f3" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 14 } : null) }]}
+              style={[styles.textInput, isPhone && styles.obsidianInputPhone, { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.12)" : focusedField === "f3" ? "rgba(250,204,21,0.85)" : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : focusedField === "f3" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH } : null) }]}
             />
             {addError ? (
               <Text testID="add-customer-error" style={{ color: colors.error, fontSize: 13, fontWeight: "700" }}>
@@ -608,13 +608,13 @@ export default function CustomersScreen() {
               </Text>
             ) : null}
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setAddOpen(false)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13, alignItems: "center", backgroundColor: "rgba(255,255,255,0.06)" } : null) }]}>
+              <Pressable onPress={() => setAddOpen(false)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 10, alignItems: "center", backgroundColor: "rgba(255,255,255,0.06)" } : null) }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Hủy</Text>
               </Pressable>
               <Pressable
                 testID="add-customer-confirm"
                 onPress={handleAddCustomer}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, borderColor: isPhone ? OBSIDIAN.secondary : colors.accent2, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 13, alignItems: "center" } : null) }]}>
+                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, borderColor: isPhone ? OBSIDIAN.secondary : colors.accent2, ...(isPhone ? { flex: 1, borderRadius: 17, paddingVertical: 10, alignItems: "center" } : null) }]}>
                 <Text style={{ color: isPhone ? "#0B0C0E" : colors.onAccent, fontWeight: "700" }}>Tạo đơn cho khách này</Text>
               </Pressable>
             </View>
@@ -627,10 +627,10 @@ export default function CustomersScreen() {
 }
 
 const styles = StyleSheet.create({
-  obsidianBtnPhone: { minHeight: 48, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
-  obsidianModalPhone: { borderTopLeftRadius: 26, borderTopRightRadius: 26, borderBottomLeftRadius: 26, borderBottomRightRadius: 26, padding: 20, gap: 14 },
-  obsidianInputPhone: { borderRadius: 14, height: 50, paddingHorizontal: 12, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
-  obsidianMethodPhone: { minHeight: 48, borderRadius: 999, justifyContent: "center" },
+  obsidianBtnPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
+  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
+  obsidianInputPhone: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
+  obsidianMethodPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
 
   container: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
   containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },

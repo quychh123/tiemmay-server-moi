@@ -1,9 +1,10 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { GlassPressable as Pressable, StaggerRise } from "@/components/liquid-glass";
-import { OBSIDIAN } from "@/lib/obsidian";
+import { OBSIDIAN, OBSIDIAN_FORM } from "@/lib/obsidian";
 import { CountUp } from "@/components/dashboard-android";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
+  KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
@@ -23,7 +24,7 @@ import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { RepairsFormNative, RepairsFormFooter } from "@/components/repairs-form-native";
 import { RepairsFormWeb } from "@/components/repairs-form-web";
 import { validateTicketDraft } from "@/components/repairs-form-summary";
-import { ScreenContainer, useBottomInset } from "@/components/screen-container";
+import { ScreenContainer, useBottomInset, useTopInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
 import { LumelleHead, lumelleCard } from "@/components/lumelle-ui";
@@ -329,6 +330,7 @@ export default function RepairsScreen() {
   }, []));
   const router = useRouter();
   const bottomInset = useBottomInset();
+  const topInset = useTopInset();
   const baseColors = useColors();
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
@@ -1610,28 +1612,32 @@ export default function RepairsScreen() {
               </View>
             </ScrollView>
           ) : (
+            <KeyboardAvoidingView
+              behavior={Platform.OS === "ios" ? "padding" : "height"}
+              style={{ flex: 1, width: "100%", maxWidth: 620, alignSelf: "center" }}
+            >
             <View
               style={{
-                // 21/12 demo Obsidian: sheet form phone nen DAC #15181C
-                // toan man, khong thay chu man sau xuyen qua; margin
-                // ngang 18 nhu demo, tieu de lon 30.
+                // 22/12 gon form (anh 18:31): sheet dac #15181C toan man,
+                // margin 14, tieu de 24, paddingTop theo insets.top that
+                // (Modal translucent ve sau thanh trang thai — truoc day
+                // nut X de len icon pin). Ban phim mo: KeyboardAvoidingView
+                // co khung, o cuoi cuon toi duoc + thanh Luu van thay.
                 backgroundColor: OBSIDIAN.sheet,
                 width: "100%",
-                maxWidth: 620,
                 flex: 1,
-                alignSelf: "center",
-                paddingTop: 14,
+                paddingTop: topInset + 6,
               }}
             >
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 18, paddingBottom: 12 }}>
-                <Text style={{ flex: 1, color: OBSIDIAN.ink, fontSize: 30, fontWeight: "800", letterSpacing: -0.6 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: OBSIDIAN_FORM.margin, paddingBottom: 8 }}>
+                <Text style={{ flex: 1, color: OBSIDIAN.ink, fontSize: OBSIDIAN_FORM.titleFont, fontWeight: "800", letterSpacing: -0.5 }}>
                   {editingTicketId ? "Sửa phiếu tiếp nhận" : "+ Phiếu tiếp nhận"}
                 </Text>
-                <Pressable onPress={closeForm} style={{ minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Đóng form phiếu">
-                  <SquircleIcon name="x" size={28} />
+                <Pressable onPress={closeForm} style={{ minWidth: OBSIDIAN_FORM.btnHeight, minHeight: OBSIDIAN_FORM.btnHeight, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Đóng form phiếu">
+                  <SquircleIcon name="x" size={26} />
                 </Pressable>
               </View>
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: 14 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: OBSIDIAN_FORM.margin, paddingBottom: 10 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
                 <RepairsFormNative
                   colors={colors}
                   customerName={customerName}
@@ -1668,6 +1674,7 @@ export default function RepairsScreen() {
                 onClose={closeForm}
               />
             </View>
+            </KeyboardAvoidingView>
           )}
         </View>
       </Modal>
@@ -1843,10 +1850,10 @@ export default function RepairsScreen() {
 }
 
 const styles = StyleSheet.create({
-  obsidianBtnPhone: { minHeight: 48, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
-  obsidianModalPhone: { borderRadius: 24, padding: 20, gap: 14 },
-  obsidianInputPhone: { borderRadius: 14, height: 50, paddingHorizontal: 12, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
-  obsidianMethodPhone: { minHeight: 48, borderRadius: 999, justifyContent: "center" },
+  obsidianBtnPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
+  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
+  obsidianInputPhone: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
+  obsidianMethodPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
 
   container: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
   containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
