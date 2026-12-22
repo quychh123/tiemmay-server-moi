@@ -83,7 +83,8 @@ export default function CustomersScreen() {
   const [collectCustomer, setCollectCustomer] = useState<CustomerGroup | null>(null);
   const [collectItemKey, setCollectItemKey] = useState<string | null>(null);
   const [collectAmount, setCollectAmount] = useState(0);
-  const [collectMethod, setCollectMethod] = useState<PaymentMethod>("tien_mat");
+  // 22/12 vong 2: khong mac dinh phuong thuc thu no.
+  const [collectMethod, setCollectMethod] = useState<PaymentMethod | null>(null);
   const [collectError, setCollectError] = useState("");
   const collectKeyRef = useRef<string>("");
 
@@ -161,7 +162,7 @@ export default function CustomersScreen() {
     setCollectCustomer(c);
     setCollectItemKey(items[0]?.key ?? null);
     setCollectAmount(items[0]?.balance ?? 0);
-    setCollectMethod("tien_mat");
+    setCollectMethod(null);
     setCollectError("");
     collectKeyRef.current = newIdemKey();
   }
@@ -180,6 +181,10 @@ export default function CustomersScreen() {
     }
     if (collectAmount > item.balance) {
       setCollectError(`Số tiền thu vượt khoản nợ còn lại ${formatVnd(item.balance)}.`);
+      return;
+    }
+    if (!collectMethod) {
+      setCollectError("Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi thu tiền.");
       return;
     }
     try {

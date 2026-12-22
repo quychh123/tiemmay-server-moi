@@ -160,7 +160,11 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
   it("LK3-3: phieu tra truoc du roi tra may (khong don song) hien dong phieu 'da thu' trong Don hang", async () => {
     const created = await createRepairTicket({ model: "TEST-LK3-PREPAID", price: 600_000 });
     await addTicketPayment({ ticketId: created.ticket.id, amount: 600_000, method: "tien_mat" });
-    const returned = await updateRepairTicketStatus({ ticketId: created.ticket.id, status: "da_tra", paymentIntent: "tien_mat" });
+    // Fixture du lieu cu mo coi (22/12 vong 2: duong tra may cu da chan):
+    // checkout qua gio roi xoa don 0d chua tien -> phieu da tra, khong don.
+    const co = await checkoutOrder({ items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    await deleteOrder({ orderId: co.order.id });
+    const returned = { ticket: (await loadStoreState()).tickets.find((x) => x.id === created.ticket.id)! };
     expect(returned.ticket.status).toBe("da_tra");
     expect(returned.ticket.linkedOrderId ?? null).toBe(null);
 
@@ -363,12 +367,13 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
 
   it("LK3-8: phieu da tra con no khong don (dang Ron) hien dong phieu 'con no' trong Don hang", async () => {
     const created = await createRepairTicket({ model: "TEST-LK3-DEBT", price: 1_500_000 });
-    await updateRepairTicketStatus({
-      ticketId: created.ticket.id,
-      status: "da_tra",
-      paymentIntent: "cong_no",
+    const co = await checkoutOrder({
+      items: [{ ticketId: created.ticket.id, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 0,
       dueDate: "2026-12-15",
     });
+    await deleteOrder({ orderId: co.order.id });
     const state = await loadStoreState();
     const combined = combinedOrderKeys(state.orders, state.tickets, state.cash);
     expect(combined.ticketRowIds.has(created.ticket.id)).toBe(true);

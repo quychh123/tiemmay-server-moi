@@ -462,20 +462,15 @@ export const appRouter = router({
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
       }),
 
-    // Quyền cũ POST /api/tickets/:id/status (server.js:3376): cả 2 scope
-    // đều được đổi trạng thái, kể cả trả máy kèm thu tiền.
+    // 22/12 vòng 2: chỉ đổi trạng thái xử lý thường. Trả máy + thu tiền
+    // chỉ qua checkout giỏ Bán nhanh — schema không còn trường tiền, và
+    // server chặn status da_tra bằng lỗi tiếng Việt (client cũ chưa cập
+    // nhật gọi vào vẫn bị chặn rõ, không ghi tiền ngoài giỏ).
     updateTicketStatus: internalProcedure
       .input(
         z.object({
           ticketId: z.string().min(1),
           status: ticketStatusEnum,
-          paymentIntent: z.enum(["tien_mat", "chuyen_khoan", "cong_no"]).optional(),
-          paidAmount: z.number().optional(),
-          dueDate: z.string().nullable().optional(),
-          warrantyMonths: z.number().int().optional(),
-          warrantyTest7: z.boolean().optional(),
-          returnDate: z.string().optional(),
-          // L1 (13/12, N2): khóa chống trả máy/thu trùng do client sinh mỗi lần mở modal.
           idempotencyKey: z.string().max(128).optional(),
         }),
       )

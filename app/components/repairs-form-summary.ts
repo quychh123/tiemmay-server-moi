@@ -84,7 +84,7 @@ export function validateTicketDraft(
   if (!input.customerName.trim()) return "Vui lòng nhập tên khách hàng.";
   for (let i = 0; i < input.machines.length; i++) {
     const m = input.machines[i];
-    if (!m.model.trim()) return `Máy số ${i + 1}: vui lòng nhập đời máy.`;
+    if (!m.model.trim()) return `Máy số ${i + 1}: vui lòng nhập tên/mã máy.`;
     // Ngày tiếp nhận từng máy: để trống thì lấy hôm nay (như server mặc
     // định); ngày tương lai / sai định dạng thì chặn ngay trên giao diện.
     const intakeDateYmd = m.intakeDate.trim() || today;

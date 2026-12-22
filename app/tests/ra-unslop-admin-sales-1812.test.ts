@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { QueryClient } from "@tanstack/react-query";
 import { createTRPCQueryUtils } from "@trpc/react-query";
 import {
+  addOrderPayment,
   checkoutOrder,
   deleteManualCashEntry,
   createRepairTicket,
@@ -25,25 +26,26 @@ describe("ra unslop admin sales 1812", () => {
       warrantyMonths: 1,
       date: "2026-11-01",
     });
-    // Trả máy 01/11 ghi nợ (chưa thu đồng nào).
-    const returned = await updateRepairTicketStatus({
-      ticketId: created.ticket.id,
-      status: "da_tra",
-      paymentIntent: "cong_no",
-      paidAmount: 0,
-      returnDate: "2026-11-01",
-    });
-    expect(returned.ticket.warrantyUntil).toBe("2026-12-01");
-    // 18/12 khách quay lại trả tiền qua giỏ checkout.
+    // Tra may ghi no qua gio checkout (22/12 vong 2): BH tinh tu ngay tra.
+    const { addMonthsYmd, todayYmd } = await import("../shared/money-engine");
     const checkout = await checkoutOrder({
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
-      paidAmount: 1_000_000,
-      date: "2026-12-18",
+      paidAmount: 0,
     });
-    const ticket = checkout.state.tickets.find((t) => t.id === created.ticket.id)!;
-    expect(ticket.returnDate).toBe("2026-11-01");
-    expect(ticket.warrantyUntil).toBe("2026-12-01");
+    const returnedTicket = checkout.state.tickets.find((t) => t.id === created.ticket.id)!;
+    expect(returnedTicket.returnDate).toBe(todayYmd());
+    expect(returnedTicket.warrantyUntil).toBe(addMonthsYmd(todayYmd(), 1));
+    // Khach quay lai thu no o Don hang: BH khong keo dai theo ngay thu.
+    const paid = await addOrderPayment({
+      orderId: checkout.order.id,
+      amount: 1_000_000,
+      method: "tien_mat",
+      date: "2027-01-18",
+    });
+    const ticket = paid.state.tickets.find((t) => t.id === created.ticket.id)!;
+    expect(ticket.returnDate).toBe(todayYmd());
+    expect(ticket.warrantyUntil).toBe(addMonthsYmd(todayYmd(), 1));
     await stripTestRecords({ ticketIds: [created.ticket.id], orderIds: [checkout.order.id] });
   });
 

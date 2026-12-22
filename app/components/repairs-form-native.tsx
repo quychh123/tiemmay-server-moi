@@ -242,7 +242,7 @@ function MachineCard(props: {
         <TextInput
           value={m.model}
           onChangeText={(v) => upd({ model: v })}
-          placeholder="iPhone 11 Pro Max"
+          placeholder="Nhập tên/mã máy"
           placeholderTextColor={OBSIDIAN.placeholder}
           style={nativeStyles.textInput}
         />

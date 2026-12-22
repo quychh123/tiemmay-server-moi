@@ -75,20 +75,20 @@ describe("Chữ lệch ô nhập — căn giữa dọc (ảnh máy thật 13:10 
 });
 
 describe("Bỏ ví dụ model — 'Cái đề xuất ví dụ model không cần đâu'", () => {
-  it("native: placeholder 'Nhập đời máy', không còn 'VD: iPhone 13 Pro Max'", () => {
-    expect(NATIVE_SRC).toContain('placeholder="iPhone 11 Pro Max"'); // demo Obsidian
+  it("native: placeholder 'Nhập tên/mã máy', không còn ví dụ iPhone (22/12 anh chốt tắt mặc định model)", () => {
+    expect(NATIVE_SRC).toContain('placeholder="Nhập tên/mã máy"');
     expect(NATIVE_SRC).not.toContain("VD: iPhone 13 Pro Max");
   });
 
-  it("web: label 'Đời máy' + placeholder 'Đời máy *' (giữ quy ước dấu *)", () => {
+  it("web: label 'Đời máy' + placeholder 'Nhập tên/mã máy' (22/12)", () => {
     expect(WEB_SRC).toContain(">Đời máy</Text>");
-    expect(WEB_SRC).toContain('placeholder="Đời máy *"');
+    expect(WEB_SRC).toContain('placeholder="Nhập tên/mã máy"');
     expect(WEB_SRC).not.toContain("VD: iPhone 13 Pro Max");
   });
 
-  it("KHÔNG đụng ví dụ linh kiện ngoài kho + giá trị mặc định model máy đầu", () => {
+  it("KHÔNG đụng ví dụ linh kiện ngoài kho; model máy mới trống (22/12 tắt mặc định)", () => {
     expect(NATIVE_SRC).toContain('placeholder="Màn hình…"'); // demo Obsidian
-    expect(REPAIRS_SRC).toContain('model: index === 0 ? "iPhone 13 Pro Max" : ""');
+    expect(REPAIRS_SRC).not.toContain('model: index === 0 ? "iPhone 13 Pro Max" : ""');
   });
 });
 
@@ -256,7 +256,7 @@ describe("Fix cuộn — sticky footer (§6)", () => {
   it("repairs.tsx: footer render NGOÀI ScrollView (sau </ScrollView> cuối trong modal form)", () => {
     const modalBlock = REPAIRS_SRC.slice(
       REPAIRS_SRC.indexOf("Modal Tiếp nhận mới"),
-      REPAIRS_SRC.indexOf("Modal Trả máy"),
+      REPAIRS_SRC.indexOf("Modal Thu nợ"),
     );
     expect(modalBlock).toContain("RepairsFormFooter");
     expect(modalBlock).toContain("paddingBottom: 14");

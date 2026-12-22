@@ -96,14 +96,20 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
       expect(updated.ticket.note).toBe(`${TAG} sua`);
       const moved = await sales.tiemmay.updateTicketStatus({ ticketId: tid, status: "dang_kiem_tra" });
       expect(moved.ticket.status).toBe("dang_kiem_tra");
-      const returned = await sales.tiemmay.updateTicketStatus({
-        ticketId: tid,
-        status: "da_tra",
-        paymentIntent: "cong_no",
+      // 22/12 vong 2: SALES tra may ghi no qua gio checkout; duong
+      // updateTicketStatus sang da_tra bi chan tieng Viet.
+      await expect(
+        sales.tiemmay.updateTicketStatus({ ticketId: tid, status: "da_tra" }),
+      ).rejects.toThrow("giỏ Bán nhanh");
+      const returned = await sales.tiemmay.checkout({
+        items: [{ ticketId: tid, qty: 1 }],
+        method: "tien_mat",
+        paidAmount: 0,
         dueDate: "2026-12-15",
       });
-      expect(returned.ticket.status).toBe("da_tra");
-      expect(returned.ticket.paymentModel).toBe("debt");
+      const returnedTicket = returned.state.tickets.find((x) => x.id === tid)!;
+      expect(returnedTicket.status).toBe("da_tra");
+      expect(returnedTicket.paymentModel).toBe("debt");
     } finally {
       await deleteRepairTicket({ ticketId: tid });
     }

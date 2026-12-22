@@ -13,6 +13,7 @@ import {
 } from "../shared/money-engine";
 import { adaptRawTicket } from "../shared/backup-codec";
 import {
+  checkoutOrder,
   createRepairTicket,
   deleteRepairTicket,
   updateRepairTicket,
@@ -353,12 +354,12 @@ describe("Phiếu tiếp nhận nhiều máy — server", () => {
       });
       ticketId = created.ticket.id;
       expect(created.ticket.price).toBe(450000);
-      const returned = await updateRepairTicketStatus({
-        ticketId,
-        status: "da_tra",
-        paymentIntent: "tien_mat",
+      const checkout = await checkoutOrder({
+        items: [{ ticketId, qty: 1 }],
+        method: "tien_mat",
         paidAmount: 450000,
       });
+      const returned = { ticket: checkout.state.tickets.find((x) => x.id === ticketId)! };
       expect(returned.ticket.status).toBe("da_tra");
       // Trừ tồn: 2 linh kiện kho (1 mỗi máy) → qty 5 → 3
       const { loadStoreState } = await import("../server/tiemmay-store");

@@ -43,13 +43,13 @@ describe("validateTicketDraft — SĐT/IMEI không nằm trong luật chặn", (
   it("thiếu model máy 1 / máy 2 → chặn đúng số máy", () => {
     expect(
       validateTicketDraft({ customerName: "Nguyễn Văn An", machines: [draft({ model: "  " })] }, TODAY),
-    ).toBe("Máy số 1: vui lòng nhập đời máy.");
+    ).toBe("Máy số 1: vui lòng nhập tên/mã máy.");
     expect(
       validateTicketDraft(
         { customerName: "Nguyễn Văn An", machines: [draft(), draft({ model: "" })] },
         TODAY,
       ),
-    ).toBe("Máy số 2: vui lòng nhập đời máy.");
+    ).toBe("Máy số 2: vui lòng nhập tên/mã máy.");
   });
 
   it("ngày tiếp nhận sai định dạng / tương lai → chặn đúng câu lỗi", () => {

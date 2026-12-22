@@ -234,7 +234,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                   <TextInput onFocus={() => setFocusedField("f3")} onBlur={() => setFocusedField("")}
                     value={m.model}
                     onChangeText={(v) => updateMachine(m.localKey, { model: v })}
-                    placeholder="Đời máy *"
+                    placeholder="Nhập tên/mã máy"
                     placeholderTextColor={muted}
                     style={fieldStyle("f3")}
                   />

@@ -129,10 +129,12 @@ describe("PROBE-B: tra truoc du roi tra may -> dong phieu trong Don hang, khong 
     const orderCountBefore = before.orders.length;
     const created = await createRepairTicket({ model: "TEST-PROBE-B", price: 600_000 });
     await addTicketPayment({ ticketId: created.ticket.id, amount: 600_000, method: "tien_mat" });
-    const returned = await updateRepairTicketStatus({ ticketId: created.ticket.id, status: "da_tra", paymentIntent: "tien_mat" });
+    const co = await checkoutOrder({ items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    await deleteOrder({ orderId: co.order.id });
+    const state = await loadStoreState();
+    const returned = { ticket: state.tickets.find((x) => x.id === created.ticket.id)! };
     expect(returned.ticket.status).toBe("da_tra");
     expect(returned.ticket.linkedOrderId ?? null).toBe(null);
-    const state = await loadStoreState();
     expect(state.orders.length).toBe(orderCountBefore);
     const combined = combinedOrderKeys(state.orders, state.tickets, state.cash);
     expect(combined.ticketRowIds.has(created.ticket.id)).toBe(true);
@@ -210,10 +212,10 @@ describe("PROBE-D: no toan thoi gian khong doi khi chuyen thang", () => {
       month: 11,
     }).debtTotal;
     const created = await createRepairTicket({ model: "TEST-PROBE-D", price: 1_500_000 });
-    await updateRepairTicketStatus({
-      ticketId: created.ticket.id,
-      status: "da_tra",
-      paymentIntent: "cong_no",
+    await checkoutOrder({
+      items: [{ ticketId: created.ticket.id, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 0,
       dueDate: "2026-12-15",
     });
     const state = await loadStoreState();

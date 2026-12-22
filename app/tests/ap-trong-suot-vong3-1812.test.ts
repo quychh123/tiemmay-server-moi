@@ -50,7 +50,10 @@ describe("áp kính trong suốt vòng 3 — chữ trắng trên nền trắng p
   });
 
   it("họ prominent repairs/cashbook/sales/admin-gate gate phone tối, wide giữ trắng", () => {
-    expect(darkGate(REPAIRS)).toBeGreaterThanOrEqual(1); // Trả máy confirm
+    // 22/12: modal Trả máy riêng đã xóa (phiếu vào giỏ) — nút Trả máy &
+    // kết sổ phone chữ tối trên nền trắng, quét họ ở test dưới vẫn chặn
+    // chữ trắng không gate.
+    expect(REPAIRS).toContain('styles.actBtnWhite, isPhone && { color: "#0B0C0E" }');
     expect(darkGate(CASH)).toBeGreaterThanOrEqual(2); // Lưu sổ quỹ + Sao chép mã
     // + Thêm vào giỏ, Tạo mã QR (icon+chữ), + Tạo đơn mới, Lưu giá.
     expect(darkGate(SALES)).toBeGreaterThanOrEqual(5);

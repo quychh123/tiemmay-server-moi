@@ -60,7 +60,6 @@ import {
   type RepairTicket,
   type TicketMachine,
   type TicketPart,
-  type TicketPaymentIntent,
   type TicketStatus,
 } from "@/shared/money-engine";
 
@@ -140,8 +139,9 @@ export interface DraftMachine {
 function newDraftMachine(index: number): DraftMachine {
   return {
     localKey: `may_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
-    // Máy đầu mặc định "iPhone 13 Pro Max" (theo demo); máy sau để trống.
-    model: index === 0 ? "iPhone 13 Pro Max" : "",
+    // 22/12 (anh chốt 16:54): tắt mặc định model máy — phiếu mới + thêm
+    // máy đều trống, anh tự nhập tên/mã máy. Phiếu cũ sửa vẫn nạp model đã lưu.
+    model: "",
     imei: "",
     unlockPassword: "",
     intake: "",
@@ -192,7 +192,7 @@ function isPinInventoryProduct(product: Pick<Product, "kind" | "name" | "sku" | 
   return /(^|\s)pin\s+iphone(?:\s|$)/i.test(key);
 }
 
-// Số tiền modal Trả máy / Thu tiền phiếu (13/12, V1): tổng phiếu, đã thu
+// Số tiền modal Thu tiền phiếu/trả trước (13/12, V1; 22/12 trả máy đi qua giỏ): tổng phiếu, đã thu
 // trước, đã thu các lần trước, số lần này, tổng đã thu, còn phải thu —
 // tính trực tiếp từ summarizeTicketPayment + splitTicketPaidBefore trên
 // dataset live (không cache, không đoán).
@@ -226,18 +226,8 @@ function ticketPayPreview(
   };
 }
 
-// Nhãn nút xác nhận modal Trả máy (13/12, V2): hiện số tiền thực thu.
-function returnConfirmLabel(
-  intent: TicketPaymentIntent,
-  preview: { paidNow: number; remainingAfter: number },
-): string {
-  if (intent === "cong_no") return `Xác nhận ghi nợ ${formatVnd(preview.remainingAfter)} và trả máy`;
-  if (preview.paidNow > 0) return `Xác nhận nhận ${formatVnd(preview.paidNow)} và trả máy`;
-  return `Xác nhận trả máy · Còn nợ ${formatVnd(preview.remainingAfter)}`;
-}
-
 // Bảng tóm tắt tiền phiếu (13/12, V1+V7): 7 mục hiện đủ trong modal Trả máy
-// và modal Thu tiền phiếu + bảng tổng từng máy khi phiếu có > 1 máy.
+// modal Thu tiền phiếu (trả trước) + bảng tổng từng máy khi phiếu có > 1 máy.
 function TicketMoneySummary({
   ticket,
   orders,
@@ -381,23 +371,14 @@ export default function RepairsScreen() {
   const formScrollRef = useRef<ScrollViewInstance | null>(null);
   const machineYRef = useRef<Record<string, number>>({});
 
-  // Modal trả máy (chuyển sang da_tra)
-  const [returnTarget, setReturnTarget] = useState<RepairTicket | null>(null);
-  const [returnIntent, setReturnIntent] = useState<TicketPaymentIntent>("tien_mat");
-  const [returnPaidNow, setReturnPaidNow] = useState(0);
-  // 13/12 (N2): key chống trả máy trùng — sinh lúc MỞ modal, giữ cho mọi
-  // lần bấm Xác nhận trong cùng modal; đóng modal (thành công) thì bỏ.
-  const [returnIdemKey, setReturnIdemKey] = useState("");
-  // N5b (07/12): ngày hẹn trả phần còn lại — chỉ có nghĩa khi trả máy còn
-  // thiếu (trả 1 phần / ghi công nợ); server chỉ giữ dueDate khi đơn liên
-  // kết còn nợ, thu đủ thì tự null. Mẫu ô nhập theo giỏ bán hàng
-  // (sales.tsx: ô "Hạn trả nợ (YYYY-MM-DD, tùy chọn)").
-  const [returnDueDate, setReturnDueDate] = useState("");
 
   // Modal thu thêm / trả trước phiếu
   const [payTarget, setPayTarget] = useState<RepairTicket | null>(null);
   const [payAmt, setPayAmt] = useState(0);
-  const [payMethod, setPayMethod] = useState<PaymentMethod>("tien_mat");
+  // 22/12 vong 2: khong mac dinh phuong thuc thu tra truoc — co thu thi
+  // phai chon ro Tien mat/Chuyen khoan (luat da chot, moi mat hang).
+  const [payMethod, setPayMethod] = useState<PaymentMethod | null>(null);
+  const [payError, setPayError] = useState("");
   // 13/12 (N2): key chống thu trùng — sinh lúc MỞ modal, giữ cho mọi lần
   // bấm Xác nhận trong cùng modal; đóng modal (thành công) thì bỏ.
   const [payIdemKey, setPayIdemKey] = useState("");
@@ -405,7 +386,9 @@ export default function RepairsScreen() {
   // Modal hủy phiếu: chỉ ADMIN được mở; server vẫn kiểm tra quyền độc lập.
   const [cancelTarget, setCancelTarget] = useState<RepairTicket | null>(null);
   const [cancelAmount, setCancelAmount] = useState(0);
-  const [cancelMethod, setCancelMethod] = useState<PaymentMethod>("tien_mat");
+  // 22/12 vong 2: khong mac dinh phuong thuc hoan khi huy phieu.
+  const [cancelMethod, setCancelMethod] = useState<PaymentMethod | null>(null);
+  const [cancelError, setCancelError] = useState("");
   const [cancelReason, setCancelReason] = useState("");
   // Phiếu chờ xác nhận Xóa hẳn (ConfirmModal). Trước đây dùng Alert.alert
   // nhưng Alert.alert là no-op trên web (react-native-web 0.21.4:
@@ -537,7 +520,7 @@ export default function RepairsScreen() {
     setCustomerName("");
     setCustomerPhone("");
     setNote("");
-    // Máy đầu mặc định "iPhone 13 Pro Max" (theo demo).
+    // 22/12: model trống, không mặc định mẫu (anh tự nhập tên/mã máy).
     setDraftMachines([newDraftMachine(0)]);
   }
 
@@ -1406,14 +1389,14 @@ export default function RepairsScreen() {
                   {t.status !== "da_tra" && t.status !== "cancelled" ? (
                     <Pressable
                       onPress={() => {
-                        setReturnTarget(t);
-                        setReturnIntent("tien_mat");
-                        // 13/12 (V3, spec #7): ô thu để TRỐNG — nhân viên
-                        // nhập số tiền thật khách trả; không tự điền sẵn số
-                        // còn thiếu. Key chống trả trùng sinh lúc mở modal.
-                        setReturnPaidNow(0);
-                        setReturnIdemKey(newIdemKey());
-                        setReturnDueDate("");
+                        // 22/12 (anh chốt): phiếu tới bước trả máy thì đưa
+                        // vào GIỎ Bán nhanh, thanh toán tại giỏ bằng checkout
+                        // sẵn có duy nhất — không modal thanh toán riêng.
+                        // Chưa checkout thì phiếu chưa đổi trạng thái/chưa nợ.
+                        router.navigate({
+                          pathname: "/(tabs)/sales",
+                          params: { returnTicketId: t.id, returnNonce: String(Date.now()) },
+                        });
                       }}
                       style={[
                         styles.actBtn, isPhone && styles.obsidianBtnPhone,
@@ -1450,7 +1433,26 @@ export default function RepairsScreen() {
                           Thu nốt nợ ở Đơn hàng
                         </Text>
                       </Pressable>
-                    ) : t.status === "da_tra" || isAdmin ? (
+                    ) : t.status === "da_tra" ? (
+                      <Pressable
+                        onPress={() =>
+                          router.navigate({
+                            pathname: "/(tabs)/sales",
+                            params: { returnTicketId: t.id, returnNonce: String(Date.now()) },
+                          })
+                        }
+                        style={[
+                          styles.actBtn, isPhone && styles.obsidianBtnPhone,
+                          isPhone
+                            ? { backgroundColor: BADGE_TONES.green.bg, borderRadius: 999 }
+                            : { backgroundColor: colors.success },
+                        ]}
+                      >
+                        <Text style={[styles.actBtnWhite, isPhone && { color: BADGE_TONES.green.fg }]}>
+                          Thu nợ
+                        </Text>
+                      </Pressable>
+                    ) : isAdmin ? (
                       <Pressable
                         onPress={() => {
                           setPayTarget(t);
@@ -1458,7 +1460,8 @@ export default function RepairsScreen() {
                           // nhập số tiền thật; không tự điền sẵn số còn thiếu.
                           setPayAmt(0);
                           setPayIdemKey(newIdemKey());
-                          setPayMethod("tien_mat");
+                          setPayMethod(null);
+                          setPayError("");
                         }}
                         style={[
                           styles.actBtn, isPhone && styles.obsidianBtnPhone,
@@ -1468,7 +1471,7 @@ export default function RepairsScreen() {
                         ]}
                       >
                         <Text style={[styles.actBtnWhite, isPhone && { color: BADGE_TONES.green.fg }]}>
-                          {t.status === "da_tra" ? "Thu nợ" : "Khách trả trước"}
+                          {"Khách trả trước"}
                         </Text>
                       </Pressable>
                     ) : null
@@ -1483,7 +1486,8 @@ export default function RepairsScreen() {
                       onPress={() => {
                         setCancelTarget(t);
                         setCancelAmount(sum.paidTotal);
-                        setCancelMethod("tien_mat");
+                        setCancelMethod(null);
+                        setCancelError("");
                         setCancelReason("");
                       }}
                       style={[
@@ -1668,119 +1672,6 @@ export default function RepairsScreen() {
         </View>
       </Modal>
 
-      {/* Modal Trả máy */}
-      <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(returnTarget)} transparent animationType="none" onRequestClose={() => setReturnTarget(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Trả máy · {returnTarget?.model}</Text>
-            <Text style={{ color: colors.muted, fontSize: 13 }}>
-              Chuyển sang Đã trả máy sẽ tự trừ tồn kho các linh kiện TRONG KHO gắn trong phiếu (không trừ linh kiện ngoài kho) và kích hoạt bảo hành.
-            </Text>
-            {returnTarget ? (
-              <TicketMoneySummary
-                ticket={returnTarget}
-                orders={dataset?.orders ?? []}
-                cash={dataset?.cash ?? []}
-                linkMap={linkMap}
-                paidNow={returnIntent === "cong_no" ? 0 : returnPaidNow}
-              />
-            ) : null}
-            <View style={styles.twoCol}>
-              {(
-                [
-                  ["tien_mat", "Tiền mặt"],
-                  ["chuyen_khoan", "Chuyển khoản"],
-                  ["cong_no", "Ghi công nợ"],
-                ] as Array<[TicketPaymentIntent, string]>
-              ).map(([k, lbl]) => (
-                <Pressable
-                  key={k}
-                  onPress={() => setReturnIntent(k)}
-                  style={[
-                    styles.methodBtn, isPhone && styles.obsidianMethodPhone,
-                    {
-                      backgroundColor: returnIntent === k ? colors.selectedBg : colors.background,
-                      borderColor: returnIntent === k ? colors.selectedBorder : colors.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: returnIntent === k ? colors.primary : colors.foreground,
-                      fontSize: 12,
-                      fontWeight: "700",
-                    }}
-                  >
-                    {lbl}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            {returnIntent !== "cong_no" ? (
-              <MoneyInput label="Số tiền khách trả lúc nhận máy" value={returnPaidNow} onChangeValue={setReturnPaidNow} />
-            ) : null}
-            {returnTarget &&
-            ticketPayPreview(
-              returnTarget,
-              dataset?.orders ?? [],
-              dataset?.cash ?? [],
-              linkMap,
-              returnIntent === "cong_no" ? 0 : returnPaidNow,
-            ).remainingAfter > 0 ? (
-              <TextInput
-                value={returnDueDate}
-                onChangeText={setReturnDueDate}
-                placeholder="Hạn trả phần còn lại (YYYY-MM-DD, tùy chọn)"
-                placeholderTextColor={colors.muted}
-                style={[
-                  styles.textInput, isPhone && styles.obsidianInputPhone,
-                  { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
-                ]}
-              />
-            ) : null}
-            <View style={styles.modalActions}>
-              <Pressable onPress={() => setReturnTarget(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
-                <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
-              </Pressable>
-              <Pressable
-                disabled={syncing}
-                onPress={async () => {
-                  if (!returnTarget) return;
-                  await updateTicketStatus({
-                    ticketId: returnTarget.id,
-                    status: "da_tra",
-                    paymentIntent: returnIntent,
-                    paidAmount: returnIntent === "cong_no" ? 0 : returnPaidNow,
-                    // N5b: ngày hẹn chỉ có nghĩa khi còn thiếu — server tự
-                    // null khi thu đủ; gửi rỗng thì null (không hẹn).
-                    dueDate: returnDueDate.trim() ? returnDueDate.trim() : null,
-                    // 13/12 (N2): key chống trả máy trùng sinh lúc mở modal.
-                    idempotencyKey: returnIdemKey,
-                  });
-                  setReturnTarget(null);
-                }}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }]}
-              >
-                <Text style={{ color: isPhone ? "#0B0C0E" : "#FFFFFF", fontWeight: "700" }}>
-                  {returnTarget
-                    ? returnConfirmLabel(
-                        returnIntent,
-                        ticketPayPreview(
-                          returnTarget,
-                          dataset?.orders ?? [],
-                          dataset?.cash ?? [],
-                          linkMap,
-                          returnIntent === "cong_no" ? 0 : returnPaidNow,
-                        ),
-                      )
-                    : "Hoàn tất trả máy"}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
       {/* Modal Thu nợ / Trả trước phiếu */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(payTarget)} transparent animationType="none" onRequestClose={() => setPayTarget(null)}>
         <View style={styles.modalBackdrop}>
@@ -1796,6 +1687,9 @@ export default function RepairsScreen() {
               />
             ) : null}
             <MoneyInput label="Số tiền thu" value={payAmt} onChangeValue={setPayAmt} />
+            {payError ? (
+              <Text style={{ color: colors.error, fontSize: 13, fontWeight: "700" }}>{payError}</Text>
+            ) : null}
             <View style={styles.twoCol}>
               {(["tien_mat", "chuyen_khoan"] as PaymentMethod[]).map((m) => (
                 <Pressable
@@ -1823,6 +1717,13 @@ export default function RepairsScreen() {
                 disabled={syncing || payAmt <= 0}
                 onPress={async () => {
                   if (!payTarget) return;
+                  if (!payMethod) {
+                    const message = "Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi thu tiền.";
+                    setPayError(message);
+                    notify("error", message);
+                    return;
+                  }
+                  setPayError("");
                   await addTicketPayment({
                     ticketId: payTarget.id,
                     amount: payAmt,
@@ -1876,6 +1777,9 @@ export default function RepairsScreen() {
                 </Pressable>
               ))}
             </View>
+            {cancelError ? (
+              <Text style={{ color: colors.error, fontSize: 13, fontWeight: "700" }}>{cancelError}</Text>
+            ) : null}
             <TextInput
               value={cancelReason}
               onChangeText={setCancelReason}
@@ -1891,7 +1795,13 @@ export default function RepairsScreen() {
                 disabled={syncing || !cancelReason.trim()}
                 onPress={async () => {
                   if (!cancelTarget || !cancelReason.trim()) return;
-                  await cancelTicket({ ticketId: cancelTarget.id, refundAmount: cancelAmount, method: cancelMethod, reason: cancelReason.trim() });
+                  if (cancelAmount > 0 && !cancelMethod) {
+                    setCancelError("Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi hoàn tiền.");
+                    notify("error", "Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi hoàn tiền.");
+                    return;
+                  }
+                  setCancelError("");
+                  await cancelTicket({ ticketId: cancelTarget.id, refundAmount: cancelAmount, method: cancelMethod ?? "tien_mat", reason: cancelReason.trim() });
                   setCancelTarget(null);
                 }}
                 style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.error, borderColor: colors.error, opacity: syncing || !cancelReason.trim() ? 0.5 : 1 }]}

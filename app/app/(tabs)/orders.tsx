@@ -359,7 +359,9 @@ export default function OrdersScreen() {
   // Dòng phiếu không đơn: thu nốt bằng addTicketPayment (không có orderId).
   const [payTicketRow, setPayTicketRow] = useState<TicketOnlyOrderRow | null>(null);
   const [payAmt, setPayAmt] = useState(0);
-  const [payMethod, setPayMethod] = useState<PaymentMethod>("tien_mat");
+  // 22/12 vong 2: khong mac dinh phuong thuc thu/hoan tien.
+  const [payMethod, setPayMethod] = useState<PaymentMethod | null>(null);
+  const [payError, setPayError] = useState("");
   // v6: ghi chú điều chỉnh riêng — bắt buộc khi ADMIN thu vượt nợ.
   const [payAdjustmentNote, setPayAdjustmentNote] = useState("");
   // 20/12 (lỗi nặng 2): key chống thu/hoàn/trả trùng sinh lúc MỞ modal,
@@ -378,7 +380,8 @@ export default function OrdersScreen() {
   // Modal Hoàn tiền
   const [refundTarget, setRefundTarget] = useState<Order | null>(null);
   const [refundAmt, setRefundAmt] = useState(0);
-  const [refundMethod, setRefundMethod] = useState<PaymentMethod>("tien_mat");
+  const [refundMethod, setRefundMethod] = useState<PaymentMethod | null>(null);
+  const [refundError, setRefundError] = useState("");
   const [refundIdemKey, setRefundIdemKey] = useState("");
 
   // Modal Khôi phục đơn đã hoàn tiền (Unrefund)
@@ -393,6 +396,8 @@ export default function OrdersScreen() {
   // tồn bắt buộc chọn món, không trả chung chung.
   const [returnItems, setReturnItems] = useState<Record<string, number>>({});
   const [returnIdemKey, setReturnIdemKey] = useState("");
+  const [returnMethod, setReturnMethod] = useState<PaymentMethod | null>(null);
+  const [returnError, setReturnError] = useState("");
 
   // Modal Xóa hẳn đơn ghi nhầm (LK3) — cả 2 scope (DELETE cũ server.js:3345,
   // router internalProcedure), KHÔNG chỉ ADMIN — comment cũ ghi sai quyền.
@@ -1400,7 +1405,8 @@ export default function OrdersScreen() {
                           setPayOrder(order);
                           setPayIdemKey(newIdemKey());
                           setPayAmt(row.balanceDue);
-                          setPayMethod("tien_mat");
+                          setPayMethod(null);
+                          setPayError("");
                           setPayAdjustmentNote("");
                         }}
                         style={[
@@ -1420,7 +1426,8 @@ export default function OrdersScreen() {
                           setPayTicketRow(row.ticketRow ?? null);
                           setPayIdemKey(newIdemKey());
                           setPayAmt(row.balanceDue);
-                          setPayMethod("tien_mat");
+                          setPayMethod(null);
+                          setPayError("");
                           setPayAdjustmentNote("");
                         }}
                         style={[
@@ -1447,6 +1454,8 @@ export default function OrdersScreen() {
                           setReturnRefund(0);
                           setReturnReason("");
                           setReturnItems({});
+                          setReturnMethod(null);
+                          setReturnError("");
                         }}
                         style={[
                           styles.actBtnOutline, isPhone && styles.obsidianBtnPhone,
@@ -1523,7 +1532,8 @@ export default function OrdersScreen() {
                           setRefundTarget(order);
                           setRefundIdemKey(newIdemKey());
                           setRefundAmt(maxRefund);
-                          setRefundMethod("tien_mat");
+                          setRefundMethod(null);
+                          setRefundError("");
                         }}
                         style={[styles.actBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary }]}
                       >
@@ -1650,6 +1660,9 @@ export default function OrdersScreen() {
               </Text>
             ) : null}
             <MoneyInput label="Số tiền thu" value={payAmt} onChangeValue={setPayAmt} />
+            {payError ? (
+              <Text style={{ color: colors.error, fontSize: 13, fontWeight: "700" }}>{payError}</Text>
+            ) : null}
             {payOrder &&
             payAmt > (displayStates.get(payOrder.id)?.balanceDue ?? 0) ? (
               <View style={{ gap: 6 }}>
@@ -1727,11 +1740,17 @@ export default function OrdersScreen() {
               <Pressable
                 disabled={syncing}
                 onPress={async () => {
+                  if (payAmt > 0 && !payMethod) {
+                    setPayError("Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi thu tiền.");
+                    notify("error", "Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi thu tiền.");
+                    return;
+                  }
+                  setPayError("");
                   // Dòng phiếu không đơn: thu nốt bằng luồng thu phiếu đã có
                   // (addTicketPayment) — server chặn vượt dư nợ, không tạo
                   // đơn mới, không tạo dòng tiền trùng.
                   if (payTicketRow) {
-                    await addTicketPayment({ ticketId: payTicketRow.ticketId, amount: payAmt, method: payMethod, idempotencyKey: payIdemKey });
+                    await addTicketPayment({ ticketId: payTicketRow.ticketId, amount: payAmt, method: payMethod ?? "tien_mat", idempotencyKey: payIdemKey });
                     setPayTicketRow(null);
                     bankQr.reset();
                     return;
@@ -1740,7 +1759,7 @@ export default function OrdersScreen() {
                   await addOrderPayment({
                     orderId: payOrder.id,
                     amount: payAmt,
-                    method: payMethod,
+                    method: payMethod ?? "tien_mat",
                     adjustmentNote: payAdjustmentNote.trim() || undefined,
                     idempotencyKey: payIdemKey,
                   });
@@ -1807,6 +1826,9 @@ export default function OrdersScreen() {
               onChangeValue={setRefundAmt}
               helperText="Hệ thống tự chặn không cho hoàn vượt quá số tiền khách đã thực đóng."
             />
+            {refundError ? (
+              <Text style={{ color: colors.error, fontSize: 13, fontWeight: "700" }}>{refundError}</Text>
+            ) : null}
             <View style={styles.twoCol}>
               {(["tien_mat", "chuyen_khoan"] as PaymentMethod[]).map((m) => (
                 <Pressable
@@ -1834,7 +1856,13 @@ export default function OrdersScreen() {
                 disabled={syncing}
                 onPress={async () => {
                   if (!refundTarget) return;
-                  await refundOrder({ orderId: refundTarget.id, amount: refundAmt, method: refundMethod, idempotencyKey: refundIdemKey });
+                  if (refundAmt > 0 && !refundMethod) {
+                    setRefundError("Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi hoàn tiền.");
+                    notify("error", "Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi hoàn tiền.");
+                    return;
+                  }
+                  setRefundError("");
+                  await refundOrder({ orderId: refundTarget.id, amount: refundAmt, method: refundMethod ?? "tien_mat", idempotencyKey: refundIdemKey });
                   setRefundTarget(null);
                 }}
                 style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }]}
@@ -1919,6 +1947,30 @@ export default function OrdersScreen() {
               onChangeValue={setReturnRefund}
               helperText="Tối đa bằng số tiền tiệm đang giữ. Hoàn gắn hàng trả không trừ thêm vào doanh thu thực hiện."
             />
+            {returnRefund > 0 ? (
+              <View style={styles.twoCol}>
+                {(["tien_mat", "chuyen_khoan"] as PaymentMethod[]).map((m) => (
+                  <Pressable
+                    key={m}
+                    onPress={() => setReturnMethod(m)}
+                    style={[
+                      styles.methodBtn, isPhone && styles.obsidianMethodPhone,
+                      {
+                        backgroundColor: returnMethod === m ? colors.selectedBg : colors.background,
+                        borderColor: returnMethod === m ? colors.selectedBorder : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: returnMethod === m ? colors.primary : colors.foreground, fontWeight: "700" }}>
+                      {m === "tien_mat" ? "Tiền mặt" : "Chuyển khoản"}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            {returnError ? (
+              <Text style={{ color: colors.error, fontSize: 13, fontWeight: "700" }}>{returnError}</Text>
+            ) : null}
             <TextInput
               value={returnReason}
               onChangeText={setReturnReason}
@@ -1934,11 +1986,17 @@ export default function OrdersScreen() {
                 disabled={syncing}
                 onPress={async () => {
                   if (!returnTarget) return;
+                  if (returnRefund > 0 && !returnMethod) {
+                    setReturnError("Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi hoàn tiền.");
+                    notify("error", "Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi hoàn tiền.");
+                    return;
+                  }
+                  setReturnError("");
                   await returnOrderItems({
                     orderId: returnTarget.id,
                     returnedAmount: returnAmount,
                     refundAmount: returnRefund > 0 ? returnRefund : undefined,
-                    method: "tien_mat",
+                    method: returnMethod ?? "tien_mat",
                     reason: returnReason.trim() || undefined,
                     idempotencyKey: returnIdemKey,
                     items: Object.entries(returnItems)

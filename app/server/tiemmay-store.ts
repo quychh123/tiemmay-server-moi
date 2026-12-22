@@ -5,6 +5,7 @@ import { tmRestoreSnapshots, tmStoreState } from "../drizzle/schema";
 import { getDb } from "./db";
 import {
   addDaysYmd,
+  allocateCheckoutPaidAmount,
   addMonthsYmd,
   buildOrderDisplayPaymentStates,
   buildTicketOrderLinks,
@@ -1101,13 +1102,67 @@ export async function checkoutOrder(input: {
         Date.now() - (o.createdAt ?? 0) >= 0,
     );
     if (replay) return { state, order: replay };
+    // 22/12 vong 2: gio chi phieu da co don song khong tao don moi nen
+    // khong co checkoutIdemKey tren don moi — retry cung key nhan dien
+    // qua returnIdemKey cua phieu (da tra may o lan checkout truoc).
+    for (const it of input.items) {
+      if (!it.ticketId) continue;
+      const t = state.tickets.find((x) => x.id === it.ticketId);
+      if (
+        t && t.status === "da_tra" && t.returnIdemKey === checkoutKey &&
+        typeof t.returnIdemAt === "number" &&
+        Date.now() - t.returnIdemAt < 10 * 60 * 1000 && Date.now() - t.returnIdemAt >= 0
+      ) {
+        const liveId = buildTicketOrderLinks(state.orders, state.tickets).get(t.id);
+        const liveOrder = state.orders.find((o) => o.id === liveId);
+        if (liveOrder) return { state, order: liveOrder };
+      }
+    }
   }
   const orderItems: OrderItem[] = [];
+  // 22/12 vong 2: phieu da co don SONG ma chua tra may (du lieu cu/import)
+  // — gio hien dung con no that cua don cu; checkout thu dung phan con no
+  // MOT lan ghi vao don cu (khong tao don moi, khong thu trung phan da
+  // thu), da thu du thi 0d chi danh dau tra/ket so.
+  const returnOnlyTickets: Array<{ ticket: RepairTicket; liveOrder: Order; debt: number }> = [];
+  const markTicketReturned = (t: RepairTicket) => {
+    if (t.status !== "da_tra") {
+      const usedIds = t.parts.map((pp) => pp.productId).filter((id): id is string => Boolean(id));
+      const pinUsedIds = usedIds.filter((id) => state.products.find((x) => x.id === id)?.kind === "pin");
+      const partUsedIds = usedIds.filter((id) => state.products.find((x) => x.id === id)?.kind !== "pin");
+      t.pinUsedIds = pinUsedIds.length ? pinUsedIds : null;
+      t.partUsedIds = partUsedIds.length ? partUsedIds : null;
+    }
+    t.status = "da_tra";
+    // Ngay tra may = ngay thao tac that; BH tinh tu ngay tra (20/12 loi nang 4).
+    t.returnDate = t.returnDate || todayYmd();
+    if (checkoutKey) {
+      t.returnIdemKey = checkoutKey;
+      t.returnIdemAt = Date.now();
+    }
+    const warrantyBaseYmd = t.returnDate || todayYmd();
+    if (t.warrantyMonths > 0) {
+      t.warrantyUntil = addMonthsYmd(warrantyBaseYmd, t.warrantyMonths);
+    } else if (t.warrantyTest7) {
+      t.warrantyUntil = addDaysYmd(warrantyBaseYmd, 7);
+    } else {
+      t.warrantyUntil = null;
+    }
+    if (Array.isArray(t.machines) && t.machines.length > 0) {
+      for (const m of t.machines) {
+        m.warrantyUntil =
+          m.warrantyMonths > 0 ? addMonthsYmd(warrantyBaseYmd, m.warrantyMonths) : m.warrantyTest7 ? addDaysYmd(warrantyBaseYmd, 7) : null;
+      }
+      t.warrantyUntil = t.machines[0].warrantyUntil ?? null;
+    }
+    t.rev += 1;
+  };
   let phoneSubtotal = 0;
   let otherSubtotal = 0;
   // Fix 15/12 (giỏ trộn): tách phần được nợ (máy + phiếu) khỏi phần phải
   // thu đủ 100% (phụ kiện/dịch vụ + dịch vụ ngoài kho) trong otherSubtotal.
   let ticketSubtotal = 0;
+  let liveTicketDebtSubtotal = 0;
   let accessorySubtotal = 0;
 
   // 1) Kiểm tra tồn kho toàn bộ trước khi trừ (atomic)
@@ -1158,7 +1213,6 @@ export async function checkoutOrder(input: {
         throw new TRPCError({ code: "CONFLICT", message: `Phiếu đã hủy lúc ${ticket.cancelledAt ? new Date(ticket.cancelledAt).toLocaleString("vi-VN") : "trước đó"} vì ${ticket.cancelReason || "không rõ lý do"}, không thể đưa vào giỏ.` });
       }
       const tSum = summarizeTicketPayment(ticket, state.orders, state.cash);
-      if (tSum.balanceDue <= 0) throw new Error("Phiếu sửa này đã thanh toán đủ.");
       // N1 (13/12): phiếu đã có đơn SỐNG thì không tạo đơn mới — đơn trùng
       // làm lệch tổng phiếu + tổng nợ (test CHK-7 đã ghi nhận "phiếu 2 đơn").
       // Ngoại lệ duy nhất: retry cùng idempotencyKey trong 10 phút → trả
@@ -1177,13 +1231,20 @@ export async function checkoutOrder(input: {
         if (replay) return { state, order: replay };
       }
       const liveOrderId = buildTicketOrderLinks(state.orders, state.tickets).get(ticket.id);
-      if (liveOrderId) {
+      // 22/12 (tra may qua gio): phieu 0d / tra truoc du chua tra may duoc qua
+      // gio ket so (dong 0d, khong sinh tien/no). Da tra + thu du thi chan ro,
+      // khong nhan doi. Da tra + con no + da co don song: thu o Don hang.
+      if (ticket.status === "da_tra" && tSum.balanceDue <= 0) {
+        throw new Error("Phiếu sửa này đã trả máy và thanh toán đủ, không đưa vào giỏ nữa.");
+      }
+      if (liveOrderId && ticket.status === "da_tra") {
         const liveOrder = state.orders.find((o) => o.id === liveOrderId);
         throw new TRPCError({
           code: "CONFLICT",
-          message: `Phiếu này đã có đơn ${liveOrder?.ref ?? liveOrderId} đang mở, không tạo đơn mới. Hãy tải lại dữ liệu rồi thử lại.`,
+          message: `Phiếu này đã có đơn ${liveOrder?.ref ?? liveOrderId} đang mở, không tạo đơn mới. Hãy thu nốt công nợ tại tab Đơn hàng.`,
         });
       }
+      const returnOnly = Boolean(liveOrderId);
       const linePrice = tSum.balanceDue;
       // Nếu phiếu đã có trả trước, chỉ phân bổ phần vốn còn lại vào đơn để không đếm trùng giá vốn
       const fullPartsCost = ticketPartsCost(ticket.parts);
@@ -1205,7 +1266,11 @@ export async function checkoutOrder(input: {
           needed.set(p.id, totalNeed);
         }
       }
-      orderItems.push({
+      if (returnOnly) {
+        const liveOrder = state.orders.find((o) => o.id === liveOrderId)!;
+        returnOnlyTickets.push({ ticket, liveOrder, debt: tSum.balanceDue });
+        liveTicketDebtSubtotal += tSum.balanceDue;
+      } else orderItems.push({
         productId: null,
         ticketId: ticket.id,
         sku: `SC-${ticket.id.slice(-4).toUpperCase()}`,
@@ -1218,8 +1283,10 @@ export async function checkoutOrder(input: {
         color: ticket.color,
         paidTicketPrice: linePrice,
       });
-      otherSubtotal += linePrice;
-      ticketSubtotal += linePrice;
+      if (!returnOnly) {
+        otherSubtotal += linePrice;
+        ticketSubtotal += linePrice;
+      }
     } else {
       const name = String(req.name || "").trim();
       const price = Math.max(0, toIntVnd(req.price));
@@ -1245,12 +1312,16 @@ export async function checkoutOrder(input: {
   // 2) Tính giảm giá: giỏ có máy → CHỈ áp lên phần máy (giữ chính sách cũ);
   //    giỏ không máy → áp lên toàn giỏ phụ kiện/dịch vụ (cơ sở = otherSubtotal).
   //    Trường OrderDiscount.phoneSubtotal lưu CƠ SỞ tính giảm thực tế.
+  // Giam gia chi tren mon MOI cua gio (may, hoac PK + phieu moi): no phieu
+  // don song da chot tong o don cu, khong giam them qua gio tra may.
   const discountBase = phoneSubtotal > 0 ? phoneSubtotal : otherSubtotal;
   const discount =
     input.discountMode && input.discountInput && input.discountInput > 0
       ? calcCartDiscount(input.discountMode, input.discountInput, discountBase)
       : undefined;
   const total = Math.max(0, phoneSubtotal + otherSubtotal - (discount?.amount ?? 0));
+  // Tong phai thu cua gio = tong don moi + con no that cua phieu don song.
+  const payableTotal = total + liveTicketDebtSubtotal;
 
   // Tiền khách trả lần này (mặc định trả đủ). 13/12 (V4): số tường minh
   // ngoài [0, total] thì LỖI rõ thay vì kẹp lặng — gọi API trực tiếp với số
@@ -1258,13 +1329,13 @@ export async function checkoutOrder(input: {
   // hưởng: cart luôn gửi paidAmount ≤ total (effectivePaid đã kẹp ở client).
   if (input.paidAmount !== undefined) {
     const rawPaid = toIntVnd(input.paidAmount);
-    if (rawPaid < 0 || rawPaid > total) {
+    if (rawPaid < 0 || rawPaid > payableTotal) {
       throw new Error(
-        `Số tiền thu ${rawPaid.toLocaleString("vi-VN")}đ không hợp lệ (tổng đơn ${total.toLocaleString("vi-VN")}đ).`,
+        `Số tiền thu ${rawPaid.toLocaleString("vi-VN")}đ không hợp lệ (tổng phải thu ${payableTotal.toLocaleString("vi-VN")}đ).`,
       );
     }
   }
-  const paidNow = input.paidAmount === undefined ? total : Math.max(0, toIntVnd(input.paidAmount));
+  const paidNow = input.paidAmount === undefined ? payableTotal : Math.max(0, toIntVnd(input.paidAmount));
 
   // Fix 15/12 (giỏ trộn 2053): phụ kiện/dịch vụ LUÔN thu đủ 100% kể cả khi
   // giỏ trộn máy/phiếu — chỉ phần điện thoại/phiếu mới được nợ. Server là
@@ -1273,13 +1344,14 @@ export async function checkoutOrder(input: {
   // chỉ máy/phiếu tối thiểu 0 (trả máy phiếu paidAmount = 0 vẫn được nợ).
   const minimumPaid = minimumCheckoutPaidAmount({
     phoneSubtotal,
-    ticketSubtotal,
+    ticketSubtotal: ticketSubtotal + liveTicketDebtSubtotal,
     accessorySubtotal,
     discountAmount: discount?.amount ?? 0,
+    discountBaseTicketSubtotal: ticketSubtotal,
   });
   if (paidNow < minimumPaid) {
     throw new Error(
-      phoneSubtotal <= 0 && ticketSubtotal <= 0
+      phoneSubtotal <= 0 && ticketSubtotal <= 0 && liveTicketDebtSubtotal <= 0
         ? "Phụ kiện/dịch vụ phải thanh toán đủ sau khi giảm giá, không ghi công nợ."
         : `Phụ kiện/dịch vụ phải thanh toán đủ ${minimumPaid.toLocaleString("vi-VN")}đ ngay, chỉ phần điện thoại/phiếu sửa mới được ghi nợ.`,
     );
@@ -1299,8 +1371,90 @@ export async function checkoutOrder(input: {
     prod.updatedAt = Date.now();
   }
 
+  // Phan bo tien thu: PK/DV dap du basis sau giam truoc, con lai chia ty
+  // le may + phieu moi + no phieu don song (allocateCheckoutPaidAmount).
+  const discountAmount = discount?.amount ?? 0;
+  const ticketNewBases = orderItems
+    .filter((it) => it.ticketId)
+    .map((it) => ({
+      id: it.ticketId!,
+      basis:
+        phoneSubtotal > 0 || discountAmount <= 0
+          ? Math.max(0, toIntVnd(it.paidTicketPrice ?? it.price))
+          : Math.max(
+              0,
+              toIntVnd(it.paidTicketPrice ?? it.price) -
+                (discountAmount * Math.max(0, toIntVnd(it.paidTicketPrice ?? it.price))) /
+                  Math.max(1, accessorySubtotal + ticketSubtotal),
+            ),
+    }));
+  const paidAlloc = allocateCheckoutPaidAmount({
+    accessoryBasis: minimumPaid,
+    phoneBasis: Math.max(0, phoneSubtotal - (phoneSubtotal > 0 ? discountAmount : 0)),
+    ticketBases: [
+      ...ticketNewBases,
+      ...returnOnlyTickets.map((entry) => ({ id: entry.ticket.id, basis: entry.debt })),
+    ],
+    paidAmount: paidNow,
+  });
+  const newOrderPaid =
+    paidAlloc.accessory +
+    paidAlloc.phone +
+    ticketNewBases.reduce((sum, entry) => sum + (paidAlloc.tickets.get(entry.id) ?? 0), 0);
+
+  // Ghi phan thu cua phieu don song vao DON CU + danh dau tra may/ket so.
+  const applyLiveTicketCheckout = (entry: { ticket: RepairTicket; liveOrder: Order; debt: number }) => {
+    const { ticket: t, liveOrder, debt } = entry;
+    const alloc = paidAlloc.tickets.get(t.id) ?? 0;
+    if (alloc > 0) {
+      recordOrderPayment(state, liveOrder, {
+        amount: alloc,
+        method: input.method,
+        ymd,
+        note: `Trả máy sửa · ${t.model}${t.customerName ? ` · ${t.customerName}` : ""} · ${liveOrder.ref}`,
+        operator: input.operator,
+        idempotencyKey: checkoutKey || undefined,
+        sourceType: "repair_ticket",
+        ticketId: t.id,
+      });
+      t.paymentMethod = input.method;
+      t.method = input.method;
+    } else if (debt > 0) {
+      // Chua thu dong nao cho phieu: khong ghi phuong thuc gia.
+      t.paymentMethod = "cong_no";
+      t.method = "cong_no";
+    }
+    const remainingDebt = Math.max(0, debt - alloc);
+    if (remainingDebt > 0) {
+      t.paymentModel = "debt";
+      t.dueDate = isYmd(input.dueDate) ? input.dueDate : t.dueDate ?? liveOrder.dueDate ?? null;
+    } else {
+      t.paymentModel = null;
+      t.dueDate = null;
+      if (alloc > 0) t.paidAt = ymd;
+    }
+    const liveDebtAfter = computeOrderPaymentState(liveOrder, state.cash).debtAmount;
+    if (liveDebtAfter <= 0) {
+      liveOrder.status = "paid";
+      liveOrder.dueDate = null;
+    } else {
+      liveOrder.status = "partial";
+      if (isYmd(input.dueDate)) liveOrder.dueDate = input.dueDate;
+    }
+    liveOrder.rev += 1;
+    markTicketReturned(t);
+  };
+
+  if (orderItems.length === 0 && returnOnlyTickets.length > 0) {
+    for (const entry of returnOnlyTickets) applyLiveTicketCheckout(entry);
+    const savedOnly = await saveStoreState(state);
+    const liveOrder =
+      savedOnly.orders.find((o) => o.id === returnOnlyTickets[0].liveOrder.id) ?? savedOnly.orders[0];
+    return { state: savedOnly, order: liveOrder };
+  }
+
   // 4) Tạo đơn & dòng sổ quỹ theo số tiền THỰC THU
-  const isPartial = paidNow < total;
+  const isPartial = newOrderPaid < total;
   const orderId = makeId("ord");
   const ref = makeOrderRef(state.orders);
   const now = Date.now();
@@ -1335,9 +1489,9 @@ export async function checkoutOrder(input: {
   };
 
   // v6: tiền thu checkout là 1 PaymentEvent + đúng 1 dòng INCOME từ event đó.
-  if (paidNow > 0) {
+  if (newOrderPaid > 0) {
     const rec = recordOrderPayment(state, order, {
-      amount: paidNow,
+      amount: newOrderPaid,
       method: input.method,
       ymd,
       note: `${isPartial ? "Thu 1 phần" : "Bán hàng"} · ${ref}${input.customerName ? ` · ${input.customerName}` : ""}`,
@@ -1350,69 +1504,41 @@ export async function checkoutOrder(input: {
     order.cashId = rec.cashId;
   }
 
-  // Nếu đơn thanh toán kèm phiếu sửa → gắn link tường minh và chuyển phiếu sang đã trả máy
+  // Neu don thanh toan kem phieu sua -> gan link tuong minh va chuyen phieu
+  // sang da tra may (helper dung chung voi ca returnOnly o tren).
   for (const it of orderItems) {
     if (!it.ticketId) continue;
     const t = state.tickets.find((x) => x.id === it.ticketId);
     if (!t) continue;
-    if (t.status !== "da_tra") {
-      const usedIds = t.parts.map((p) => p.productId).filter((id): id is string => Boolean(id));
-      const pinUsedIds = usedIds.filter((id) => state.products.find((p) => p.id === id)?.kind === "pin");
-      const partUsedIds = usedIds.filter((id) => state.products.find((p) => p.id === id)?.kind !== "pin");
-      t.pinUsedIds = pinUsedIds.length ? pinUsedIds : null;
-      t.partUsedIds = partUsedIds.length ? partUsedIds : null;
-    }
-    t.linkedOrderId = orderId;
     const transitioningToReturned = t.status !== "da_tra";
-    t.status = "da_tra";
-    // 20/12 (lỗi nặng 4): ngày trả máy là ngày thao tác thật (hôm nay),
-    // không đóng theo ngày đơn/ngày tiếp nhận client gửi kèm — BH tính
-    // từ ngày trả thật, không rút ngắn. Phiếu đã trả trước giữ nguyên.
-    t.returnDate = t.returnDate || todayYmd();
-    // 13/12 (N1/N2): checkout cũng là 1 lần trả máy — ghi key lên phiếu để
-    // updateTicketStatus retry cùng key nhận ra (phủ cả checkout 0đ không
-    // sinh event). Key trên đơn (checkoutIdemKey) + event đã có sẵn.
-    if (checkoutKey) {
-      t.returnIdemKey = checkoutKey;
-      t.returnIdemAt = Date.now();
+    t.linkedOrderId = orderId;
+    markTicketReturned(t);
+    // Chi ghi phuong thuc khi phan phieu that su duoc thu lan nay (22/12
+    // vong 2, nhe 1 checker: gio hon hop thu dung phan PK thi phieu ghi
+    // cong_no, khong ghi phuong thuc gia cua phan PK).
+    const ticketAlloc = paidAlloc.tickets.get(t.id) ?? 0;
+    const ticketBasis = ticketNewBases.find((entry) => entry.id === t.id)?.basis ?? 0;
+    const ticketRemaining = Math.max(0, Math.round(ticketBasis) - ticketAlloc);
+    if (ticketAlloc > 0) {
+      t.paymentMethod = input.method;
+      t.method = input.method;
+    } else if (ticketRemaining > 0) {
+      t.paymentMethod = "cong_no";
+      t.method = "cong_no";
     }
-    // N5b — đường trả máy qua checkout phải ghi phiếu như đường
-    // updateTicketStatus (server/tiemmay-store.ts): kích hoạt BH theo
-    // warrantyMonths/test7 của phiếu, ghi phương thức + mô hình trả, và
-    // chỉ set paidAt khi thu đủ (trả 1 phần thì paidAt vẫn null để
-    // Sổ quỹ/Đơn hàng còn tính nợ; set paidAt vô điều kiện là sai).
-    // Rà unslop 18/12: BH tính từ NGÀY TRẢ MÁY (luật anh chốt), không
-    // phải ngày checkout — phiếu đã trả trước, khách quay lại trả tiền
-    // sau thì BH không được kéo dài theo ngày thu tiền.
-    const warrantyBaseYmd = t.returnDate || todayYmd();
-    if (t.warrantyMonths > 0) {
-      t.warrantyUntil = addMonthsYmd(warrantyBaseYmd, t.warrantyMonths);
-    } else if (t.warrantyTest7) {
-      t.warrantyUntil = addDaysYmd(warrantyBaseYmd, 7);
-    } else {
-      t.warrantyUntil = null;
-    }
-    // 12/12 phiếu nhiều máy: BH từng máy theo BH riêng của máy;
-    // ticket-level = máy đầu.
-    if (Array.isArray(t.machines) && t.machines.length > 0) {
-      for (const m of t.machines) {
-        m.warrantyUntil =
-          m.warrantyMonths > 0 ? addMonthsYmd(warrantyBaseYmd, m.warrantyMonths) : m.warrantyTest7 ? addDaysYmd(warrantyBaseYmd, 7) : null;
-      }
-      t.warrantyUntil = t.machines[0].warrantyUntil ?? null;
-    }
-    t.paymentMethod = input.method;
-    t.method = input.method;
-    if (isPartial) {
+    if (ticketRemaining > 0) {
       t.paymentModel = "debt";
       t.dueDate = isYmd(input.dueDate) ? input.dueDate : null;
     } else {
       t.paymentModel = null;
       t.dueDate = null;
-      t.paidAt = transitioningToReturned ? todayYmd() : ymd;
+      // Tra truoc du da co paidAt tu lan thu truoc: giu nguyen, khong ghi de
+      // bang ngay tra may (ngay tra != ngay thu).
+      t.paidAt = t.paidAt || (transitioningToReturned ? todayYmd() : ymd);
     }
-    t.rev += 1;
   }
+  // Phieu don song trong gio hon hop: phan thu ghi vao don cu, tra may/ket so.
+  for (const entry of returnOnlyTickets) applyLiveTicketCheckout(entry);
 
   state.orders.push(order);
   const saved = await saveStoreState(state);
@@ -2330,7 +2456,7 @@ function normalizeMachinesInput(raw: unknown): TicketMachine[] | null {
   const out: TicketMachine[] = [];
   for (let i = 0; i < raw.length; i++) {
     const m = normalizeTicketMachine(raw[i], makeId("tmc"));
-    if (!m) throw new Error(`Máy số ${i + 1}: vui lòng nhập đời máy.`);
+    if (!m) throw new Error(`Máy số ${i + 1}: vui lòng nhập tên/mã máy.`);
     for (const part of m.parts) {
       if (!part.id) part.id = makeId("tp");
     }
@@ -2374,7 +2500,7 @@ export async function createRepairTicket(input: {
       if (!String(input.customerName || "").trim()) throw new Error("Vui lòng nhập tên khách hàng.");
     }
     const model = machines ? machines[0].model : String(input.model || "").trim();
-    if (!model) throw new Error("Vui lòng nhập đời máy.");
+    if (!model) throw new Error("Vui lòng nhập tên/mã máy.");
 
     const parts: TicketPart[] = machines
       ? machines.flatMap((m) => m.parts)
@@ -2683,7 +2809,7 @@ export async function updateRepairTicket(input: {
 
     if (input.model !== undefined) {
       const m = String(input.model || "").trim();
-      if (!m) throw new Error("Đời máy không được để trống.");
+      if (!m) throw new Error("Tên/mã máy không được để trống.");
       ticket.model = m;
     }
     if (input.imei !== undefined) ticket.imei = String(input.imei || "").trim();
@@ -2870,6 +2996,9 @@ export async function updateRepairTicket(input: {
 export async function updateRepairTicketStatus(input: {
   ticketId: string;
   status: TicketStatus;
+  /** 22/12 vòng 2: các trường tiền/trả máy cũ chỉ còn để tương thích chữ
+   * ký — chuyển sang da_tra qua hàm này bị chặn, trả máy + thu tiền chỉ
+   * qua checkout giỏ Bán nhanh (một implementation duy nhất). */
   paymentIntent?: TicketPaymentIntent;
   paidAmount?: number;
   dueDate?: string | null;
@@ -2891,7 +3020,6 @@ export async function updateRepairTicketStatus(input: {
 
   const prevStatus = ticket.status;
   const nextStatus = input.status;
-  const ymd = isYmd(input.returnDate) ? input.returnDate : todayYmd();
 
   // L1 (13/12, N2): retry cùng key trong 10 phút → trả nguyên trạng, không
   // ghi thêm tiền/kho. Phủ 3 nơi key có thể nằm: event phiếu, event đơn
@@ -2920,136 +3048,20 @@ export async function updateRepairTicketStatus(input: {
     }
   }
 
-  // Chuyển sang ĐÃ TRẢ MÁY → trừ kho pin/linh kiện + tạo dòng thu (nếu thu ngay)
+  // 22/12 vòng 2 (NO-GO checker): đường trả máy + thu tiền song song ngoài
+  // giỏ ĐÃ XÓA — chuyển sang ĐÃ TRẢ MÁY chỉ qua checkout giỏ Bán nhanh
+  // (nơi chọn rõ phương thức, phân bổ hỗn hợp, nợ/hẹn tại checkout).
+  // Client cũ chưa lên bản mới gọi vào đây nhận lỗi tiếng Việt rõ, không
+  // ghi tiền/kho. Hàm này chỉ còn trạng thái xử lý thường + quay lui
+  // da_tra khi chưa thu đồng nào (tương thích trạng thái không tiền).
   if (nextStatus === "da_tra" && prevStatus !== "da_tra") {
-    const usedIds: string[] = [];
-    const neededParts = new Map<string, number>();
-    for (const part of ticket.parts) {
-      if (!part.productId) continue;
-      const prod = state.products.find((p) => p.id === part.productId);
-      if (!prod || !isStockTracked(prod.kind)) continue;
-      const nextNeed = (neededParts.get(prod.id) ?? 0) + 1;
-      if (toIntVnd(prod.qty) < nextNeed) {
-        throw new Error(`Không đủ tồn kho cho linh kiện "${prod.name}" khi trả máy.`);
-      }
-      neededParts.set(prod.id, nextNeed);
-      usedIds.push(prod.id);
-    }
-    for (const pid of usedIds) {
-      const prod = state.products.find((p) => p.id === pid)!;
-      prod.qty = Math.max(0, toIntVnd(prod.qty) - 1);
-      if (prod.qty === 0) prod.status = "het_hang";
-      prod.rev += 1;
-    }
-    const pinUsedIds = usedIds.filter((id) => state.products.find((p) => p.id === id)?.kind === "pin");
-    const partUsedIds = usedIds.filter((id) => state.products.find((p) => p.id === id)?.kind !== "pin");
-    ticket.pinUsedIds = pinUsedIds.length ? pinUsedIds : null;
-    ticket.partUsedIds = partUsedIds.length ? partUsedIds : null;
-    ticket.returnDate = ymd;
-    if (input.warrantyMonths !== undefined) ticket.warrantyMonths = Math.max(0, toIntVnd(input.warrantyMonths));
-    if (input.warrantyTest7 !== undefined) ticket.warrantyTest7 = Boolean(input.warrantyTest7);
-    ticket.warrantyUntil =
-      ticket.warrantyMonths > 0
-        ? addMonthsYmd(ymd, ticket.warrantyMonths)
-        : ticket.warrantyTest7
-          ? addDaysYmd(ymd, 7)
-          : null;
-    // 12/12 phiếu nhiều máy: BH từng máy theo BH riêng của máy;
-    // ticket-level = máy đầu (giữ nguyên hiển thị đơn cũ).
-    if (Array.isArray(ticket.machines) && ticket.machines.length > 0) {
-      for (const m of ticket.machines) {
-        m.warrantyUntil =
-          m.warrantyMonths > 0 ? addMonthsYmd(ymd, m.warrantyMonths) : m.warrantyTest7 ? addDaysYmd(ymd, 7) : null;
-      }
-      ticket.warrantyUntil = ticket.machines[0].warrantyUntil ?? null;
-    }
-
-    const existingSum = summarizeTicketPayment(ticket, state.orders, state.cash);
-    const remaining = existingSum.balanceDue;
-    const intent = input.paymentIntent ?? "tien_mat";
-    ticket.paymentMethod = intent;
-
-    if (intent === "cong_no") {
-      ticket.paymentModel = "debt";
-      ticket.dueDate = isYmd(input.dueDate) ? input.dueDate : null;
-    } else if (remaining > 0) {
-      // 13/12 (V4): số tường minh ngoài [0, remaining] thì LỖI rõ thay vì
-      // kẹp lặng (client wrapper đã chặn trước; server chặn đường gọi trực tiếp).
-      if (input.paidAmount !== undefined) {
-        const rawPaid = toIntVnd(input.paidAmount);
-        if (rawPaid < 0 || rawPaid > remaining) {
-          throw new Error(
-            `Số tiền thu ${rawPaid.toLocaleString("vi-VN")}đ vượt số còn thiếu của phiếu (${remaining.toLocaleString("vi-VN")}đ).`,
-          );
-        }
-      }
-      const payNow = input.paidAmount === undefined ? remaining : Math.max(0, toIntVnd(input.paidAmount));
-      ticket.method = intent;
-      if (payNow < remaining) {
-        ticket.paymentModel = "debt";
-        ticket.dueDate = isYmd(input.dueDate) ? input.dueDate : null;
-      } else {
-        ticket.paymentModel = null;
-        ticket.paidAt = ymd;
-      }
-      if (payNow > 0) {
-        // V10 (09/12): phiếu có đơn SỐNG thì tiền trả máy ghi qua
-        // recordOrderPayment cho đơn link (dòng cash có orderId, đơn về paid
-        // khi hết nợ) thay vì dòng cash chỉ gắn phiếu — nếu không đơn link
-        // kẹt partial/nợ ảo dù khách đã trả đủ. Phần vượt nợ của đơn link
-        // (nếu có) vẫn ghi dòng phiếu như cũ.
-        let ticketOnlyAmount = payNow;
-        const linkMap = buildTicketOrderLinks(state.orders, state.tickets);
-        const linkedOrderId = linkMap.get(ticket.id);
-        const linkedOrder = linkedOrderId ? state.orders.find((o) => o.id === linkedOrderId) : undefined;
-        if (linkedOrder && linkedOrder.status !== "cancelled" && linkedOrder.status !== "refunded") {
-          const orderDisplayDebt =
-            buildOrderDisplayPaymentStates(state.orders, state.tickets, state.cash).get(linkedOrder.id)
-              ?.balanceDue ?? computeOrderPaymentState(linkedOrder, state.cash).debtAmount;
-          const toOrder = Math.min(payNow, orderDisplayDebt);
-          if (toOrder > 0) {
-            recordOrderPayment(state, linkedOrder, {
-              amount: toOrder,
-              method: intent,
-              ymd,
-              note: `Trả máy sửa · ${ticket.model}${ticket.customerName ? ` · ${ticket.customerName}` : ""}`,
-              operator: input.operator,
-              idempotencyKey: input.idempotencyKey,
-              sourceType: "repair_ticket",
-              ticketId: ticket.id,
-            });
-            const afterOrderDebt =
-              buildOrderDisplayPaymentStates(state.orders, state.tickets, state.cash).get(linkedOrder.id)
-                ?.balanceDue ?? 0;
-            linkedOrder.status = afterOrderDebt === 0 ? "paid" : "partial";
-            if (afterOrderDebt === 0) linkedOrder.dueDate = null;
-            linkedOrder.rev += 1;
-            ticketOnlyAmount = payNow - toOrder;
-          }
-        }
-        if (ticketOnlyAmount > 0) {
-          // 13/12: phần phiếu-only ghi event nguồn repair_ticket (1 event =
-          // 1 dòng cash), không còn dòng cash thô.
-          const rec = recordTicketPayment(state, ticket, {
-            amount: ticketOnlyAmount,
-            method: intent,
-            ymd,
-            note: `Trả máy sửa · ${ticket.model}${ticket.customerName ? ` · ${ticket.customerName}` : ""}`,
-            operator: input.operator,
-            idempotencyKey: input.idempotencyKey,
-            linkedOrderId: linkedOrder?.id ?? null,
-          });
-          ticket.cashId = ticket.cashId || rec.cashId;
-        }
-      }
-    }
-    // 13/12: ghi key lần trả máy (phủ cả `cong_no` 0đ không sinh event) để
-    // retry cùng key trả nguyên trạng.
-    if (input.idempotencyKey?.trim()) {
-      ticket.returnIdemKey = input.idempotencyKey.trim();
-      ticket.returnIdemAt = Date.now();
-    }
+    throw new TRPCError({
+      code: "CONFLICT",
+      message:
+        "Trả máy & kết sổ phải qua giỏ Bán nhanh: bấm Trả máy & kết sổ để đưa phiếu vào giỏ rồi thanh toán tại giỏ. Hãy cập nhật app nếu chưa thấy giỏ thanh toán phiếu.",
+    });
   } else if (prevStatus === "da_tra" && nextStatus !== "da_tra") {
+
     // Hoàn tác trạng thái từ Đã trả về trạng thái trước → cộng lại kho linh kiện đã trừ
     for (const pid of [...(ticket.pinUsedIds ?? []), ...(ticket.partUsedIds ?? [])]) {
       const prod = state.products.find((p) => p.id === pid);

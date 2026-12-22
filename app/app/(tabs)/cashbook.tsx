@@ -166,7 +166,8 @@ export default function CashbookScreen() {
   const [addOpen, setAddOpen] = useState(false);
   const [kind, setKind] = useState<"thu" | "chi">("chi");
   const [amount, setAmount] = useState(0);
-  const [method, setMethod] = useState<PaymentMethod>("tien_mat");
+  // 22/12 vong 2: khong mac dinh phuong thuc ghi thu/chi tay.
+  const [method, setMethod] = useState<PaymentMethod | null>(null);
   const [category, setCategory] = useState<CashCategory>("operating");
   const [note, setNote] = useState("");
   const [cashDate, setCashDate] = useState(todayYmd());
@@ -176,6 +177,7 @@ export default function CashbookScreen() {
       setManualCashAddRequested(false);
       setCashDate(todayYmd());
       setAddError("");
+      setMethod(null);
       setAddOpen(true);
     }
   }, [manualCashAddRequested, setManualCashAddRequested]);
@@ -258,6 +260,10 @@ export default function CashbookScreen() {
       setAddError("Số tiền phải lớn hơn 0đ.");
       return;
     }
+    if (!method) {
+      setAddError("Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi thu tiền.");
+      return;
+    }
     try {
       await addManualCash({ kind, amount, method, category, note, date });
     } catch {
@@ -304,7 +310,7 @@ export default function CashbookScreen() {
           )}
           {isPhone ? (
           <Pressable
-            onPress={() => { setCashDate(todayYmd()); setAddError(""); setAddOpen(true); }}
+            onPress={() => { setCashDate(todayYmd()); setAddError(""); setMethod(null); setAddOpen(true); }}
             style={[
               styles.primaryBtn,
               isWide && styles.primaryBtnWide,
@@ -447,7 +453,7 @@ export default function CashbookScreen() {
                       ]}
                     />
                     <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
-                      <LumellePrimaryButton label="+ Ghi thu / chi" onPress={() => { setCashDate(todayYmd()); setAddError(""); setAddOpen(true); }} />
+                      <LumellePrimaryButton label="+ Ghi thu / chi" onPress={() => { setCashDate(todayYmd()); setAddError(""); setMethod(null); setAddOpen(true); }} />
                       <Pressable
                         testID="cashbook-reconcile-open"
                         accessibilityRole="button"

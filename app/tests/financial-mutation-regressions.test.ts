@@ -5,6 +5,7 @@ import {
   cancelTicket,
   cancelOrder,
   checkoutOrder,
+  deleteOrder,
   createRepairTicket,
   deleteRepairTicket,
   refundOrder,
@@ -253,8 +254,10 @@ describe("financial mutation safety", () => {
       ],
       price: 60_000,
     });
-    const returned = await updateRepairTicketStatus({ ticketId: created.ticket.id, status: "da_tra", paymentIntent: "cong_no" });
+    const returned = await checkoutOrder({ items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     expect(returned.state.products.find((p) => p.id === product.product.id)?.qty).toBe(1);
+    // Fixture phieu mo coi du lieu cu: xoa don chua tien de huy phieu duoc.
+    await deleteOrder({ orderId: returned.order.id });
     const cancelled = await cancelTicket({ ticketId: created.ticket.id, reason: "hoàn linh kiện" });
     expect(cancelled.state.products.find((p) => p.id === product.product.id)?.qty).toBe(2);
     expect(cancelled.ticket.refundedParts?.some((p) => p.productId === null && p.note === "không hoàn kho (hàng ngoài)")).toBe(true);

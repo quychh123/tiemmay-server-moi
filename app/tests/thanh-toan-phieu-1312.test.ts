@@ -37,13 +37,14 @@ function cashThuForTicket(state: Awaited<ReturnType<typeof loadStoreState>>, tic
 describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
   it("Ca 1 — cong_no 0đ: trả máy không sinh dòng thu, không sinh event; đơn nợ tạo đúng", async () => {
     const t = await mkTicket("TEST-TTP-01", 4_500_000);
-    const res = await updateRepairTicketStatus({
-      ticketId: t.id,
-      status: "da_tra",
-      paymentIntent: "cong_no",
+    const checkout = await checkoutOrder({
+      items: [{ ticketId: t.id, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 0,
       dueDate: "2026-12-20",
       idempotencyKey: "ttp-01-key",
     });
+    const res = { ...checkout, ticket: checkout.state.tickets.find((x) => x.id === t.id)! };
     expect(res.ticket.status).toBe("da_tra");
     // Key lần trả máy được ghi (phủ cả cong_no 0đ không sinh event).
     expect(res.ticket.returnIdemKey).toBe("ttp-01-key");
@@ -55,10 +56,12 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     expect(res.ticket.paymentModel).toBe("debt");
     expect(res.ticket.dueDate).toBe("2026-12-20");
     expect(summarizeTicketPayment(res.ticket, state.orders, state.cash).balanceDue).toBe(4_500_000);
-    // Lưu ý: gọi store trực tiếp KHÔNG tạo đơn nợ — đơn nợ 0đ được tạo ở
-    // đường checkout (provider trả máy cong_no đi qua checkout paidAmount 0).
-    expect(state.orders.some((o) => o.linkedTicketId === t.id)).toBe(false);
-    await stripTestRecords({ ticketIds: [t.id] });
+    // Don no tao dung o checkout gio: partial 4,5M, hen 2026-12-20.
+    expect(res.order.status).toBe("partial");
+    expect(res.order.total).toBe(4_500_000);
+    expect(res.order.dueDate).toBe("2026-12-20");
+    expect(state.orders.some((o) => o.linkedTicketId === t.id)).toBe(true);
+    await stripTestRecords({ ticketIds: [t.id], orderIds: [res.order.id] });
   });
 
   it("Ca 2 — thu đủ tiền mặt lúc trả máy (đường checkout): 1 dòng thu + 1 event đủ 8 trường, nguồn repair_ticket", async () => {
@@ -142,12 +145,12 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     expect(preTicket.paymentEvents![0].sourceType).toBe("repair_ticket");
     // Tách tiền trước lần trả máy: toàn bộ 2M là trả trước.
     expect(splitTicketPaidBefore(preTicket, before.orders, before.cash)).toEqual({ prepay: 2_000_000, priorAfterReturn: 0 });
-    // Trả máy thu thêm 1,5M (đường updateTicketStatus trực tiếp).
-    const res = await updateRepairTicketStatus({
-      ticketId: t.id,
-      status: "da_tra",
-      paymentIntent: "tien_mat",
+    // Tra may thu them 1,5M qua gio checkout.
+    const res = await checkoutOrder({
+      items: [{ ticketId: t.id, qty: 1 }],
+      method: "tien_mat",
       paidAmount: 1_500_000,
+      dueDate: "2026-12-20",
       idempotencyKey: "ttp-04-ret",
     });
     const state = res.state;
@@ -156,12 +159,15 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     const sum = summarizeTicketPayment(ticket, state.orders, state.cash);
     expect(sum.paidTotal).toBe(3_500_000);
     expect(sum.balanceDue).toBe(1_000_000);
-    // Sổ quỹ: 2 dòng thu phiếu (2M + 1,5M) — lần trả máy chỉ +1,5M.
+    // So quy: tra truoc 2M gan phieu + 1,5M gan don checkout = 3,5M.
     const rows = cashThuForTicket(state, t.id);
-    expect(rows).toHaveLength(2);
-    expect(rows.reduce((s, c) => s + c.amount, 0)).toBe(3_500_000);
-    expect(ticket.paymentEvents).toHaveLength(2);
-    await stripTestRecords({ ticketIds: [t.id] });
+    expect(rows).toHaveLength(1);
+    const orderRows = state.cash.filter((c) => c.orderId === res.order.id && c.kind === "thu");
+    expect(orderRows).toHaveLength(1);
+    expect(rows[0].amount + orderRows[0].amount).toBe(3_500_000);
+    expect(ticket.paymentEvents).toHaveLength(1);
+    expect(res.order.paymentEvents).toHaveLength(1);
+    await stripTestRecords({ ticketIds: [t.id], orderIds: [res.order.id] });
   });
 
   it("Ca 5 — thu nốt 1M ở Đơn hàng: đơn paid, phiếu hết nợ, tổng thu 4,5M", async () => {
@@ -237,34 +243,33 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     expect(midC3.tickets.find((x) => x.id === tC.id)?.paymentEvents).toHaveLength(2);
     await stripTestRecords({ ticketIds: [tC.id] });
 
-    // (d) updateTicketStatus da_tra cùng key → không event/dòng thu/kho mới.
+    // (d) checkout tra may cung key -> khong event/dong thu/kho moi.
     const pin = await upsertProduct({ name: "TEST-TTP-06D-PIN", kind: "pin", cost: 300_000, price: 500_000, qty: 2 });
     const tD = await mkTicket("TEST-TTP-06D", 1_000_000, {
       parts: [{ name: "Pin", cost: 300_000, sale: 500_000, productId: pin.product.id, src: "kho" }],
     });
-    const ret1 = await updateRepairTicketStatus({
-      ticketId: tD.id,
-      status: "da_tra",
-      paymentIntent: "tien_mat",
+    const ret1 = await checkoutOrder({
+      items: [{ ticketId: tD.id, qty: 1 }],
+      method: "tien_mat",
       paidAmount: 1_000_000,
       idempotencyKey: "ttp-06d-key",
     });
-    expect(ret1.ticket.status).toBe("da_tra");
-    expect(ret1.ticket.paymentEvents).toHaveLength(1);
-    expect(cashThuForTicket(ret1.state, tD.id)).toHaveLength(1);
+    expect(ret1.state.tickets.find((x) => x.id === tD.id)?.status).toBe("da_tra");
+    expect(ret1.order.paymentEvents).toHaveLength(1);
+    expect(ret1.state.cash.filter((c) => c.orderId === ret1.order.id && c.kind === "thu")).toHaveLength(1);
     expect(ret1.state.products.find((p) => p.id === pin.product.id)?.qty).toBe(1);
-    const ret2 = await updateRepairTicketStatus({
-      ticketId: tD.id,
-      status: "da_tra",
-      paymentIntent: "tien_mat",
+    const ret2 = await checkoutOrder({
+      items: [{ ticketId: tD.id, qty: 1 }],
+      method: "tien_mat",
       paidAmount: 1_000_000,
       idempotencyKey: "ttp-06d-key",
     });
-    expect(ret2.ticket.paymentEvents).toHaveLength(1);
-    expect(cashThuForTicket(ret2.state, tD.id)).toHaveLength(1);
+    expect(ret2.order.id).toBe(ret1.order.id);
+    expect(ret2.order.paymentEvents).toHaveLength(1);
+    expect(ret2.state.cash.filter((c) => c.orderId === ret1.order.id && c.kind === "thu")).toHaveLength(1);
     expect(ret2.state.products.find((p) => p.id === pin.product.id)?.qty).toBe(1);
-    expect(ret2.ticket.status).toBe("da_tra");
-    await stripTestRecords({ ticketIds: [tD.id], productIds: [pin.product.id] });
+    expect(ret2.state.tickets.find((x) => x.id === tD.id)?.status).toBe("da_tra");
+    await stripTestRecords({ ticketIds: [tD.id], orderIds: [ret1.order.id], productIds: [pin.product.id] });
   });
 
   it("Ca 7 — phiếu 2 máy: tổng từng máy đúng, trả máy trừ kho đúng từng máy 1 lần", async () => {
@@ -357,10 +362,9 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     });
     try {
       await expect(
-        updateRepairTicketStatus({
-          ticketId: tB.id,
-          status: "da_tra",
-          paymentIntent: "tien_mat",
+        checkoutOrder({
+          items: [{ ticketId: tB.id, qty: 1 }],
+          method: "tien_mat",
           paidAmount: 1_000_000,
           idempotencyKey: "ttp-08b-key",
         }),
@@ -372,18 +376,17 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     expect(afterFailB.tickets.find((x) => x.id === tB.id)?.status).not.toBe("da_tra");
     expect(cashThuForTicket(afterFailB, tB.id)).toHaveLength(0);
     expect(afterFailB.products.find((p) => p.id === pin.product.id)?.qty).toBe(2);
-    const retryB = await updateRepairTicketStatus({
-      ticketId: tB.id,
-      status: "da_tra",
-      paymentIntent: "tien_mat",
+    const retryB = await checkoutOrder({
+      items: [{ ticketId: tB.id, qty: 1 }],
+      method: "tien_mat",
       paidAmount: 1_000_000,
       idempotencyKey: "ttp-08b-key",
     });
-    expect(retryB.ticket.status).toBe("da_tra");
-    expect(retryB.ticket.paymentEvents).toHaveLength(1);
-    expect(cashThuForTicket(retryB.state, tB.id)).toHaveLength(1);
+    expect(retryB.state.tickets.find((x) => x.id === tB.id)?.status).toBe("da_tra");
+    expect(retryB.order.paymentEvents).toHaveLength(1);
+    expect(retryB.state.cash.filter((c) => c.orderId === retryB.order.id && c.kind === "thu")).toHaveLength(1);
     expect(retryB.state.products.find((p) => p.id === pin.product.id)?.qty).toBe(1);
-    await stripTestRecords({ ticketIds: [tB.id], productIds: [pin.product.id] });
+    await stripTestRecords({ ticketIds: [tB.id], orderIds: [retryB.order.id], productIds: [pin.product.id] });
 
     // (c) thu phiếu lỗi giữa chừng → chưa có dòng thu; retry cùng key 1 dòng.
     const tC = await mkTicket("TEST-TTP-08C", 1_000_000);
@@ -505,16 +508,15 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
         paidAmount: -100_000,
       }),
     ).rejects.toThrow("không hợp lệ");
-    // Trả máy: thu vượt số còn thiếu.
+    // Tra may qua gio: thu vuot so con thieu (con 600k, thu 700k) bi chan.
     await addTicketPayment({ ticketId: t.id, amount: 400_000, method: "tien_mat" });
     await expect(
-      updateRepairTicketStatus({
-        ticketId: t.id,
-        status: "da_tra",
-        paymentIntent: "tien_mat",
+      checkoutOrder({
+        items: [{ ticketId: t.id, qty: 1 }],
+        method: "tien_mat",
         paidAmount: 700_000,
       }),
-    ).rejects.toThrow("vượt số còn thiếu");
+    ).rejects.toThrow("không hợp lệ");
     // Không có dòng thu thừa nào được ghi.
     const state = await loadStoreState();
     expect(cashThuForTicket(state, t.id)).toHaveLength(1);

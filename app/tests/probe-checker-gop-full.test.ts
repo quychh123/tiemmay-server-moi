@@ -99,7 +99,8 @@ describe("checker CHK-B: phieu tra du truoc khi tra may -> dong phieu paid, khon
     const nOrdersBefore = before.orders.length;
     const t = await createRepairTicket({ model: "CHK-B-12", price: 1_700_000 });
     await addTicketPayment({ ticketId: t.ticket.id, amount: 1_700_000, method: "tien_mat" });
-    await updateRepairTicketStatus({ ticketId: t.ticket.id, status: "da_tra" });
+    const co = await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    await deleteOrder({ orderId: co.order.id });
     const state = await loadStoreState();
     expect(state.orders.length).toBe(nOrdersBefore);
     const row = ticketRows(state.orders, state.tickets, state.cash).find((r) => r.ticketId === t.ticket.id);
@@ -164,7 +165,7 @@ describe("checker CHK-D: no toan thoi gian khong doi khi chuyen thang", () => {
     const d11a = computeDashboardSummary(base.products, base.orders, base.tickets, base.cash, { year: 2026, month: 11 });
     const d12a = computeDashboardSummary(base.products, base.orders, base.tickets, base.cash, { year: 2026, month: 12 });
     const t = await createRepairTicket({ model: "CHK-D-RON", price: 1_500_000 });
-    await updateRepairTicketStatus({ ticketId: t.ticket.id, status: "da_tra", paymentIntent: "cong_no", dueDate: "2026-12-15", returnDate: "2026-11-20" });
+    await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0, dueDate: "2026-12-15" });
     const after = await loadStoreState();
     const d11b = computeDashboardSummary(after.products, after.orders, after.tickets, after.cash, { year: 2026, month: 11 });
     const d12b = computeDashboardSummary(after.products, after.orders, after.tickets, after.cash, { year: 2026, month: 12 });
@@ -251,9 +252,11 @@ describe("checker CHK-F: dong phieu Nhung (paid du) + Ron (no 1.500.000d)", () =
     const nh = await createRepairTicket({ model: "CHK-F-NHUNG", price: 1_700_000 });
     await addTicketPayment({ ticketId: nh.ticket.id, amount: 1_500_000, method: "tien_mat" });
     await addTicketPayment({ ticketId: nh.ticket.id, amount: 200_000, method: "tien_mat" });
-    await updateRepairTicketStatus({ ticketId: nh.ticket.id, status: "da_tra" });
+    const coNh = await checkoutOrder({ items: [{ ticketId: nh.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    await deleteOrder({ orderId: coNh.order.id });
     const ron = await createRepairTicket({ model: "CHK-F-RON", price: 1_500_000 });
-    await updateRepairTicketStatus({ ticketId: ron.ticket.id, status: "da_tra", paymentIntent: "cong_no", dueDate: "2026-12-15" });
+    const coRon = await checkoutOrder({ items: [{ ticketId: ron.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0, dueDate: "2026-12-15" });
+    await deleteOrder({ orderId: coRon.order.id });
     const state = await loadStoreState();
     const rows = ticketRows(state.orders, state.tickets, state.cash);
     const nhRow = rows.find((r) => r.ticketId === nh.ticket.id);

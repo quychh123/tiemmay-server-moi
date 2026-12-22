@@ -4,6 +4,7 @@ import {
   addTicketPayment,
   checkoutOrder,
   createRepairTicket,
+  deleteOrder,
   deleteRepairTicket,
   loadStoreState,
   updateRepairTicketStatus,
@@ -104,12 +105,17 @@ describe("TN thu no 3 man + tong app (08/12)", () => {
       price: 1_500_000,
     });
     const tid = created.ticket.id;
-    await updateRepairTicketStatus({
-      ticketId: tid,
-      status: "da_tra",
-      paymentIntent: "cong_no",
+    // Fixture phieu cu mo coi (22/12 vong 2: duong tra may cu da chan):
+    // checkout ghi no qua gio roi xoa don chua tien -> da tra, khong don.
+    const co = await checkoutOrder({
+      items: [{ ticketId: tid, qty: 1 }],
+      customerName: "TEST-3MAN-RON",
+      customerPhone: "0900000001",
+      method: "tien_mat",
+      paidAmount: 0,
       dueDate: "2026-12-15",
     });
+    await deleteOrder({ orderId: co.order.id });
     // Phiếu cũ mồ côi: đã trả máy, không đơn sống, còn nợ đủ 1.500.000đ.
     let before = crossScreen(await loadStoreState(), tid, "0900000001");
     expect(before.ticketSum.balanceDue).toBe(1_500_000);
@@ -269,7 +275,8 @@ describe("TN thu no 3 man + tong app (08/12)", () => {
       price: 500_000,
     });
     const tid = created.ticket.id;
-    await updateRepairTicketStatus({ ticketId: tid, status: "da_tra", paymentIntent: "cong_no" });
+    const co = await checkoutOrder({ items: [{ ticketId: tid, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    await deleteOrder({ orderId: co.order.id });
     // Thu quá số nợ 500k.
     await expect(
       sales.tiemmay.addTicketPayment({ ticketId: tid, amount: 600_000, method: "tien_mat" }),

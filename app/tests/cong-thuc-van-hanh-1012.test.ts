@@ -269,12 +269,13 @@ describe("công thức vận hành 10/12 — 10 test bắt buộc của prompt",
       ],
     });
     expect(ticket.price).toBe(1_700_000);
-    const returned = await updateRepairTicketStatus({
-      ticketId: ticket.id,
-      status: "da_tra",
-      paymentIntent: "cong_no",
+    // 22/12 vong 2: tra may ghi no qua gio checkout (duong cu da chan).
+    const returned = await checkoutOrder({
+      items: [{ ticketId: ticket.id, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 0,
     });
-    expect(returned.ticket.status).toBe("da_tra");
+    expect(returned.state.tickets.find((x) => x.id === ticket.id)?.status).toBe("da_tra");
     const state = await loadStoreState();
     const pinAfter = state.products.find((p) => p.id === pin.product.id)!;
     const lkAfter = state.products.find((p) => p.id === lk.product.id)!;

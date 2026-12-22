@@ -46,6 +46,7 @@ import { newIdemKey, useStoreData } from "@/lib/store-provider";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import {
   amountFromPercent,
+  buildTicketOrderLinks,
   buildTransferContent,
   calcCartDiscount,
   formatVnd,
@@ -65,15 +66,28 @@ import {
   percentFromAmount,
   PRODUCT_KIND_LABELS,
   sortAccessoriesInPlace,
+  summarizeTicketPayment,
+  ticketMachines,
+  ticketMachineTotals,
+  ticketPartsCost,
   WARRANTY_CHIPS,
   type DiscountMode,
   type PaymentMethod,
   type Product,
+  type RepairTicket,
 } from "@/shared/money-engine";
 
 interface CartLine {
   key: string;
-  product: Product | null; // null = Dịch vụ nhanh / món ngoài kho
+  product: Product | null; // null = Dịch vụ nhanh / món ngoài kho / phiếu sửa
+  // 22/12: dong phieu sua dua tu nut Tra may & ket so — gia = con phai thu
+  // (tong phieu - da thu truoc), qty co dinh 1, checkout gui ticketId.
+  ticketId?: string;
+  ticketMeta?: string;
+  // 22/12 vong 2: phieu da co don song chua tra may — gia dong = con no
+  // that cua don cu, tien thu ghi vao don cu (khong tao don moi, khong
+  // giam gia gio len no cu). Ref de hien ro tren dong gio.
+  ticketLiveOrderRef?: string;
   name: string;
   kind: string;
   price: number;
@@ -507,7 +521,7 @@ export default function SalesScreen() {
   const demo50 = isPhoneFrame && width < 700;
   const { dataset, checkout, upsertProduct, deleteProduct, syncing, notify, refreshState } = useStoreData();
   const { isAdmin, roleLoaded } = useIsAdmin();
-  const params = useLocalSearchParams<{ customerName?: string; customerPhone?: string }>();
+  const params = useLocalSearchParams<{ customerName?: string; customerPhone?: string; returnTicketId?: string; returnNonce?: string }>();
   // Đợt 3 tab Windows 14/12: "+ Thêm khách" ở màn Khách dẫn tới đây kèm
   // tên/SĐT điền sẵn (khách được tạo qua đơn thật, không bịa dữ liệu khách).
   const customerParamRef = useRef("");
@@ -546,7 +560,9 @@ export default function SalesScreen() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [note, setNote] = useState("");
-  const [method, setMethod] = useState<PaymentMethod>("tien_mat");
+  // 22/12: khong mac dinh phuong thuc — anh chon ro Tien mat/Chuyen khoan
+  // moi lan thanh toan co thu tien (luat da chot, moi mat hang).
+  const [method, setMethod] = useState<PaymentMethod | null>(null);
   const [discountMode, setDiscountMode] = useState<DiscountMode>(
     INITIAL_CART_DISCOUNT_UI_STATE.discountMode,
   );
@@ -570,6 +586,83 @@ export default function SalesScreen() {
   const [cashInput, setCashInput] = useState(0);
   const [cashEdited, setCashEdited] = useState(false);
   const [doneOrder, setDoneOrder] = useState<{ ref: string; change: number } | null>(null);
+
+  // 22/12 (anh chốt): nút "Trả máy & kết sổ" / "Thu nợ" ở Sửa chữa đưa phiếu
+  // vào GIỎ này (returnTicketId + returnNonce mỗi lần bấm). Chưa checkout thì
+  // phiếu chưa đổi trạng thái, chưa sinh tiền/nợ; xóa khỏi giỏ cũng vậy.
+  const returnParamRef = useRef("");
+  const cartRef = useRef<CartLine[]>([]);
+  cartRef.current = cart;
+  useEffect(() => {
+    const ticketId = params.returnTicketId ? String(params.returnTicketId) : "";
+    const sig = `${ticketId}|${params.returnNonce ?? ""}`;
+    if (!ticketId || !dataset || sig === returnParamRef.current) return;
+    returnParamRef.current = sig;
+    const ticket = dataset.tickets.find((t) => t.id === ticketId);
+    if (!ticket) {
+      notify("error", "Không tìm thấy phiếu sửa để đưa vào giỏ. Hãy tải lại dữ liệu rồi thử lại.");
+      return;
+    }
+    if (ticket.status === "cancelled") {
+      notify("error", "Phiếu đã hủy, không thể đưa vào giỏ.");
+      return;
+    }
+    const linkMap = buildTicketOrderLinks(dataset.orders, dataset.tickets);
+    const sum = summarizeTicketPayment(ticket, dataset.orders, dataset.cash, linkMap);
+    if (ticket.status === "da_tra" && sum.balanceDue <= 0) {
+      notify("info", "Phiếu này đã trả máy và thanh toán đủ.");
+      return;
+    }
+    if (ticket.status === "da_tra" && linkMap.get(ticket.id)) {
+      notify("error", "Phiếu này đã có đơn đang mở. Hãy thu nốt công nợ tại tab Đơn hàng.");
+      return;
+    }
+    if (cartRef.current.some((l) => l.ticketId === ticket.id)) {
+      notify("info", "Phiếu sửa đã có trong giỏ hàng.");
+      if (!isWide) setCartSheetOpen(true);
+      return;
+    }
+    const ticketLine = buildTicketCartLine(ticket);
+    setCart((prev) =>
+      prev.some((l) => l.ticketId === ticket.id) ? prev : [...prev, ticketLine],
+    );
+    if (ticket.customerName) setCustomerName(ticket.customerName);
+    if (ticket.customerPhone) setCustomerPhone(ticket.customerPhone);
+    setCheckoutError("");
+    if (!isWide) setCartSheetOpen(true);
+    notify(
+      "success",
+      ticketLine.ticketLiveOrderRef
+        ? `Đã đưa phiếu sửa ${ticket.model} vào giỏ — phiếu đã có đơn ${ticketLine.ticketLiveOrderRef}, tiền thu ghi vào đơn cũ, không tạo đơn mới.`
+        : `Đã đưa phiếu sửa ${ticket.model} vào giỏ — thanh toán tại giỏ để trả máy & kết sổ.`,
+    );
+    // buildTicketCartLine doc dataset hien tai; cart/isWide chi de kiem tra hien thi.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.returnTicketId, params.returnNonce, dataset]);
+
+  // Dong phieu trong gio luon theo so lieu moi nhat (tra truoc o may khac thi
+  // con phai thu giam theo, khong thu trung); phieu bi huy thi go khoi gio.
+  useEffect(() => {
+    if (!dataset || !cartRef.current.some((l) => l.ticketId)) return;
+    let changed = false;
+    const next: CartLine[] = [];
+    for (const line of cartRef.current) {
+      if (!line.ticketId) { next.push(line); continue; }
+      const ticket = dataset.tickets.find((t) => t.id === line.ticketId);
+      if (!ticket || ticket.status === "cancelled") { changed = true; continue; }
+      const fresh = buildTicketCartLine(ticket);
+      if (
+        fresh.price !== line.price || fresh.ticketMeta !== line.ticketMeta ||
+        fresh.name !== line.name || fresh.ticketLiveOrderRef !== line.ticketLiveOrderRef
+      ) {
+        changed = true;
+        next.push({ ...line, price: fresh.price, cost: fresh.cost, name: fresh.name, ticketMeta: fresh.ticketMeta, ticketLiveOrderRef: fresh.ticketLiveOrderRef });
+      } else next.push(line);
+    }
+    if (changed) setCart(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataset]);
+
 
   // Sửa giá món "Chưa có giá" ngay trên màn Bán hàng — luật cũ M-8
   // (PATCH /api/products/:id, server.js:3265-3291): scope ban chỉ được
@@ -695,10 +788,28 @@ export default function SalesScreen() {
     [cart],
   );
 
+  const ticketSubtotal = useMemo(
+    () =>
+      cart
+        .filter((l) => l.ticketId)
+        .reduce((s, l) => s + l.price * l.qty, 0),
+    [cart],
+  );
+
+  // 22/12 vong 2: phieu moi (chua don) moi nam trong co so giam gia; no
+  // phieu don song da chot tong o don cu, chi thu dung phan con no.
+  const ticketNewSubtotal = useMemo(
+    () =>
+      cart
+        .filter((l) => l.ticketId && !l.ticketLiveOrderRef)
+        .reduce((s, l) => s + l.price * l.qty, 0),
+    [cart],
+  );
+
   const otherSubtotal = useMemo(
     () =>
       cart
-        .filter((l) => !isPhoneKind(l.kind))
+        .filter((l) => !isPhoneKind(l.kind) && !l.ticketId)
         .reduce((s, l) => s + l.price * l.qty, 0),
     [cart],
   );
@@ -708,12 +819,12 @@ export default function SalesScreen() {
     [cart],
   );
 
-  // Cơ sở tính giảm: giỏ có máy → chỉ phần máy (giữ chính sách cũ);
-  // giỏ không máy → toàn giỏ phụ kiện/dịch vụ. Giỏ bán hàng không có
-  // dòng phiếu (CartLine không có ticketId) nên "chỉ PK/DV" = không máy.
-  const discountBase = phoneSubtotal > 0 ? phoneSubtotal : otherSubtotal;
-  const cartSubtotal = phoneSubtotal + otherSubtotal;
-  const isAccessoryOnly = phoneSubtotal === 0;
+  // Cơ sở tính giảm khớp server checkoutOrder: giỏ có máy → chỉ phần máy;
+  // giỏ không máy → phụ kiện/dịch vụ + phiếu (chính sách giảm cũ).
+  const discountBase = phoneSubtotal > 0 ? phoneSubtotal : otherSubtotal + ticketNewSubtotal;
+  const cartSubtotal = phoneSubtotal + otherSubtotal + ticketSubtotal;
+  // Chi phu kien/dich vu moi khong duoc no; may + phieu duoc no/hen ngay.
+  const isAccessoryOnly = phoneSubtotal === 0 && ticketSubtotal === 0 && !cart.some((l) => l.ticketId);
 
   const discount = useMemo(
     () =>
@@ -727,12 +838,13 @@ export default function SalesScreen() {
   const grandTotal = Math.max(0, cartSubtotal - (discount?.amount ?? 0));
   // Fix 15/12 (giỏ trộn): phụ kiện/dịch vụ thu đủ 100% ngay cả khi trộn
   // máy — khóa tiền thu tối thiểu bằng helper chung với server (chốt cuối
-  // ở checkoutOrder). Giỏ bán hàng không có dòng phiếu nên ticketSubtotal 0.
+  // ở checkoutOrder). Dòng phiếu (22/12) được nợ như điện thoại.
   const minimumPaid = minimumCheckoutPaidAmount({
     phoneSubtotal,
-    ticketSubtotal: 0,
+    ticketSubtotal,
     accessorySubtotal: otherSubtotal,
     discountAmount: discount?.amount ?? 0,
+    discountBaseTicketSubtotal: ticketNewSubtotal,
   });
   const effectivePaid = partialMode
     ? Math.min(grandTotal, Math.max(minimumPaid, paidNow))
@@ -749,6 +861,45 @@ export default function SalesScreen() {
     if (isAccessoryOnly && partialMode) setPartialMode(false);
   }, [isAccessoryOnly, partialMode]);
   const cartQtyCount = useMemo(() => cart.reduce((s, l) => s + l.qty, 0), [cart]);
+
+  // Dong gio phieu sua (22/12): gia = con phai thu (tong - da thu truoc),
+  // von con lai theo ty le con thu (chi hien ADMIN), meta tong/da thu/con thu
+  // + tong tung may khi nhieu may. Server checkout tu tinh lai tu phieu goc.
+  function buildTicketCartLine(ticket: RepairTicket): CartLine {
+    const orders = dataset?.orders ?? [];
+    const cash = dataset?.cash ?? [];
+    const linkMap = buildTicketOrderLinks(orders, dataset?.tickets ?? []);
+    const sum = summarizeTicketPayment(ticket, orders, cash, linkMap);
+    const liveOrderId = ticket.status !== "da_tra" ? linkMap.get(ticket.id) : undefined;
+    const liveOrder = liveOrderId ? orders.find((o) => o.id === liveOrderId) : undefined;
+    const machines = ticketMachines(ticket);
+    const fullCost = ticketPartsCost(ticket.parts);
+    const cost =
+      sum.totalDue > 0
+        ? Math.max(0, fullCost - Math.min(fullCost, Math.round((fullCost * sum.paidTotal) / sum.totalDue)))
+        : fullCost;
+    const machineMeta =
+      machines.length > 1
+        ? ` · ${machines.map((m) => `${m.model || "Máy"} ${formatVnd(ticketMachineTotals(m).total)}`).join(" · ")}`
+        : "";
+    return {
+      key: `ticket_${ticket.id}`,
+      product: null,
+      ticketId: ticket.id,
+      name: `Sửa chữa: ${machines.map((m) => m.model).filter(Boolean).join(" + ") || ticket.model}`,
+      kind: "phieu_sua",
+      price: sum.balanceDue,
+      cost,
+      qty: 1,
+      warrantyId: "none",
+      ticketLiveOrderRef: liveOrder?.ref,
+      ticketMeta: liveOrder
+        ? sum.balanceDue > 0
+          ? `Đã có đơn ${liveOrder.ref} · Tổng phiếu ${formatVnd(sum.totalDue)} · Đã thu ${formatVnd(sum.paidTotal)} · Còn nợ ${formatVnd(sum.balanceDue)} · Tiền thu ghi vào đơn cũ, không tạo đơn mới${machineMeta}`
+          : `Đã có đơn ${liveOrder.ref} · Đã thu đủ · Cần thu 0đ — checkout chỉ trả máy & kết sổ${machineMeta}`
+        : `Tổng phiếu ${formatVnd(sum.totalDue)} · Đã thu trước ${formatVnd(sum.paidTotal)} · Còn thu ${formatVnd(sum.balanceDue)}${machineMeta}`,
+    };
+  }
 
   const addProductToCart = useCallback((product: Product) => {
     setCart((prev) => {
@@ -973,6 +1124,8 @@ export default function SalesScreen() {
   function updateQty(key: string, delta: number) {
     const line = cart.find((l) => l.key === key);
     if (!line) return;
+    // Dong phieu co dinh 1 phieu: chi xoa khoi gio duoc, khong tang/giam so luong.
+    if (line.ticketId) return;
     if (delta > 0 && line.product) {
       const limit = maxCartQty(line.product);
       if (line.qty >= limit) {
@@ -1010,7 +1163,7 @@ export default function SalesScreen() {
     setCustomerName("");
     setCustomerPhone("");
     setNote("");
-    setMethod("tien_mat");
+    setMethod(null);
     setPartialMode(false);
     setPaidNow(0);
     setDueDate("");
@@ -1055,6 +1208,14 @@ export default function SalesScreen() {
       notify("error", "Giỏ hàng đang trống.");
       return;
     }
+    // 22/12: co thu tien thi phai chon ro phuong thuc, khong mac dinh.
+    // Thu 0d (no toan bo phieu/may, phieu 0d) khong can phuong thuc.
+    if (effectivePaid > 0 && !method) {
+      const message = "Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi thanh toán.";
+      setCheckoutError(message);
+      notify("error", message);
+      return;
+    }
     // Đợt v2.0 (Bán nhanh): tiền mặt đưa chưa đủ tổng phải thu thì chặn,
     // không ghi đơn.
     if (method === "tien_mat" && !partialMode && cashGiven < grandTotal) {
@@ -1091,7 +1252,13 @@ export default function SalesScreen() {
     try {
       result = await checkout({
       items: cart.map((l) =>
-        l.product
+        l.ticketId
+          ? {
+              productId: null,
+              ticketId: l.ticketId,
+              qty: 1,
+            }
+          : l.product
           ? {
               productId: l.product.id,
               qty: l.qty,
@@ -1107,7 +1274,8 @@ export default function SalesScreen() {
       ),
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
-      method,
+      // Thu 0d: server van can enum; phuong thuc that ghi khi thu no sau nay.
+      method: method ?? "tien_mat",
       note: note.trim(),
       discountMode: discount?.mode,
       discountInput: discount?.input,
@@ -1374,7 +1542,11 @@ export default function SalesScreen() {
                 <View style={styles.rowBetween}>
                   <View style={{ flex: 1 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      {!line.product ? (
+                      {line.ticketId ? (
+                        <View style={[styles.svcBadge, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}>
+                          <Text style={{ color: colors.primary, fontSize: 9, fontWeight: "800" }}>PHIẾU SỬA</Text>
+                        </View>
+                      ) : !line.product ? (
                         <View style={[styles.svcBadge, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}>
                           <Text style={{ color: colors.primary, fontSize: 9, fontWeight: "800" }}>DỊCH VỤ</Text>
                         </View>
@@ -1383,8 +1555,11 @@ export default function SalesScreen() {
                         {line.name}
                       </Text>
                     </View>
+                    {line.ticketId && line.ticketMeta ? (
+                      <Text style={[styles.prodMeta, { color: colors.muted }]}>{line.ticketMeta}</Text>
+                    ) : null}
                     <Text style={[styles.prodMeta, { color: colors.muted }]}>
-                      {formatVnd(line.price)} × {line.qty} ={" "}
+                      {line.ticketId ? "Còn thu " : `${formatVnd(line.price)} × ${line.qty} = `}
                       <Text style={{ color: colors.foreground, fontWeight: "700" }}>
                         {formatVnd(line.price * line.qty)}
                       </Text>
@@ -1397,6 +1572,8 @@ export default function SalesScreen() {
                     </Text>
                   </View>
                   <View style={styles.qtyBox}>
+                    {line.ticketId ? null : (
+                    <>
                     <Pressable onPress={() => updateQty(line.key, -1)} style={[styles.qtyBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                       <Text style={{ color: colors.foreground, fontWeight: "800" }}>−</Text>
                     </Pressable>
@@ -1404,6 +1581,8 @@ export default function SalesScreen() {
                     <Pressable onPress={() => updateQty(line.key, 1)} style={[styles.qtyBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                       <Text style={{ color: colors.foreground, fontWeight: "800" }}>+</Text>
                     </Pressable>
+                    </>
+                    )}
                     {/* Đợt v2.0 (Bán nhanh): nút ✕ xóa từng món. */}
                     <Pressable
                       onPress={() => removeLine(line.key)}
@@ -1450,13 +1629,13 @@ export default function SalesScreen() {
 
   const discountBlock = (
     <>
-          {cart.length > 0 ? (
+          {cart.length > 0 && discountBase > 0 ? (
             <View style={[styles.subBox, demo50 ? { backgroundColor: "transparent", borderWidth: 0, borderTopWidth: 1, borderTopColor: OBSIDIAN.divider, borderRadius: 0, paddingHorizontal: 0, paddingTop: 14, gap: 14 } : { backgroundColor: colors.background, borderColor: colors.border }]}>
               <Text style={[styles.miniLabel, { color: colors.foreground }]}>
                 Giảm giá (
                 {phoneSubtotal > 0
                   ? `chỉ tính trên phần máy, Tổng máy: ${formatVnd(phoneSubtotal)}`
-                  : `tính trên toàn giỏ, Tổng giỏ: ${formatVnd(otherSubtotal)}`}
+                  : `tính trên toàn giỏ, Tổng giỏ: ${formatVnd(otherSubtotal + ticketNewSubtotal)}`}
                 )
               </Text>
               <View style={styles.twoCol}>
@@ -1692,11 +1871,11 @@ export default function SalesScreen() {
 
   const partialToggleBlock = (
     <>
-          {!isAccessoryOnly ? (
+          {!isAccessoryOnly && grandTotal > 0 ? (
             <Pressable
               onPress={() => {
                 setPartialMode((v) => !v);
-                if (!partialMode) setPaidNow(Math.max(minimumPaid, Math.round(grandTotal / 2)));
+                if (!partialMode) setPaidNow(minimumPaid);
               }}
               style={[
                 styles.toggleRow,
@@ -2235,10 +2414,11 @@ export default function SalesScreen() {
           ? isWarrantyEligible(line.kind, line.price)
           : false;
         const meta = [
-          line.product ? PRODUCT_KIND_LABELS[line.product.kind] : "Dịch vụ nhanh",
+          line.ticketId ? "PHIẾU SỬA" : line.product ? PRODUCT_KIND_LABELS[line.product.kind] : "Dịch vụ nhanh",
+          line.ticketId ? line.ticketMeta : "",
           line.product?.sku,
           line.product?.imei ? `IMEI •••${line.product.imei.slice(-6)}` : "",
-          `${formatVnd(line.price)} × ${line.qty}`,
+          line.ticketId ? `Còn thu ${formatVnd(line.price)}` : `${formatVnd(line.price)} × ${line.qty}`,
           showCost ? `Gốc ${formatVnd(line.cost * line.qty)}` : "",
         ]
           .filter(Boolean)
@@ -2262,6 +2442,8 @@ export default function SalesScreen() {
                   {formatVnd(line.price * line.qty)}
                 </Text>
                 <View style={[styles.mobileStepper, demo50 && styles.mobileStepper50]}>
+                  {line.ticketId ? null : (
+                  <>
                   <Pressable
                     testID={`mobile-sheet-minus-${line.key}`}
                     accessibilityLabel={`Giảm ${line.name}`}
@@ -2307,6 +2489,8 @@ export default function SalesScreen() {
                       +
                     </Text>
                   </Pressable>
+                  </>
+                  )}
                   <Pressable
                     testID={`mobile-sheet-delete-${line.key}`}
                     accessibilityLabel={`Xóa ${line.name} khỏi giỏ`}

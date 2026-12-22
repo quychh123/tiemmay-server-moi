@@ -760,8 +760,14 @@ describe("V10 — trả phiếu có đơn sống: tiền ghi vào đơn qua reco
       },
     };
     await applyStoreBackup({ payload, mode: "replace", forceReplace: true });
-    const res = await updateRepairTicketStatus({ ticketId, status: "da_tra", paymentIntent: "tien_mat", paidAmount: 1_000_000 });
-    expect(res.ticket.status).toBe("da_tra");
+    // 22/12 vong 2: phieu don song chua tra thu con no qua gio checkout.
+    const res = await checkoutOrder({
+      items: [{ ticketId, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 1_000_000,
+    });
+    expect(res.state.tickets.find((t) => t.id === ticketId)?.status).toBe("da_tra");
+    expect(res.order.id).toBe(orderId);
     const order = res.state.orders.find((o) => o.id === orderId)!;
     expect(order.status).toBe("paid");
     const peTotal = (order.paymentEvents ?? []).reduce((s, e) => s + e.amount, 0);

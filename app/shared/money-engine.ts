@@ -1040,9 +1040,13 @@ export function minimumCheckoutPaidAmount(parts: {
   ticketSubtotal: number;
   accessorySubtotal: number;
   discountAmount: number;
+  /** Phan phieu nam trong co so giam gia (22/12 vong 2): phieu da co don
+   * song con no khong duoc giam gia gio moi nen khong tinh vao co so nay;
+   * mac dinh = ticketSubtotal (luat cu). */
+  discountBaseTicketSubtotal?: number;
 }): number {
   const phone = Math.max(0, toIntVnd(parts.phoneSubtotal));
-  const ticket = Math.max(0, toIntVnd(parts.ticketSubtotal));
+  const ticket = Math.max(0, toIntVnd(parts.discountBaseTicketSubtotal ?? parts.ticketSubtotal));
   const accessory = Math.max(0, toIntVnd(parts.accessorySubtotal));
   const discount = Math.max(0, toIntVnd(parts.discountAmount));
   if (accessory <= 0) return 0;
@@ -1370,6 +1374,10 @@ export function orderRefundableAmount(order: Order, cash: readonly CashEntry[]):
  */
 interface TicketMoneyPosition {
   total: number;
+  /** Tong phai thu hieu dung = gia phieu - giam gia gio phan bo vao dong
+   * phieu o cac don link (22/12 vong 2). totalDue/Da thu/Con no doc tu day
+   * de no phieu khop no don khi giam gia + thu mot phan. */
+  totalEffective: number;
   directThu: number;
   chiTicketOnly: number;
   /** Chi gắn phiếu sau khi bỏ phần phía đơn đã trừ qua RefundEvent. */
@@ -1379,9 +1387,9 @@ interface TicketMoneyPosition {
   directNet: number;
   orderShare: number;
   linkedOrders: Order[];
-  /** directNet + orderShare, chưa kẹp trần giá phiếu. */
+  /** directNet + orderShare, chưa kẹp trần tổng hiệu dụng. */
   netRaw: number;
-  /** Giữ ròng đã kẹp [0, giá phiếu]. */
+  /** Giữ ròng đã kẹp [0, tổng hiệu dụng sau giảm giá]. */
   netHeld: number;
 }
 
@@ -1394,6 +1402,189 @@ function ticketLineTotalInOrder(order: Order, ticketId: string): number {
   return (order.items ?? [])
     .filter((it) => it.ticketId === ticketId)
     .reduce((sum, it) => sum + Math.max(0, toIntVnd(it.paidTicketPrice ?? it.price)), 0);
+}
+
+/**
+ * BASIS HIEU DUNG TUNG THANH PHAN CUA DON (22/12 vong 2, sua NO-GO giam
+ * gia + thu mot phan): tong don sau giam/tra hang phan bo ve dung thanh
+ * phan theo chinh sach giam gia gio — co may thi giam chi tren may, khong
+ * may thi giam tren phu kien/dich vu + phieu theo ty le. Tra hang giam
+ * dung thanh phan mon tra. Don legacy khong co truong discount thi phan
+ * chenh gross - total coi la giam gia ngam cung luat. Tong cac basis =
+ * adjustedTotal. Mot implementation duy nhat cho: phan tien phieu
+ * (orderTicketShareAmount), tong hieu dung phieu (ticketMoneyPosition),
+ * lai thanh phan (assignLinkedComponentProfit).
+ */
+interface OrderComponentBases {
+  accessoryBasis: number;
+  phoneBasis: number;
+  ticketBasisById: Map<string, number>;
+  adjustedTotal: number;
+}
+
+function orderComponentBases(order: Order): OrderComponentBases {
+  let accessoryGross = 0;
+  let phoneGross = 0;
+  const ticketGrossById = new Map<string, number>();
+  for (const it of order.items ?? []) {
+    const qty = it.ticketId ? 1 : Math.max(1, toIntVnd(it.qty, 1));
+    const lineGross = it.ticketId
+      ? Math.max(0, toIntVnd(it.paidTicketPrice ?? it.price))
+      : Math.max(0, toIntVnd(it.price)) * qty;
+    if (it.ticketId) ticketGrossById.set(it.ticketId, (ticketGrossById.get(it.ticketId) ?? 0) + lineGross);
+    else if (isPhoneKind(it.kind)) phoneGross += lineGross;
+    else accessoryGross += lineGross;
+  }
+  const ticketGross = [...ticketGrossById.values()].reduce((sum, v) => sum + v, 0);
+  const grossTotal = accessoryGross + phoneGross + ticketGross;
+  const orderTotal = Math.max(0, toIntVnd(order.total));
+  const returnedAmount = Math.max(0, toIntVnd(order.returnedItemAmount));
+  const adjustedTotal = Math.max(0, orderTotal - returnedAmount);
+
+  // Thanh phan dang phan bo: khoa "acc" | "phone" | "ticket:<id>".
+  const basis = new Map<string, number>();
+  basis.set("acc", accessoryGross);
+  basis.set("phone", phoneGross);
+  for (const [id, v] of ticketGrossById) basis.set(`ticket:${id}`, v);
+  const reduceProportional = (keys: string[], amount: number) => {
+    let remain = amount;
+    const usable = keys.filter((k) => (basis.get(k) ?? 0) > 0);
+    const sum = usable.reduce((acc, k) => acc + (basis.get(k) ?? 0), 0);
+    if (remain <= 0 || sum <= 0) return remain;
+    const take = Math.min(remain, sum);
+    for (const k of usable) {
+      const cur = basis.get(k) ?? 0;
+      basis.set(k, Math.max(0, cur - (take * cur) / sum));
+    }
+    remain -= take;
+    return remain;
+  };
+
+  // Giam gia gio theo chinh sach: co may chi giam may; khong may giam
+  // phu kien/dich vu + phieu. Phan giam vuot co so (legacy lech) tran
+  // sang thanh phan con lai de tong basis van khop tong don.
+  const discountAmount =
+    order.discount && toIntVnd(order.discount.amount) > 0
+      ? Math.max(0, toIntVnd(order.discount.amount))
+      : Math.max(0, grossTotal - orderTotal);
+  if (discountAmount > 0) {
+    const eligible =
+      phoneGross > 0 ? ["phone"] : ["acc", ...[...ticketGrossById.keys()].map((id) => `ticket:${id}`)];
+    const spill = reduceProportional(eligible, discountAmount);
+    if (spill > 0) reduceProportional([...basis.keys()].filter((k) => !eligible.includes(k)), spill);
+  }
+
+  // Tra hang: giam dung thanh phan mon tra (theo returnedItems); thieu
+  // chi tiet thi giam phu kien + may (dong phieu la dich vu, khong tra).
+  if (returnedAmount > 0) {
+    const returnedByKey = new Map<string, number>();
+    for (const ri of order.returnedItems ?? []) {
+      const item = (order.items ?? []).find((x) => x.productId === ri.productId);
+      if (!item || item.ticketId) continue;
+      const key = isPhoneKind(item.kind) ? "phone" : "acc";
+      returnedByKey.set(key, (returnedByKey.get(key) ?? 0) + Math.max(0, toIntVnd(item.price)) * Math.max(1, toIntVnd(ri.qty, 1)));
+    }
+    if (returnedByKey.size > 0) {
+      const spill = reduceProportional([...returnedByKey.keys()], returnedAmount);
+      if (spill > 0) reduceProportional(["acc", "phone"], spill);
+    } else {
+      reduceProportional(["acc", "phone"], returnedAmount);
+    }
+  }
+
+  // Chuan hoa tong basis = adjustedTotal (legacy tong don lech gross):
+  // chenh lech cong/tru vao thanh phan duoc giam gia truoc.
+  const sumBasis = [...basis.values()].reduce((acc, v) => acc + v, 0);
+  const diff = adjustedTotal - sumBasis;
+  if (Math.abs(diff) > 0.5) {
+    const eligible =
+      phoneGross > 0 ? ["phone"] : ["acc", ...[...ticketGrossById.keys()].map((id) => `ticket:${id}`)];
+    if (diff < 0) {
+      const spill = reduceProportional(eligible, -diff);
+      if (spill > 0) reduceProportional([...basis.keys()].filter((k) => !eligible.includes(k)), spill);
+    } else {
+      const usable = eligible.filter((k) => (basis.get(k) ?? 0) > 0);
+      const sum = usable.reduce((acc, k) => acc + (basis.get(k) ?? 0), 0);
+      if (sum > 0) for (const k of usable) basis.set(k, (basis.get(k) ?? 0) + (diff * (basis.get(k) ?? 0)) / sum);
+      else if (eligible.length) basis.set(eligible[0], (basis.get(eligible[0]) ?? 0) + diff);
+    }
+  }
+
+  const ticketBasisById = new Map<string, number>();
+  for (const id of ticketGrossById.keys()) ticketBasisById.set(id, Math.max(0, basis.get(`ticket:${id}`) ?? 0));
+  return {
+    accessoryBasis: Math.max(0, basis.get("acc") ?? 0),
+    phoneBasis: Math.max(0, basis.get("phone") ?? 0),
+    ticketBasisById,
+    adjustedTotal,
+  };
+}
+
+/**
+ * Phan tien giu rong cua don chia cho dong phieu — TIEN THAT, khong phong
+ * theo gia goc truoc giam (22/12 vong 2): phieu 600k giam 100k thu 250k
+ * thi phieu da thu 250k con no 250k khop don, khong phai 300k/300k nhu
+ * ban vong 1. Phu kien/dich vu thu du basis sau giam truoc, phan vuot
+ * chia ty le basis may + phieu (2 phan duoc no). Thu vuot tong don (bu
+ * hoan gan phieu) van tinh phan vuot nhu luat cu.
+ */
+function orderTicketShareAmount(order: Order, ticketId: string, netRaw: number): number {
+  const bases = orderComponentBases(order);
+  const ticketBasis = bases.ticketBasisById.get(ticketId) ?? 0;
+  if (ticketBasis <= 0 || bases.adjustedTotal <= 0) return 0;
+  if (netRaw < 0) return Math.round((netRaw * ticketBasis) / bases.adjustedTotal);
+  const debtBasis =
+    bases.phoneBasis + [...bases.ticketBasisById.values()].reduce((sum, v) => sum + v, 0);
+  if (debtBasis <= 0) return 0;
+  const excess = Math.min(debtBasis, Math.max(0, netRaw - bases.accessoryBasis));
+  const over = Math.max(0, netRaw - bases.adjustedTotal);
+  return Math.round((ticketBasis * excess) / debtBasis) + over;
+}
+
+/**
+ * Phan bo tien thu checkout vao tung thanh phan (22/12 vong 2): phu
+ * kien/dich vu dap du basis sau giam truoc, phan con lai chia ty le basis
+ * may + cac phieu (phieu moi + no phieu don song). Tong cac phan = dung
+ * paidAmount (lam tron nguyen dong, du phan bo theo phan le lon nhat).
+ * Server checkout dung de tach tien don moi / tien ghi vao don song cu.
+ */
+export function allocateCheckoutPaidAmount(parts: {
+  accessoryBasis: number;
+  phoneBasis: number;
+  ticketBases: Array<{ id: string; basis: number }>;
+  paidAmount: number;
+}): { accessory: number; phone: number; tickets: Map<string, number> } {
+  const paid = Math.max(0, toIntVnd(parts.paidAmount));
+  const accBasis = Math.max(0, parts.accessoryBasis);
+  const accessory = Math.min(paid, Math.round(accBasis));
+  const remain = paid - accessory;
+  const debtParts = [
+    { key: "phone", basis: Math.max(0, parts.phoneBasis) },
+    ...parts.ticketBases.map((t) => ({ key: `ticket:${t.id}`, basis: Math.max(0, t.basis) })),
+  ];
+  const debtSum = debtParts.reduce((sum, part) => sum + part.basis, 0);
+  const alloc = new Map<string, number>();
+  if (remain > 0 && debtSum > 0) {
+    const raw = debtParts.map((part) => ({ key: part.key, value: (remain * part.basis) / debtSum }));
+    let assigned = 0;
+    for (const r of raw) {
+      const floored = Math.floor(r.value);
+      alloc.set(r.key, floored);
+      assigned += floored;
+    }
+    let leftover = remain - assigned;
+    const byFraction = raw
+      .slice()
+      .sort((a, b) => b.value - Math.floor(b.value) - (a.value - Math.floor(a.value)));
+    for (const r of byFraction) {
+      if (leftover <= 0) break;
+      alloc.set(r.key, (alloc.get(r.key) ?? 0) + 1);
+      leftover -= 1;
+    }
+  }
+  const tickets = new Map<string, number>();
+  for (const t of parts.ticketBases) tickets.set(t.id, alloc.get(`ticket:${t.id}`) ?? 0);
+  return { accessory, phone: alloc.get("phone") ?? 0, tickets };
 }
 
 function linkedLiveOrdersForTicket(
@@ -1433,12 +1624,18 @@ function ticketMoneyPosition(
   // (RefundEvent/refundAmount của đơn là gương của chi gắn phiếu).
   let orderShare = 0;
   let orderAccountedWithoutChi = 0;
+  let ticketReduction = 0;
   for (const order of linkedOrders) {
     const lineTotal = ticketLineTotalInOrder(order, ticket.id);
     const orderTotal = Math.max(0, toIntVnd(order.total));
     const netRaw = orderNetRawAmount(order, cash);
+    if (lineTotal > 0) {
+      // Giam gia/tra hang phan bo vao dong phieu lam tong hieu dung giam
+      // tuong ung (22/12 vong 2) — ke ca khi tong don = 0 sau giam 100%.
+      ticketReduction += lineTotal - (orderComponentBases(order).ticketBasisById.get(ticket.id) ?? 0);
+    }
     if (lineTotal > 0 && orderTotal > 0) {
-      orderShare += Math.round((netRaw * lineTotal) / orderTotal);
+      orderShare += orderTicketShareAmount(order, ticket.id, netRaw);
     } else if (lineTotal <= 0) {
       // Link không có dòng phiếu: tiền đơn đại diện phần phiếu còn thiếu
       // (luật cũ của summarizeTicketPaymentGross), không kẹp theo tổng đơn
@@ -1452,7 +1649,12 @@ function ticketMoneyPosition(
       .reduce((sum, c) => sum + Math.max(0, toIntVnd(c.amount)), 0);
     const accounted = Math.max(0, st.refundedAmount - orderChiSum);
     orderAccountedWithoutChi +=
-      lineTotal > 0 && orderTotal > 0 ? Math.round((accounted * lineTotal) / orderTotal) : accounted;
+      lineTotal > 0 && orderTotal > 0
+        ? Math.round(
+            (accounted * (orderComponentBases(order).ticketBasisById.get(ticket.id) ?? 0)) /
+              Math.max(1, orderComponentBases(order).adjustedTotal),
+          )
+        : accounted;
   }
   const chiEffective = Math.max(0, chiTicketOnly - orderAccountedWithoutChi);
 
@@ -1488,8 +1690,10 @@ function ticketMoneyPosition(
   const missingRefund = Math.min(missingRaw, Math.max(0, heldBeforeMissing));
   const directNet = legacyAssumed + directThu - chiEffective - missingRefund;
   const netRaw = directNet + orderShare;
+  const totalEffective = Math.max(0, total - Math.round(ticketReduction));
   return {
     total,
+    totalEffective,
     directThu,
     chiTicketOnly,
     chiEffective,
@@ -1498,7 +1702,7 @@ function ticketMoneyPosition(
     orderShare,
     linkedOrders,
     netRaw,
-    netHeld: Math.min(total, Math.max(0, netRaw)),
+    netHeld: Math.min(totalEffective, Math.max(0, netRaw)),
   };
 }
 
@@ -1525,11 +1729,12 @@ function summarizeTicketPaymentGross(
     return { totalDue: total, paidTotal, balanceDue: 0, paymentStatus: paidTotal > 0 ? "paid" : "not_due" };
   }
   const pos = ticketMoneyPosition(ticket, orders, cash, linkMap);
-  // Gộp = giữ ròng + hoàn đã trừ (chi hiệu dụng + phần thiếu chi), kẹp trần.
-  const paidTotal = Math.min(total, Math.max(0, pos.netRaw + pos.chiEffective + pos.missingRefund));
-  const balanceDue = Math.max(0, total - paidTotal);
+  // Gộp = giữ ròng + hoàn đã trừ (chi hiệu dụng + phần thiếu chi), kẹp
+  // trần tổng hiệu dụng sau giảm giá (22/12 vòng 2).
+  const paidTotal = Math.min(pos.totalEffective, Math.max(0, pos.netRaw + pos.chiEffective + pos.missingRefund));
+  const balanceDue = Math.max(0, pos.totalEffective - paidTotal);
   return {
-    totalDue: total,
+    totalDue: pos.totalEffective,
     paidTotal,
     balanceDue,
     paymentStatus: balanceDue === 0 ? "paid" : paidTotal > 0 ? "partial" : "unpaid",
@@ -1555,9 +1760,9 @@ export function summarizeTicketPayment(
   if (ticket.status === "cancelled") {
     return { totalDue: total, paidTotal, balanceDue: 0, paymentStatus: paidTotal > 0 ? "paid" : "not_due" };
   }
-  const balanceDue = Math.max(0, total - paidTotal);
+  const balanceDue = Math.max(0, pos.totalEffective - paidTotal);
   return {
-    totalDue: total,
+    totalDue: pos.totalEffective,
     paidTotal,
     balanceDue,
     paymentStatus: balanceDue === 0 ? "paid" : paidTotal > 0 ? "partial" : "unpaid",
@@ -3921,7 +4126,7 @@ export function linkedTicketOverlap(
   const directNet = pos.directNet;
   const orderShare =
     order && toIntVnd(order.total) > 0
-      ? (orderNetRawAmount(order, cash) * lineThu) / toIntVnd(order.total)
+      ? orderTicketShareAmount(order, ticket.id, orderNetRawAmount(order, cash))
       : lineThu;
   const excess = Math.max(0, directNet + orderShare - ticketPrice);
   const eligible = Math.max(0, directNet - Math.max(0, ticketPrice - lineThu));
@@ -3990,8 +4195,10 @@ function assignLinkedComponentProfit(
     for (const o of comp.orders) orderIds.add(o.id);
     for (const t of comp.tickets) ticketIds.add(t.id);
 
-    // Phần phiếu: basis hiệu dụng trừ phần giảm giá giỏ (dòng phiếu bị
-    // giảm khi tổng đơn nhỏ hơn tổng dòng phiếu).
+    // Phần phiếu: basis hiệu dụng = giá phiếu - giảm giá giỏ phân bổ vào
+    // dòng phiếu (orderComponentBases, 22/12 vòng 2: giảm chỉ trên máy khi
+    // có máy; không máy giảm PK + phiếu theo tỷ lệ — bản cũ chỉ giảm phiếu
+    // khi tổng đơn nhỏ hơn tổng dòng phiếu nên giỏ hỗn hợp lệch lãi).
     interface TicketPart {
       ticket: RepairTicket;
       basis: number;
@@ -4003,15 +4210,15 @@ function assignLinkedComponentProfit(
     const ticketParts = new Map<string, TicketPart>();
     for (const t of comp.tickets) {
       let lineTotalAll = 0;
-      let allocatedAll = 0;
+      let reductionAll = 0;
       for (const o of comp.orders) {
         const lineTotal = ticketLineTotalInOrder(o, t.id);
         lineTotalAll += lineTotal;
-        const sumLines = comp.tickets.reduce((sum, tk) => sum + ticketLineTotalInOrder(o, tk.id), 0);
-        const orderTotal = Math.max(0, toIntVnd(o.total));
-        allocatedAll += sumLines > orderTotal && sumLines > 0 ? (orderTotal * lineTotal) / sumLines : lineTotal;
+        if (lineTotal > 0) {
+          reductionAll += lineTotal - (orderComponentBases(o).ticketBasisById.get(t.id) ?? 0);
+        }
       }
-      const discount = Math.max(0, lineTotalAll - allocatedAll);
+      const discount = Math.max(0, reductionAll);
       ticketParts.set(t.id, {
         ticket: t,
         basis: Math.max(0, toIntVnd(t.price) - discount),
@@ -4027,38 +4234,74 @@ function assignLinkedComponentProfit(
       basis: number;
       cost: number;
       net: number;
+      // 22/12 gio hon hop: tach phan PK/DV (thu du truoc) khoi phan dien
+      // thoai (duoc no nhu phieu) de lai theo dung phan tien da thu.
+      accBasis: number;
+      accCost: number;
+      accNet: number;
+      phoneBasis: number;
+      phoneCost: number;
+      phoneNet: number;
       ratioByTicket: Map<string, number>;
     }
     const otherParts = new Map<string, OtherPart>();
     for (const o of comp.orders) {
-      const orderTotal = Math.max(0, toIntVnd(o.total));
-      const sumLines = comp.tickets.reduce((sum, tk) => sum + ticketLineTotalInOrder(o, tk.id), 0);
+      const bases = orderComponentBases(o);
       const ratioByTicket = new Map<string, number>();
-      let allocatedSum = 0;
       for (const t of comp.tickets) {
-        const lineTotal = ticketLineTotalInOrder(o, t.id);
-        const allocated = sumLines > orderTotal && sumLines > 0 ? (orderTotal * lineTotal) / sumLines : lineTotal;
-        allocatedSum += allocated;
-        ratioByTicket.set(t.id, orderTotal > 0 ? allocated / orderTotal : 0);
+        const allocated = bases.ticketBasisById.get(t.id) ?? 0;
+        ratioByTicket.set(t.id, bases.adjustedTotal > 0 ? allocated / bases.adjustedTotal : 0);
       }
-      const st = computeOrderPaymentState(o, cash);
       let otherCost = 0;
+      let accGross = 0;
+      let phoneGross = 0;
+      let accCost = 0;
+      let phoneCost = 0;
+      const isAccLine = (it: OrderItem) => !it.ticketId && !isPhoneKind(it.kind);
       for (const it of o.items ?? []) {
         if (it.ticketId && ticketParts.has(it.ticketId)) continue;
         const qty = it.ticketId ? 1 : Math.max(1, toIntVnd(it.qty, 1));
         otherCost += toIntVnd(it.cost) * qty;
+        if (isAccLine(it)) {
+          accGross += Math.max(0, toIntVnd(it.price)) * qty;
+          accCost += toIntVnd(it.cost) * qty;
+        } else {
+          phoneGross += it.ticketId
+            ? Math.max(0, toIntVnd(it.paidTicketPrice ?? it.price))
+            : Math.max(0, toIntVnd(it.price)) * qty;
+          phoneCost += toIntVnd(it.cost) * qty;
+        }
       }
       for (const ri of o.returnedItems ?? []) {
         const item = (o.items ?? []).find((x) => x.productId === ri.productId);
         if (!item || (item.ticketId && ticketParts.has(item.ticketId))) continue;
         const qty = item.ticketId ? 1 : Math.max(1, toIntVnd(ri.qty, 1));
         otherCost = Math.max(0, otherCost - toIntVnd(item.cost) * qty);
+        if (isAccLine(item)) accCost = Math.max(0, accCost - toIntVnd(item.cost) * qty);
+        else phoneCost = Math.max(0, phoneCost - toIntVnd(item.cost) * qty);
       }
+      // Basis PK/máy từ helper chung (giảm giá đúng chính sách, trả hàng
+      // đúng thành phần); dòng phiếu lạ ngoài thành phần gộp vào phần
+      // được nợ như máy để tiền phân bổ không mất.
+      const accBasis = bases.accessoryBasis;
+      const strayTicketBasis = [...bases.ticketBasisById.entries()]
+        .filter(([id]) => !ticketParts.has(id))
+        .reduce((sum, [, v]) => sum + v, 0);
+      const phoneBasis = bases.phoneBasis + strayTicketBasis;
+      const otherBasis = accBasis + phoneBasis;
+      void accGross;
+      void phoneGross;
       otherParts.set(o.id, {
         order: o,
-        basis: Math.max(0, st.adjustedTotal - allocatedSum),
+        basis: otherBasis,
         cost: otherCost,
         net: 0,
+        accBasis,
+        accCost,
+        accNet: 0,
+        phoneBasis,
+        phoneCost,
+        phoneNet: 0,
         ratioByTicket,
       });
     }
@@ -4088,8 +4331,8 @@ function assignLinkedComponentProfit(
         // hoàn gắn một phiếu vào đúng phiếu đang nợ, phần vượt tổng
         // còn thiếu là tiền trùng/thu vượt — không đẩy held vượt basis
         // làm lãi phình (ca chart A3: phiếu thu trùng dòng đơn).
-        const parts: Array<{ held: number; basis: number; add: (v: number) => void }> = [
-          ...comp.tickets.map((t) => {
+        const ticketPartsList: Array<{ held: number; basis: number; add: (v: number) => void }> =
+          comp.tickets.map((t) => {
             const part = ticketParts.get(t.id)!;
             return {
               held: part.directNet + part.orderNetShare,
@@ -4098,24 +4341,46 @@ function assignLinkedComponentProfit(
                 part.orderNetShare += v;
               },
             };
-          }),
-          {
-            held: other.net,
-            basis: other.basis,
-            add: (v: number) => {
-              other.net += v;
-            },
+          });
+        const accPart = {
+          held: other.accNet,
+          basis: other.accBasis,
+          add: (v: number) => {
+            other.accNet += v;
+            other.net += v;
           },
-        ];
-        const caps = parts.map((part) =>
-          signed >= 0 ? Math.max(0, part.basis - part.held) : Math.max(0, part.held),
-        );
+        };
+        const phonePart = {
+          held: other.phoneNet,
+          basis: other.phoneBasis,
+          add: (v: number) => {
+            other.phoneNet += v;
+            other.net += v;
+          },
+        };
+        if (signed >= 0) {
+          // Thu: dap PK/DV du truoc (luat thu du 100%), phan con lai chia
+          // ty le phan con thieu giua dien thoai + phieu (duoc no).
+          let remain = signed;
+          const accCap = Math.max(0, accPart.basis - accPart.held);
+          const toAcc = Math.min(remain, accCap);
+          if (toAcc > 0) accPart.add(toAcc);
+          remain -= toAcc;
+          if (remain <= 0) return;
+          const debtParts = [...ticketPartsList, phonePart];
+          const caps = debtParts.map((part) => Math.max(0, part.basis - part.held));
+          const capSum = caps.reduce((sum, w) => sum + w, 0);
+          if (capSum <= 0) return;
+          const allocatable = Math.min(remain, capSum);
+          debtParts.forEach((part, idx) => part.add((allocatable * caps[idx]) / capSum));
+          return;
+        }
+        const parts = [...ticketPartsList, accPart, phonePart];
+        const caps = parts.map((part) => Math.max(0, part.held));
         const capSum = caps.reduce((sum, w) => sum + w, 0);
         if (capSum <= 0) return;
         const allocatable = Math.min(Math.abs(signed), capSum);
-        parts.forEach((part, idx) =>
-          part.add((Math.sign(signed) * allocatable * caps[idx]) / capSum),
-        );
+        parts.forEach((part, idx) => part.add((-allocatable * caps[idx]) / capSum));
       };
       const thuRows = cash.filter((c) => c.orderId === o.id && c.kind === "thu");
       for (const c of thuRows) {
@@ -4196,7 +4461,8 @@ function assignLinkedComponentProfit(
         target += proportionalProfitTarget(part.directNet + part.orderNetShare, part.basis, part.cost);
       }
       for (const other of otherParts.values()) {
-        target += proportionalProfitTarget(other.net, other.basis, other.cost);
+        target += proportionalProfitTarget(other.accNet, other.accBasis, other.accCost);
+        target += proportionalProfitTarget(other.phoneNet, other.phoneBasis, other.phoneCost);
       }
       return target;
     };

@@ -305,8 +305,8 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
       ],
     });
     expect(ticket.price).toBe(1_700_000);
-    const returned = await updateRepairTicketStatus({ ticketId: ticket.id, status: "da_tra", paymentIntent: "cong_no" });
-    expect(returned.ticket.status).toBe("da_tra");
+    const returned = await checkoutOrder({ items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    expect(returned.state.tickets.find((x) => x.id === ticket.id)?.status).toBe("da_tra");
     const state = await loadStoreState();
     expect(state.products.find((p) => p.id === pin.product.id)!.qty).toBe(4);
     expect(state.products.find((p) => p.id === lk.product.id)!.qty).toBe(4);
