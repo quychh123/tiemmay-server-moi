@@ -1626,14 +1626,14 @@ export default function RepairsScreen() {
                 backgroundColor: OBSIDIAN.sheet,
                 width: "100%",
                 flex: 1,
-                paddingTop: topInset + 6,
+                paddingTop: topInset + 2,
               }}
             >
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: OBSIDIAN_FORM.margin, paddingBottom: 8 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: OBSIDIAN_FORM.margin, paddingBottom: 4 }}>
                 <Text style={{ flex: 1, color: OBSIDIAN.ink, fontSize: OBSIDIAN_FORM.titleFont, fontWeight: "800", letterSpacing: -0.5 }}>
                   {editingTicketId ? "Sửa phiếu tiếp nhận" : "+ Phiếu tiếp nhận"}
                 </Text>
-                <Pressable onPress={closeForm} style={{ minWidth: OBSIDIAN_FORM.btnHeight, minHeight: OBSIDIAN_FORM.btnHeight, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Đóng form phiếu">
+                <Pressable onPress={closeForm} style={{ minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Đóng form phiếu">
                   <SquircleIcon name="x" size={26} />
                 </Pressable>
               </View>

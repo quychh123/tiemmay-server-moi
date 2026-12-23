@@ -102,10 +102,10 @@ describe("phiếu tiếp nhận demo Android 14/12", () => {
     expect(form).toContain("MÁY ${index + 1}");
     expect(form).toContain("+ Thêm máy khác");
     expect(form).not.toContain("Máy #");
-    expect(form).toContain("Linh kiện trong kho");
+    expect(form).toContain("+ Trong kho") // 23/12: 2 nut ngang duoi 1 nhan LINH KIEN;
     expect(form).not.toContain("Trừ tồn kho khi phiếu chuyển sang Đã trả máy; lúc tiếp nhận chưa trừ tồn."); // Obsidian 21/12: xoa chu phu giai thich
     expect(form).toContain("+ Thêm linh kiện trong kho");
-    expect(form).toContain("Linh kiện ngoài kho");
+    expect(form).toContain("+ Ngoài kho");
     expect(form).toContain("+ Thêm linh kiện ngoài kho");
     expect(form).toContain('label="Giá gốc"');
     expect(form).toContain('label="Giá khách"');

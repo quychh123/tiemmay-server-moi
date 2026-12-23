@@ -33,7 +33,7 @@ export function MoneyInput({
   return (
     <View style={styles.wrap}>
       {label ? (
-        <Text style={[compact ? styles.labelCompact : styles.label, { color: colors.muted }, phoneDark && { fontSize: OBSIDIAN_FORM.labelFont, letterSpacing: 0.8, textTransform: "uppercase" }]}>{label}</Text>
+        <Text style={[compact ? styles.labelCompact : styles.label, { color: colors.muted }, phoneDark && { fontSize: OBSIDIAN_FORM.labelFont, fontWeight: "800", letterSpacing: 0.8, textTransform: "uppercase", color: "#3D4652" }]}>{label}</Text>
       ) : null}
       <View
         style={[

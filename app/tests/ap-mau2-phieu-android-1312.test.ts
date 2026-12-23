@@ -181,8 +181,8 @@ describe("Áp mẫu 2 tối — form native mới (components/repairs-form-nativ
   });
 
   it("linh kiện kho + ngoài kho hiện cùng lúc, trừ tồn khi trả máy (13/12: kho thành modal)", () => {
-    expect(NATIVE_SRC).toContain("Linh kiện trong kho"); // dọn sót cũ 14/12: bỏ trùng Máy #n
-    expect(NATIVE_SRC).toContain("Linh kiện ngoài kho");
+    expect(NATIVE_SRC).toContain("+ Trong kho") // 23/12: 2 nut ngang duoi 1 nhan LINH KIEN; // dọn sót cũ 14/12: bỏ trùng Máy #n
+    expect(NATIVE_SRC).toContain("+ Ngoài kho");
     expect(NATIVE_SRC).not.toContain("Trừ tồn kho khi phiếu chuyển sang Đã trả máy"); // Obsidian 21/12: xoa chu phu giai thich
     expect(NATIVE_SRC).toContain("warehousePartsFor");
     // 2 nút thêm máy như demo (không phải 1 nút như form web).
