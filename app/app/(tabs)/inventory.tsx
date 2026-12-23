@@ -1,4 +1,4 @@
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { GlassPressable as Pressable, StaggerRise } from "@/components/liquid-glass";
 import { OBSIDIAN, OBSIDIAN_FORM } from "@/lib/obsidian";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -94,6 +94,9 @@ export default function InventoryScreen() {
   const baseColors = useColors();
   const bottomInset = useBottomInset();
   const params = useLocalSearchParams<{ action?: string }>();
+  const router = useRouter();
+  // 23/12 Manus: loc nhanh Kho phone (KPI Sap het / Het hang / Gia 0).
+  const [invQuick, setInvQuick] = useState<"all" | "low" | "out" | "zero">("all");
   const { width } = useWindowDimensions();
   const isWide = width >= 860;
   const isWindows = Platform.OS === "web" && width >= 700;
@@ -184,7 +187,16 @@ export default function InventoryScreen() {
       // (helper chung isInventoryVisible, gồm cả ẩn cường lực luật cũ).
       .filter(isInventoryVisible)
       .filter((p) => kindFilter === "all" ? true : kindFilter.startsWith("nhom_") ? inventoryGroupKey(p) === kindFilter.slice(5) : p.kind === kindFilter)
-      .filter((p) => matchesSearch(`${p.name} ${p.sku} ${p.imei} ${p.model} ${p.brand}`, query));
+      .filter((p) => matchesSearch(`${p.name} ${p.sku} ${p.imei} ${p.model} ${p.brand}`, query))
+      .filter((p) =>
+        invQuick === "low"
+          ? (p.kind === "phu_kien" || p.kind === "linh_kien" || p.kind === "pin") && p.qty > 0 && p.qty <= 5
+          : invQuick === "out"
+            ? (p.kind === "phu_kien" || p.kind === "linh_kien" || p.kind === "pin") && p.qty <= 0
+            : invQuick === "zero"
+              ? p.price <= 0
+              : true,
+      );
     // Việc 2 (08/12, sửa 09/12): phụ kiện xếp theo nhóm tên, dùng cùng helper với
     // Bán nhanh; chỉ áp khi đang xem tất cả hoặc riêng phụ kiện — các
     // loại khác giữ thứ tự cũ. Sort giữ đúng vị trí món khác loại
@@ -193,7 +205,7 @@ export default function InventoryScreen() {
     const sortAccessories = kindFilter === "all" || kindFilter === "phu_kien";
     if (!sortAccessories) return list;
     return sortAccessoriesInPlace(list.slice());
-  }, [dataset?.products, kindFilter, query]);
+  }, [dataset?.products, kindFilter, query, invQuick]);
 
   const totals = useMemo(() => {
     const counted = (dataset?.products ?? []).filter((p) => p.kind !== "cuong_luc").filter(isStockCounted);
@@ -204,24 +216,24 @@ export default function InventoryScreen() {
   }, [dataset?.products]);
 
 
-  // Dải tổng quan dashboard (đợt gọn 17/12): số thật của danh sách đang
-  // hiện (đổi chip/tìm kiếm là số đổi theo). Sắp hết chỉ phụ kiện/linh
-  // kiện/pin; máy 1 chiếc + SIM/dịch vụ không quản tồn không tính.
-  const phoneOverview = useMemo(
-    () => ({
-      items: products.length,
-      stock: products
+  // Vong 2 (Nhe 8): KPI Kho tinh tren TOAN KHO hien thi (khong theo loc
+  // chip/tim/KPI Sap het) — bam loc chi doi danh sach, KPI khong doi sai.
+  // Sap het chi phu kien/linh kien/pin; may + SIM/dich vu khong tinh.
+  const phoneOverview = useMemo(() => {
+    const base = (dataset?.products ?? []).filter(isInventoryVisible);
+    return {
+      items: base.length,
+      stock: base
         .filter((p) => isStockTracked(p.kind) && p.status !== "da_ban")
         .reduce((s, p) => s + Math.max(0, p.qty), 0),
       low: lowStockCount(
-        products.filter((p) => p.kind === "phu_kien" || p.kind === "linh_kien" || p.kind === "pin"),
+        base.filter((p) => p.kind === "phu_kien" || p.kind === "linh_kien" || p.kind === "pin"),
       ),
-      stockCost: products
+      stockCost: base
         .filter(isStockCounted)
         .reduce((s, p) => s + productUnitCost(p) * p.qty, 0),
-    }),
-    [products],
-  );
+    };
+  }, [dataset?.products]);
 
   const phoneGroups = useMemo(
     () =>
@@ -243,13 +255,13 @@ export default function InventoryScreen() {
     return Number.isInteger(n) && n > 0 ? n : 0;
   })();
 
-  function openNew() {
+  function openNew(presetKind: ProductKind = "phu_kien") {
     setEditorMode("new");
     setFormError("");
     setEditId(undefined);
     setEditRev(undefined);
     setName("");
-    setKind("phu_kien");
+    setKind(presetKind);
     // Mở form thêm món: ô SKU để TRỐNG cho tới khi gõ tên (tên trống thì
     // không có gì để sinh — không điền sẵn PK-ITEM rác); gõ tên/loại/model
     // thì mã ngắn tự sinh + điền (changeName/changeKind/changeModel).
@@ -412,9 +424,10 @@ export default function InventoryScreen() {
               </>
             )}
           </View>
-          {!phoneUi ? (
+          {(
           <Pressable
-            onPress={openNew}
+            testID={phoneUi ? "inventory-import-header" : undefined}
+            onPress={() => openNew()}
             accessibilityLabel="Nhập hàng"
             style={[
               styles.primaryBtn,
@@ -428,10 +441,10 @@ export default function InventoryScreen() {
               color={phoneUi ? DEMO50.goldText : isWide ? colors.onAccent : "#FFFFFF"}
             />
             <Text numberOfLines={1} style={[styles.primaryBtnText, isWide && { color: colors.onAccent, flexShrink: 0 }]}>
-              {isWindows ? "+ Thêm món" : "+ Nhập hàng"}
+              {isWindows ? "+ Thêm món" : phoneUi ? "Nhập hàng" : "+ Nhập hàng"}
             </Text>
           </Pressable>
-          ) : null}
+          )}
         </StaggerRise>
 
         {phoneUi ? (
@@ -444,14 +457,19 @@ export default function InventoryScreen() {
               <Text style={styles.overviewLabel50}>Tổng tồn</Text>
               <Text style={styles.overviewValue50}>{phoneOverview.stock}</Text>
             </View>
-            <View style={styles.overviewCell50}>
+            <Pressable
+              testID="inventory-kpi-low"
+              accessibilityLabel="Lọc hàng sắp hết"
+              onPress={() => setInvQuick((v) => (v === "low" ? "all" : "low"))}
+              style={[styles.overviewCell50, invQuick === "low" && { backgroundColor: "#FBE7E3", borderRadius: 10 }]}
+            >
               <Text style={styles.overviewLabel50}>Sắp hết</Text>
               <Text
                 style={[styles.overviewValue50, phoneOverview.low > 0 && { color: "#C2493E" }]}
               >
                 {phoneOverview.low}
               </Text>
-            </View>
+            </Pressable>
             <View style={[styles.overviewCell50, { flex: 1.4 }]}>
               <Text style={styles.overviewLabel50}>Vốn tồn</Text>
               <Text style={[styles.overviewValue50, { fontSize: 13 }]} numberOfLines={1}>
@@ -508,7 +526,8 @@ export default function InventoryScreen() {
         </StaggerRise>
 
         <StaggerRise active={staggerActive} index={4} enabled={phoneUi} testID="stagger-inventory-4">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+        <View style={{ position: "relative" }}>
+        <ScrollView testID="inventory-chip-scroll" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           <Pressable
             onPress={() => setKindFilter("all")}
             style={[
@@ -555,9 +574,9 @@ export default function InventoryScreen() {
           {((phoneUi || isWindows)
             ? ([
                 ["nhom_phu_kien", "Phụ kiện"],
+                ["nhom_may", "Điện thoại"],
                 ["nhom_dich_vu", "Dịch vụ"],
                 ["nhom_linh_kien", "Linh kiện"],
-                ["nhom_may", "Điện thoại"],
               ] as const)
             : INVENTORY_KINDS.map((k) => [k, PRODUCT_KIND_LABELS[k]] as const)
           ).map(([k, label]) => {
@@ -565,6 +584,7 @@ export default function InventoryScreen() {
             return (
               <Pressable
                 key={k}
+                testID={`inventory-chip-${k}`}
                 onPress={() => setKindFilter(k)}
                 style={[
                   styles.chip,
@@ -609,7 +629,31 @@ export default function InventoryScreen() {
               </Pressable>
             );
           })}
+          {phoneUi
+            ? ([
+                ["out", "Hết hàng"],
+                ["zero", "Giá 0đ cần kiểm tra"],
+              ] as const).map(([k, label]) => {
+                const active = invQuick === k;
+                return (
+                  <Pressable
+                    key={k}
+                    testID={`inventory-chip-${k}`}
+                    onPress={() => setInvQuick(active ? "all" : k)}
+                    style={[styles.chip, styles.chip50, { backgroundColor: active ? "#C2493E" : "transparent", borderColor: active ? "#C2493E" : DEMO50.line }]}
+                  >
+                    <Text style={[styles.chipText, styles.chipText50, { color: active ? "#FFFFFF" : "#C2493E" }]}>{label}</Text>
+                  </Pressable>
+                );
+              })
+            : null}
         </ScrollView>
+        {phoneUi ? (
+          <View pointerEvents="none" style={{ position: "absolute", right: 0, top: 0, bottom: 0, justifyContent: "center" }}>
+            <Text testID="inventory-chip-scroll-hint" style={{ color: "#5F646E", fontSize: 16, fontWeight: "800", backgroundColor: "rgba(241,242,245,0.85)", borderRadius: 999, paddingHorizontal: 4 }}>›</Text>
+          </View>
+        ) : null}
+        </View>
         </StaggerRise>
 
         {isWindows ? (
@@ -674,10 +718,14 @@ export default function InventoryScreen() {
                         : p.qty <= 5
                           ? { backgroundColor: "rgba(194,73,62,0.12)", color: "#C2493E" }
                           : { backgroundColor: "rgba(20,102,63,0.12)", color: "#14663F" };
+                    const isPhoneItem = p.kind === "may_iphone" || p.kind === "may_android";
+                    const noStockItem = p.kind === "sim" || p.kind === "dich_vu";
                     const meta = [
-                      ...(p.sku ? [p.sku] : []),
-                      ...(p.model ? [p.model] : []),
-                      ...(p.imei ? [`IMEI ${p.imei}`] : []),
+                      ...(isPhoneItem
+                        ? [`IMEI ${p.imei || "chưa ghi"}`, "Trạng thái: Trong kho"]
+                        : noStockItem
+                          ? ["Không quản tồn", ...(p.sku ? [`SKU: ${p.sku}`] : [])]
+                          : ["Hàng số lượng", ...(p.sku ? [p.sku] : []), ...(p.model ? [p.model] : [])]),
                     ].join(" · ");
                     const stockPct = Math.max(
                       p.qty > 0 ? 6 : 0,
@@ -690,7 +738,7 @@ export default function InventoryScreen() {
                     // Chip "Đã bán" lên dòng tên: meta máy đã bán dài
                     // (SKU·model·IMEI) cần trọn bề ngang dòng meta.
                     const chipInTop = chipLabel === "Đã bán";
-                    const nameAvail = contentW - priceText.length * 7 - 8 - (chipInTop ? 48 : 0);
+                    const nameAvail = contentW - (priceText.length + 9) * 7 - 8 - (chipInTop ? 48 : 0);
                     const nameEst = p.name.length * 6.7;
                     const nameFit =
                       nameEst <= nameAvail ? 13 : Math.floor(((13 * nameAvail) / nameEst) * 2) / 2;
@@ -738,7 +786,7 @@ export default function InventoryScreen() {
                         style={[styles.card, styles.card50, itemIndex > 0 && styles.cardDivider50]}
                       >
                         <View style={styles.thumb50}>
-                          <ProductIsoIcon product={p} size={46} />
+                          <ProductIsoIcon product={p} size={42} />
                         </View>
                         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                           <View style={styles.prodTopRow50}>
@@ -756,8 +804,8 @@ export default function InventoryScreen() {
                             >
                               {p.name}
                             </Text>
-                            <Text style={styles.priceText50} numberOfLines={1}>
-                              {priceText}
+                            <Text style={[styles.priceText50, p.price <= 0 && { color: "#C2493E" }]} numberOfLines={1}>
+                              {p.price <= 0 ? "Giá 0đ — chưa bán được" : `Giá bán: ${priceText}`}
                             </Text>
                             {chipInTop ? (
                               <View style={[styles.stockChip50, { backgroundColor: chipTone.backgroundColor }]}>
@@ -785,31 +833,42 @@ export default function InventoryScreen() {
                               </View>
                             ) : null}
                           </View>
-                          <View style={styles.prodMetaRow50}>
-                            <Text style={[styles.prodMeta50, { flexShrink: 0 }]} numberOfLines={1}>
-                              Vốn {formatVnd(uCost)}
-                            </Text>
-                            <Text
-                              style={[
-                                styles.prodMeta50,
-                                {
-                                  color: margin >= 0 ? "#14663F" : "#C2493E",
-                                  fontWeight: "700",
-                                  flexShrink: 0,
-                                },
-                              ]}
-                              numberOfLines={1}
-                            >
-                              Lời {formatVnd(margin)}
+                          <View style={[styles.prodMetaRow50, { flexWrap: isPhoneItem ? "wrap" : "nowrap", rowGap: 6 }]}>
+                            <Text style={[styles.prodMeta50, { flexShrink: 1, minWidth: 0, fontSize: width < 380 ? 9.5 : 10.5 }]} numberOfLines={1}>
+                              Vốn: {formatVnd(uCost)} · <Text style={{ color: margin >= 0 ? "#14663F" : "#C2493E", fontWeight: "700" }}>Lời dự kiến: {formatVnd(margin)}</Text>
                             </Text>
                             <View style={{ flex: 1 }} />
-                            <Pressable
-                              testID={`restock-${p.id}`}
-                              onPress={() => openRestock(p)}
-                              style={[styles.restockBtn, styles.restockBtn50]}
-                            >
-                              <Text style={styles.restockBtnText50}>+ Nhập thêm</Text>
-                            </Pressable>
+                            {isPhoneItem ? (
+                              <>
+                                <Pressable
+                                  testID={`add-phone-imei-${p.id}`}
+                                  onPress={() => openNew(p.kind)}
+                                  style={[styles.restockBtn, styles.restockBtn50]}
+                                >
+                                  <Text style={styles.restockBtnText50}>+ Thêm máy / IMEI</Text>
+                                </Pressable>
+                                <Pressable
+                                  testID={`sell-phone-${p.id}`}
+                                  disabled={p.price <= 0}
+                                  onPress={() =>
+                                    router.navigate(
+                                      `/(tabs)/sales?phoneProductId=${encodeURIComponent(p.id)}&phoneNonce=${Date.now()}` as never,
+                                    )
+                                  }
+                                  style={[styles.restockBtn, styles.restockBtn50, { backgroundColor: p.price <= 0 ? "#E8EDEF" : OBSIDIAN.cta, borderColor: "transparent" }]}
+                                >
+                                  <Text style={[styles.restockBtnText50, { color: p.price <= 0 ? "#5F646E" : "#FFFFFF" }]}>Bán máy</Text>
+                                </Pressable>
+                              </>
+                            ) : noStockItem ? null : (
+                              <Pressable
+                                testID={`restock-${p.id}`}
+                                onPress={() => openRestock(p)}
+                                style={[styles.restockBtn, styles.restockBtn50]}
+                              >
+                                <Text style={styles.restockBtnText50}>{width < 380 ? "+ Nhập" : "+ Nhập thêm"}</Text>
+                              </Pressable>
+                            )}
                           </View>
                         </View>
                         {stockKind && p.status !== "da_ban" ? (
@@ -832,14 +891,6 @@ export default function InventoryScreen() {
                 );
               })
             )}
-            <Pressable
-              testID="inventory-import-bottom"
-              onPress={openNew}
-              accessibilityLabel="Nhập hàng"
-              style={styles.importBtn50}
-            >
-              <Text style={styles.importBtnText50}>+ Nhập hàng</Text>
-            </Pressable>
           </View>
         ) : isWide ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14, alignItems: "flex-start" }}>
@@ -883,7 +934,7 @@ export default function InventoryScreen() {
                 Tổng vốn hàng còn trong kho. Giá trị bán dự kiến {formatVnd(totals.stockRetail)} · {products.length} mặt hàng hiển thị.
               </Text>
               <Pressable
-                onPress={openNew}
+                onPress={() => openNew()}
                 accessibilityRole="button"
                 style={{ marginTop: 14, minHeight: 44, borderRadius: 14, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2, alignSelf: "flex-start" }}
               >
@@ -1318,7 +1369,7 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 15, fontWeight: "800" },
-  primaryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10 },
+  primaryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, minHeight: 48, minWidth: 136, justifyContent: "center", borderRadius: 999, flexShrink: 0 },
   primaryBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   summaryBar: { flexDirection: "row", borderRadius: 14, padding: 15 },
   sumLbl: { fontSize: 8.5, fontWeight: "700" },
@@ -1372,37 +1423,37 @@ const styles = StyleSheet.create({
   // Thẻ kính rgba(255,255,255,.07-.10), viền .16, muted #A9B4BE,
   // vàng #f5c518 chữ đen. Row thẻ không flexGrow/width% (luật inner
   // measured width của GlassPressable giữ nguyên).
-  container50: { paddingHorizontal: 18, paddingTop: 8, gap: 12 },
+  container50: { paddingHorizontal: 18, paddingTop: 4, gap: 8 },
   headerRow50: { alignItems: "center", gap: 12, paddingHorizontal: 2, paddingVertical: 0 },
-  h1_50: { color: OBSIDIAN.ink, fontSize: 30, lineHeight: 33, fontWeight: "800", letterSpacing: -0.5 },
+  h1_50: { color: OBSIDIAN.ink, fontSize: 26, lineHeight: 29, fontWeight: "800", letterSpacing: -0.5 },
   searchBox50: { height: 48, borderRadius: 999, paddingHorizontal: 14, gap: 8 },
   searchInput50: { fontSize: 14 },
-  chip50: { paddingHorizontal: 14, paddingVertical: 8, minHeight: 48, justifyContent: "center" },
-  chipText50: { fontSize: 13, fontWeight: "600" },
+  chip50: { paddingHorizontal: 10, paddingVertical: 8, minHeight: 48, justifyContent: "center" },
+  chipText50: { fontSize: 12.5, fontWeight: "600" },
   list50: { gap: 14 },
-  group50: { backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 18, padding: 16, gap: 0 },
-  groupTitle50: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, minHeight: 50, marginBottom: 0 },
+  group50: { backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 16, padding: 10, gap: 0 },
+  groupTitle50: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, minHeight: 32, marginBottom: 0 },
   groupTitleText50: { color: OBSIDIAN.ink, fontSize: 15, fontWeight: "600", letterSpacing: -0.15 },
   groupCount50: { color: OBSIDIAN.secondary, fontSize: 12 },
   empty50: { color: OBSIDIAN.secondary, fontSize: 14, backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 18, padding: 16 },
   // Hang gon 3 dong (vong 2): ten+gia / meta+chip / Von-Loi+pill,
   // thanh ton absolute o day hang; buoc hang ~63px, ten 2 dong ~76px.
-  card50: { gap: 10, minHeight: 50, paddingVertical: 8, position: "relative", paddingHorizontal: 0, backgroundColor: "transparent", borderWidth: 0, borderRadius: 0, alignItems: "center" },
+  card50: { gap: 8, minHeight: 50, paddingVertical: 6, position: "relative", paddingHorizontal: 0, backgroundColor: "transparent", borderWidth: 0, borderRadius: 0, alignItems: "center" },
   cardDivider50: { borderTopWidth: 1, borderTopColor: OBSIDIAN.divider },
-  thumb50: { width: 46, height: 46, borderRadius: 14, backgroundColor: OBSIDIAN.tile, borderWidth: 1, borderColor: OBSIDIAN.rim, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  thumb50: { width: 42, height: 42, borderRadius: 14, backgroundColor: OBSIDIAN.tile, borderWidth: 1, borderColor: OBSIDIAN.rim, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   prodTopRow50: { flexDirection: "row", alignItems: "center", gap: 8 },
   prodMetaRow50: { flexDirection: "row", alignItems: "center", gap: 6 },
   stockChip50: { backgroundColor: OBSIDIAN.chip, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, flexShrink: 0 },
   stockChipText50: { fontSize: 10, lineHeight: 12, fontWeight: "700" },
   stockBar50: { position: "absolute", left: 56, right: 0, bottom: 0, height: 3, backgroundColor: "#E4EFFD", overflow: "hidden" },
   stockFill50: { height: 3, borderRadius: 2 },
-  prodName50: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 18, fontWeight: "600", letterSpacing: -0.15 },
-  prodMeta50: { color: OBSIDIAN.secondary, fontSize: 12, lineHeight: 16 },
-  priceText50: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 18, fontWeight: "500", fontVariant: ["tabular-nums"], flexShrink: 0 },
+  prodName50: { color: OBSIDIAN.ink, fontSize: 14, lineHeight: 17, fontWeight: "600", letterSpacing: -0.15 },
+  prodMeta50: { color: OBSIDIAN.secondary, fontSize: 11.5, lineHeight: 15 },
+  priceText50: { color: OBSIDIAN.ink, fontSize: 13, lineHeight: 17, fontWeight: "500", fontVariant: ["tabular-nums"], flexShrink: 0 },
   stockText50: { fontSize: 11, fontWeight: "600" },
-  restockBtn50: { backgroundColor: OBSIDIAN.addBtn, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, borderRadius: 999, paddingHorizontal: 14, minHeight: 48, justifyContent: "center", flexShrink: 0 },
-  restockBtnText50: { color: OBSIDIAN.ink, fontSize: 13, fontWeight: "600" },
-  overview50: { flexDirection: "row", gap: 14, backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 18, padding: 16 },
+  restockBtn50: { backgroundColor: OBSIDIAN.addBtn, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, borderRadius: 999, paddingHorizontal: 7, minHeight: 48, justifyContent: "center", flexShrink: 0 },
+  restockBtnText50: { color: OBSIDIAN.ink, fontSize: 11, fontWeight: "600" },
+  overview50: { flexDirection: "row", gap: 8, backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 16, padding: 10 },
   overviewCell50: { flex: 1, minWidth: 0, gap: 1 },
   overviewLabel50: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.tertiary },
   overviewValue50: { color: OBSIDIAN.ink, fontSize: 17, lineHeight: 20, fontWeight: "500" },

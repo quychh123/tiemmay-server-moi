@@ -26,7 +26,7 @@ import type {
   DashboardSummary,
   OperatingFlowSummary,
 } from "@/shared/money-engine";
-import { buildDebtTaskRows, formatVnd, lowStockCount, todayYmd, weeksOfMonth } from "@/shared/money-engine";
+import { buildDebtTaskRows, formatVnd, formatVndRoundedDisplay, lowStockCount, todayYmd, weeksOfMonth } from "@/shared/money-engine";
 
 // Tổng quan Android 5.0 (anh chốt demo 15/12, frame f002 video demo):
 // N2 gon demo: Xin chào + Tổng quan hôm nay + seg kỳ, hero Đã thu giữ ròng,
@@ -304,8 +304,8 @@ export function DashboardAndroid({
                     <Text style={styles.heroLabel} numberOfLines={1}>1 · Đã thu thật</Text>
                     <Text style={[styles.chip, styles.chipMint]} numberOfLines={1}>Tiền đã về tiệm</Text>
                   </View>
-                  <CountUp value={dash.cashCollectedNet} format={formatVnd} reducedMotion={reducedMotion} style={styles.heroValue} />
-                  <Text style={styles.cardMeta}>Tiền khách đã trả thật trong kỳ, đã trừ hoàn tiền · {progressPct} doanh thu · Số dư quỹ {formatVnd(cashbook.allTimeBalance)}</Text>
+                  <CountUp value={dash.cashCollectedNet} format={formatVndRoundedDisplay} reducedMotion={reducedMotion} style={styles.heroValue} />
+                  <Text style={styles.cardMeta}>Tiền khách đã trả thật trong kỳ, đã trừ hoàn tiền · {progressPct} doanh thu · Số dư quỹ {formatVndRoundedDisplay(cashbook.allTimeBalance)} (làm tròn 100đ, chi tiết ở Sổ quỹ)</Text>
                 </View>
                 {showCost ? (
                   <View testID="dashboard-profit" style={[styles.taperCard, styles.taper1]}>
@@ -313,8 +313,8 @@ export function DashboardAndroid({
                       <Text style={styles.heroLabel} numberOfLines={1}>2 · Lợi nhuận thực hiện</Text>
                       <Text style={styles.chip} numberOfLines={1}>Chỉ ADMIN</Text>
                     </View>
-                    <CountUp value={dash.grossProfit} format={formatVnd} reducedMotion={reducedMotion} style={styles.midValue} />
-                    <Text style={styles.cardMeta}>Chia theo tỷ lệ tiền đã thu thật · Doanh thu thực hiện {formatVnd(dash.realizedRevenue)}</Text>
+                    <CountUp value={dash.grossProfit} format={formatVndRoundedDisplay} reducedMotion={reducedMotion} style={styles.midValue} />
+                    <Text style={styles.cardMeta}>Chia theo tỷ lệ tiền đã thu thật · Doanh thu thực hiện {formatVndRoundedDisplay(dash.realizedRevenue)} · Số làm tròn 100đ (≈), chi tiết ở Sổ quỹ/Đơn hàng</Text>
                   </View>
                 ) : null}
                 {dash.debtTotal > 0 ? (
@@ -323,8 +323,8 @@ export function DashboardAndroid({
                       <Text style={styles.heroLabel} numberOfLines={1}>Còn nợ</Text>
                       <Text style={[styles.chip, styles.chipAmber]} numberOfLines={1}>{debtRows.length} khoản</Text>
                     </View>
-                    <CountUp value={dash.debtTotal} format={formatVnd} reducedMotion={reducedMotion} style={styles.debtValue} />
-                    <Text style={styles.cardMeta}>Chỉ từ phiếu tiếp nhận / bán điện thoại. Phụ kiện + dịch vụ thu đủ 100% nên không có nợ.</Text>
+                    <CountUp value={dash.debtTotal} format={formatVndRoundedDisplay} reducedMotion={reducedMotion} style={styles.debtValue} />
+                    <Text style={styles.cardMeta}>Chỉ từ phiếu tiếp nhận / bán điện thoại. Phụ kiện + dịch vụ thu đủ 100% nên không có nợ. · Số làm tròn 100đ (≈), chi tiết ở Khách nợ</Text>
                   </View>
                 ) : null}
               </View>

@@ -52,6 +52,7 @@ const reqId = (p: string) => `${p}-${Date.now()}-${++n}`;
 async function seedWrongDateOrder() {
   const prod = await upsertProduct({ name: `${TAG}-PK`, kind: "phu_kien", cost: 30_000, price: 100_000, qty: 5 });
   const co = await checkoutOrder({
+      customerName: "Khách mẫu",
     items: [{ productId: prod.product.id, qty: 1 }],
     method: "tien_mat",
     paidAmount: 100_000,
@@ -322,6 +323,7 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
   it("đơn chưa hoàn tiền thì từ chối (không dùng mutation này để ghi hoàn)", async () => {
     const prod = await upsertProduct({ name: `${TAG}-PK2`, kind: "phu_kien", cost: 30_000, price: 100_000, qty: 5 });
     const co = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 100_000,

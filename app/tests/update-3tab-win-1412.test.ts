@@ -36,6 +36,7 @@ describe("update-3tab-win-1412 — 2 lỗi Nặng + nhập thêm", () => {
   it("Nặng (a): client gửi price: 1 cho món kho 500.000đ vẫn tính giá kho server", async () => {
     const p = await mkProduct(`TEST-3TAB-GIA-${stamp}`, 500_000, 5);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: p.id, qty: 1, price: 1 }],
       method: "tien_mat",
       paidAmount: 500_000,
@@ -55,6 +56,7 @@ describe("update-3tab-win-1412 — 2 lỗi Nặng + nhập thêm", () => {
     const p = await mkProduct(`TEST-3TAB-TRUNG-${stamp}`, 300_000, 5);
     const key = `3tab-trung-${stamp}`;
     const first = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: p.id, qty: 2 }],
       method: "tien_mat",
       paidAmount: 600_000,
@@ -62,6 +64,7 @@ describe("update-3tab-win-1412 — 2 lỗi Nặng + nhập thêm", () => {
       operator: "hq6393",
     });
     const retry = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: p.id, qty: 2 }],
       method: "tien_mat",
       paidAmount: 600_000,
@@ -140,7 +143,7 @@ describe("update-3tab-win-1412 — khóa UI (trigger SKU / thu nợ / chip Hoàn
   });
 
   it("Sổ quỹ: chip Hoàn tiền riêng + ô ngày lùi trong modal ghi tay", () => {
-    expect(cashbook).toContain('label: isPhone ? `Hoàn tiền (${hoanCount})` : "Hoàn tiền"');
+    expect(cashbook).toContain('label: isPhone ? `Hoàn (${hoanCount})` : "Hoàn tiền"');
     expect(cashbook).toContain('testID="manual-cash-date"');
     expect(cashbook).toContain("addManualCash({ kind, amount, method, category, note, date })");
   });

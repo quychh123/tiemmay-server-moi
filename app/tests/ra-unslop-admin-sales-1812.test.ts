@@ -29,6 +29,7 @@ describe("ra unslop admin sales 1812", () => {
     // Tra may ghi no qua gio checkout (22/12 vong 2): BH tinh tu ngay tra.
     const { addMonthsYmd, todayYmd } = await import("../shared/money-engine");
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -77,6 +78,7 @@ describe("ra unslop admin sales 1812", () => {
   it("tra hang retry cung idempotencyKey khong nhan doi kho + gia tri tra", async () => {
     const prod = await upsertProduct({ name: "TEST-UNslop-TRA", kind: "phu_kien", cost: 50_000, price: 100_000, qty: 5 });
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 2 }],
       method: "tien_mat",
       paidAmount: 200_000,
@@ -107,6 +109,7 @@ describe("ra unslop admin sales 1812", () => {
   it("tra hang retry hoan 0d cung key khong nhan doi", async () => {
     const prod = await upsertProduct({ name: "TEST-UNslop-TRA0", kind: "phu_kien", cost: 50_000, price: 100_000, qty: 5 });
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 2 }],
       method: "tien_mat",
       paidAmount: 200_000,
@@ -132,6 +135,7 @@ describe("ra unslop admin sales 1812", () => {
     });
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [
           { ticketId: created.ticket.id, qty: 1 },
           { ticketId: created.ticket.id, qty: 1 },
@@ -148,6 +152,7 @@ describe("ra unslop admin sales 1812", () => {
   it("tra hang 2 dong cung mon vuot so mua bi chan", async () => {
     const prod = await upsertProduct({ name: "TEST-UNslop-TRA2", kind: "phu_kien", cost: 50_000, price: 100_000, qty: 5 });
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 100_000,
@@ -262,6 +267,7 @@ describe("ra unslop checker nogo vong 2", () => {
   it("tra hang A(0d) -> B(0d) -> retry A khong nhan doi", async () => {
     const prod = await upsertProduct({ name: "TEST-UNslop-TRAAB", kind: "phu_kien", cost: 50_000, price: 100_000, qty: 5 });
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 3 }],
       method: "tien_mat",
       paidAmount: 300_000,

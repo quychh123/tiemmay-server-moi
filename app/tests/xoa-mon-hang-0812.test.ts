@@ -143,6 +143,7 @@ describe("XMH hanh vi: quyen + 404 + xoa han", () => {
     const cashBefore = (await loadStoreState()).cash.length;
     const ordersBefore = (await loadStoreState()).orders.length;
     const co = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: p.id, qty: 2 }],
       method: "tien_mat",
       paidAmount: 240_000,

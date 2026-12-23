@@ -177,6 +177,7 @@ describe("công thức vận hành 10/12 — 10 test bắt buộc của prompt",
       qty: 10,
     });
     const { order } = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 2_700_000,
@@ -203,6 +204,7 @@ describe("công thức vận hành 10/12 — 10 test bắt buộc của prompt",
       qty: 10,
     });
     const { order, state } = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -229,6 +231,7 @@ describe("công thức vận hành 10/12 — 10 test bắt buộc của prompt",
       qty: 10,
     });
     const { order, state } = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 2_700_000,
@@ -271,6 +274,7 @@ describe("công thức vận hành 10/12 — 10 test bắt buộc của prompt",
     expect(ticket.price).toBe(1_700_000);
     // 22/12 vong 2: tra may ghi no qua gio checkout (duong cu da chan).
     const returned = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -294,6 +298,7 @@ describe("công thức vận hành 10/12 — 10 test bắt buộc của prompt",
       qty: 10,
     });
     const { order, state: st0 } = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 4_500_000,

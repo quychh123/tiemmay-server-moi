@@ -138,6 +138,7 @@ describe("1 — giỏ trộn: phụ kiện/dịch vụ thu đủ 100%, chỉ má
     const acc = await mkProduct("phu_kien", 500_000, 300_000, 5);
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [
           { productId: phone.id, qty: 1 },
           { productId: acc.id, qty: 1 },
@@ -151,6 +152,7 @@ describe("1 — giỏ trộn: phụ kiện/dịch vụ thu đủ 100%, chỉ má
     expect(afterReject.orders.some((o) => o.items.some((it) => it.productId === acc.id))).toBe(false);
 
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [
         { productId: phone.id, qty: 1 },
         { productId: acc.id, qty: 1 },
@@ -169,6 +171,7 @@ describe("1 — giỏ trộn: phụ kiện/dịch vụ thu đủ 100%, chỉ má
     const acc = await mkProduct("phu_kien", 500_000, 300_000, 5);
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [
           { productId: phone.id, qty: 1 },
           { productId: acc.id, qty: 1 },
@@ -180,6 +183,7 @@ describe("1 — giỏ trộn: phụ kiện/dịch vụ thu đủ 100%, chỉ má
       }),
     ).rejects.toThrow(/Phụ kiện\/dịch vụ phải thanh toán đủ/);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [
         { productId: phone.id, qty: 1 },
         { productId: acc.id, qty: 1 },
@@ -199,6 +203,7 @@ describe("1 — giỏ trộn: phụ kiện/dịch vụ thu đủ 100%, chỉ má
     created.tickets.add(t.ticket.id);
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [
           { ticketId: t.ticket.id, qty: 1 },
           { name: "Dịch vụ mẫu", price: 200_000, cost: 50_000, qty: 1 },
@@ -208,6 +213,7 @@ describe("1 — giỏ trộn: phụ kiện/dịch vụ thu đủ 100%, chỉ má
       }),
     ).rejects.toThrow(/Phụ kiện\/dịch vụ phải thanh toán đủ/);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [
         { ticketId: t.ticket.id, qty: 1 },
         { name: "Dịch vụ mẫu", price: 200_000, cost: 50_000, qty: 1 },

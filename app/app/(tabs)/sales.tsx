@@ -58,6 +58,7 @@ import {
   isYmd,
   isWarrantyEligible,
   cuongLucTypeLabel,
+  debtIdentityError,
   generateUniqueShortSku,
   validateCuongLucInput,
   matchesSearch,
@@ -192,8 +193,11 @@ const MobileProductRow = React.memo(function MobileProductRow({
 }) {
   const badges = mobileSalesBadges(product);
   const stockBadge = badges.find((b) => b.tone === "ok" || b.tone === "low" || b.tone === "one");
+  const priceLocked = product.price <= 0;
   const stepper = (
-    <View style={[styles.mobileStepper, demo50 && styles.mobileStepper50]}>
+    <View style={[styles.mobileStepper, demo50 && styles.mobileStepper50, qty <= 0 && { justifyContent: "flex-end" }]}>
+      {qty > 0 ? (
+      <>
       <Pressable
         testID={`mobile-minus-${product.id}`}
         accessibilityLabel={`Giảm ${product.name}`}
@@ -222,8 +226,11 @@ const MobileProductRow = React.memo(function MobileProductRow({
       >
         {qty}
       </Text>
+      </>
+      ) : null}
       <Pressable
         testID={`mobile-plus-${product.id}`}
+        disabled={priceLocked}
         accessibilityLabel={
           product.price > 0 ? `Thêm ${product.name}` : `Sửa giá ${product.name}`
         }
@@ -234,6 +241,7 @@ const MobileProductRow = React.memo(function MobileProductRow({
           demo50 && styles.mobileStepBtn50,
           demo50 && styles.mobileStepBtnPlus50,
           demo50 && qty > 0 && styles.mobileStepBtnPlusSelected50,
+          priceLocked && { opacity: 0.35 },
         ]}
       >
         <Text
@@ -296,7 +304,7 @@ const MobileProductRow = React.memo(function MobileProductRow({
       : 0;
     // Bề ngang chữ trong thẻ = cardWidth - padding 6x2 - viền 1x2.
     const cardInner = (cardWidth ?? 179) - 34; // padding16x2 + vien1x2 Obsidian
-    const priceText = product.price > 0 ? formatVnd(product.price) : "Chưa có giá";
+    const priceText = product.price > 0 ? formatVnd(product.price) : "Giá 0đ — chưa bán được";
     // Giá cạnh stepper 25x2 + số 11 + gap 4x2 = 69, gap giá-stepper 5:
     // font co để giá trọn (ước lượng bề ngang chữ ở font 13 ~7,4px/ký tự).
     const priceAvail = cardInner - 74;
@@ -348,6 +356,45 @@ const MobileProductRow = React.memo(function MobileProductRow({
     };
     let nameFontSize = 13;
     while (nameFontSize > 9 && nameLinesAt(nameFontSize) > 2) nameFontSize -= 0.5;
+    if (product.kind === "cuong_luc") {
+      // 23/12: cuong luc danh sach 1 cot, hien du model tuong thich,
+      // khong cat ten; gia co nhan, khong quan ton ghi 1 lan.
+      return (
+        <Pressable
+          testID={`mobile-product-${product.id}`}
+          onPress={() => onPress(product)}
+          style={({ pressed }) => [
+            styles.mobileCuongLucCard,
+            qty > 0 && styles.mobileProductRowSelected50,
+            pressed && styles.mobilePressed,
+          ]}
+        >
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text style={styles.mobileCuongLucName}>{product.name}</Text>
+            <Text style={styles.mobileCuongLucModel}>
+              Tương thích: {product.model || "Chưa ghi model"}
+              {cuongLucTypeLabel(product.type) ? ` · ${cuongLucTypeLabel(product.type)}` : ""}
+            </Text>
+            <Text style={[styles.mobileCuongLucPrice, priceLocked && { color: "#C2493E" }]}>
+              {priceLocked
+                ? "Giá 0đ — chưa bán được, cần kiểm tra giá"
+                : `Giá bán: ${formatVnd(product.price)} · Không quản tồn${showCost ? ` · Gốc: ${formatVnd(product.cost)}` : ""}`}
+            </Text>
+          </View>
+          {onEditCuongLuc ? (
+            <Pressable
+              testID={`edit-cuong-luc-${product.id}`}
+              accessibilityLabel={`Sửa cường lực ${product.name}`}
+              onPress={() => onEditCuongLuc(product)}
+              style={styles.cuongEditBtn50}
+            >
+              <Text style={styles.cuongEditText50}>Sửa</Text>
+            </Pressable>
+          ) : null}
+          {stepper}
+        </Pressable>
+      );
+    }
     return (
       <Pressable
         testID={`mobile-product-${product.id}`}
@@ -386,16 +433,7 @@ const MobileProductRow = React.memo(function MobileProductRow({
           >
             {metaLineText}
           </Text>
-          {onEditCuongLuc && product.kind === "cuong_luc" ? (
-            <Pressable
-              testID={`edit-cuong-luc-${product.id}`}
-              accessibilityLabel={`Sửa cường lực ${product.name}`}
-              onPress={() => onEditCuongLuc(product)}
-              style={styles.cuongEditBtn50}
-            >
-              <Text style={styles.cuongEditText50}>Sửa</Text>
-            </Pressable>
-          ) : null}
+
         </View>
         <View style={styles.mobileCardBottom50}>
           <Text
@@ -521,7 +559,7 @@ export default function SalesScreen() {
   const demo50 = isPhoneFrame && width < 700;
   const { dataset, checkout, upsertProduct, deleteProduct, syncing, notify, refreshState } = useStoreData();
   const { isAdmin, roleLoaded } = useIsAdmin();
-  const params = useLocalSearchParams<{ customerName?: string; customerPhone?: string; returnTicketId?: string; returnNonce?: string }>();
+  const params = useLocalSearchParams<{ customerName?: string; customerPhone?: string; returnTicketId?: string; returnNonce?: string; phoneProductId?: string; phoneNonce?: string }>();
   // Đợt 3 tab Windows 14/12: "+ Thêm khách" ở màn Khách dẫn tới đây kèm
   // tên/SĐT điền sẵn (khách được tạo qua đơn thật, không bịa dữ liệu khách).
   const customerParamRef = useRef("");
@@ -544,6 +582,12 @@ export default function SalesScreen() {
   const [mobileTab, setMobileTab] = useState<MobileSalesTab>("all");
   const [mobilePill, setMobilePill] = useState<MobileSalesPill>("all");
   const [cartSheetOpen, setCartSheetOpen] = useState(false);
+  // Vong 2 (checker Nang 1): SALES Android ban dien thoai qua man chon
+  // may rieng ngoai danh sach Ban nhanh (chi ten/IMEI/gia ban, khong
+  // von/loi, khong mo Kho quan tri) -> vao gio/checkout san co.
+  const [phonePickerOpen, setPhonePickerOpen] = useState(false);
+  const [phoneQuery, setPhoneQuery] = useState("");
+  const [clearCartConfirmOpen, setClearCartConfirmOpen] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
   const [serviceError, setServiceError] = useState("");
 
@@ -560,9 +604,9 @@ export default function SalesScreen() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [note, setNote] = useState("");
-  // 22/12: khong mac dinh phuong thuc — anh chon ro Tien mat/Chuyen khoan
-  // moi lan thanh toan co thu tien (luat da chot, moi mat hang).
-  const [method, setMethod] = useState<PaymentMethod | null>(null);
+  // 23/12 (prompt Manus): Ban nhanh Android sang san Tien mat, doi duoc
+  // Chuyen khoan. Windows giu khong mac dinh (demo50=false).
+  const [method, setMethod] = useState<PaymentMethod | null>(demo50 ? "tien_mat" : null);
   const [discountMode, setDiscountMode] = useState<DiscountMode>(
     INITIAL_CART_DISCOUNT_UI_STATE.discountMode,
   );
@@ -639,6 +683,37 @@ export default function SalesScreen() {
     // buildTicketCartLine doc dataset hien tai; cart/isWide chi de kiem tra hien thi.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.returnTicketId, params.returnNonce, dataset]);
+
+  // 23/12: dien thoai ban tu Kho IMEI (nut Ban may) vao checkout rieng
+  // ngoai danh sach Ban nhanh — dung lai gio/checkout san co, giu thu
+  // mot phan/no/hen ngay; xoa khoi gio khong doi trang thai may.
+  const phoneParamRef = useRef("");
+  useEffect(() => {
+    const pid = params.phoneProductId ? String(params.phoneProductId) : "";
+    const sig = `${pid}|${params.phoneNonce ?? ""}`;
+    if (!pid || !dataset || sig === phoneParamRef.current) return;
+    phoneParamRef.current = sig;
+    const product = dataset.products.find((x) => x.id === pid);
+    if (!product || !isPhoneKind(product.kind) || product.status === "da_ban" || product.qty <= 0) {
+      notify("error", "Máy này không còn trong kho để bán. Hãy tải lại dữ liệu rồi thử lại.");
+      return;
+    }
+    if (product.price <= 0) {
+      notify("error", "Máy chưa có giá bán — hãy nhập giá ở Kho hàng trước khi bán.");
+      return;
+    }
+    if (!cartRef.current.some((l) => l.product?.id === product.id)) {
+      setCart((prev) =>
+        prev.some((l) => l.product?.id === product.id)
+          ? prev
+          : [...prev, { key: `prod_${product.id}`, product, name: product.name, kind: product.kind, price: product.price, cost: product.cost, qty: 1, warrantyId: "none" }],
+      );
+    }
+    setCheckoutError("");
+    if (!isWide) setCartSheetOpen(true);
+    notify("success", `Đã đưa ${product.name} vào checkout điện thoại — thanh toán hoặc ghi nợ tại giỏ.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.phoneProductId, params.phoneNonce, dataset]);
 
   // Dong phieu trong gio luon theo so lieu moi nhat (tra truoc o may khac thi
   // con phai thu giam theo, khong thu trung); phieu bi huy thi go khoi gio.
@@ -718,6 +793,20 @@ export default function SalesScreen() {
         (kind) => PRODUCT_KIND_LABELS[kind],
       ),
     [posBaseProducts, mobileTab, mobilePill, query],
+  );
+
+  // May con ton cho man chon may SALES: da ban/ton 0 an han; gia 0 van
+  // hien nhung khoa chon (SALES khong sua gia may, ADMIN nhap o Kho).
+  const salesPhones = useMemo(
+    () =>
+      (dataset?.products ?? [])
+        .filter((p) => isPhoneKind(p.kind) && p.status === "trong_kho" && p.qty > 0)
+        .filter((p) =>
+          matchesSearch(`${p.name} ${p.sku} ${p.imei} ${p.model} ${p.color}`, phoneQuery),
+        )
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name, "vi")),
+    [dataset?.products, phoneQuery],
   );
 
   // Dải tổng quan dashboard (đợt gọn 17/12): số thật của danh sách đang
@@ -850,7 +939,7 @@ export default function SalesScreen() {
     ? Math.min(grandTotal, Math.max(minimumPaid, paidNow))
     : grandTotal;
   const remainingDebt = Math.max(0, grandTotal - effectivePaid);
-  // Đợt v2.0 (Bán nhanh): tiền khách đưa — chưa sửa thì mặc định đúng tiền
+  // Vong 2: o tien khach dua hien san dung tong (khong hien 0d kem nut mo); chua sua thi mac dinh dung tien
   // (grandTotal); chỉ tính tiền thối khi trả tiền mặt đủ, không trả một phần.
   const cashGiven = cashEdited ? cashInput : grandTotal;
   const cashChange = method === "tien_mat" && !partialMode ? Math.max(0, cashGiven - grandTotal) : 0;
@@ -1163,7 +1252,7 @@ export default function SalesScreen() {
     setCustomerName("");
     setCustomerPhone("");
     setNote("");
-    setMethod(null);
+    setMethod(demo50 ? "tien_mat" : null);
     setPartialMode(false);
     setPaidNow(0);
     setDueDate("");
@@ -1222,6 +1311,19 @@ export default function SalesScreen() {
       const message = `Tiền khách đưa chưa đủ — còn thiếu ${formatVnd(grandTotal - cashGiven)}.`;
       setCheckoutError(message);
       notify("error", message);
+      return;
+    }
+    if (isAccessoryOnly && grandTotal <= 0) {
+      const message = "Tổng thu đủ đang bằng 0đ — không tạo đơn rỗng. Hãy kiểm tra giá món trong giỏ.";
+      setCheckoutError(message);
+      notify("error", message);
+      return;
+    }
+    const debtErr = debtIdentityError(customerName, customerPhone, remainingDebt);
+    if (debtErr) {
+      setCheckoutError(debtErr);
+      setCustomerOpen(true);
+      notify("error", debtErr);
       return;
     }
     if (partialMode && paidNow < minimumPaid) {
@@ -1302,6 +1404,14 @@ export default function SalesScreen() {
     // Đợt v2.0 (Bán nhanh): modal hoàn tất — mã đơn + tiền thối (nếu có).
     setDoneOrder({ ref: result.ref, change });
   }
+
+  // 23/12: khoa nut Thanh toan Ban nhanh khi gio trong / tong thu du 0
+  // (phu kien) / tien mat dua thieu. Phieu 0d tra may van checkout duoc.
+  const checkoutDisabled =
+    syncing ||
+    cart.length === 0 ||
+    (isAccessoryOnly && grandTotal <= 0) ||
+    (method === "tien_mat" && !partialMode && cashGiven < grandTotal);
 
   const transferContent = buildTransferContent(
     cart.map((l) => ({ kind: l.kind, name: l.name })),
@@ -1727,10 +1837,12 @@ export default function SalesScreen() {
             style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.background }]}
           >
             <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>
-              Khách hàng
+              Khách hàng{remainingDebt > 0 ? " (ghi nợ: bắt buộc tên hoặc SĐT)" : ""}
               {customerName || customerPhone
                 ? ` · ${customerName}${customerName && customerPhone ? " · " : ""}${customerPhone}`
-                : " (tùy chọn)"}
+                : remainingDebt > 0
+                  ? ""
+                  : " (tùy chọn)"}
             </Text>
             <Text style={{ color: colors.muted, fontWeight: "800" }}>{customerOpen ? "▲" : "▼"}</Text>
           </Pressable>
@@ -1740,7 +1852,7 @@ export default function SalesScreen() {
                 <TextInput
                   value={customerName}
                   onChangeText={setCustomerName}
-                  placeholder="Tên khách (tùy chọn)"
+                  placeholder={remainingDebt > 0 ? "Tên khách (bắt buộc khi ghi nợ)" : "Tên khách (tùy chọn)"}
                   placeholderTextColor={colors.muted}
                   style={[
                     styles.textInput, demo50 && styles.obsidianInputPhone,
@@ -1751,7 +1863,7 @@ export default function SalesScreen() {
                   value={customerPhone}
                   onChangeText={setCustomerPhone}
                   keyboardType="phone-pad"
-                  placeholder="SĐT khách"
+                  placeholder={remainingDebt > 0 ? "SĐT khách (bắt buộc nếu thiếu tên)" : "SĐT khách"}
                   placeholderTextColor={colors.muted}
                   style={[
                     styles.textInput, demo50 && styles.obsidianInputPhone,
@@ -1807,16 +1919,11 @@ export default function SalesScreen() {
             <View style={[styles.subBox, demo50 ? { backgroundColor: "transparent", borderWidth: 0, borderTopWidth: 1, borderTopColor: OBSIDIAN.divider, borderRadius: 0, paddingHorizontal: 0, paddingTop: 14, gap: 14 } : { backgroundColor: colors.background, borderColor: colors.border }]}>
               <MoneyInput
                 label="Tiền khách đưa"
-                value={cashInput}
+                value={cashGiven}
                 onChangeValue={(v) => {
                   setCashInput(v);
                   setCashEdited(true);
                 }}
-                helperText={
-                  cashGiven >= grandTotal
-                    ? `Tiền thối: ${formatVnd(cashGiven - grandTotal)}`
-                    : `Còn thiếu: ${formatVnd(grandTotal - cashGiven)}`
-                }
               />
               <View style={styles.cashQuickRow}>
                 {(
@@ -1935,22 +2042,29 @@ export default function SalesScreen() {
                 <Text style={{ color: colors.warning, fontWeight: "700", fontSize: 13 }}>−{formatVnd(discount.amount)}</Text>
               </View>
             ) : null}
-            <View style={styles.rowBetween}>
-              <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "600" }}>Tổng phải thu</Text>
-              <Text style={[styles.summaryTotal, isWide && styles.summaryTotalWide, { color: colors.primary }]}>{formatVnd(grandTotal)}</Text>
-            </View>
-            <View style={styles.rowBetween}>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>Đã thu lần này</Text>
-              <Text style={{ color: colors.success, fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
-                {formatVnd(effectivePaid)}
-              </Text>
-            </View>
-            {!isAccessoryOnly ? (
+            {isAccessoryOnly ? (
               <View style={styles.rowBetween}>
-                <Text style={{ color: colors.muted, fontSize: 12 }}>Còn phải thu</Text>
-                <Text style={{ color: colors.warning, fontWeight: "700", fontSize: 13 }}>{formatVnd(remainingDebt)}</Text>
+                <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700" }}>Tổng thu đủ</Text>
+                <Text style={[styles.summaryTotal, isWide && styles.summaryTotalWide, { color: colors.foreground }]}>{formatVnd(grandTotal)}</Text>
               </View>
-            ) : null}
+            ) : (
+              <>
+                <View style={styles.rowBetween}>
+                  <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "600" }}>Tổng phải thu</Text>
+                  <Text style={[styles.summaryTotal, isWide && styles.summaryTotalWide, { color: colors.primary }]}>{formatVnd(grandTotal)}</Text>
+                </View>
+                <View style={styles.rowBetween}>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>Đã thu lần này</Text>
+                  <Text style={{ color: colors.success, fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+                    {formatVnd(effectivePaid)}
+                  </Text>
+                </View>
+                <View style={styles.rowBetween}>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>Còn nợ</Text>
+                  <Text style={{ color: remainingDebt > 0 ? "#C2493E" : colors.muted, fontWeight: "800", fontSize: 13 }}>{formatVnd(remainingDebt)}</Text>
+                </View>
+              </>
+            )}
             {showCost ? (
               <View style={styles.rowBetween}>
                 <Text style={{ color: colors.muted, fontSize: 11 }}>
@@ -2008,11 +2122,12 @@ export default function SalesScreen() {
   const checkoutButtonBlock = (
     <>
             <Pressable
-              disabled={syncing}
+              testID="wide-checkout"
+              disabled={checkoutDisabled}
               onPress={handleCheckout}
               style={({ pressed }) => [
                 styles.checkoutBtn,
-                { flex: 1, backgroundColor: isWide ? colors.accent2 : colors.primary, opacity: pressed || syncing ? 0.75 : 1 },
+                { flex: 1, backgroundColor: isWide ? colors.accent2 : colors.primary, opacity: checkoutDisabled ? 0.45 : pressed ? 0.75 : 1 },
               ]}
             >
               <Text style={[styles.checkoutBtnText, isWide && { color: colors.onAccent }, isPhoneFrame && { color: "#FFFFFF" }]}>
@@ -2104,22 +2219,20 @@ export default function SalesScreen() {
         <View style={styles.mobileTitleRow}>
           {demo50 ? (
             <>
-              <Text style={[styles.mobileH1_50, { flex: 1 }]}>Bán nhanh</Text>
-              <View style={styles.mobileThuDuPill50}>
-                {/* Vòng 2 V3: pill ghi rõ phạm vi theo chip đang xem —
-                    máy được nợ, phụ kiện/dịch vụ/linh kiện thu đủ. */}
-                <Text style={styles.mobileThuDuPillText50} numberOfLines={1}>
-                  {mobilePill === "may"
-                    ? "Điện thoại được nợ"
-                    : mobileTab === "phu_kien"
-                      ? "Phụ kiện thu đủ 100%"
-                      : mobilePill === "dich_vu" || mobileTab === "cuong_luc"
-                        ? "Dịch vụ thu đủ 100%"
-                        : mobilePill === "linh_kien"
-                          ? "Linh kiện thu đủ 100%"
-                          : "Phụ kiện · Dịch vụ thu đủ 100%"}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.mobileH1_50}>Bán nhanh</Text>
+                <Text numberOfLines={1} style={{ color: "#5F646E", fontSize: 11, marginTop: 2 }}>
+                  Phụ kiện · Cường lực · SIM · Dịch vụ — thu đủ 100%
                 </Text>
               </View>
+              <Pressable
+                testID="mobile-cart-header"
+                accessibilityLabel="Mở giỏ hàng"
+                onPress={() => { setCheckoutError(""); setCartSheetOpen(true); }}
+                style={styles.mobileCartHeaderBtn}
+              >
+                <Text style={styles.mobileCartHeaderText}>Giỏ hàng{cartQtyCount > 0 ? ` (${cartQtyCount})` : ""}</Text>
+              </Pressable>
             </>
           ) : (
             <View style={styles.mobileTitleWrap}>
@@ -2145,33 +2258,12 @@ export default function SalesScreen() {
             Đang hiện {mobileCatalog.visible.length}/{mobileCatalog.base.length} mục · Chạm dòng
             hoặc + để chọn
           </Text>
-        ) : (
-          <View testID="mobile-sales-overview" style={styles.mobileOverview50}>
-            <View style={styles.mobileOverviewCell50}>
-              <Text style={styles.mobileOverviewLabel50}>Tổng món</Text>
-              <Text style={styles.mobileOverviewValue50}>{mobileOverview.items}</Text>
-            </View>
-            <View style={styles.mobileOverviewCell50}>
-              <Text style={styles.mobileOverviewLabel50}>Tổng tồn</Text>
-              <Text style={styles.mobileOverviewValue50}>{mobileOverview.stock}</Text>
-            </View>
-            <View style={styles.mobileOverviewCell50}>
-              <Text style={styles.mobileOverviewLabel50}>Sắp hết</Text>
-              <Text
-                style={[
-                  styles.mobileOverviewValue50,
-                  mobileOverview.low > 0 && { color: "#C2493E" },
-                ]}
-              >
-                {mobileOverview.low}
-              </Text>
-            </View>
-          </View>
-        )}
+        ) : null}
         <StaggerRise active={staggerActive} index={1} testID="stagger-sales-1">
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
         <View
           testID="mobile-sales-search-box"
-          style={[styles.mobileSearchBox, demo50 && styles.mobileSearchBox50]}
+          style={[styles.mobileSearchBox, demo50 && styles.mobileSearchBox50, { flex: 1, minWidth: 0 }]}
         >
           <SquircleIcon name="search" size={32} />
           <TextInput
@@ -2193,18 +2285,28 @@ export default function SalesScreen() {
             </Pressable>
           ) : null}
         </View>
+        {demo50 && roleLoaded && !isAdmin ? (
+          <Pressable
+            testID="sales-phone-open"
+            accessibilityLabel="Bán điện thoại"
+            onPress={() => { setPhoneQuery(""); setPhonePickerOpen(true); }}
+            style={styles.salesPhoneBtn}
+          >
+            <Text style={styles.salesPhoneBtnText}>Bán điện thoại</Text>
+          </Pressable>
+        ) : null}
+        </View>
         </StaggerRise>
         <StaggerRise active={staggerActive} index={2} testID="stagger-sales-2">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.mobilePillRow}>
-          {([
-            { key: "all", label: "Tất cả", active: mobileTab === "all" && mobilePill === "all", onPress: () => { selectMobileTab("all"); selectMobilePill("all"); } },
-            { key: "phu_kien", label: "Phụ kiện", active: mobileTab === "phu_kien", onPress: () => selectMobileTab("phu_kien") },
-            { key: "dich_vu", label: "Dịch vụ", active: mobilePill === "dich_vu", onPress: () => selectMobilePill("dich_vu") },
-            { key: "linh_kien", label: "Linh kiện", active: mobilePill === "linh_kien", onPress: () => selectMobilePill("linh_kien") },
-            { key: "may", label: "Điện thoại", active: mobilePill === "may", onPress: () => selectMobilePill("may") },
-            // Giu chip Cuong luc (nghiep vu ban theo model) — hang model chi hien khi chon chip nay.
-            { key: "cuong_luc", label: "Cường lực", active: mobileTab === "cuong_luc", onPress: () => selectMobileTab("cuong_luc") },
-          ] as const).map((chip) => (
+        <View style={[styles.mobilePillRow, { flexDirection: "row", flexWrap: "wrap" }]}>
+          {MOBILE_SALES_TABS.map((tab) => {
+            const chip = {
+              key: tab.key,
+              label: tab.label,
+              active: tab.key === "all" ? mobileTab === "all" && mobilePill === "all" : mobileTab === tab.key,
+              onPress: () => { selectMobileTab(tab.key); if (tab.key === "all") selectMobilePill("all"); },
+            };
+            return (
             <Pressable
               key={chip.key}
               testID={`mobile-sales-chip-${chip.key}`}
@@ -2213,11 +2315,12 @@ export default function SalesScreen() {
             >
               <Text style={[styles.mobilePillText, demo50 && styles.mobilePillText50, chip.active && styles.mobilePillTextActive, demo50 && chip.active && styles.mobilePillTextActive50]}>{chip.label}</Text>
             </Pressable>
-          ))}
-        </ScrollView>
+            );
+          })}
+        </View>
         {mobileTab === "cuong_luc" ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.mobilePillRow, { marginTop: 8 }]}>
-            {MOBILE_SALES_PILLS.filter((p) => !["may", "dich_vu", "linh_kien"].includes(p.key)).map((pill) => {
+            {MOBILE_SALES_PILLS.map((pill) => {
               const active = mobilePill === pill.key;
               return (
                 <Pressable key={pill.key} testID={`mobile-sales-pill-${pill.key}`} onPress={() => selectMobilePill(pill.key)}
@@ -2234,7 +2337,7 @@ export default function SalesScreen() {
             <Text style={[styles.mobileServicePillText, demo50 && styles.mobileServicePillText50]}>+ Thêm cường lực</Text>
           </Pressable>
         ) : null}
-        {mobilePill === "dich_vu" ? (
+        {mobileTab === "dich_vu" ? (
           <Pressable testID="mobile-quick-service-open" onPress={() => { setServiceError(""); setServiceOpen(true); }}
             style={[styles.mobileServicePill, demo50 && styles.mobileServicePill50, { alignSelf: "flex-start", marginTop: 8 }]}>
             <Text style={[styles.mobileServicePillText, demo50 && styles.mobileServicePillText50]}>+ Dịch vụ nhanh</Text>
@@ -2302,7 +2405,7 @@ export default function SalesScreen() {
                     : `${group.products.length} mục`}
                 </Text>
               </View>
-              <View style={demo50 ? styles.mobileGrid50 : undefined}>
+              <View style={demo50 && group.key !== "cuong_luc" ? styles.mobileGrid50 : demo50 ? { gap: 10 } : undefined}>
               {group.products.map((product, index) => (
                 <MobileProductRow
                   key={product.id}
@@ -2311,7 +2414,7 @@ export default function SalesScreen() {
                   qty={cartQtyByProductId.get(product.id) ?? 0}
                   showCost={showCost}
                   demo50={demo50}
-                  cardWidth={demo50 ? Math.floor((width - 40 - 14) / 2) : undefined}
+                  cardWidth={demo50 && group.key !== "cuong_luc" ? Math.floor((width - 40 - 14) / 2) : undefined}
                   onPress={handleMobileProductPress}
                   onDecrement={handleMobileDecrement}
                   onIncrement={handleMobileProductPress}
@@ -2363,26 +2466,6 @@ export default function SalesScreen() {
               <Text style={styles.mobileCartTotal}>{formatVnd(grandTotal)}</Text>
             </>
           )}
-        </Pressable>
-        <Pressable
-          testID="mobile-cart-clear"
-          disabled={cart.length === 0}
-          onPress={handleClearCart}
-          style={[
-            styles.mobileCartClear,
-            demo50 && styles.mobileCartClear50,
-            cart.length === 0 && styles.mobileCartClearDisabled,
-          ]}
-        >
-          <Text
-            style={[
-              styles.mobileCartClearText,
-              demo50 && styles.mobileCartClearText50,
-              cart.length === 0 && styles.mobileCartClearTextDisabled,
-            ]}
-          >
-            Xóa
-          </Text>
         </Pressable>
         <Pressable
           glassVariant={demo50 ? undefined : "prominent"}
@@ -2566,10 +2649,12 @@ export default function SalesScreen() {
         >
           <View style={[styles.mobileSheetHeader, demo50 && styles.mobileSheetHeader50]}>
             <Text style={[styles.mobileSheetTitle, demo50 && styles.mobileSheetTitle50]}>
-              Chi tiết đơn tạm tính ({cartQtyCount} món)
+              {isAccessoryOnly
+                ? `Giỏ hàng (${cartQtyCount} món) — thu đủ`
+                : `Checkout điện thoại / phiếu sửa (${cartQtyCount} món)`}
             </Text>
             {cart.length > 0 ? (
-              <Pressable onPress={handleClearCart} style={styles.mobileSheetClear}>
+              <Pressable testID="mobile-sheet-clear-cart" onPress={() => setClearCartConfirmOpen(true)} style={styles.mobileSheetClear}>
                 <Text style={[styles.mobileSheetClearText, demo50 && styles.mobileSheetClearText50]}>
                   Xóa giỏ
                 </Text>
@@ -2623,7 +2708,7 @@ export default function SalesScreen() {
           <View style={[styles.mobileSheetFooter, demo50 && styles.mobileSheetFooter50, demo50 && { paddingBottom: 12 + bottomInset }]}>
             <View style={styles.mobileSheetFooterTotal}>
               <Text style={[styles.mobileSheetFooterLabel, demo50 && styles.mobileSheetFooterLabel50]}>
-                {partialMode ? "Đã thu lần này" : "Tổng phải thu"}
+                {isAccessoryOnly ? "Tổng thu đủ" : partialMode ? "Đã thu lần này" : "Tổng phải thu"}
               </Text>
               <Text style={[styles.mobileSheetFooterAmount, demo50 && styles.mobileSheetFooterAmount50]}>
                 {formatVnd(effectivePaid)}
@@ -2632,12 +2717,12 @@ export default function SalesScreen() {
             <Pressable
               glassVariant={demo50 ? undefined : "prominent"}
               testID="mobile-checkout"
-              disabled={syncing}
+              disabled={checkoutDisabled}
               onPress={handleCheckout}
               style={[
                 styles.mobileCheckoutBtn,
                 demo50 && styles.mobileCheckoutBtn50,
-                syncing && styles.mobileCheckoutBtnDisabled,
+                checkoutDisabled && styles.mobileCheckoutBtnDisabled,
               ]}
             >
               <Text style={[styles.mobileCheckoutBtnText, demo50 && styles.mobileCheckoutBtnText50]}>
@@ -2645,6 +2730,109 @@ export default function SalesScreen() {
               </Text>
             </Pressable>
           </View>
+        </GlassMaterialize>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+
+
+  // Vong 2: sheet chon may SALES — chi ten/IMEI/gia ban, khong von/loi,
+  // khong nhap hang/sua gia; chon may vao gio san co (checkout thu du /
+  // mot phan / ghi no / hen ngay nhu ADMIN tu Kho). May da ban/ton 0 an.
+  const phonePickerSheet = (
+    <Modal statusBarTranslucent navigationBarTranslucent
+      visible={!isWide && phonePickerOpen}
+      transparent
+      animationType="none"
+      onRequestClose={() => setPhonePickerOpen(false)}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.mobileSheetKeyboard}
+      >
+        <Pressable
+          accessibilityLabel="Đóng chọn điện thoại"
+          onPress={() => setPhonePickerOpen(false)}
+          style={styles.mobileSheetBackdrop}
+        />
+        <GlassMaterialize
+          testID="sales-phone-picker"
+          style={[styles.mobileSheet, demo50 && styles.mobileSheet50]}
+        >
+          <View style={[styles.mobileSheetHeader, demo50 && styles.mobileSheetHeader50]}>
+            <Text style={[styles.mobileSheetTitle, demo50 && styles.mobileSheetTitle50]}>
+              Bán điện thoại ({salesPhones.length} máy còn tồn)
+            </Text>
+            <Pressable
+              testID="sales-phone-picker-close"
+              accessibilityLabel="Đóng chọn điện thoại"
+              onPress={() => setPhonePickerOpen(false)}
+              style={[styles.mobileSheetClose, demo50 && styles.mobileSheetClose50]}
+            >
+              <Text style={[styles.mobileSheetCloseText, demo50 && styles.mobileSheetCloseText50]}>
+                ×
+              </Text>
+            </Pressable>
+          </View>
+          <View style={[styles.mobileSearchBox, demo50 && styles.mobileSearchBox50, { marginHorizontal: 16, marginBottom: 8 }]}>
+            <SquircleIcon name="search" size={32} />
+            <TextInput
+              testID="sales-phone-search"
+              value={phoneQuery}
+              onChangeText={setPhoneQuery}
+              placeholder="Tìm tên máy, IMEI…"
+              placeholderTextColor="#5F646E"
+              style={[styles.mobileSearchInput, demo50 && styles.mobileSearchInput50]}
+            />
+          </View>
+          <ScrollView
+            testID="sales-phone-list"
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[styles.mobileSheetContent, demo50 && styles.mobileSheetContent50]}
+          >
+            {salesPhones.length === 0 ? (
+              <View style={[styles.mobileSheetEmpty, demo50 && styles.mobileEmptyCard50]}>
+                <Text style={styles.mobileEmptyTitle}>Không còn máy nào trong kho</Text>
+                <Text style={[styles.mobileEmptyText, demo50 && styles.mobileEmptyText50]}>
+                  Máy đã bán không hiện ở đây. Nhập máy mới do ADMIN làm ở Kho hàng.
+                </Text>
+              </View>
+            ) : (
+              salesPhones.map((p) => {
+                const inCart = cart.some((l) => l.product?.id === p.id);
+                const noPrice = p.price <= 0;
+                return (
+                  <View key={p.id} testID={`sales-phone-row-${p.id}`} style={styles.salesPhoneRow}>
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <Text numberOfLines={2} style={styles.salesPhoneName}>{p.name}</Text>
+                      <Text numberOfLines={1} style={styles.salesPhoneMeta}>
+                        IMEI {p.imei || "chưa ghi"}{p.model ? ` · ${p.model}` : ""}{p.color ? ` · ${p.color}` : ""}
+                      </Text>
+                      <Text style={[styles.salesPhonePrice, noPrice && { color: "#C2493E" }]}>
+                        {noPrice ? "Chưa có giá bán — ADMIN nhập giá ở Kho" : `Giá bán: ${formatVnd(p.price)}`}
+                      </Text>
+                    </View>
+                    <Pressable
+                      testID={`sales-phone-pick-${p.id}`}
+                      disabled={noPrice}
+                      accessibilityLabel={inCart ? `Máy ${p.name} đã trong giỏ, mở giỏ` : `Chọn máy ${p.name} đưa vào giỏ`}
+                      onPress={() => {
+                        if (!inCart) addProductToCart(p);
+                        setPhonePickerOpen(false);
+                        setCheckoutError("");
+                        setCartSheetOpen(true);
+                      }}
+                      style={[styles.salesPhonePickBtn, noPrice && { backgroundColor: "#E8EDEF" }]}
+                    >
+                      <Text style={[styles.salesPhonePickText, noPrice && { color: "#5F646E" }]}>
+                        {inCart ? "Trong giỏ" : "Chọn máy"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                );
+              })
+            )}
+          </ScrollView>
         </GlassMaterialize>
       </KeyboardAvoidingView>
     </Modal>
@@ -2717,6 +2905,7 @@ export default function SalesScreen() {
       )}
 
       {mobileCartSheet}
+      {phonePickerSheet}
       {mobileServiceSheet}
 
       <VietQrModal
@@ -2743,6 +2932,15 @@ export default function SalesScreen() {
 
       {/* Đợt v2.0 (Bán nhanh): modal hoàn tất sau checkout — mã đơn + tiền
           thối (nếu có) + đường đi tiếp. */}
+      <ConfirmModal
+        visible={clearCartConfirmOpen}
+        title="Xóa toàn bộ giỏ hàng?"
+        message="Toàn bộ món, giảm giá và thông tin khách trong giỏ sẽ bị xóa. Phiếu sửa trong giỏ không đổi trạng thái, chưa sinh tiền/nợ."
+        confirmLabel="Xóa giỏ"
+        destructive
+        onCancel={() => setClearCartConfirmOpen(false)}
+        onConfirm={() => { setClearCartConfirmOpen(false); handleClearCart(); }}
+      />
       <Modal statusBarTranslucent navigationBarTranslucent visible={doneOrder !== null} transparent animationType="none" onRequestClose={() => setDoneOrder(null)}>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, demo50 && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
@@ -3516,9 +3714,9 @@ const styles = StyleSheet.create({
   mobileSearchBox50: { height: 48, gap: 8, borderColor: OBSIDIAN.rim, borderRadius: 999, backgroundColor: OBSIDIAN.panel, paddingLeft: 14, paddingRight: 6 },
   mobileSearchInput50: { height: 46, fontSize: 14, color: OBSIDIAN.ink },
   mobileSearchClearText50: { color: OBSIDIAN.secondary },
-  mobilePill50: { minHeight: 48, borderColor: OBSIDIAN.fchipRim, backgroundColor: "transparent", paddingHorizontal: 14, paddingVertical: 8, justifyContent: "center" },
+  mobilePill50: { minHeight: 48, borderColor: OBSIDIAN.fchipRim, backgroundColor: "transparent", paddingHorizontal: 10, paddingVertical: 8, justifyContent: "center" },
   mobilePillActive50: { backgroundColor: OBSIDIAN.fchipOn, borderColor: "transparent" },
-  mobilePillText50: { color: OBSIDIAN.secondary, fontSize: 13, fontWeight: "600" },
+  mobilePillText50: { color: OBSIDIAN.secondary, fontSize: 12.5, fontWeight: "600" },
   mobilePillTextActive50: { color: OBSIDIAN.ink },
   mobileServicePill50: { minHeight: 48, borderColor: OBSIDIAN.fchipRim, backgroundColor: "transparent", paddingHorizontal: 14, paddingVertical: 8, justifyContent: "center" },
   mobileServicePillText50: { color: OBSIDIAN.secondary, fontSize: 13, fontWeight: "600" },
@@ -3540,7 +3738,7 @@ const styles = StyleSheet.create({
   // Luoi 2 cot the mon (dot gon 17/12, vong 2 meta 2 dong): the cao
   // ~117px, 4 hang luoi = 8 mon tron ven o 412x880. Thanh ton day the.
   mobileGrid50: { flexDirection: "row", flexWrap: "wrap", gap: 14, width: "100%" },
-  mobileProductCard50: { flexDirection: "column", gap: 6, padding: 16, borderRadius: 18, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, overflow: "hidden" },
+  mobileProductCard50: { flexDirection: "column", gap: 4, padding: 12, borderRadius: 18, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, overflow: "hidden" },
   mobileProductRowSelected50: { backgroundColor: OBSIDIAN.panelStrong, borderColor: OBSIDIAN.fchipRim },
   mobileCardTop50: {
     flexDirection: "row",
@@ -3553,7 +3751,7 @@ const styles = StyleSheet.create({
   mobileThumb50: { width: 46, height: 46, borderRadius: 14, backgroundColor: OBSIDIAN.tile, borderWidth: 1, borderColor: OBSIDIAN.rim, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   mobileStockChip50: { backgroundColor: OBSIDIAN.chip, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, flexShrink: 1, minWidth: 0 },
   mobileStockChipText50: { fontSize: 10.5, lineHeight: 13, fontWeight: "700" },
-  mobileProductName50: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 18, fontWeight: "600", letterSpacing: -0.15, minHeight: 36 },
+  mobileProductName50: { color: OBSIDIAN.ink, fontSize: 14, lineHeight: 17, fontWeight: "600", letterSpacing: -0.15, minHeight: 34 },
   mobileMeta50: { color: OBSIDIAN.secondary, fontSize: 12, lineHeight: 16 },
   mobileCardBottom50: { flexDirection: "column", alignItems: "stretch", gap: 8 },
   mobileProductPrice50: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 18, fontWeight: "600", fontVariant: ["tabular-nums"], flexShrink: 0 },
@@ -3622,5 +3820,19 @@ const styles = StyleSheet.create({
   mobileSheetFooterAmount50: { color: "#0A0B0F" },
   mobileCheckoutBtn50: { minHeight: OBSIDIAN_FORM.saveHeight, borderRadius: 999, backgroundColor: OBSIDIAN.cta },
   mobileCheckoutBtnText50: { color: "#FFFFFF" },
+  salesPhoneBtn: { minHeight: 48, borderRadius: 999, backgroundColor: OBSIDIAN.cta, paddingHorizontal: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  salesPhoneBtnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  salesPhoneRow: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 16, padding: 12, marginBottom: 8 },
+  salesPhoneName: { color: OBSIDIAN.ink, fontSize: 14, lineHeight: 17, fontWeight: "700" },
+  salesPhoneMeta: { color: OBSIDIAN.secondary, fontSize: 12 },
+  salesPhonePrice: { color: OBSIDIAN.ink, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  salesPhonePickBtn: { minHeight: 48, borderRadius: 999, backgroundColor: OBSIDIAN.cta, paddingHorizontal: 14, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  salesPhonePickText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  mobileCartHeaderBtn: { minHeight: 48, borderRadius: 999, backgroundColor: OBSIDIAN.cta, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  mobileCartHeaderText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  mobileCuongLucCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, width: "100%" },
+  mobileCuongLucName: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 19, fontWeight: "700" },
+  mobileCuongLucModel: { color: OBSIDIAN.secondary, fontSize: 13, lineHeight: 17 },
+  mobileCuongLucPrice: { color: OBSIDIAN.ink, fontSize: 13, lineHeight: 17, fontWeight: "700", fontVariant: ["tabular-nums"] },
 
 });

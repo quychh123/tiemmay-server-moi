@@ -275,7 +275,8 @@ describe("TN thu no 3 man + tong app (08/12)", () => {
       price: 500_000,
     });
     const tid = created.ticket.id;
-    const co = await checkoutOrder({ items: [{ ticketId: tid, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    const co = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: tid, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     await deleteOrder({ orderId: co.order.id });
     // Thu quá số nợ 500k.
     await expect(

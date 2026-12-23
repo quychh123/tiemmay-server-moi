@@ -182,6 +182,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
   it("6. Giảm theo số tiền cho giỏ phụ kiện/dịch vụ: 500.000đ − 50.000đ = 450.000đ", async () => {
     const prod = await mkAccessory(500_000, 300_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.id, qty: 1 }],
       method: "tien_mat",
       discountMode: "money",
@@ -201,6 +202,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
   it("7. Giảm theo phần trăm cho giỏ phụ kiện/dịch vụ: 500.000đ − 10% = 450.000đ", async () => {
     const prod = await mkAccessory(500_000, 300_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.id, qty: 1 }],
       method: "tien_mat",
       discountMode: "percent",
@@ -220,6 +222,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
   it("8. Giỏ phụ kiện/dịch vụ sau giảm vẫn bắt buộc thanh toán đủ (trả đủ 450.000đ → không nợ)", async () => {
     const prod = await mkAccessory(500_000, 300_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.id, qty: 1 }],
       method: "tien_mat",
       discountMode: "money",
@@ -235,6 +238,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
     const prod = await mkAccessory(500_000, 300_000);
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ productId: prod.id, qty: 1 }],
         method: "tien_mat",
         discountMode: "money",
@@ -246,6 +250,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
     );
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ productId: prod.id, qty: 1 }],
         method: "tien_mat",
         discountMode: "money",
@@ -265,6 +270,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
   it("10. Giỏ điện thoại trả trước một phần vẫn tính công nợ đúng (10.000.000đ − 1.000.000đ, trả 5.000.000đ → nợ 4.000.000đ)", async () => {
     const prod = await mkPhone(10_000_000, 3_000_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.id, qty: 1 }],
       method: "tien_mat",
       discountMode: "money",
@@ -281,6 +287,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
   it("11. Giá vốn không thay đổi sau khi giảm giá (máy vốn 3.000.000đ vẫn 3.000.000đ)", async () => {
     const prod = await mkPhone(10_000_000, 3_000_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.id, qty: 1 }],
       method: "tien_mat",
       discountMode: "money",
@@ -298,6 +305,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
     const acc = await mkAccessory(500_000, 300_000, 5);
     const phone = await mkPhone(10_000_000, 3_000_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [
         { productId: acc.id, qty: 1 },
         { productId: phone.id, qty: 1 },
@@ -320,6 +328,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
   it("13. Payment chỉ ghi đúng số tiền khách trả thật (450.000đ sau giảm)", async () => {
     const prod = await mkAccessory(500_000, 300_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.id, qty: 1 }],
       method: "tien_mat",
       discountMode: "money",
@@ -337,6 +346,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
   it("14. Không tạo dòng chi sổ quỹ cho giảm giá (chỉ 1 dòng thu 450.000đ, không dòng chi)", async () => {
     const prod = await mkAccessory(500_000, 300_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.id, qty: 1 }],
       method: "tien_mat",
       discountMode: "money",
@@ -353,6 +363,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
   it("15. Hủy/hoàn đơn sau giảm giá tính đúng số tiền đã thu thật (hoàn đủ 9.000.000đ → tiệm giữ 0đ)", async () => {
     const prod = await mkPhone(10_000_000, 3_000_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.id, qty: 1 }],
       method: "tien_mat",
       discountMode: "money",
@@ -381,6 +392,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
     const t = await createRepairTicket({ model: tag(), price: 1_500_000 });
     created.tickets.add(t.ticket.id);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: t.ticket.id, qty: 1 }],
       method: "tien_mat",
       discountMode: "money",
@@ -412,6 +424,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
   it("17. Backup/restore giữ nguyên thông tin giảm giá", async () => {
     const prod = await mkAccessory(500_000, 300_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.id, qty: 1 }],
       method: "tien_mat",
       discountMode: "percent",
@@ -435,6 +448,7 @@ describe("giảm giá giỏ hàng — checkoutOrder (store)", () => {
   it("18. SALES không nhận được giá vốn/lợi nhuận từ backend/API (filter + strip về 0, tiền thu vẫn đủ)", async () => {
     const prod = await mkPhone(10_000_000, 3_000_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.id, qty: 1 }],
       method: "tien_mat",
       discountMode: "money",

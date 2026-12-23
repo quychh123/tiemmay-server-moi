@@ -76,6 +76,7 @@ describe("checker CHK-A: tra may con no -> checkout tao don partial", () => {
     const t = await createRepairTicket({ model: "CHK-A-13", price: 800_000 });
     await addTicketPayment({ ticketId: t.ticket.id, amount: 300_000, method: "tien_mat" });
     const co = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: t.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 200_000,
@@ -99,7 +100,8 @@ describe("checker CHK-B: phieu tra du truoc khi tra may -> dong phieu paid, khon
     const nOrdersBefore = before.orders.length;
     const t = await createRepairTicket({ model: "CHK-B-12", price: 1_700_000 });
     await addTicketPayment({ ticketId: t.ticket.id, amount: 1_700_000, method: "tien_mat" });
-    const co = await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    const co = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     await deleteOrder({ orderId: co.order.id });
     const state = await loadStoreState();
     expect(state.orders.length).toBe(nOrdersBefore);
@@ -126,7 +128,8 @@ describe("checker CHK-C: xoa han phieu ghi nham -> ca 3 bien mat, kho hoan dung 
         { name: "Man CHK-C", cost: 800_000, sale: 1_200_000, productId: man.product.id, src: "kho" },
       ],
     });
-    const co = await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 1_700_000 });
+    const co = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 1_700_000 });
     const mid = await loadStoreState();
     expect(mid.products.find((p) => p.id === pin.product.id)?.qty).toBe(1);
     expect(mid.products.find((p) => p.id === man.product.id)?.qty).toBe(1);
@@ -148,7 +151,8 @@ describe("checker CHK-C: xoa han phieu ghi nham -> ca 3 bien mat, kho hoan dung 
         { name: "Man CHK-C", cost: 800_000, sale: 1_200_000, productId: man.product.id, src: "kho" },
       ],
     });
-    const co2 = await checkoutOrder({ items: [{ ticketId: t2.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    const co2 = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: t2.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     const del = await deleteRepairTicket({ ticketId: t2.ticket.id });
     expect(del.state.tickets.some((x) => x.id === t2.ticket.id)).toBe(false);
     expect(del.state.orders.some((x) => x.id === co2.order.id)).toBe(false);
@@ -165,7 +169,8 @@ describe("checker CHK-D: no toan thoi gian khong doi khi chuyen thang", () => {
     const d11a = computeDashboardSummary(base.products, base.orders, base.tickets, base.cash, { year: 2026, month: 11 });
     const d12a = computeDashboardSummary(base.products, base.orders, base.tickets, base.cash, { year: 2026, month: 12 });
     const t = await createRepairTicket({ model: "CHK-D-RON", price: 1_500_000 });
-    await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0, dueDate: "2026-12-15" });
+    await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0, dueDate: "2026-12-15" });
     const after = await loadStoreState();
     const d11b = computeDashboardSummary(after.products, after.orders, after.tickets, after.cash, { year: 2026, month: 11 });
     const d12b = computeDashboardSummary(after.products, after.orders, after.tickets, after.cash, { year: 2026, month: 12 });
@@ -226,14 +231,17 @@ describe("checker CHK-7: checkout trung phieu (N1, 13/12) — 1 phieu chi 1 don 
     // không còn tạo được đơn thứ 2 nữa; test cũ ghi nhận trạng thái BUG,
     // không phải luật nghiệp vụ, nên viết lại theo luật mới.
     const t = await createRepairTicket({ model: "CHK-7", price: 900_000 });
-    const first = await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 300_000, dueDate: "2026-12-20", idempotencyKey: "chk7-key-1" });
+    const first = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 300_000, dueDate: "2026-12-20", idempotencyKey: "chk7-key-1" });
     expect(first.order.status).toBe("partial");
     expect(first.order.checkoutIdemKey).toBe("chk7-key-1");
     // Retry cùng key (mất mạng bấm lại) → trả lại đơn cũ, không tạo đơn mới.
-    const replay = await checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 300_000, idempotencyKey: "chk7-key-1" });
+    const replay = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 300_000, idempotencyKey: "chk7-key-1" });
     expect(replay.order.id).toBe(first.order.id);
     // Key khác (lần checkout mới thật) → 409, vẫn chỉ 1 đơn sống, tiền không đổi.
-    await expect(checkoutOrder({ items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 600_000, idempotencyKey: "chk7-key-2" })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: t.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 600_000, idempotencyKey: "chk7-key-2" })).rejects.toMatchObject({ code: "CONFLICT" });
     const mid = await loadStoreState();
     expect(mid.orders.filter((o) => o.linkedTicketId === t.ticket.id && o.status !== "cancelled" && o.status !== "refunded")).toHaveLength(1);
     expect(mid.tickets.find((x) => x.id === t.ticket.id)?.linkedOrderId).toBe(first.order.id);
@@ -252,10 +260,12 @@ describe("checker CHK-F: dong phieu Nhung (paid du) + Ron (no 1.500.000d)", () =
     const nh = await createRepairTicket({ model: "CHK-F-NHUNG", price: 1_700_000 });
     await addTicketPayment({ ticketId: nh.ticket.id, amount: 1_500_000, method: "tien_mat" });
     await addTicketPayment({ ticketId: nh.ticket.id, amount: 200_000, method: "tien_mat" });
-    const coNh = await checkoutOrder({ items: [{ ticketId: nh.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    const coNh = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: nh.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     await deleteOrder({ orderId: coNh.order.id });
     const ron = await createRepairTicket({ model: "CHK-F-RON", price: 1_500_000 });
-    const coRon = await checkoutOrder({ items: [{ ticketId: ron.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0, dueDate: "2026-12-15" });
+    const coRon = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: ron.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0, dueDate: "2026-12-15" });
     await deleteOrder({ orderId: coRon.order.id });
     const state = await loadStoreState();
     const rows = ticketRows(state.orders, state.tickets, state.cash);

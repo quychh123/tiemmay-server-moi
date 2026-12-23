@@ -170,6 +170,7 @@ describe("kiểm giá vốn tỷ lệ 17/12 — ca 60/40 (đơn 4.500.000đ, v�
       qty: 1,
     });
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 2_700_000,

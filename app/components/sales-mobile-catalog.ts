@@ -12,7 +12,10 @@ import {
  * màn hẹp. Dữ liệu, giỏ, checkout và luật tiền vẫn dùng nguyên code POS cũ;
  * file này chỉ quyết định món nào hiện ở tab/pill/nhóm nào.
  */
-export type MobileSalesTab = "all" | "cuong_luc" | "phu_kien" | "sim";
+// 23/12 (prompt Manus, anh chot doi luat): Ban nhanh Android CHI phu
+// kien/cuong luc/SIM/dich vu thu du. Dien thoai ban tu Kho IMEI, phieu
+// tra may checkout rieng ngoai danh sach; linh kien/pin khong ban le o day.
+export type MobileSalesTab = "all" | "phu_kien" | "cuong_luc" | "sim" | "dich_vu";
 export type MobileSalesPill =
   | "all"
   | "iphone-x-11"
@@ -22,23 +25,15 @@ export type MobileSalesPill =
   | "bako-glass"
   | "esd"
   | "king-kong"
-  | "price-under-60k"
-  | "may"
-  | "dich_vu"
-  | "linh_kien";
-export type MobileSalesGroupKey =
-  | "cuong_luc"
-  | "phu_kien"
-  | "sim"
-  | "may"
-  | "dich_vu"
-  | "linh_kien";
+  | "price-under-60k";
+export type MobileSalesGroupKey = "phu_kien" | "cuong_luc" | "sim" | "dich_vu";
 
 export const MOBILE_SALES_TABS: Array<{ key: MobileSalesTab; label: string }> = [
   { key: "all", label: "Tất cả" },
-  { key: "cuong_luc", label: "Cường lực" },
   { key: "phu_kien", label: "Phụ kiện" },
+  { key: "cuong_luc", label: "Cường lực" },
   { key: "sim", label: "SIM" },
+  { key: "dich_vu", label: "Dịch vụ" },
 ];
 
 export const MOBILE_SALES_PILLS: Array<{ key: MobileSalesPill; label: string }> = [
@@ -51,10 +46,6 @@ export const MOBILE_SALES_PILLS: Array<{ key: MobileSalesPill; label: string }> 
   { key: "esd", label: "ESD" },
   { key: "king-kong", label: "King Kong" },
   { key: "price-under-60k", label: "Giá ≤ 60k" },
-  // Ba pill cuối giữ máy/dịch vụ/linh kiện thật của POS trong áo demo.
-  { key: "may", label: "Máy" },
-  { key: "dich_vu", label: "Dịch vụ" },
-  { key: "linh_kien", label: "Linh kiện" },
 ];
 
 // Vong 3 (A5): thu tu nhom dung demo/luat kho Phu kien -> Dich vu
@@ -69,8 +60,6 @@ export const MOBILE_SALES_GROUPS: Array<{
   { key: "cuong_luc", label: "Cường lực", dot: "#0F766E" },
   { key: "sim", label: "SIM", dot: "#7C3AED" },
   { key: "dich_vu", label: "Dịch vụ", dot: "#DB2777" },
-  { key: "linh_kien", label: "Linh kiện", dot: "#475569" },
-  { key: "may", label: "Điện thoại", dot: "#D97706" },
 ];
 
 const MODEL_PILLS = new Set<MobileSalesPill>([
@@ -82,16 +71,14 @@ const MODEL_PILLS = new Set<MobileSalesPill>([
   "esd",
   "king-kong",
 ]);
-const KIND_PILLS = new Set<MobileSalesPill>(["may", "dich_vu", "linh_kien"]);
+const KIND_PILLS = new Set<MobileSalesPill>([]);
 
 export function mobileSalesGroupKey(product: Product): MobileSalesGroupKey | null {
   if (product.kind === "cuong_luc") return "cuong_luc";
   if (product.kind === "phu_kien") return "phu_kien";
   if (product.kind === "sim") return "sim";
-  if (isPhoneKind(product.kind)) return "may";
   if (product.kind === "dich_vu") return "dich_vu";
-  if (product.kind === "linh_kien") return "linh_kien";
-  return null; // pin không bán lẻ, đã bị loại ở catalog gốc
+  return null; // dien thoai/linh kien/pin: ngoai Ban nhanh (23/12)
 }
 
 function normalizedText(product: Product): string {
@@ -115,9 +102,6 @@ function hasModelToken(text: string, models: string[]): boolean {
 
 export function matchesMobileSalesPill(product: Product, pill: MobileSalesPill): boolean {
   if (pill === "all") return true;
-  if (pill === "may") return isPhoneKind(product.kind);
-  if (pill === "dich_vu") return product.kind === "dich_vu";
-  if (pill === "linh_kien") return product.kind === "linh_kien";
   if (pill === "price-under-60k") return product.price > 0 && product.price <= 60_000;
 
   const text = normalizedText(product);
@@ -206,6 +190,7 @@ export function buildMobileSalesCatalog(
     cuong_luc: base.filter((p) => p.kind === "cuong_luc").length,
     phu_kien: base.filter((p) => p.kind === "phu_kien").length,
     sim: base.filter((p) => p.kind === "sim").length,
+    dich_vu: base.filter((p) => p.kind === "dich_vu").length,
   };
   const visible = base.filter((product) => {
     if (options.tab !== "all" && product.kind !== options.tab) return false;

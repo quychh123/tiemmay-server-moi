@@ -49,7 +49,8 @@ async function mkTicket(name: string, sale = 600_000, cost = 200_000) {
 /** Phieu co don song no toan bo nhung chua tra may (du lieu cu/import). */
 async function mkLiveDebtTicket(name: string) {
   const ticket = await mkTicket(name);
-  const first = await checkoutOrder({ items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+  const first = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
   await updateRepairTicketStatus({ ticketId: ticket.id, status: "sua_xong" });
   return { ticket, liveOrder: first.order };
 }
@@ -62,6 +63,7 @@ describe("Vong2-1: phieu da co don song chua tra may qua gio", () => {
       const ordersBefore = before.orders.length;
       // paidAmount = so gio hien mac dinh (con no that), khong phai 0.
       const res = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }],
         method: "chuyen_khoan",
         paidAmount: 600_000,
@@ -83,6 +85,7 @@ describe("Vong2-1: phieu da co don song chua tra may qua gio", () => {
       expect(sum.balanceDue).toBe(0);
       // Bam lai cung key: khong thu trung lan 2.
       const replay = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }],
         method: "chuyen_khoan",
         paidAmount: 600_000,
@@ -103,6 +106,7 @@ describe("Vong2-1: phieu da co don song chua tra may qua gio", () => {
       const tMid = mid.tickets.find((x) => x.id === ticket.id)!;
       expect(summarizeTicketPayment(tMid, mid.orders, mid.cash).balanceDue).toBe(350_000);
       const res = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 350_000,
@@ -123,7 +127,8 @@ describe("Vong2-1: phieu da co don song chua tra may qua gio", () => {
     try {
       await addOrderPayment({ orderId: liveOrder.id, amount: 600_000, method: "tien_mat" });
       const cashBefore = (await loadStoreState()).cash.length;
-      const res = await checkoutOrder({ items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+      const res = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
       const t = res.state.tickets.find((x) => x.id === ticket.id)!;
       expect(t.status).toBe("da_tra");
       expect(res.order.id).toBe(liveOrder.id);
@@ -138,6 +143,7 @@ describe("Vong2-1: phieu da co don song chua tra may qua gio", () => {
     const { ticket, liveOrder } = await mkLiveDebtTicket("TEST-V2-LIVE-DEBT0");
     try {
       const res = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 0,
@@ -162,6 +168,7 @@ describe("Vong2-1: phieu da co don song chua tra may qua gio", () => {
     const orderIds = [liveOrder.id];
     try {
       const res = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }, { productId: acc.product.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 750_000,
@@ -185,6 +192,7 @@ describe("Vong2-1: phieu da co don song chua tra may qua gio", () => {
     const orderIds = [liveOrder.id];
     try {
       const res = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }, { productId: acc.product.id, qty: 1 }],
         method: "chuyen_khoan",
         paidAmount: 150_000,
@@ -219,6 +227,7 @@ describe("Vong2-2: giam gia + thu mot phan khop lien man", () => {
     const orderIds: string[] = [];
     try {
       const res = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }],
         method: "tien_mat",
         discountMode: "money",
@@ -260,6 +269,7 @@ describe("Vong2-2: giam gia + thu mot phan khop lien man", () => {
     const orderIds: string[] = [];
     try {
       const res = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }, { productId: acc.product.id, qty: 1 }],
         method: "chuyen_khoan",
         discountMode: "money",
@@ -301,6 +311,7 @@ describe("Vong2-2: giam gia + thu mot phan khop lien man", () => {
     const orderIds: string[] = [];
     try {
       const res = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [
           { productId: phone.product.id, qty: 1 },
           { ticketId: ticket.id, qty: 1 },

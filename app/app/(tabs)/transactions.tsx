@@ -250,7 +250,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
             onChangeText={setSearch}
             placeholder="Tìm mã đơn, tên khách, sản phẩm..."
             placeholderTextColor="#8f9bb0"
-            style={[styles.searchInput, { color: DEMO.text, borderColor: DEMO.line, backgroundColor: colors.surface, borderRadius: 17, height: 50, paddingHorizontal: 14 }]}
+            style={[styles.searchInput, { color: DEMO.text, borderColor: DEMO.line, backgroundColor: colors.surface, borderRadius: 14, height: 48, paddingHorizontal: 14 }]}
           />
           <View style={styles.payPillRow}>
             {(
@@ -312,47 +312,36 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                     : AVATAR_TONES.green;
             const avatarIcon: SquircleIconName = r.debt > 0 ? "clock" : r.status === "cancelled" ? "x" : r.status === "refunded" ? "update" : "check";
             return (
-              <StaggerRise active={staggerActive} key={r.key} index={7 + Math.min(ri, 8)} testID={`stagger-transactions-order-${ri}`} style={[styles.orderCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 18, padding: 16 }]}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                  <SquircleIcon name={avatarIcon} size={44} />
+              <StaggerRise active={staggerActive} key={r.key} index={7 + Math.min(ri, 8)} testID={`stagger-transactions-order-${ri}`} style={[styles.orderCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 16, padding: 12, gap: 8 }]}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                  <SquircleIcon name={avatarIcon} size={40} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text numberOfLines={2} style={{ color: DEMO.text, fontSize: 14, fontWeight: "800" }}>
-                      {r.customerName || "Khách lẻ"}
-                    </Text>
-                    <Text numberOfLines={2} style={{ color: DEMO.muted, fontSize: 12, marginTop: 2 }}>
                       {r.ref} · {r.content}
                     </Text>
-                  </View>
-                  <View style={{ alignItems: "flex-end" }}>
-                    <Text style={{ color: r.debt > 0 ? DEMO.text : DEMO.green, fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
-                      +{formatVnd(r.paid)}
-                    </Text>
-                    <Text style={{ color: DEMO.muted, fontSize: 11, marginTop: 2 }}>
-                      {r.debt > 0 ? `Tổng ${formatVnd(r.total)}` : STATUS_LABEL[r.status]}
+                    <Text numberOfLines={2} style={{ color: DEMO.muted, fontSize: 12, marginTop: 2 }}>
+                      Khách: {r.customerName || "Khách lẻ"}{r.customerPhone ? ` · ${r.customerPhone}` : ""}
                     </Text>
                   </View>
-                </View>
-                <View style={styles.hubTop}>
-                  {r.debt > 0 ? (
-                    <Text style={[styles.debtBadge, { color: DEMO.red, backgroundColor: AVATAR_TONES.red.bg, borderColor: "transparent" }]}>
-                      Nợ {formatVnd(r.debt)}
-                    </Text>
-                  ) : (
-                    <Text style={[styles.debtBadge, { color: DEMO.green, backgroundColor: AVATAR_TONES.green.bg, borderColor: "transparent" }]}>
-                      Đã thu đủ
+                  {r.debt > 0 ? null : (
+                    <Text style={[styles.debtBadge, { color: tone.fg, backgroundColor: tone.bg, borderColor: "transparent" }]}>
+                      {r.status === "partial" ? "Đã thu đủ" : STATUS_LABEL[r.status]}
                     </Text>
                   )}
+                </View>
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <Text style={{ flex: 1, color: DEMO.text, fontSize: 12.5, fontWeight: "700", fontVariant: ["tabular-nums"] }}>Tổng: {formatVnd(r.total)}</Text>
+                  <Text style={{ flex: 1, color: DEMO.green, fontSize: 12.5, fontWeight: "700", fontVariant: ["tabular-nums"] }}>Đã thu: {formatVnd(r.paid)}</Text>
+                  <Text style={{ flex: 1, color: r.debt > 0 ? DEMO.red : DEMO.muted, fontSize: 12.5, fontWeight: "800", fontVariant: ["tabular-nums"] }}>Còn nợ: {formatVnd(r.debt)}</Text>
                   {r.debt > 0 ? (
                     <Pressable
                       testID={`transactions-collect-${r.ref}`}
                       onPress={() => router.navigate("/(tabs)/orders")}
-                      style={[styles.collectBtn, { backgroundColor: DEMO.gold, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 }]}
+                      style={[styles.collectBtn, { backgroundColor: DEMO.gold, borderRadius: 999, paddingHorizontal: 14, minHeight: 48, justifyContent: "center" }]}
                     >
-                      <Text style={[styles.collectBtnText, { color: "#FFFFFF" }]}>+ Thu</Text>
+                      <Text style={[styles.collectBtnText, { color: "#FFFFFF" }]}>Thu nợ</Text>
                     </Pressable>
-                  ) : (
-                    <Text style={{ color: DEMO.muted, fontSize: 12 }}>Hoàn tất</Text>
-                  )}
+                  ) : null}
                 </View>
               </StaggerRise>
             );
@@ -636,7 +625,7 @@ const styles = StyleSheet.create({
   collectBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   // Demo Android 5.0 điện thoại (15/12).
   demoEyebrow: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.tertiary },
-  demoH1: { color: OBSIDIAN.ink, fontSize: 30, lineHeight: 33, letterSpacing: -0.5, fontWeight: "800", marginTop: 5 },
+  demoH1: { color: OBSIDIAN.ink, fontSize: 26, lineHeight: 29, letterSpacing: -0.5, fontWeight: "800", marginTop: 5 },
   demoSub: { color: OBSIDIAN.secondary, fontSize: 14, marginTop: 4 },
   demoSummaryRow: { flexDirection: "row", gap: 14 },
   demoSummaryCard: { flex: 1, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, borderRadius: 18, padding: 16 },

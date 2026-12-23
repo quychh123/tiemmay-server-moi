@@ -785,6 +785,34 @@ export function formatVnd(value: unknown): string {
   return (clamped < 0 ? "-" : "") + absStr + "đ";
 }
 
+/**
+ * Lam tron HIEN THI (23/12, prompt Manus): chi dung o card tong So quy +
+ * tong quan Dashboard, tron den 100d (9.595d -> ~9.600d) de de doc.
+ * KHONG doi PaymentEvent/so quy/lai/no that; chi tiet van formatVnd
+ * chinh xac. So da tron san thi khong co dau ~.
+ */
+export function formatVndRoundedDisplay(value: unknown): string {
+  const n = Math.round(Number(value) || 0);
+  const rounded = Math.round(n / 100) * 100;
+  return (rounded !== n ? "\u2248" : "") + formatVnd(rounded);
+}
+
+/**
+ * Ghi no bat ten hoac SDT (23/12, prompt Manus): checkout con no > 0 ma
+ * khong co ten lan SDT thi chan bang cau tieng Viet, giu nguyen du lieu
+ * gio. Dung chung client (chan truoc) + server checkoutOrder (chot cuoi).
+ * Du lieu cu khong xoa/sua; thu du (con no 0) khong bat.
+ */
+export function debtIdentityError(
+  customerName: unknown,
+  customerPhone: unknown,
+  remainingDebt: number,
+): string {
+  if (!(remainingDebt > 0)) return "";
+  if (String(customerName ?? "").trim() || String(customerPhone ?? "").trim()) return "";
+  return "Ghi nợ phải có tên khách hoặc số điện thoại. Hãy nhập tên hoặc SĐT khách rồi thanh toán lại — giỏ hàng vẫn được giữ nguyên.";
+}
+
 export function formatMoneyInput(value: unknown): string {
   if (value === null || value === undefined || value === "") return "";
   const raw = String(value);

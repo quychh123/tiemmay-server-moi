@@ -33,6 +33,7 @@ import {
   computeCashbookSummary,
   formatDisplayDate,
   formatVnd,
+  formatVndRoundedDisplay,
   isYmd,
   todayYmd,
   type CashbookSummary,
@@ -191,6 +192,7 @@ export default function CashbookScreen() {
   const [txDetail, setTxDetail] = useState<JournalEntry | null>(null);
   // Sheet Đối soát kỳ (mockup 15/12): chỉ xem, không chốt/khóa kỳ.
   const [reconcileOpen, setReconcileOpen] = useState(false);
+  const [cashInfoOpen, setCashInfoOpen] = useState(false);
   const cashParams = useLocalSearchParams<{ doisoat?: string }>();
   const doisoatHandled = React.useRef<string | null>(null);
   React.useEffect(() => {
@@ -420,7 +422,7 @@ export default function CashbookScreen() {
           </Pressable>
         </View>
 
-        {showModesEqualNote ? (
+        {showModesEqualNote && !isPhone ? (
           <Text testID="modes-equal-note" style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 12 }}>
             {MODES_EQUAL_NOTE}
           </Text>
@@ -471,96 +473,73 @@ export default function CashbookScreen() {
                   testID="cashbook-main-card"
                   style={[
                     styles.heroPanel,
-                    isWide && styles.heroPanelWide,
-                    isPhone
-                      ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21 }
-                      : { backgroundColor: colors.surface, borderColor: colors.border },
+                    { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 18, padding: 14, gap: 10 },
                   ]}
                 >
                   <View style={styles.heroTopRow}>
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={[styles.heroLbl, { color: muted }]}>SỐ DƯ HIỆN TẠI</Text>
+                      <Text style={[styles.heroLbl, { color: muted }]}>SỐ DƯ HIỆN TẠI (làm tròn 100đ)</Text>
                       <Text
                         testID="cashbook-current-balance"
                         numberOfLines={1}
                         adjustsFontSizeToFit
-                        style={[styles.currentBalance, isWide && styles.currentBalanceWide, { color: fg }]}
+                        style={[styles.currentBalance, { color: fg }]}
                       >
-                        {formatVnd(rec.currentBalance)}
+                        {formatVndRoundedDisplay(rec.currentBalance)}
                       </Text>
                     </View>
-                    <Text
-                      style={[
-                        styles.balancePill,
-                        summary.reconciled
-                          ? { color: green, borderColor: green }
-                          : { color: red, borderColor: red },
-                      ]}
+                    <View style={{ alignItems: "flex-end", gap: 6 }}>
+                      <Text
+                        style={[
+                          styles.balancePill,
+                          summary.reconciled
+                            ? { color: green, borderColor: green }
+                            : { color: red, borderColor: red },
+                        ]}
+                      >
+                        {summary.reconciled ? "Khớp quỹ" : "Kiểm tra quỹ"}
+                      </Text>
+                      <Pressable
+                        testID="cashbook-info-open"
+                        accessibilityLabel="Giải thích Sổ quỹ"
+                        onPress={() => setCashInfoOpen(true)}
+                        style={{ width: 48, height: 48, borderRadius: 999, borderWidth: 1, borderColor: DEMO.line, alignItems: "center", justifyContent: "center", backgroundColor: OBSIDIAN.inputBg }}
+                      >
+                        <Text style={{ color: DEMO.gold, fontSize: 17, fontWeight: "800" }}>i</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                  <View style={[styles.divider, { backgroundColor: DEMO.line }]} />
+                  <View style={styles.heroRow}>
+                    <View style={styles.heroCell}>
+                      <Text style={[styles.heroLbl, { color: muted }]}>Thu thật trong kỳ</Text>
+                      <Text testID="cashbook-thu" numberOfLines={1} style={[styles.heroVal, { color: green }]}>
+                        +{formatVndRoundedDisplay(rec.thu)}
+                      </Text>
+                    </View>
+                    <View style={styles.heroCell}>
+                      <Text style={[styles.heroLbl, { color: muted }]}>Chi thật trong kỳ</Text>
+                      <Text testID="cashbook-chi" numberOfLines={1} style={[styles.heroVal, { color: red }]}>
+                        {rec.chi > 0 ? `−${formatVndRoundedDisplay(rec.chi)}` : formatVnd(0)}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={[styles.heroRow, { alignItems: "center" }]}>
+                    <View style={styles.heroCell}>
+                      <Text style={[styles.heroLbl, { color: muted }]}>Hoàn tiền thật</Text>
+                      <Text testID="cashbook-hoan" numberOfLines={1} style={[styles.heroVal, { color: red }]}>
+                        {rec.hoan > 0 ? `−${formatVndRoundedDisplay(rec.hoan)}` : formatVnd(0)}
+                      </Text>
+                    </View>
+                    <Pressable
+                      testID="cashbook-reconcile-open"
+                      onPress={() => setReconcileOpen(true)}
+                      style={[styles.reconcileBtn, { flex: 1, borderColor: DEMO.line, backgroundColor: OBSIDIAN.inputBg, minHeight: 48 }]}
                     >
-                      {summary.reconciled ? "Khớp quỹ" : "Kiểm tra quỹ"}
-                    </Text>
+                      <Text numberOfLines={1} style={[styles.reconcileBtnText, { color: fg }]}>Đối soát kỳ</Text>
+                      <Text style={{ color: DEMO.gold, fontSize: 16, fontWeight: "800" }}>›</Text>
+                    </Pressable>
                   </View>
-
-                  <View style={[styles.divider, { backgroundColor: isPhone ? DEMO.line : colors.border }]} />
-
-                  <View style={styles.heroRow}>
-                    <View style={styles.heroCell}>
-                      <Text style={[styles.heroLbl, { color: muted }]}>THU TRONG KỲ · GỘP</Text>
-                      <Text testID="cashbook-thu" style={[styles.heroVal, isWide && styles.heroValWide, { color: green }]}>
-                        +{formatVnd(rec.thu)}
-                      </Text>
-                      <Text style={[styles.heroSub, { color: muted }]}>gồm thu gốc hủy/thu tay/trả trước</Text>
-                    </View>
-                    <View style={styles.heroCell}>
-                      <Text style={[styles.heroLbl, { color: muted }]}>CHI TRONG KỲ · CHƯA HOÀN</Text>
-                      <Text testID="cashbook-chi" style={[styles.heroVal, isWide && styles.heroValWide, { color: red }]}>
-                        {rec.chi > 0 ? `−${formatVnd(rec.chi)}` : formatVnd(0)}
-                      </Text>
-                      <Text testID="cashbook-hoan" style={[styles.heroSub, { color: muted }]}>
-                        HOÀN TRONG KỲ {rec.hoan > 0 ? `−${formatVnd(rec.hoan)}` : formatVnd(0)} · tách riêng khỏi Chi
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.heroRow}>
-                    {showCost ? (
-                      <View style={styles.heroCell}>
-                        <Text style={[styles.heroLbl, { color: muted }]}>LỜI RÒNG</Text>
-                        <Text
-                          testID="cashbook-profit"
-                          style={[
-                            styles.heroVal,
-                            isWide && styles.heroValWide,
-                            { color: rec.profitNet >= 0 ? green : red },
-                          ]}
-                        >
-                          {formatVnd(rec.profitNet)}
-                        </Text>
-                      </View>
-                    ) : null}
-                    <View style={styles.heroCell}>
-                      <Text style={[styles.heroLbl, { color: muted }]}>CÒN NỢ</Text>
-                      <Text testID="cashbook-debt" style={[styles.heroVal, isWide && styles.heroValWide, { color: red }]}>
-                        {formatVnd(rec.debtTotal)}
-                      </Text>
-                      <Text style={[styles.heroSub, { color: muted }]}>toàn thời gian</Text>
-                    </View>
-                  </View>
-
-                  <Pressable
-                    testID="cashbook-reconcile-open"
-                    onPress={() => setReconcileOpen(true)}
-                    style={[
-                      styles.reconcileBtn,
-                      {
-                        borderColor: isPhone ? DEMO.line : colors.border,
-                        backgroundColor: isPhone ? OBSIDIAN.inputBg : colors.background,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.reconcileBtnText, { color: fg }]}>Đối soát kỳ</Text>
-                    <Text style={{ color: isPhone ? DEMO.gold : colors.primary, fontSize: 16, fontWeight: "800" }}>›</Text>
-                  </Pressable>
                 </View>
               );
             })()}
@@ -583,25 +562,29 @@ export default function CashbookScreen() {
               {/* 17/12 (lai-ty-le-1712): "Lời" mỗi dòng = lãi tỷ lệ tiền đã
                   thu thật của lần thu đó; dòng hoàn trừ lời theo tỷ lệ.
                   Hiện cả điện thoại + Windows. */}
-              {showCost ? (
-                <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 12, marginBottom: 8 }}>
+              {showCost && !isPhone ? (
+                <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 8 }}>
                   Lời mỗi dòng = lãi theo tỷ lệ tiền đã thu thật của lần thu đó; lãi lũy kế + lời dự kiến khi thu đủ xem ở Đơn hàng.
                 </Text>
               ) : null}
               {/* Đợt v2.0 (Giai đoạn 4): chip lọc Tất cả/Khoản thu/Khoản chi + đếm. */}
+              {(
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
                 {([
                   { key: "all", label: isPhone ? `Tất cả (${summary.entries.length})` : "Tất cả" },
-                  { key: "thu", label: isPhone ? `Khoản thu (${thuCount})` : "Khoản thu" },
-                  { key: "chi", label: isPhone ? `Khoản chi (${chiCount})` : "Khoản chi" },
-                  { key: "hoan", label: isPhone ? `Hoàn tiền (${hoanCount})` : "Hoàn tiền" },
+                  { key: "thu", label: isPhone ? `Thu (${thuCount})` : "Khoản thu" },
+                  { key: "chi", label: isPhone ? `Chi (${chiCount})` : "Khoản chi" },
+                  { key: "hoan", label: isPhone ? `Hoàn (${hoanCount})` : "Hoàn tiền" },
                 ] as const).map((chip) => {
                   const active = txFilter === chip.key;
                   return (
                     <Pressable
                       key={chip.key}
+                      testID={`cashbook-filter-${chip.key}`}
                       onPress={() => setTxFilter(chip.key)}
                       style={{
+                        minHeight: isPhone ? 48 : undefined,
+                        justifyContent: "center",
                         paddingHorizontal: isPhone ? 13 : isWide ? 15 : 11,
                         paddingVertical: isPhone ? 8 : isWide ? 8 : 6,
                         borderRadius: 999,
@@ -641,6 +624,7 @@ export default function CashbookScreen() {
                   );
                 })}
               </View>
+              )}
               {filteredEntries.length === 0 ? (
                 <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 13, paddingVertical: 14 }}>
                   {txFilter === "all"
@@ -947,6 +931,46 @@ export default function CashbookScreen() {
               </Pressable>
               <Pressable onPress={() => setTxDetail(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Vong 2: giai thich So quy vao (i) — card phone chi 4 so gon. */}
+      <Modal statusBarTranslucent navigationBarTranslucent visible={cashInfoOpen && summary !== null} transparent animationType="none" onRequestClose={() => setCashInfoOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View testID="cashbook-info-sheet" style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: isPhone ? "#FFFFFF" : colors.modalSurface, borderColor: isPhone ? DEMO.line : colors.border }]}>
+            <Text style={[styles.modalTitle, { color: isPhone ? DEMO.text : colors.foreground }]}>Sổ quỹ hoạt động thế nào?</Text>
+            <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 8 }}>
+              <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 13 }}>
+                Số dư cuối kỳ = Đầu kỳ + Thu thật − Chi thật − Hoàn tiền thật. Card làm tròn 100đ (≈), dòng chi tiết + Đối soát kỳ xem số chính xác.
+              </Text>
+              <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 13 }}>
+                {cashbookMode === "collect"
+                  ? "Theo ngày thu tiền thật: tiền vào sổ đúng ngày khách trả. Ngày hẹn trả không tạo dòng thu."
+                  : "Theo ngày đơn / phiếu gốc: tiền đã thu thật gán về tháng của đơn/phiếu gốc, khác tháng thu thật."}
+              </Text>
+              {showModesEqualNote ? (
+                <Text testID="modes-equal-note" style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 13 }}>{MODES_EQUAL_NOTE}</Text>
+              ) : null}
+              {summary ? (
+                <>
+                  <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontSize: 13, fontWeight: "700" }}>
+                    Lời ròng (số chính xác): {formatVnd(cashbookReconcile(summary).profitNet)}
+                  </Text>
+                  <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontSize: 13, fontWeight: "700" }}>
+                    Còn nợ toàn thời gian (số chính xác): {formatVnd(cashbookReconcile(summary).debtTotal)}
+                  </Text>
+                </>
+              ) : null}
+              <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 13 }}>
+                Thu thật gồm thu gốc hủy/thu tay/trả trước. Hoàn tiền thật tách riêng khỏi Chi. Lời mỗi dòng = lãi theo tỷ lệ tiền đã thu thật của lần thu đó; lãi lũy kế + lời dự kiến khi thu đủ xem ở Đơn hàng.
+              </Text>
+            </ScrollView>
+            <View style={styles.modalActions}>
+              <Pressable testID="cashbook-info-close" onPress={() => setCashInfoOpen(false)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: isPhone ? DEMO.line : colors.border }]}>
+                <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontWeight: "700" }}>Đã hiểu</Text>
               </Pressable>
             </View>
           </View>

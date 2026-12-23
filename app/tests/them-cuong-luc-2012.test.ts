@@ -132,10 +132,12 @@ describe("bán cường lực mới: không tồn, thu đủ, lãi đúng một 
 
     // Chỉ cường lực mà trả thiếu = nợ -> chặn.
     await expect(
-      checkoutOrder({ items: [{ productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 10_000 }),
+      checkoutOrder({
+      customerName: "Khách mẫu", items: [{ productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 10_000 }),
     ).rejects.toThrow(/thanh toán đủ|không ghi công nợ/i);
 
-    const sale1 = await checkoutOrder({ items: [{ productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 80_000 });
+    const sale1 = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 80_000 });
     expect(sale1.order.total).toBe(80_000);
     expect(sale1.order.status).toBe("paid");
     expect(sale1.order.dueDate ?? null).toBeNull();
@@ -150,7 +152,8 @@ describe("bán cường lực mới: không tồn, thu đủ, lãi đúng một 
     expect(newCash[0].amount).toBe(80_000);
 
     // Bán lần 2 vẫn được (không chặn tồn 0), lãi cộng thêm đúng 1 lần nữa.
-    const sale2 = await checkoutOrder({ items: [{ productId: pid, qty: 1 }], method: "chuyen_khoan", paidAmount: 80_000 });
+    const sale2 = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ productId: pid, qty: 1 }], method: "chuyen_khoan", paidAmount: 80_000 });
     expect(sale2.state.products.find((p) => p.id === pid)?.qty).toBe(0);
     const after2 = computeDashboardSummary(sale2.state.products, sale2.state.orders, sale2.state.tickets, sale2.state.cash, period);
     expect(after2.grossProfit - before.grossProfit).toBe(120_000);
@@ -163,9 +166,11 @@ describe("bán cường lực mới: không tồn, thu đủ, lãi đúng một 
     );
     try {
       await expect(
-        checkoutOrder({ items: [{ productId: phone.product.id, qty: 1 }, { productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 0 }),
+        checkoutOrder({
+      customerName: "Khách mẫu", items: [{ productId: phone.product.id, qty: 1 }, { productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 0 }),
       ).rejects.toThrow(/thanh toán đủ/i);
       const mixed = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ productId: phone.product.id, qty: 1 }, { productId: pid, qty: 1 }],
         method: "tien_mat",
         paidAmount: 80_000,

@@ -145,15 +145,15 @@ describe("ap Obsidian ruot tung tab Android 21/12", () => {
     // Bo cuc: hang 2 the (tong khach/khach dang no) + the tong cong no
     // full-width rieng (demo kpi-grid 2 cot; so tien dai that khong bi
     // ep vao the 1/3 ~84px long o 412, ~67px o 360 nhu ban NO-GO).
-    expect(c).toContain("kpiDebtCard");
-    expect(c).toContain('flexBasis: "100%"');
-    expect(c).toContain('kpiRow: { flexDirection: "row", gap: 14, flexWrap: "wrap" }');
-    // Tieu de khong numberOfLines=1 ellipsis: xuong dong toi da 2.
-    expect(c).toContain("numberOfLines={2}");
+    // 23/12 Manus: KPI 1 dai gon Tong khach | Dang no | Tong cong no.
+    expect(c).toContain('testID="customers-kpi-strip"');
+    expect(c).toContain("flexBasis: 0, flex: 1.6");
+    expect(c).toContain("Khách nợ");
     expect(c).not.toMatch(/numberOfLines=\{1\} adjustsFontSizeToFit minimumFontScale=\{0\.8\}[^>]*Khách hàng/);
-    // So tien KPI co manh hon ban cu (0.7 het duong co o 393/360).
-    expect(c).toContain("minimumFontScale={0.55}");
-    expect(c).not.toContain("minimumFontScale={0.7}");
+    // Vong 2 Manus: bo adjustsFontSizeToFit (web ellipsis cat so), o cong
+    // no flex 1.6 + font 18 + nhan gon, so tron khong cat @360/393/412.
+    expect(c).toContain('testID="customers-kpi-debt-total"');
+    expect(c).not.toContain("minimumFontScale={0.55}");
   });
 
   it("Khach: modal thu no/tao khach chuan sheet demo r26 tren pad20 grab40x5 trang25%", () => {

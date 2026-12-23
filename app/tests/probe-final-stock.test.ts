@@ -22,7 +22,8 @@ describe("probe audit-fix deleteRepairTicket", () => {
       ],
       price: 1_700_000,
     });
-    const checkout = await checkoutOrder({ items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 1_700_000 });
+    const checkout = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 1_700_000 });
     const mid = await loadStoreState();
     console.log("A AFTER checkout pin:", mid.products.find((p) => p.id === pin.product.id)?.qty, "screen:", mid.products.find((p) => p.id === screen.product.id)?.qty, "ticket:", mid.tickets.find((t) => t.id === created.ticket.id)?.status, "order:", mid.orders.find((o) => o.id === checkout.order.id)?.status, "partUsedIds:", JSON.stringify(mid.tickets.find((t) => t.id === created.ticket.id)?.partUsedIds));
     console.log("A AFTER checkout thu:", JSON.stringify(mid.cash.filter((c) => c.orderId === checkout.order.id)));
@@ -45,7 +46,8 @@ describe("probe audit-fix deleteRepairTicket", () => {
       ],
       price: 1_700_000,
     });
-    const checkout2 = await checkoutOrder({ items: [{ ticketId: created2.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    const checkout2 = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: created2.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     const deleted = await deleteRepairTicket({ ticketId: created2.ticket.id });
     const after = deleted.state;
     console.log("A AFTER delete pin:", after.products.find((p) => p.id === pin.product.id)?.qty, "screen:", after.products.find((p) => p.id === screen.product.id)?.qty);
@@ -69,7 +71,8 @@ describe("probe audit-fix deleteRepairTicket", () => {
       parts: [{ name: "Pin iPhone 12", cost: 300_000, sale: 500_000, productId: pin.product.id, src: "kho" }],
       price: 500_000,
     });
-    const checkout = await checkoutOrder({ items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 500_000 });
+    const checkout = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 500_000 });
     const mid1 = await loadStoreState();
     console.log("B AFTER checkout pin:", mid1.products.find((p) => p.id === pin.product.id)?.qty);
     await cancelOrder({ orderId: checkout.order.id, reason: "probe B huy don" });

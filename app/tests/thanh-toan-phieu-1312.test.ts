@@ -38,6 +38,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
   it("Ca 1 — cong_no 0đ: trả máy không sinh dòng thu, không sinh event; đơn nợ tạo đúng", async () => {
     const t = await mkTicket("TEST-TTP-01", 4_500_000);
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: t.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -67,6 +68,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
   it("Ca 2 — thu đủ tiền mặt lúc trả máy (đường checkout): 1 dòng thu + 1 event đủ 8 trường, nguồn repair_ticket", async () => {
     const t = await mkTicket("TEST-TTP-02", 4_500_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: t.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 4_500_000,
@@ -112,6 +114,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
   it("Ca 3 — thu đủ chuyển khoản lúc trả máy: event + dòng thu đúng phương thức", async () => {
     const t = await mkTicket("TEST-TTP-03", 4_500_000);
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: t.id, qty: 1 }],
       method: "chuyen_khoan",
       paidAmount: 4_500_000,
@@ -147,6 +150,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     expect(splitTicketPaidBefore(preTicket, before.orders, before.cash)).toEqual({ prepay: 2_000_000, priorAfterReturn: 0 });
     // Tra may thu them 1,5M qua gio checkout.
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: t.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 1_500_000,
@@ -173,6 +177,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
   it("Ca 5 — thu nốt 1M ở Đơn hàng: đơn paid, phiếu hết nợ, tổng thu 4,5M", async () => {
     const t = await mkTicket("TEST-TTP-05", 4_500_000);
     const first = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: t.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 3_500_000,
@@ -196,6 +201,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     // (a) checkout cùng key → trả lại đơn cũ, không tạo đơn mới.
     const tA = await mkTicket("TEST-TTP-06A", 900_000);
     const first = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: tA.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 300_000,
@@ -203,6 +209,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
       idempotencyKey: "ttp-06a-key",
     });
     const replay = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: tA.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 300_000,
@@ -214,6 +221,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     // (b) key khác → 409, vẫn chỉ 1 đơn, tiền không đổi.
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: tA.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 600_000,
@@ -249,6 +257,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
       parts: [{ name: "Pin", cost: 300_000, sale: 500_000, productId: pin.product.id, src: "kho" }],
     });
     const ret1 = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: tD.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 1_000_000,
@@ -259,6 +268,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     expect(ret1.state.cash.filter((c) => c.orderId === ret1.order.id && c.kind === "thu")).toHaveLength(1);
     expect(ret1.state.products.find((p) => p.id === pin.product.id)?.qty).toBe(1);
     const ret2 = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: tD.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 1_000_000,
@@ -301,6 +311,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     expect(summarizeTicketPayment(t, created.state.orders, created.state.cash).totalDue).toBe(1_500_000);
     // Trả máy thu đủ qua checkout: mỗi kho trừ đúng 1.
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: t.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 1_500_000,
@@ -327,6 +338,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     try {
       await expect(
         checkoutOrder({
+      customerName: "Khách mẫu",
           items: [{ ticketId: tA.id, qty: 1 }],
           method: "tien_mat",
           paidAmount: 1_000_000,
@@ -342,6 +354,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     expect(cashThuForTicket(afterFailA, tA.id)).toHaveLength(0);
     // Retry cùng key → thành công, đúng 1 đơn.
     const retryA = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: tA.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 1_000_000,
@@ -363,6 +376,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     try {
       await expect(
         checkoutOrder({
+      customerName: "Khách mẫu",
           items: [{ ticketId: tB.id, qty: 1 }],
           method: "tien_mat",
           paidAmount: 1_000_000,
@@ -377,6 +391,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     expect(cashThuForTicket(afterFailB, tB.id)).toHaveLength(0);
     expect(afterFailB.products.find((p) => p.id === pin.product.id)?.qty).toBe(2);
     const retryB = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: tB.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 1_000_000,
@@ -413,6 +428,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     const acc = await upsertProduct({ name: "TEST-TTP-09-ACC", kind: "phu_kien", cost: 80_000, price: 180_000, qty: 5 });
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ productId: acc.product.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 100_000,
@@ -421,6 +437,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     const svc = await upsertProduct({ name: "TEST-TTP-09-SVC", kind: "dich_vu", cost: 0, price: 200_000, qty: 0 });
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ productId: svc.product.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 100_000,
@@ -428,6 +445,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     ).rejects.toThrow("Phụ kiện/dịch vụ phải thanh toán đủ");
     // Đối chứng: trả đủ thì được.
     const ok = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: acc.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 180_000,
@@ -445,6 +463,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     // Trả máy ghi nợ (đường checkout 0đ như provider làm cho cong_no):
     // kho trừ 1 lần, không dòng thu, đơn nợ partial tạo.
     const ret = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: t.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -495,6 +514,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     // checkout: thu vượt tổng.
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: t.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 1_500_000,
@@ -503,6 +523,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     // checkout: thu âm.
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: t.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: -100_000,
@@ -512,6 +533,7 @@ describe("thanh-toan-phieu-1312 — 10 ca spec", () => {
     await addTicketPayment({ ticketId: t.id, amount: 400_000, method: "tien_mat" });
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: t.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 700_000,

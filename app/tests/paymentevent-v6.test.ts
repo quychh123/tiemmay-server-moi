@@ -707,6 +707,7 @@ describe("v6 — store: checkout / thu thêm / hoàn / trả hàng", () => {
       qty: 10,
     });
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: paid,
@@ -824,6 +825,7 @@ describe("v6 — store: checkout / thu thêm / hoàn / trả hàng", () => {
       qty: 5,
     });
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 500_000,

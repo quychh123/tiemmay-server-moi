@@ -99,6 +99,7 @@ describe("PROBE-A: tra may con no > 0 -> checkout tao don, hien trong Don hang",
     const created = await createRepairTicket({ model: "TEST-PROBE-A", price: 1_000_000 });
     await addTicketPayment({ ticketId: created.ticket.id, amount: 400_000, method: "tien_mat" });
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 200_000,
@@ -129,7 +130,8 @@ describe("PROBE-B: tra truoc du roi tra may -> dong phieu trong Don hang, khong 
     const orderCountBefore = before.orders.length;
     const created = await createRepairTicket({ model: "TEST-PROBE-B", price: 600_000 });
     await addTicketPayment({ ticketId: created.ticket.id, amount: 600_000, method: "tien_mat" });
-    const co = await checkoutOrder({ items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    const co = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     await deleteOrder({ orderId: co.order.id });
     const state = await loadStoreState();
     const returned = { ticket: state.tickets.find((x) => x.id === created.ticket.id)! };
@@ -162,6 +164,7 @@ describe("PROBE-C: xoa han 1 phieu ghi nham -> phieu + so quy + don bien mat kho
     });
     await addTicketPayment({ ticketId: created.ticket.id, amount: 500_000, method: "tien_mat" });
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 1_200_000,
@@ -186,6 +189,7 @@ describe("PROBE-C: xoa han 1 phieu ghi nham -> phieu + so quy + don bien mat kho
       price: 1_700_000,
     });
     const checkout2 = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created2.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -213,6 +217,7 @@ describe("PROBE-D: no toan thoi gian khong doi khi chuyen thang", () => {
     }).debtTotal;
     const created = await createRepairTicket({ model: "TEST-PROBE-D", price: 1_500_000 });
     await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -270,6 +275,7 @@ describe("PROBE-CHK7 (13/12, N1): 1 phieu chi 1 don song", () => {
     // được nữa — checkout lần 2 cho cùng phiếu bị chặn 409.
     const created = await createRepairTicket({ model: "TEST-PROBE-CHK7", price: 1_000_000 });
     const onlyOrder = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 400_000,
@@ -279,6 +285,7 @@ describe("PROBE-CHK7 (13/12, N1): 1 phieu chi 1 don song", () => {
     expect(onlyOrder.order.status).toBe("partial");
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: created.ticket.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 600_000,

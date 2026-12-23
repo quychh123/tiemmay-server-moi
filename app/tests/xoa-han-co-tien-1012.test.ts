@@ -131,7 +131,8 @@ describe("XHT-1: helper hasTicketMoneyTransaction — biên", () => {
 describe("XHT-2: deleteOrder — chặn đơn đã có tiền (409 + câu tiếng Việt), cho đơn chưa có tiền", () => {
   it("đơn đã thu tiền → 409, đơn + dòng tiền còn nguyên", async () => {
     const pid = await mkProduct();
-    const co = await checkoutOrder({ items: [{ productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 4_500_000 });
+    const co = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 4_500_000 });
     const oid = co.order.id;
     await expect(deleteOrder({ orderId: oid })).rejects.toMatchObject({ code: "CONFLICT" });
     await expect(deleteOrder({ orderId: oid })).rejects.toThrow("giao dịch tiền");
@@ -144,7 +145,8 @@ describe("XHT-2: deleteOrder — chặn đơn đã có tiền (409 + câu tiến
   });
   it("đơn chưa thu đồng nào → xóa hẳn được", async () => {
     const pid = await mkProduct();
-    const co = await checkoutOrder({ items: [{ productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    const co = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     const oid = co.order.id;
     const del = await deleteOrder({ orderId: oid });
     expect(del.orderId).toBe(oid);
@@ -153,10 +155,12 @@ describe("XHT-2: deleteOrder — chặn đơn đã có tiền (409 + câu tiến
   });
   it("đơn hủy chưa hoàn + chưa thu đồng nào → xóa hẳn được; đơn hủy đã thu tiền → chặn", async () => {
     const pid = await mkProduct();
-    const co1 = await checkoutOrder({ items: [{ productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    const co1 = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     await cancelOrder({ orderId: co1.order.id, reason: "TEST XHT-2 huy chua thu" });
     await expect(deleteOrder({ orderId: co1.order.id })).resolves.toMatchObject({ orderId: co1.order.id });
-    const co2 = await checkoutOrder({ items: [{ productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 4_500_000 });
+    const co2 = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ productId: pid, qty: 1 }], method: "tien_mat", paidAmount: 4_500_000 });
     await cancelOrder({ orderId: co2.order.id, reason: "TEST XHT-2 huy da thu" });
     await expect(deleteOrder({ orderId: co2.order.id })).rejects.toThrow("giao dịch tiền");
   });
@@ -167,7 +171,8 @@ describe("XHT-3: deleteRepairTicket — chặn phiếu đã có tiền, cho phi�
     const t = await createRepairTicket({ model: "TEST-XHT-DEL", customerName: "TEST XHT", price: 1_700_000 });
     const tid = t.ticket.id;
     await addTicketPayment({ ticketId: tid, amount: 500_000, method: "tien_mat" });
-    const co = await checkoutOrder({ items: [{ ticketId: tid, qty: 1 }], method: "tien_mat", paidAmount: 1_200_000 });
+    const co = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: tid, qty: 1 }], method: "tien_mat", paidAmount: 1_200_000 });
     const oid = co.order.id;
     await expect(deleteRepairTicket({ ticketId: tid })).rejects.toMatchObject({ code: "CONFLICT" });
     await expect(deleteRepairTicket({ ticketId: tid })).rejects.toThrow("giao dịch tiền");

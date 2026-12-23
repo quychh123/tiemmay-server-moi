@@ -46,26 +46,31 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     const glass = await upsertProduct({ name: "TEST-LK3-CL", kind: "cuong_luc", model: "iPhone 13", type: "thuong", cost: 20_000, price: 80_000, qty: 10 });
 
     const soldAccessory = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: accessory.product.id, qty: 2 }],
       method: "tien_mat",
       paidAmount: 360_000,
     });
     const soldPhone = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: phone.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 10_000_000,
     });
     const soldService = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ name: "TEST-LK3-DV dan cuong luc", price: 80_000, qty: 1 }],
       method: "tien_mat",
       paidAmount: 80_000,
     });
     const soldSim = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: sim.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 50_000,
     });
     const soldGlass = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: glass.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 80_000,
@@ -96,6 +101,7 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     // thì không) — tồn 1 → 0, xóa hẳn được, tồn hoàn về 1.
     const unpaidPhone = await upsertProduct({ name: "TEST-LK3-IP13-UNPAID", kind: "may_iphone", cost: 8_000_000, price: 10_000_000, qty: 1 });
     const unpaidAccessory = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: unpaidPhone.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -128,6 +134,7 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     const created = await createRepairTicket({ model: "TEST-LK3-PARTIAL", price: 1_000_000 });
     await addTicketPayment({ ticketId: created.ticket.id, amount: 400_000, method: "tien_mat" });
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 200_000,
@@ -162,7 +169,8 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     await addTicketPayment({ ticketId: created.ticket.id, amount: 600_000, method: "tien_mat" });
     // Fixture du lieu cu mo coi (22/12 vong 2: duong tra may cu da chan):
     // checkout qua gio roi xoa don 0d chua tien -> phieu da tra, khong don.
-    const co = await checkoutOrder({ items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    const co = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     await deleteOrder({ orderId: co.order.id });
     const returned = { ticket: (await loadStoreState()).tickets.find((x) => x.id === created.ticket.id)! };
     expect(returned.ticket.status).toBe("da_tra");
@@ -196,6 +204,7 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     });
     await addTicketPayment({ ticketId: created.ticket.id, amount: 500_000, method: "tien_mat" });
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 1_200_000,
@@ -225,6 +234,7 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
       price: 1_700_000,
     });
     const checkout2 = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created2.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -260,6 +270,7 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     const accessory = await upsertProduct({ name: "TEST-LK3-MIX-CAP", kind: "phu_kien", cost: 80_000, price: 180_000, qty: 5 });
     const created = await createRepairTicket({ model: "TEST-LK3-MIX", price: 500_000 });
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }, { productId: accessory.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 680_000,
@@ -285,6 +296,7 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     const created = await createRepairTicket({ model: "TEST-LK3-ORDDEL", price: 1_000_000 });
     await addTicketPayment({ ticketId: created.ticket.id, amount: 400_000, method: "tien_mat" });
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 600_000,
@@ -324,6 +336,7 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     // (luật giảm giá giỏ hàng 11/12) nên checkout 0đ phụ kiện bị chặn.
     const accessory = await upsertProduct({ name: "TEST-LK3-CXL", kind: "may_iphone", cost: 8_000_000, price: 10_000_000, qty: 1 });
     const sold = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: accessory.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -344,6 +357,7 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
   it("LK3-7b: deleteOrder tren don da huy DA THU tien bi chan (luat moi 10/12): 409, khong hoan kho 2 lan", async () => {
     const accessory = await upsertProduct({ name: "TEST-LK3-CXL2", kind: "phu_kien", cost: 80_000, price: 180_000, qty: 5 });
     const sold = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: accessory.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 180_000,
@@ -368,6 +382,7 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
   it("LK3-8: phieu da tra con no khong don (dang Ron) hien dong phieu 'con no' trong Don hang", async () => {
     const created = await createRepairTicket({ model: "TEST-LK3-DEBT", price: 1_500_000 });
     const co = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -390,6 +405,7 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     const created = await createRepairTicket({ model: "TEST-CHK7", price: 1_000_000 });
     // Don duy nhat: tra 1 phan 400k -> partial, phieu link don nay.
     const onlyOrder = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 400_000,
@@ -403,6 +419,7 @@ describe("LK3 lien ket 3: phieu + so quy + don hang", () => {
     // (xóa đơn cũ null link đơn mới) không còn đường xảy ra.
     await expect(
       checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: created.ticket.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 600_000,

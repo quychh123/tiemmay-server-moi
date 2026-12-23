@@ -69,6 +69,7 @@ describe("Server checkout phieu qua gio", () => {
     try {
       const cashBefore = (await loadStoreState()).cash.length;
       const res = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 0,
@@ -85,6 +86,7 @@ describe("Server checkout phieu qua gio", () => {
       expect(summarizeTicketPayment(t, res.state.orders, res.state.cash).balanceDue).toBe(0);
       // Bam lai cung key: tra don cu, khong nhan doi
       const replay = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 0,
@@ -107,6 +109,7 @@ describe("Server checkout phieu qua gio", () => {
       await addTicketPayment({ ticketId: ticket.id, amount: 600_000, method: "chuyen_khoan" });
       const cashBefore = (await loadStoreState()).cash.filter((c) => c.kind === "thu").length;
       const res = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 0,
@@ -139,14 +142,16 @@ describe("Server checkout phieu qua gio", () => {
     const orderIds: string[] = [];
     try {
       // Don song ghi no toan bo (da_tra), roi quay trang thai chua tra (chua thu dong nao)
-      const first = await checkoutOrder({ items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+      const first = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
       orderIds.push(first.order.id);
       await updateRepairTicketStatus({ ticketId: ticket.id, status: "sua_xong" });
       const mid = await loadStoreState();
       expect(mid.products.find((p) => p.id === pin.product.id)?.qty).toBe(3); // hoan kho khi quay trang thai
       const ordersBefore = mid.orders.length;
       const cashBefore = mid.cash.length;
-      const res = await checkoutOrder({ items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+      const res = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
       const t = res.state.tickets.find((x) => x.id === ticket.id)!;
       expect(t.status).toBe("da_tra");
       expect(t.returnDate).toBe(todayYmd());
@@ -170,6 +175,7 @@ describe("Server checkout phieu qua gio", () => {
     try {
       // Thu 100k < phu kien 150k -> chan
       await expect(checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }, { productId: acc.product.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 100_000,
@@ -178,6 +184,7 @@ describe("Server checkout phieu qua gio", () => {
       expect(still.status).not.toBe("da_tra");
       // Thu dung phan phu kien, phieu no toan bo + hen ngay
       const res = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }, { productId: acc.product.id, qty: 1 }],
         method: "chuyen_khoan",
         paidAmount: 150_000,
@@ -215,7 +222,8 @@ describe("Server checkout phieu qua gio", () => {
     });
     try {
       expect(ticket.price).toBe(550_000);
-      const res = await checkoutOrder({ items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 550_000 });
+      const res = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 550_000 });
       const t = res.state.tickets.find((x) => x.id === ticket.id)!;
       expect(t.status).toBe("da_tra");
       expect(t.machines).toHaveLength(2);
@@ -236,10 +244,12 @@ describe("Server checkout phieu qua gio", () => {
     });
     const orderIds: string[] = [];
     try {
-      const res = await checkoutOrder({ items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 400_000 });
+      const res = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 400_000 });
       orderIds.push(res.order.id);
       const cashBefore = (await loadStoreState()).cash.length;
       await expect(checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId: ticket.id, qty: 1 }],
         method: "tien_mat",
         paidAmount: 0,

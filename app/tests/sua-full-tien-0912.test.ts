@@ -161,6 +161,7 @@ async function prodQty(id: string) {
 async function makeFullOrder(total: number, qty = 1, kind: ProductKind = "phu_kien") {
   const { product: prod } = await upsertProduct({ name: "Cáp SF", kind, cost: Math.round(total / 4), price: total, qty: 10 });
   const { order } = await checkoutOrder({
+      customerName: "Khách mẫu",
     items: [{ productId: prod.id, qty, price: total, cost: prod.cost }],
     method: "tien_mat",
     paidAmount: total * qty,
@@ -175,6 +176,7 @@ async function makeFullOrder(total: number, qty = 1, kind: ProductKind = "phu_ki
 async function makePartialOrder(total: number, paid: number) {
   const { product: prod } = await upsertProduct({ name: "Cáp SF", kind: "may_iphone", cost: Math.round(total / 4), price: total, qty: 10 });
   const { order } = await checkoutOrder({
+      customerName: "Khách mẫu",
     items: [{ productId: prod.id, qty: 1, price: total, cost: prod.cost }],
     method: "tien_mat",
     paidAmount: paid,
@@ -213,6 +215,7 @@ describe("V2 — lưu món đã trả; hoàn kho chỉ phần chưa trả; unref
   it("bán 2 cáp → trả 1 → hủy (hoàn 1) → hoàn tiền đủ → hoàn tác (trừ lại 2, returnedItemAmount 0)", async () => {
     const { product: prod } = await upsertProduct({ name: "Cáp SF V2", kind: "phu_kien", cost: 100_000, price: 500_000, qty: 10 });
     const { order } = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.id, qty: 2, price: 500_000, cost: 100_000 }],
       method: "tien_mat",
       paidAmount: 1_000_000,
@@ -762,6 +765,7 @@ describe("V10 — trả phiếu có đơn sống: tiền ghi vào đơn qua reco
     await applyStoreBackup({ payload, mode: "replace", forceReplace: true });
     // 22/12 vong 2: phieu don song chua tra thu con no qua gio checkout.
     const res = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId, qty: 1 }],
       method: "tien_mat",
       paidAmount: 1_000_000,

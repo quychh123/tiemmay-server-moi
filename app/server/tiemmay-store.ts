@@ -12,6 +12,7 @@ import {
   buildJournalEntries,
   calcCartDiscount,
   computeOrderPaymentState,
+  debtIdentityError,
   ensureOrderPaymentEventsForDataset,
   generateUniqueShortSku,
   hasOrderMoneyTransaction,
@@ -1356,6 +1357,19 @@ export async function checkoutOrder(input: {
         : `Phụ kiện/dịch vụ phải thanh toán đủ ${minimumPaid.toLocaleString("vi-VN")}đ ngay, chỉ phần điện thoại/phiếu sửa mới được ghi nợ.`,
     );
   }
+
+  // 23/12 (prompt Manus): ghi no bat ten hoac SDT — server chot cuoi.
+  // Danh tinh lay tu checkout, thieu thi lay tu phieu trong gio (phieu
+  // da co ten/SDT khach thi khong bat nhap lai). Du lieu cu khong sua.
+  const ticketIdentity = input.items
+    .map((it) => (it.ticketId ? state.tickets.find((t) => t.id === it.ticketId) : undefined))
+    .find((t) => t && (t.customerName?.trim() || t.customerPhone?.trim()));
+  const debtErr = debtIdentityError(
+    String(input.customerName || "").trim() || ticketIdentity?.customerName || "",
+    String(input.customerPhone || "").trim() || ticketIdentity?.customerPhone || "",
+    payableTotal - paidNow,
+  );
+  if (debtErr) throw new Error(debtErr);
 
   // 3) Trừ tồn kho an toàn
   for (const [pid, qty] of needed) {

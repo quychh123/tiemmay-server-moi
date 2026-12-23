@@ -110,7 +110,8 @@ describe("fix 5 lỗi nặng 20/12", () => {
 
   it("2a server dedupe trước kiểm nợ: thu đủ rồi retry cùng key trả kết quả cũ, không lỗi oan, không thu trùng", async () => {
     const prod = await upsertProduct({ name: "TEST-5LOI-THU", kind: "may_iphone", cost: 100_000, price: 300_000, qty: 1 });
-    const co = await checkoutOrder({ items: [{ productId: prod.product.id, qty: 1 }], method: "tien_mat", paidAmount: 100_000 });
+    const co = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ productId: prod.product.id, qty: 1 }], method: "tien_mat", paidAmount: 100_000 });
     const first = await addOrderPayment({ orderId: co.order.id, amount: 200_000, method: "tien_mat", idempotencyKey: "5loi-thu-1" });
     expect(first.order.status).toBe("paid");
     const cashBefore = first.state.cash.filter((c) => c.orderId === co.order.id).length;
@@ -122,7 +123,8 @@ describe("fix 5 lỗi nặng 20/12", () => {
 
   it("2b server dedupe hoàn: hoàn đủ rồi retry cùng key không lỗi oan, không hoàn trùng", async () => {
     const prod = await upsertProduct({ name: "TEST-5LOI-HOAN", kind: "phu_kien", cost: 50_000, price: 100_000, qty: 2 });
-    const co = await checkoutOrder({ items: [{ productId: prod.product.id, qty: 1 }], method: "tien_mat", paidAmount: 100_000 });
+    const co = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ productId: prod.product.id, qty: 1 }], method: "tien_mat", paidAmount: 100_000 });
     await cancelOrder({ orderId: co.order.id, reason: "test" });
     const first = await refundOrder({ orderId: co.order.id, amount: 100_000, method: "tien_mat", idempotencyKey: "5loi-hoan-1" });
     expect(first.order.status).toBe("refunded");
@@ -145,7 +147,8 @@ describe("fix 5 lỗi nặng 20/12", () => {
   it("3a 2 tab sửa sản phẩm: form cũ expectedRev lệch → 409 tiếng Việt, máy đã bán không hồi trong_kho", async () => {
     const prod = await upsertProduct({ name: "TEST-5LOI-MAY", kind: "may_iphone", cost: 100_000, price: 300_000, qty: 1 });
     const staleRev = prod.product.rev;
-    const co = await checkoutOrder({ items: [{ productId: prod.product.id, qty: 1 }], method: "tien_mat", paidAmount: 300_000 });
+    const co = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ productId: prod.product.id, qty: 1 }], method: "tien_mat", paidAmount: 300_000 });
     const sold = co.state.products.find((p) => p.id === prod.product.id)!;
     expect(sold.status).toBe("da_ban");
     await expect(
@@ -186,6 +189,7 @@ describe("fix 5 lỗi nặng 20/12", () => {
     });
     // Client cũ gửi date = ngày nhận; server không được đóng ngày trả theo đó.
     const co = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat", paidAmount: 1_000_000, date: "2026-11-01",
     });

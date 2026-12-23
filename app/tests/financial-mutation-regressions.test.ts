@@ -46,6 +46,7 @@ describe("financial mutation safety", () => {
   it("KHONG xoa han phieu da tra may co don thu tien (luat moi 10/12): 409, giu nguyen", async () => {
     const created = await createRepairTicket({ model: "TEST-DELETE-RETURNED", price: 100_000 });
     const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 100_000,
@@ -64,6 +65,7 @@ describe("financial mutation safety", () => {
     // Variant chưa có tiền: xóa hẳn cả cụm được, đơn + phiếu biến mất, có tomb.
     const created2 = await createRepairTicket({ model: "TEST-DELETE-RETURNED0", price: 100_000 });
     const checkout2 = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created2.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -92,7 +94,8 @@ describe("financial mutation safety", () => {
       ],
       price: 1_200_000,
     });
-    await checkoutOrder({ items: [{ ticketId: paid.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 1_200_000 });
+    await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: paid.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 1_200_000 });
     const paidOrderId = (await loadStoreState()).orders.find((o) => o.linkedTicketId === paid.ticket.id)!.id;
     const midPaid = await loadStoreState();
     expect(midPaid.products.find((p) => p.id === pin.product.id)?.qty).toBe(1);
@@ -110,7 +113,8 @@ describe("financial mutation safety", () => {
       ],
       price: 1_200_000,
     });
-    await checkoutOrder({ items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     const mid = await loadStoreState();
     expect(mid.products.find((p) => p.id === pin.product.id)?.qty).toBe(0);
     expect(mid.products.find((p) => p.id === part.product.id)?.qty).toBe(0);
@@ -123,6 +127,7 @@ describe("financial mutation safety", () => {
   it("returns sold accessories to the main warehouse when an order is cancelled and refunded", async () => {
     const accessory = await upsertProduct({ name: "TEST-RETURN-CHARGER", kind: "phu_kien", cost: 80_000, price: 180_000, qty: 5 });
     const sold = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: accessory.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 180_000,
@@ -149,6 +154,7 @@ describe("financial mutation safety", () => {
 
   it("keeps the collected cash row after cancelling an order", async () => {
     const result = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ name: "TEST-SERVICE", price: 120_000, cost: 0, qty: 1 }],
       method: "tien_mat",
       paidAmount: 120_000,
@@ -223,7 +229,8 @@ describe("financial mutation safety", () => {
 
   it("rejects cancelling a ticket while a live order still owns its payment", async () => {
     const ticket = await createRepairTicket({ model: "TEST-CANCEL-LIVE-LINK", price: 100_000 });
-    const order = await checkoutOrder({ items: [{ ticketId: ticket.ticket.id, qty: 1 }], method: "tien_mat" });
+    const order = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: ticket.ticket.id, qty: 1 }], method: "tien_mat" });
     await expect(cancelTicket({ ticketId: ticket.ticket.id, reason: "không tiếp tục" })).rejects.toThrow("hủy đơn trước");
     await cancelOrder({ orderId: order.order.id, reason: "hủy đơn trước" });
     const result = await cancelTicket({ ticketId: ticket.ticket.id, reason: "đã xử lý đơn" });
@@ -254,7 +261,8 @@ describe("financial mutation safety", () => {
       ],
       price: 60_000,
     });
-    const returned = await checkoutOrder({ items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    const returned = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: created.ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     expect(returned.state.products.find((p) => p.id === product.product.id)?.qty).toBe(1);
     // Fixture phieu mo coi du lieu cu: xoa don chua tien de huy phieu duoc.
     await deleteOrder({ orderId: returned.order.id });
@@ -315,6 +323,7 @@ describe("financial mutation safety", () => {
       price: 1_700_000,
     });
     const result = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: created.ticket.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 1_500_000,

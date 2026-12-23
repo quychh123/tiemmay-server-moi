@@ -96,7 +96,7 @@ describe("Trang Lumelle vong 3 (checker NO-GO W1)", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     const sales = read("components/sales-mobile-catalog.ts");
     const groupsAt = sales.indexOf("MOBILE_SALES_GROUPS");
-    const keys = ["phu_kien", "cuong_luc", "sim", "dich_vu", "linh_kien", "may"].map((k) => sales.indexOf(`{ key: "${k}"`, groupsAt));
+    const keys = ["phu_kien", "cuong_luc", "sim", "dich_vu"].map((k) => sales.indexOf(`{ key: "${k}"`, groupsAt));
     expect(keys.every((x) => x >= 0)).toBe(true);
     expect([...keys].sort((a, b) => a - b)).toEqual(keys);
     expect(inv).toContain('testID="inventory-view-toggle"');

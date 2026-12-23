@@ -67,7 +67,7 @@ const catalogFixture = () => [
 ];
 
 const build = (
-  tab: "all" | "cuong_luc" | "phu_kien" | "sim" = "all",
+  tab: "all" | "cuong_luc" | "phu_kien" | "sim" | "dich_vu" = "all",
   pill: Parameters<typeof buildMobileSalesCatalog>[1]["pill"] = "all",
   query = "",
 ) =>
@@ -76,18 +76,18 @@ const build = (
   );
 
 describe("Bán nhanh Android demo 6.67 — mapping catalog thật", () => {
-  it("Tất cả xếp Phụ kiện → Cường lực → SIM → Dịch vụ → Linh kiện → Máy, pin không lọt", () => {
+  it("23/12 Manus: Tất cả chỉ Phụ kiện → Cường lực → SIM → Dịch vụ; máy/linh kiện/pin ngoài Bán nhanh", () => {
     const result = build();
     expect(result.groups.map((g) => g.key)).toEqual([
       "phu_kien",
       "cuong_luc",
       "sim",
       "dich_vu",
-      "linh_kien",
-      "may",
     ]);
     expect(result.base.map((p) => p.id)).not.toContain("pin");
-    expect(result.tabCounts).toEqual({ all: 9, cuong_luc: 2, phu_kien: 3, sim: 1 });
+    expect(result.base.map((p) => p.id)).not.toContain("phone");
+    expect(result.base.map((p) => p.id)).not.toContain("part");
+    expect(result.tabCounts).toEqual({ all: 7, cuong_luc: 2, phu_kien: 3, sim: 1, dich_vu: 1 });
   });
 
   it("giữ thứ tự cường lực theo model và phụ kiện dây trước củ sạc", () => {
@@ -109,22 +109,20 @@ describe("Bán nhanh Android demo 6.67 — mapping catalog thật", () => {
     expect(build("all", "price-under-60k").visible.map((p) => p.id)).toContain("cable");
   });
 
-  it("pill Máy/Dịch vụ/Linh kiện giữ đủ chức năng POS thật", () => {
-    expect(build("all", "may").visible.map((p) => p.id)).toEqual(["phone"]);
-    expect(build("all", "dich_vu").visible.map((p) => p.id)).toEqual(["service"]);
-    expect(build("all", "linh_kien").visible.map((p) => p.id)).toEqual(["part"]);
+  it("23/12 Manus: tab Dịch vụ chỉ dịch vụ; máy/linh kiện không còn pill", () => {
+    expect(build("dich_vu").visible.map((p) => p.id)).toEqual(["service"]);
   });
 
   it("tương tác tab/pill không tạo bộ lọc đá nhau", () => {
-    expect(resolveMobileSalesFilter({ tab: "sim", pill: "all" }, { pill: "may" })).toEqual({
-      tab: "all",
-      pill: "may",
+    expect(resolveMobileSalesFilter({ tab: "sim", pill: "all" }, { pill: "esd" })).toEqual({
+      tab: "cuong_luc",
+      pill: "esd",
     });
     expect(
       resolveMobileSalesFilter({ tab: "phu_kien", pill: "all" }, { pill: "iphone-12-13" }),
     ).toEqual({ tab: "cuong_luc", pill: "iphone-12-13" });
     expect(
-      resolveMobileSalesFilter({ tab: "all", pill: "may" }, { tab: "sim" }),
+      resolveMobileSalesFilter({ tab: "cuong_luc", pill: "esd" }, { tab: "sim" }),
     ).toEqual({ tab: "sim", pill: "all" });
     expect(
       resolveMobileSalesFilter({ tab: "cuong_luc", pill: "esd" }, { tab: "phu_kien" }),
@@ -136,7 +134,7 @@ describe("Bán nhanh Android demo 6.67 — mapping catalog thật", () => {
 
   it("tìm không dấu theo tên/SKU/IMEI/model/màu/loại", () => {
     expect(build("all", "all", "cu sac").visible.map((p) => p.id)).toEqual(["charger"]);
-    expect(build("all", "all", "345678").visible.map((p) => p.id)).toEqual(["phone"]);
+    expect(build("all", "all", "345678").visible.map((p) => p.id)).toEqual([]);
     expect(build("all", "all", "BAKO").visible.map((p) => p.id)).toEqual(["glass13"]);
     expect(build("all", "all", "khong co mon nay").visible).toEqual([]);
   });
@@ -177,7 +175,7 @@ describe("Bán nhanh Android demo 6.67 — áo mới, luật cũ", () => {
       '6.67\\" FHD+ · 20:9',
       "Tìm đời máy, BAKO, IMEI, dây, sạc, SIM...",
       "0 món đã chọn · Nhấn xem đơn",
-      "Chi tiết đơn tạm tính ({cartQtyCount} món)",
+      "Giỏ hàng (${cartQtyCount} món) — thu đủ",
       "Đặt lại tất cả bộ lọc",
       "+ Dịch vụ nhanh",
       'backgroundColor: "#FFFFFF"',

@@ -187,6 +187,7 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
       qty: 10,
     });
     const { order } = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 2_700_000,
@@ -222,6 +223,7 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
       qty: 10,
     });
     const { order } = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 2_700_000,
@@ -271,6 +273,7 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
     });
     // Checkout thu 0đ: không sinh PaymentEvent, không dòng cash thu.
     const { order } = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -305,7 +308,8 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
       ],
     });
     expect(ticket.price).toBe(1_700_000);
-    const returned = await checkoutOrder({ items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
+    const returned = await checkoutOrder({
+      customerName: "Khách mẫu", items: [{ ticketId: ticket.id, qty: 1 }], method: "tien_mat", paidAmount: 0 });
     expect(returned.state.tickets.find((x) => x.id === ticket.id)?.status).toBe("da_tra");
     const state = await loadStoreState();
     expect(state.products.find((p) => p.id === pin.product.id)!.qty).toBe(4);
@@ -322,6 +326,7 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
       qty: 10,
     });
     const { order } = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,
@@ -350,6 +355,7 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
       qty: 10,
     });
     const { order } = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 4_500_000,

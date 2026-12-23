@@ -83,6 +83,7 @@ describe("XHP hanh vi: Xoa = xoa han, Huy = huy mem", () => {
     const tid = t.ticket.id;
     await addTicketPayment({ ticketId: tid, amount: 500_000, method: "tien_mat" });
     const co = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: tid, qty: 1 }],
       method: "tien_mat",
       paidAmount: 1_200_000,
@@ -125,6 +126,7 @@ describe("XHP hanh vi: Xoa = xoa han, Huy = huy mem", () => {
     const t = await createRepairTicket({ model: "TEST-XHP-DEL0", customerName: "TEST XHP", price: 1_700_000 });
     const tid = t.ticket.id;
     const co = await checkoutOrder({
+      customerName: "Khách mẫu",
       items: [{ ticketId: tid, qty: 1 }],
       method: "tien_mat",
       paidAmount: 0,

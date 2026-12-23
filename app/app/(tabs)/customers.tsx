@@ -246,11 +246,7 @@ export default function CustomersScreen() {
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide, !isWide && { paddingBottom: isPhone ? contentBottomPadding(bottomInset) : 16 }]}>
         <View style={styles.headerRow}>
-          {!isWindows ? (
-            <Pressable onPress={() => router.back()} style={[styles.backBtn, { borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, backgroundColor: isPhone ? "#FFFFFF" : colors.surface, ...(isPhone ? { borderRadius: 999, width: 48, height: 48 } : null) }]}>
-              <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
-            </Pressable>
-          ) : null}
+          {null}
           {isWindows ? (
             <View style={{ flex: 1 }}>
               <LumelleHead
@@ -262,7 +258,7 @@ export default function CustomersScreen() {
             </View>
           ) : (
           <View style={{ flex: 1 }}>
-            <Text numberOfLines={2} style={[styles.pageTitle, { color: colors.foreground, fontSize: isPhone ? 25 : 22, lineHeight: isPhone ? 30 : 26, letterSpacing: -0.3 }]}>Khách hàng &amp; Công nợ</Text>
+            <Text numberOfLines={1} style={[styles.pageTitle, { color: colors.foreground, fontSize: isPhone ? 26 : 22, lineHeight: isPhone ? 29 : 26, letterSpacing: -0.3 }]}>Khách nợ</Text>
             <Text style={{ color: "#5F646E", fontSize: 12, marginTop: 2 }}>
               Ưu tiên khách đang nợ lên đầu
             </Text>
@@ -304,20 +300,25 @@ export default function CustomersScreen() {
             ]}
           />
         ) : (
-        <View style={styles.kpiRow}>
-          <View style={[styles.kpiCard, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : null) }]}>
-            <Text style={[styles.heroLbl, { color: isPhone ? "#5F646E" : colors.muted, ...(isWindows ? { fontSize: 11, letterSpacing: 0.8 } : null) }]}>TỔNG KHÁCH HÀNG</Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.55} style={[styles.heroVal, { color: colors.foreground, ...(isWindows ? { fontSize: 27, marginTop: 6 } : null) }]}>{allCustomers.length} khách</Text>
+        <View testID="customers-kpi-strip" style={[styles.kpiRow, isPhone && { gap: 8 }]}>
+          <View style={[styles.kpiCard, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 14, padding: 8, gap: 2, flex: 0.75 } : null) }]}>
+            <Text numberOfLines={1} style={[styles.heroLbl, { color: isPhone ? "#5F646E" : colors.muted, ...(isPhone ? { fontSize: 9, letterSpacing: 0.3 } : null), ...(isWindows ? { fontSize: 11, letterSpacing: 0.8 } : null) }]}>Tổng khách</Text>
+            <Text testID="customers-kpi-total" numberOfLines={1} style={[styles.heroVal, { color: colors.foreground, ...(isPhone ? { fontSize: 18, marginTop: 0 } : null), ...(isWindows ? { fontSize: 27, marginTop: 6 } : null) }]}>{isPhone ? allCustomers.length : `${allCustomers.length} khách`}</Text>
           </View>
-          <View style={[styles.kpiCard, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : null) }]}>
-            <Text style={[styles.heroLbl, { color: isPhone ? "#5F646E" : colors.muted, ...(isWindows ? { fontSize: 11, letterSpacing: 0.8 } : null) }]}>KHÁCH ĐANG NỢ</Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.55} style={[styles.heroVal, { color: colors.error, ...(isWindows ? { fontSize: 27, marginTop: 6 } : null) }]}>{debtCustomerCount}</Text>
+          <View style={[styles.kpiCard, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 14, padding: 8, gap: 2, flex: 0.65 } : null) }]}>
+            <Text numberOfLines={1} style={[styles.heroLbl, { color: isPhone ? "#5F646E" : colors.muted, ...(isPhone ? { fontSize: 9, letterSpacing: 0.3 } : null), ...(isWindows ? { fontSize: 11, letterSpacing: 0.8 } : null) }]}>Đang nợ</Text>
+            <Text testID="customers-kpi-debt-count" numberOfLines={1} style={[styles.heroVal, { color: colors.error, ...(isPhone ? { fontSize: 18, marginTop: 0 } : null), ...(isWindows ? { fontSize: 27, marginTop: 6 } : null) }]}>{debtCustomerCount}</Text>
           </View>
-          <View style={[styles.kpiCard, styles.kpiDebtCard, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : null) }]}>
-            <Text style={[styles.heroLbl, { color: isPhone ? "#5F646E" : colors.muted, ...(isWindows ? { fontSize: 11, letterSpacing: 0.8 } : null) }]}>TỔNG CÔNG NỢ ({debtCheck.match ? "KHỚP SỔ QUỸ" : "LỆCH"})</Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.55} style={[styles.heroVal, { color: debtCheck.customerDebt > 0 ? colors.error : colors.success, ...(isWindows ? { fontSize: 27, marginTop: 6 } : null) }]}>
+          <View style={[styles.kpiCard, styles.kpiDebtCard, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 14, padding: 8, gap: 2, flexBasis: 0, flex: 1.6 } : null) }]}>
+            <Text numberOfLines={1} style={[styles.heroLbl, { color: isPhone ? "#5F646E" : colors.muted, ...(isPhone ? { fontSize: 9, letterSpacing: 0.3 } : null), ...(isWindows ? { fontSize: 11, letterSpacing: 0.8 } : null) }]}>{isPhone ? "Tổng công nợ" : `Tổng công nợ (${debtCheck.match ? "khớp sổ quỹ" : "lệch"})`}</Text>
+            <Text testID="customers-kpi-debt-total" numberOfLines={1} style={[styles.heroVal, { color: debtCheck.customerDebt > 0 ? colors.error : colors.success, ...(isPhone ? { fontSize: 18, marginTop: 0 } : null), ...(isWindows ? { fontSize: 27, marginTop: 6 } : null) }]}>
               {formatVnd(debtCheck.customerDebt)}
             </Text>
+            {isPhone ? (
+              <Text numberOfLines={1} style={{ color: debtCheck.match ? "#14663F" : "#C2493E", fontSize: 10, fontWeight: "700" }}>
+                {debtCheck.match ? "Khớp sổ quỹ" : "Lệch sổ quỹ — kiểm tra"}
+              </Text>
+            ) : null}
           </View>
         </View>
         )}
@@ -439,7 +440,7 @@ export default function CustomersScreen() {
               <Pressable
                 key={c.key}
                 onPress={() => setExpandedKey(open ? null : c.key)}
-                style={[styles.card, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : null) }]}>
+                style={[styles.card, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 14, padding: 10, gap: 4 } : null) }]}>
                 <View style={styles.cardTop}>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.name, { color: colors.foreground }]}>{c.name}</Text>
@@ -448,22 +449,22 @@ export default function CustomersScreen() {
                     </Text>
                   </View>
                   <View style={{ alignItems: "flex-end" }}>
-                    <Text style={[styles.paidAmt, { color: colors.success }]}>{formatVnd(c.totalPaid)}</Text>
-                    {c.debt > 0 ? (
-                      <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>
-                        Còn nợ {formatVnd(c.debt)}
-                      </Text>
-                    ) : null}
+                    <Text style={[styles.paidAmt, { color: colors.success }]}>Đã thu: {formatVnd(c.totalPaid)}</Text>
                   </View>
                 </View>
 
                 {c.debt > 0 ? (
-                  <Pressable
-                    testID={`collect-debt-${c.key}`}
-                    onPress={() => openCollect(c)}
-                    style={[styles.collectBtn, { backgroundColor: isPhone && !isWide ? "#0A7AFF" : "rgba(124,196,255,0.10)", borderColor: isPhone && !isWide ? "#0A7AFF" : "rgba(124,196,255,0.45)", ...(isPhone && !isWide ? { borderRadius: 999, paddingHorizontal: 14, minHeight: 48, justifyContent: "center" } : null) }]}>
-                    <Text style={{ color: isPhone && !isWide ? "#FFFFFF" : colors.primary, fontSize: 12, fontWeight: "800" }}>Thu nợ</Text>
-                  </Pressable>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                    <Text style={{ color: colors.error, fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+                      Còn nợ: {formatVnd(c.debt)}
+                    </Text>
+                    <Pressable
+                      testID={`collect-debt-${c.key}`}
+                      onPress={() => openCollect(c)}
+                      style={[styles.collectBtn, { backgroundColor: isPhone && !isWide ? "#0A7AFF" : "rgba(124,196,255,0.10)", borderColor: isPhone && !isWide ? "#0A7AFF" : "rgba(124,196,255,0.45)", ...(isPhone && !isWide ? { borderRadius: 999, paddingHorizontal: 16, minHeight: 48, justifyContent: "center" } : null) }]}>
+                      <Text style={{ color: isPhone && !isWide ? "#FFFFFF" : colors.primary, fontSize: 12, fontWeight: "800" }}>Thu nợ</Text>
+                    </Pressable>
+                  </View>
                 ) : null}
 
                 {open && c.lines.length > 0 ? (

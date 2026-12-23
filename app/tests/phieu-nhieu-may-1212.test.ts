@@ -355,6 +355,7 @@ describe("Phiếu tiếp nhận nhiều máy — server", () => {
       ticketId = created.ticket.id;
       expect(created.ticket.price).toBe(450000);
       const checkout = await checkoutOrder({
+      customerName: "Khách mẫu",
         items: [{ ticketId, qty: 1 }],
         method: "tien_mat",
         paidAmount: 450000,
