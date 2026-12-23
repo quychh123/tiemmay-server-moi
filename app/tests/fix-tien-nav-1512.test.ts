@@ -363,12 +363,12 @@ describe("4 — nav/cart safe-area theo insets.bottom thật", () => {
     expect(mod).not.toBeNull();
     for (const inset of [0, 24, 34, 48]) {
       // Nav Obsidian: bottom inset+12, cao 60 → đỉnh nav ở inset+72 từ đáy màn.
-      expect(mod!.floatingNavTopOffset(inset)).toBe(inset + 72);
+      expect(mod!.floatingNavTopOffset(inset)).toBe(inset + 74);
       // Padding đáy nội dung phải vượt đỉnh nav (có khoảng thở 12).
-      expect(mod!.contentBottomPadding(inset)).toBe(inset + 84);
+      expect(mod!.contentBottomPadding(inset)).toBe(inset + 86);
       expect(mod!.contentBottomPadding(inset)).toBeGreaterThan(mod!.floatingNavTopOffset(inset));
       // Cart pill đáy nằm trên đỉnh nav, không chồng (khoảng 8).
-      expect(mod!.cartBarBottomOffset(inset)).toBe(inset + 80);
+      expect(mod!.cartBarBottomOffset(inset)).toBe(inset + 82);
       expect(mod!.cartBarBottomOffset(inset)).toBeGreaterThan(mod!.floatingNavTopOffset(inset));
     }
     expect(mod!.contentBottomPadding(48)).toBeGreaterThanOrEqual(132);

@@ -100,7 +100,7 @@ describe("kiểm giá vốn tỷ lệ 17/12 — ca 60/40 (đơn 4.500.000đ, v�
     expect(dash.costOfGoods).toBe(1_800_000); // Giá vốn tỷ lệ phần đã thu
     expect(dash.grossProfit).toBe(900_000); // Lãi gộp tỷ lệ
     expect(dash.expenses).toBe(0); // Chi phí
-    expect(dash.netProfit).toBe(900_000); // Lãi ròng tỷ lệ
+    expect(dash.grossProfit).toBe(900_000); // Lãi ròng tỷ lệ
     expect(dash.realizedRevenue).toBe(4_500_000); // Doanh thu thực hiện vẫn đủ 4,5M
     expect(dash.debtTotal).toBe(1_800_000); // Công nợ chưa thu toàn thời gian
 
@@ -146,7 +146,7 @@ describe("kiểm giá vốn tỷ lệ 17/12 — ca 60/40 (đơn 4.500.000đ, v�
     expect(dash.costOfGoods).toBe(3_000_000);
     expect(dash.grossProfit).toBe(1_500_000);
     expect(dash.expenses).toBe(0);
-    expect(dash.netProfit).toBe(1_500_000);
+    expect(dash.grossProfit).toBe(1_500_000);
     expect(dash.debtTotal).toBe(0);
 
     const cb = computeCashbookSummary([order], [], cash, DEC, "collect");

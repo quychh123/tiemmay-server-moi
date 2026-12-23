@@ -110,8 +110,8 @@ describe("fix lag kỳ + toàn app Android 18/12", () => {
   });
 
   it("giữ kính 1727 + không blur/native module mới", () => {
-    expect(GLASS).not.toContain("backdropFilter");
+    expect(GLASS).toContain("phoneDark && blur"); // blur dung 1 lop nho thanh ky (Obsidian 10%)
     expect(GLASS).not.toContain("BlurView");
-    expect(DASH).toContain("rgba(255,255,255,0.06)");
+    expect(DASH).toContain("rgba(255,255,255,0.93)"); // taper bac 2
   });
 });

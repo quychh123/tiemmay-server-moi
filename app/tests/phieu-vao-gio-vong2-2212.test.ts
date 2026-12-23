@@ -245,7 +245,7 @@ describe("Vong2-2: giam gia + thu mot phan khop lien man", () => {
       const dash = computeDashboardSummary([], [res.order], [t], cashOd, DEC);
       expect(dash.debtTotal).toBe(250_000);
       expect(dash.cashCollectedNet).toBe(250_000);
-      expect(dash.netProfit).toBe(150_000);
+      expect(dash.grossProfit).toBe(150_000);
       const cb = computeCashbookSummary([res.order], [t], cashOd, DEC, "collect");
       expect(cb.allTimeBalance).toBe(250_000);
       expect(cb.profitGross).toBe(150_000);

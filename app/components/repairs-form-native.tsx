@@ -408,7 +408,7 @@ function MachineCard(props: {
                 onPress={() => upd({ warrantyMonths: w.months, warrantyTest7: w.test7 })}
                 style={[nativeStyles.chip, { backgroundColor: active ? GOLD : INPUT_BG, borderColor: active ? GOLD : LINE }]}
               >
-                <Text style={{ color: active ? GOLD_TEXT : "#D7E0E8", fontSize: 13, fontWeight: "700" }}>{label}</Text>
+                <Text style={{ color: active ? GOLD_TEXT : OBSIDIAN.secondary, fontSize: 13, fontWeight: "700" }}>{label}</Text>
               </Pressable>
             );
           })}
@@ -430,7 +430,7 @@ function MachineCard(props: {
       <Modal statusBarTranslucent navigationBarTranslucent visible={khoModalOpen} transparent animationType="none" onRequestClose={() => setKhoModalOpen(false)}>
         <View style={nativeStyles.sheetBackdrop}>
           <GlassMaterialize style={[nativeStyles.sheet, { backgroundColor: SHEET_BG }]}>
-            <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} />
+            <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "#C9D4E2", alignSelf: "center" }} />
             <View style={nativeStyles.sheetHead}>
               <Text style={{ color: colors.foreground, fontSize: 19, fontWeight: "800", letterSpacing: -0.4 }}>Chọn linh kiện trong kho</Text>
               <Pressable onPress={() => setKhoModalOpen(false)} style={{ padding: 4, minWidth: OBSIDIAN_FORM.btnHeight, minHeight: OBSIDIAN_FORM.btnHeight, alignItems: "center", justifyContent: "center" }}>
@@ -614,16 +614,17 @@ const nativeStyles = StyleSheet.create({
     borderRadius: OBSIDIAN_FORM.cardRadius,
     padding: OBSIDIAN_FORM.cardPadding,
     gap: OBSIDIAN_FORM.gap,
-    shadowColor: "#000000",
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
+    shadowColor: "#1F3A5F",
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   sectionTitle: { fontSize: OBSIDIAN_FORM.sectionFont, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1.4, color: MUTED, flex: 1 },
-  countChip: { backgroundColor: "#242D35", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
-  countChipText: { color: "#C7D2DB", fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  delMachineBtn: { backgroundColor: "#242D35", borderRadius: 12, minWidth: OBSIDIAN_FORM.btnHeight, minHeight: OBSIDIAN_FORM.btnHeight, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
+  countChip: { backgroundColor: "#E4EFFD", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  countChipText: { color: "#0A5FC2", fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  delMachineBtn: { backgroundColor: "#E4EFFD", borderRadius: 12, minWidth: OBSIDIAN_FORM.btnHeight, minHeight: OBSIDIAN_FORM.btnHeight, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
   fieldLabel: { fontSize: OBSIDIAN_FORM.labelFont, fontWeight: "700", letterSpacing: 0.8, textTransform: "uppercase", color: MUTED, marginBottom: OBSIDIAN_FORM.labelMargin },
   fieldOpt: { fontWeight: "500", color: OBSIDIAN.tertiary, textTransform: "uppercase" },
   textInput: {
@@ -642,11 +643,11 @@ const nativeStyles = StyleSheet.create({
   noteLine: { borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8 },
   row2: { flexDirection: "row", gap: OBSIDIAN_FORM.rowGap },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 },
-  addPartCard: { borderWidth: 1, borderColor: LINE, borderRadius: 12, padding: 10, gap: OBSIDIAN_FORM.gap, backgroundColor: "#1A2026" },
+  addPartCard: { borderWidth: 1, borderColor: LINE, borderRadius: 12, padding: 10, gap: OBSIDIAN_FORM.gap, backgroundColor: "#FFFFFF" },
   smallAddBtn: { backgroundColor: OBSIDIAN.addBtn, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, paddingHorizontal: 12, minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
   addedPartRow: { borderWidth: 1, borderColor: LINE, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 2, gap: 6, backgroundColor: INPUT_BG },
   addedPartRowMain: { flexDirection: "row", alignItems: "center", gap: 4 },
-  delBtn: { width: OBSIDIAN_FORM.btnHeight, height: OBSIDIAN_FORM.btnHeight, borderRadius: 12, backgroundColor: "#242D35", alignItems: "center", justifyContent: "center" },
+  delBtn: { width: OBSIDIAN_FORM.btnHeight, height: OBSIDIAN_FORM.btnHeight, borderRadius: 12, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: { minHeight: OBSIDIAN_FORM.chipHeight, paddingHorizontal: OBSIDIAN_FORM.chipPaddingH, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   addBtn: {
@@ -655,7 +656,7 @@ const nativeStyles = StyleSheet.create({
     borderWidth: 1.5,
     borderStyle: "dashed",
     borderColor: "#66727E",
-    backgroundColor: "#1A2026",
+    backgroundColor: "#FFFFFF",
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 12,
@@ -669,11 +670,11 @@ const nativeStyles = StyleSheet.create({
     paddingTop: 7,
     marginTop: 0,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.10)",
+    borderTopColor: "#E4EFFD",
   },
   stockItem: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, paddingHorizontal: 11, minHeight: 50, marginTop: 8 },
   sheetBackdrop: { flex: 1, backgroundColor: "rgba(5,8,14,0.65)", justifyContent: "flex-end" },
-  sheet: { height: "72%", borderTopWidth: 1, borderColor: "rgba(255,255,255,0.14)", borderTopLeftRadius: OBSIDIAN_FORM.sheetRadius, borderTopRightRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, paddingTop: 8, gap: OBSIDIAN_FORM.sheetGap },
+  sheet: { height: "72%", borderTopWidth: 1, borderColor: "rgba(110,155,200,0.45)", borderTopLeftRadius: OBSIDIAN_FORM.sheetRadius, borderTopRightRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, paddingTop: 8, gap: OBSIDIAN_FORM.sheetGap },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   footerBar: {
     backgroundColor: OBSIDIAN.saveBar,
@@ -694,9 +695,10 @@ const nativeStyles = StyleSheet.create({
     minHeight: OBSIDIAN_FORM.saveHeight,
     borderRadius: 999,
     justifyContent: "center",
-    shadowColor: "rgba(157,197,227,1)",
-    shadowOpacity: 0.55,
-    shadowRadius: 13,
-    shadowOffset: { width: 0, height: 0 },
+    shadowColor: "#1F3A5F",
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
 });

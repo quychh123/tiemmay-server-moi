@@ -45,7 +45,7 @@ export function AdminOnlyGate({ children }: { children: React.ReactNode }) {
             onPress={() => router.replace("/(tabs)/sales")}
             style={{ marginTop: 8, paddingHorizontal: 18, minHeight: 48, justifyContent: "center", borderRadius: isPhone ? 999 : 10, backgroundColor: isPhone ? OBSIDIAN.cta : colors.primary }}
           >
-            <Text style={{ color: isPhone ? "#0B0C0E" : "#FFFFFF", fontWeight: "800", fontSize: 14 }}>Về Bán hàng</Text>
+            <Text style={{ color: isPhone ? "#FFFFFF" : "#FFFFFF", fontWeight: "800", fontSize: 14 }}>Về Bán hàng</Text>
           </Pressable>
         </View>
       </ScreenContainer>

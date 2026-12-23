@@ -40,7 +40,7 @@ describe("fix lag Android 18/12 — không replay/rerender mỗi lần chuyển 
     const layout = read("app/(tabs)/_layout.tsx");
     expect(layout).toContain("glass-nav-lens");
     expect(layout).toContain("detachInactiveScreens");
-    expect(GLASS).not.toContain("backdropFilter");
+    expect(GLASS).toContain("phoneDark && blur"); // blur dung 1 lop nho thanh ky (Obsidian 10%)
     expect(GLASS).not.toContain("BlurView");
   });
 });

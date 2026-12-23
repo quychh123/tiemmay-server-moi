@@ -105,14 +105,14 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
     expect(ANDROID_SRC).not.toContain("RETAIL WORKSPACE 5.0");
     expect(ANDROID_SRC).not.toContain("DASHBOARD / TỔNG QUAN");
     // Hero: Doanh thu thực hiện + flow Đã thu/Giá vốn/Lãi ròng.
-    expect(ANDROID_SRC).toContain("DOANH THU THỰC HIỆN");
+    expect(ANDROID_SRC).toContain("2 · Lợi nhuận thực hiện");
     expect(ANDROID_SRC).toContain("Đã thu");
-    expect(ANDROID_SRC).toContain("ĐÃ THU · GIỮ RÒNG"); // demo trắng 16/12
-    expect(ANDROID_SRC).toContain("Lời");
+    expect(ANDROID_SRC).toContain("1 · Đã thu thật"); // demo trắng 16/12
+    expect(ANDROID_SRC).toContain("Lợi nhuận thực hiện");
     // Trong hero: Số dư quỹ thực tế / Công nợ chưa thu.
-    expect(ANDROID_SRC).toContain("CÒN NỢ · TOÀN THỜI GIAN");
-    expect(ANDROID_SRC).toContain("ĐƠN HÔM NAY");
-    expect(ANDROID_SRC).toContain("TOÀN THỜI GIAN");
+    expect(ANDROID_SRC).toContain("Còn nợ");
+    expect(ANDROID_SRC).toContain("4 · Tồn kho sắp hết");
+    expect(ANDROID_SRC).toContain("Còn nợ");
     // 6 lối tắt demo.
     expect(ANDROID_SRC).toContain("Xin chào anh"); // demo trắng 16/12
     for (const label of ["Bán nhanh", "Tạo phiếu", "Khách nợ", "Đối soát kỳ"]) {
@@ -122,7 +122,7 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
     expect(ANDROID_SRC).toContain("Việc cần làm");
     expect(ANDROID_SRC).toContain("Thu 7 ngày gần nhất");
     expect(ANDROID_SRC).toContain("Tổng quan hôm nay");
-    expect(ANDROID_SRC).toContain("ĐÃ THU · GIỮ RÒNG");
+    expect(ANDROID_SRC).toContain("1 · Đã thu thật");
     expect(ANDROID_SRC).not.toContain("liquid-progress"); // Obsidian: bo progress gradient, chi 1 arc glow
     // Tình trạng hàng hóa; mục Món sắp hết hàng đã xóa theo anh 15/12.
     expect(ANDROID_SRC).toContain("Bán chạy nhất");

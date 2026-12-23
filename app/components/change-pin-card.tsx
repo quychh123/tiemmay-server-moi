@@ -37,26 +37,26 @@ export function ChangePinCard() {
 
   const field = (testID: string, value: string, set: (v: string) => void, placeholder: string, pin = false) => (
     <>
-      {isPhone ? <Text style={{ color: "#A9B4BE", fontSize: 11, fontWeight: "800", letterSpacing: 0.77, textTransform: "uppercase", marginTop: 4 }}>{placeholder}</Text> : null}
+      {isPhone ? <Text style={{ color: "#5F646E", fontSize: 11, fontWeight: "800", letterSpacing: 0.77, textTransform: "uppercase", marginTop: 4 }}>{placeholder}</Text> : null}
       <TextInput testID={testID} value={value} onChangeText={(v) => set(pin ? v.replace(/\D/g, "").slice(0, 4) : v)}
         onFocus={() => setFocused(testID)} onBlur={() => setFocused("")}
-        placeholder={placeholder} placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted} secureTextEntry
+        placeholder={placeholder} placeholderTextColor={isPhone ? "#5F646E" : colors.muted} secureTextEntry
         keyboardType={pin ? "number-pad" : "default"} autoCapitalize="none"
-        style={[styles.input, { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? (focused === testID ? "rgba(157,197,227,0.70)" : OBSIDIAN.inputRim) : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : colors.surface, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 12 } : null) }]} />
+        style={[styles.input, { color: isPhone ? "#0A0B0F" : colors.foreground, borderColor: isPhone ? (focused === testID ? "rgba(10,122,255,0.55)" : OBSIDIAN.inputRim) : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : colors.surface, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 12 } : null) }]} />
     </>
   );
 
   return (
-    <View testID="change-pin-card" style={[styles.card, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16, gap: 14 } : null) }]}>
+    <View testID="change-pin-card" style={[styles.card, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : null) }]}>
       <Text style={[styles.title, { color: colors.foreground }]}>Đổi mã PIN</Text>
-      <Text style={[styles.sub, { color: isPhone ? "#A9B4BE" : colors.muted }]}>Nhập mật khẩu + PIN hiện tại rồi đặt PIN mới 4 số.</Text>
+      <Text style={[styles.sub, { color: isPhone ? "#5F646E" : colors.muted }]}>Nhập mật khẩu + PIN hiện tại rồi đặt PIN mới 4 số.</Text>
       {field("change-pin-current-password", currentPassword, setCurrentPassword, "Mật khẩu hiện tại")}
       {field("change-pin-current", currentPin, setCurrentPin, "PIN hiện tại (4 số)", true)}
       {field("change-pin-new", newPin, setNewPin, "PIN mới (4 số)", true)}
       {field("change-pin-confirm", confirmPin, setConfirmPin, "Nhập lại PIN mới", true)}
       {msg ? <Text style={[styles.msg, { color: ok ? colors.success : colors.error }]}>{msg}</Text> : null}
       <Pressable testID="change-pin-submit" accessibilityRole="button" disabled={change.isPending}
-        onPress={() => void submit()} style={[styles.btn, { backgroundColor: isPhone ? "#ffffff" : colors.glassProminent, opacity: change.isPending ? 0.6 : 1, ...(isPhone ? { borderRadius: 999, minHeight: 48, justifyContent: "center", marginTop: 6, backgroundColor: OBSIDIAN.cta } : null) }]}>
+        onPress={() => void submit()} style={[styles.btn, { backgroundColor: isPhone ? "#0A7AFF" : colors.glassProminent, opacity: change.isPending ? 0.6 : 1, ...(isPhone ? { borderRadius: 999, minHeight: 48, justifyContent: "center", marginTop: 6, backgroundColor: OBSIDIAN.cta } : null) }]}>
         <Text style={[styles.btnText, isPhone && { color: OBSIDIAN.onCta, fontWeight: "700", fontSize: 15 }]}>{change.isPending ? "Đang đổi..." : "Đổi PIN"}</Text>
       </Pressable>
     </View>

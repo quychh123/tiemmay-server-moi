@@ -50,12 +50,12 @@ const INVENTORY_KINDS = (Object.keys(PRODUCT_KIND_LABELS) as ProductKind[]).filt
 // phone/narrow. Cường lực vẫn ẩn khỏi Kho theo luật live; SIM xếp nhóm
 // Dịch vụ, pin xếp Linh kiện, máy giữ nhóm Điện thoại riêng.
 const DEMO50 = {
-  gold: "#F4F7FA",
+  gold: "#0A7AFF",
   gold2: OBSIDIAN.secondary,
-  goldText: "#0B0C0E",
-  muted: "#A9B4BE",
-  line: "rgba(255,255,255,0.12)",
-  glass: "rgba(255,255,255,0.06)",
+  goldText: "#FFFFFF",
+  muted: "#5F646E",
+  line: "rgba(110,155,200,0.45)",
+  glass: "#FFFFFF",
 } as const;
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
@@ -447,7 +447,7 @@ export default function InventoryScreen() {
             <View style={styles.overviewCell50}>
               <Text style={styles.overviewLabel50}>Sắp hết</Text>
               <Text
-                style={[styles.overviewValue50, phoneOverview.low > 0 && { color: "#E8948A" }]}
+                style={[styles.overviewValue50, phoneOverview.low > 0 && { color: "#C2493E" }]}
               >
                 {phoneOverview.low}
               </Text>
@@ -498,11 +498,11 @@ export default function InventoryScreen() {
             value={query}
             onChangeText={setQuery}
             placeholder={phoneUi ? "Tìm SKU, IMEI, tên món…" : "Tìm tên, SKU, IMEI, đời máy..."}
-            placeholderTextColor={phoneUi ? "#A9B4BE" : colors.muted}
+            placeholderTextColor={phoneUi ? "#5F646E" : colors.muted}
             style={[
               styles.searchInput,
               phoneUi && styles.searchInput50,
-              { color: phoneUi ? "#F4F7FA" : colors.foreground, backgroundColor: isWide ? "transparent" : undefined },
+              { color: phoneUi ? "#0A0B0F" : colors.foreground, backgroundColor: isWide ? "transparent" : undefined },
             ]}
           />
         </StaggerRise>
@@ -670,10 +670,10 @@ export default function InventoryScreen() {
                               : `Tồn ${p.qty}`;
                     const chipTone =
                       p.status === "da_ban"
-                        ? { backgroundColor: "rgba(148,163,184,0.10)", color: "#A9B4BE" }
+                        ? { backgroundColor: "rgba(148,163,184,0.10)", color: "#5F646E" }
                         : p.qty <= 5
-                          ? { backgroundColor: "rgba(232,148,138,0.11)", color: "#E8948A" }
-                          : { backgroundColor: "rgba(143,211,166,0.10)", color: "#8FD3A6" };
+                          ? { backgroundColor: "rgba(194,73,62,0.12)", color: "#C2493E" }
+                          : { backgroundColor: "rgba(20,102,63,0.12)", color: "#14663F" };
                     const meta = [
                       ...(p.sku ? [p.sku] : []),
                       ...(p.model ? [p.model] : []),
@@ -793,7 +793,7 @@ export default function InventoryScreen() {
                               style={[
                                 styles.prodMeta50,
                                 {
-                                  color: margin >= 0 ? "#6ee7b7" : "#E8948A",
+                                  color: margin >= 0 ? "#14663F" : "#C2493E",
                                   fontWeight: "700",
                                   flexShrink: 0,
                                 },
@@ -819,7 +819,7 @@ export default function InventoryScreen() {
                                 styles.stockFill50,
                                 {
                                   width: `${stockPct}%`,
-                                  backgroundColor: OBSIDIAN.ink,
+                                  backgroundColor: OBSIDIAN.blue,
                                 },
                               ]}
                             />
@@ -971,7 +971,7 @@ export default function InventoryScreen() {
                 styles.modalCard, phoneUi && styles.obsidianModalPhone,
                 phoneUi && styles.modalCard50,
                 {
-                  backgroundColor: phoneUi ? "#15181C" : colors.modalSurface,
+                  backgroundColor: phoneUi ? "#FFFFFF" : colors.modalSurface,
                   borderColor: phoneUi ? DEMO50.line : colors.border,
                 },
               ]}
@@ -980,7 +980,7 @@ export default function InventoryScreen() {
                 style={[
                   styles.modalTitle,
                   phoneUi && styles.modalTitle50,
-                  { color: phoneUi ? "#F4F7FA" : colors.foreground },
+                  { color: phoneUi ? "#0A0B0F" : colors.foreground },
                 ]}
               >
                 {editorMode === "restock"
@@ -1005,7 +1005,7 @@ export default function InventoryScreen() {
                     styles.textInput, phoneUi && styles.obsidianInputPhone,
                     phoneUi && styles.textInput50,
                     {
-                      color: phoneUi ? "#F4F7FA" : colors.foreground,
+                      color: phoneUi ? "#0A0B0F" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
                       backgroundColor: phoneUi ? OBSIDIAN.inputBg : colors.background,
                     },
@@ -1107,7 +1107,7 @@ export default function InventoryScreen() {
                     styles.textInput, phoneUi && styles.obsidianInputPhone,
                     phoneUi && styles.textInput50,
                     {
-                      color: phoneUi ? "#F4F7FA" : colors.foreground,
+                      color: phoneUi ? "#0A0B0F" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
                       backgroundColor: phoneUi ? OBSIDIAN.inputBg : colors.background,
                     },
@@ -1129,7 +1129,7 @@ export default function InventoryScreen() {
                     styles.textInput, phoneUi && styles.obsidianInputPhone,
                     phoneUi && styles.textInput50,
                     {
-                      color: phoneUi ? "#F4F7FA" : colors.foreground,
+                      color: phoneUi ? "#0A0B0F" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
                       backgroundColor: phoneUi ? OBSIDIAN.inputBg : colors.background,
                     },
@@ -1149,7 +1149,7 @@ export default function InventoryScreen() {
                     styles.textInput, phoneUi && styles.obsidianInputPhone,
                     phoneUi && styles.textInput50,
                     {
-                      color: phoneUi ? "#F4F7FA" : colors.foreground,
+                      color: phoneUi ? "#0A0B0F" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
                       backgroundColor: phoneUi ? OBSIDIAN.inputBg : colors.background,
                     },
@@ -1167,7 +1167,7 @@ export default function InventoryScreen() {
                     styles.textInput, phoneUi && styles.obsidianInputPhone,
                     phoneUi && styles.textInput50,
                     {
-                      color: phoneUi ? "#F4F7FA" : colors.foreground,
+                      color: phoneUi ? "#0A0B0F" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
                       backgroundColor: phoneUi ? OBSIDIAN.inputBg : colors.background,
                     },
@@ -1194,7 +1194,7 @@ export default function InventoryScreen() {
                     styles.textInput, phoneUi && styles.obsidianInputPhone,
                     phoneUi && styles.textInput50,
                     {
-                      color: phoneUi ? "#F4F7FA" : colors.foreground,
+                      color: phoneUi ? "#0A0B0F" : colors.foreground,
                       borderColor: phoneUi ? DEMO50.line : colors.border,
                       backgroundColor: phoneUi ? OBSIDIAN.inputBg : colors.background,
                     },
@@ -1231,7 +1231,7 @@ export default function InventoryScreen() {
                       { borderColor: phoneUi ? "rgba(251,113,133,0.45)" : colors.error, marginRight: "auto" },
                     ]}
                   >
-                    <Text style={{ color: phoneUi ? "#E8948A" : colors.error, fontWeight: "700" }}>
+                    <Text style={{ color: phoneUi ? "#C2493E" : colors.error, fontWeight: "700" }}>
                       Xóa món
                     </Text>
                   </Pressable>
@@ -1244,7 +1244,7 @@ export default function InventoryScreen() {
                     { borderColor: phoneUi ? DEMO50.line : colors.border },
                   ]}
                 >
-                  <Text style={{ color: phoneUi ? "#F4F7FA" : colors.foreground, fontWeight: "600" }}>
+                  <Text style={{ color: phoneUi ? "#0A0B0F" : colors.foreground, fontWeight: "600" }}>
                     Hủy
                   </Text>
                 </Pressable>
@@ -1295,7 +1295,7 @@ const styles = StyleSheet.create({
   obsidianInputPhone: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
   obsidianMethodPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
 
-  container: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
+  container: { paddingHorizontal: 18, paddingTop: 8, gap: 12 },
   containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "transparent" },
@@ -1372,19 +1372,19 @@ const styles = StyleSheet.create({
   // Thẻ kính rgba(255,255,255,.07-.10), viền .16, muted #A9B4BE,
   // vàng #f5c518 chữ đen. Row thẻ không flexGrow/width% (luật inner
   // measured width của GlassPressable giữ nguyên).
-  container50: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
+  container50: { paddingHorizontal: 18, paddingTop: 8, gap: 12 },
   headerRow50: { alignItems: "center", gap: 12, paddingHorizontal: 2, paddingVertical: 0 },
-  h1_50: { color: OBSIDIAN.ink, fontSize: 25, lineHeight: 30, fontWeight: "600", letterSpacing: -0.3 },
+  h1_50: { color: OBSIDIAN.ink, fontSize: 30, lineHeight: 33, fontWeight: "800", letterSpacing: -0.5 },
   searchBox50: { height: 48, borderRadius: 999, paddingHorizontal: 14, gap: 8 },
   searchInput50: { fontSize: 14 },
   chip50: { paddingHorizontal: 14, paddingVertical: 8, minHeight: 48, justifyContent: "center" },
   chipText50: { fontSize: 13, fontWeight: "600" },
   list50: { gap: 14 },
-  group50: { backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 24, padding: 16, gap: 0 },
+  group50: { backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 18, padding: 16, gap: 0 },
   groupTitle50: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, minHeight: 50, marginBottom: 0 },
   groupTitleText50: { color: OBSIDIAN.ink, fontSize: 15, fontWeight: "600", letterSpacing: -0.15 },
   groupCount50: { color: OBSIDIAN.secondary, fontSize: 12 },
-  empty50: { color: OBSIDIAN.secondary, fontSize: 14, backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 24, padding: 16 },
+  empty50: { color: OBSIDIAN.secondary, fontSize: 14, backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 18, padding: 16 },
   // Hang gon 3 dong (vong 2): ten+gia / meta+chip / Von-Loi+pill,
   // thanh ton absolute o day hang; buoc hang ~63px, ten 2 dong ~76px.
   card50: { gap: 10, minHeight: 50, paddingVertical: 8, position: "relative", paddingHorizontal: 0, backgroundColor: "transparent", borderWidth: 0, borderRadius: 0, alignItems: "center" },
@@ -1394,7 +1394,7 @@ const styles = StyleSheet.create({
   prodMetaRow50: { flexDirection: "row", alignItems: "center", gap: 6 },
   stockChip50: { backgroundColor: OBSIDIAN.chip, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, flexShrink: 0 },
   stockChipText50: { fontSize: 10, lineHeight: 12, fontWeight: "700" },
-  stockBar50: { position: "absolute", left: 56, right: 0, bottom: 0, height: 3, backgroundColor: "rgba(255,255,255,0.10)", overflow: "hidden" },
+  stockBar50: { position: "absolute", left: 56, right: 0, bottom: 0, height: 3, backgroundColor: "#E4EFFD", overflow: "hidden" },
   stockFill50: { height: 3, borderRadius: 2 },
   prodName50: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 18, fontWeight: "600", letterSpacing: -0.15 },
   prodMeta50: { color: OBSIDIAN.secondary, fontSize: 12, lineHeight: 16 },
@@ -1402,12 +1402,12 @@ const styles = StyleSheet.create({
   stockText50: { fontSize: 11, fontWeight: "600" },
   restockBtn50: { backgroundColor: OBSIDIAN.addBtn, borderWidth: 1, borderColor: OBSIDIAN.fchipRim, borderRadius: 999, paddingHorizontal: 14, minHeight: 48, justifyContent: "center", flexShrink: 0 },
   restockBtnText50: { color: OBSIDIAN.ink, fontSize: 13, fontWeight: "600" },
-  overview50: { flexDirection: "row", gap: 14, backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 24, padding: 16 },
+  overview50: { flexDirection: "row", gap: 14, backgroundColor: OBSIDIAN.panel, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 18, padding: 16 },
   overviewCell50: { flex: 1, minWidth: 0, gap: 1 },
   overviewLabel50: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.tertiary },
   overviewValue50: { color: OBSIDIAN.ink, fontSize: 17, lineHeight: 20, fontWeight: "500" },
   importBtn50: { minHeight: 48, borderRadius: 999, backgroundColor: OBSIDIAN.cta, alignItems: "center", justifyContent: "center" },
-  importBtnText50: { color: "#0B0C0E", fontSize: 14, fontWeight: "700" },
+  importBtnText50: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
   modalBackdrop50: { backgroundColor: "rgba(2,6,14,0.58)", padding: 14 },
   modalCard50: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
   modalTitle50: { fontSize: 17, fontWeight: "600" },
@@ -1417,7 +1417,7 @@ const styles = StyleSheet.create({
   regenBtn50: { borderRadius: 999, paddingHorizontal: 12, minHeight: OBSIDIAN_FORM.btnHeight, justifyContent: "center" },
   restockSummary50: {
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.12)",
+    borderTopColor: "#E4EFFD",
     paddingTop: 10,
     gap: 6,
   },
@@ -1427,9 +1427,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
   },
-  restockSummaryLabel50: { color: "#A9B4BE", fontSize: 12 },
+  restockSummaryLabel50: { color: "#5F646E", fontSize: 12 },
   restockSummaryVal50: {
-    color: "#F4F7FA",
+    color: "#0A0B0F",
     fontSize: 13,
     fontWeight: "800",
     fontVariant: ["tabular-nums"],

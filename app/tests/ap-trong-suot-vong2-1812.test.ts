@@ -32,7 +32,7 @@ describe("áp kính trong suốt vòng 2 — 5 Vừa checker", () => {
   });
 
   it("R2 nhãn active weight 850, inactive 700 (Name Pill demo)", () => {
-    expect(TAB).toContain('fontWeight: focused ? "600" : "500"');
+    expect(TAB).toContain('fontWeight: "600"');
   });
 
   it("R2 Name Pill/lens tôn trọng Giảm chuyển động", () => {
@@ -96,7 +96,7 @@ describe("áp kính trong suốt vòng 2 — 5 Vừa checker", () => {
     const base = CSS.slice(0, CSS.indexOf("@media (max-width: 699px)"));
     expect(base).toContain("input::placeholder, textarea::placeholder { color: #94a3b8 !important; opacity: 1; }");
     const narrow = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
-    expect(narrow).toContain("color: #9AA7B2 !important"); // placeholder demo phieu
+    expect(narrow).toContain("color: #8A919C !important"); // placeholder demo phieu
     expect(MOTION).toContain("navPressScale: 0.98");
   });
 });

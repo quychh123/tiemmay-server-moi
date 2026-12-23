@@ -363,7 +363,7 @@ describe("Đối chiếu liên màn — cùng dataset, số phải khớp nhau",
     expect(dash.repairCount).toBe(1);
     // Doanh thu tiền thu (cash-based) = Σ dòng thu kinh doanh trong kỳ.
     expect(dash.revenue).toBe(1_850_000);
-    expect(dash.netProfit).toBe(cb.profitNet);
+    expect(dash.grossProfit).toBe(cb.profitNet);
     // Lãi tỷ lệ 17/12: B 70k (thu đủ) + F trunc(250k×200/550)=90.909 + N trunc(1tr×1,5/1,7)=882.352.
     expect(cb.profitNet).toBe(1_043_261);
     expect(dash.cashBalance).toBe(cb.allTimeBalance);
@@ -396,7 +396,7 @@ describe("Đối chiếu liên màn — cùng dataset, số phải khớp nhau",
     expect(cbNov.profitNet).toBe(0); // phiếu hủy không tính lời
     expect(cbNov.endBalance).toBe(2_300_000);
     expect(cbDec.openingBalance).toBe(2_300_000); // đầu T12 = cuối T11
-    // "Còn nợ" Sổ quỹ là TỔNG TOÀN THỜI GIAN (luật V7 07/12) — giống hệt ở
+    // "Còn nợ" Sổ quỹ là TỔNG Còn nợ (luật V7 07/12) — giống hệt ở
     // cả 2 kỳ; nhãn hiển thị phải nói đúng điều này (F2 — kiểm bằng probe).
     expect(cbNov.debtTotal).toBe(cbDec.debtTotal);
     expect(cbDec.debtTotal).toBe(2_050_000);

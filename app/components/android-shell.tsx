@@ -55,7 +55,7 @@ export function AndroidHeader() {
   return (
     <View
       testID="android-header"
-      style={[styles.topbar, { paddingTop: 8 + insets.top, paddingHorizontal: 20, gap: tiny ? 6 : 8 }]}
+      style={[styles.topbar, { paddingTop: 8 + insets.top, paddingHorizontal: 18, gap: tiny ? 6 : 8 }]}
     >
       <Pressable
         testID="android-chip-he-thong"
@@ -145,9 +145,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderColor: "rgba(255,255,255,0.12)",
+    backgroundColor: "#FFFFFF",
+    borderColor: "rgba(110,155,200,0.45)",
   },
   chipText: { fontSize: 11, fontWeight: "600", color: OBSIDIAN.ink },
-  periodWrap: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 2, backgroundColor: "transparent" },
+  periodWrap: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 2, backgroundColor: "transparent" },
 });

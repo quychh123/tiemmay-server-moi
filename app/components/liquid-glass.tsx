@@ -71,7 +71,7 @@ export function GlassPressable({
   const pressAnim = liquid || (RN as any).Platform?.OS === "web";
   // Kinh trong suot: phone foreground #F4F7FA; Windows rong
   // foreground Lumelle khac -> prominent/shadow giu nguyen ben wide.
-  const phoneDark = colors.foreground === "#F4F7FA";
+  const phoneDark = colors.foreground === "#0A0B0F";
   const scale = useRef(new Animated.Value(1)).current;
   // Bat Giam giua luc dang nhan: animate() bi chan nen scale
   // ket o trang thai nhan. Reset ngay khi reducedMotion bat.
@@ -128,7 +128,7 @@ export function GlassPressable({
     liquid &&
     (glassVariant === "prominent" ||
       flat.backgroundColor === colors.primary ||
-      flat.backgroundColor === "#0F766E");
+      flat.backgroundColor === "#0F766E" || flat.backgroundColor === "#0A7AFF");
   const padH = flat.paddingHorizontal ?? flat.padding ?? 0;
   const padLeft = flat.paddingLeft ?? padH;
   const padRight = flat.paddingRight ?? padH;
@@ -152,11 +152,11 @@ export function GlassPressable({
         ? {
             // Caller dat shadowColor rieng (glow glacier nut Luu phieu
             // demo Obsidian 21/12) thi giu, khong de den.
-            shadowColor: flat.shadowColor ?? "#000000",
+            shadowColor: flat.shadowColor ?? (phoneDark ? "#1F3A5F" : "#000000"),
             shadowOffset: flat.shadowOffset ?? { width: 0, height: prominent ? 8 : 4 },
-            shadowOpacity: flat.shadowOpacity ?? (phoneDark ? 0 : prominent ? 0.32 : 0.18),
-            shadowRadius: prominent ? 16 : 10,
-            ...(androidTranslucent || phoneDark ? { elevation: 0 } : { elevation: flat.elevation ?? (prominent ? 7 : 3) }),
+            shadowOpacity: flat.shadowOpacity ?? (phoneDark ? 0.12 : prominent ? 0.32 : 0.18),
+            shadowRadius: phoneDark ? 10 : prominent ? 16 : 10,
+            ...(androidTranslucent ? { elevation: 0 } : { elevation: flat.elevation ?? (phoneDark ? 2 : prominent ? 7 : 3) }),
             ...(prominent
               ? {
                   backgroundColor: phoneDark ? OBSIDIAN.cta : "rgba(250,204,21,0.30)",
@@ -234,7 +234,7 @@ export function GlassMaterialize({
 }) {
   const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
   const colors = useColors();
-  const phoneDark = colors.foreground === "#F4F7FA";
+  const phoneDark = colors.foreground === "#0A0B0F";
   const progress = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
   useEffect(() => {
     if (reducedMotion) { progress.setValue(1); return; }
@@ -371,6 +371,7 @@ export function GlassSegmented({
   style,
   glassLens,
   changeDelayMs = 0,
+  blur = false,
 }: {
   options: GlassSegmentOption[];
   value: string;
@@ -388,10 +389,12 @@ export function GlassSegmented({
    * đứng im ~0,5s mới bắt đầu trượt (probe throttle 4x).
    */
   changeDelayMs?: number;
+  /** Blur 1 lop nho chi thanh ky (Obsidian 10%); mac dinh khong blur. */
+  blur?: boolean;
 }) {
   const colors = useColors();
   const liquid = colors.background === "transparent";
-  const phoneDark = colors.foreground === "#F4F7FA";
+  const phoneDark = colors.foreground === "#0A0B0F";
   const [width, setWidth] = useState(0);
   // Lens lạc quan: chạm là lens + nhãn active đổi ngay ở render rẻ của
   // riêng segmented; value thật bắt kịp sau onChange. Pending chỉ xóa
@@ -461,9 +464,12 @@ export function GlassSegmented({
           // khoi trang trong seg, anh 1812).
           backgroundColor: liquid
             ? phoneDark
-              ? OBSIDIAN.panel
+              ? "rgba(255,255,255,0.62)"
               : colors.glassClear
             : colors.surface2,
+          // Blur DUY NHAT cua ban moi (Obsidian 10%): 1 lop nho o thanh
+          // ky/segmented phone, web backdrop-filter; native bo qua.
+          ...(phoneDark && blur ? ({ backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" } as any) : null),
           borderColor: liquid ? (phoneDark ? OBSIDIAN.rim : "rgba(255,255,255,0.34)") : colors.border,
           borderRadius: phoneDark ? 999 : 999,
           minHeight: phoneDark ? 48 : compact ? 30 : 40,
@@ -480,7 +486,7 @@ export function GlassSegmented({
             {
               borderRadius: phoneDark ? 999 : 999,
               width: segmentWidth,
-              backgroundColor: liquid ? (phoneDark ? OBSIDIAN.fchipOn : glassLens ? "rgba(255,255,255,0.24)" : colors.glassProminent) : colors.selectedBg,
+              backgroundColor: liquid ? (phoneDark ? "#FFFFFF" : glassLens ? "rgba(255,255,255,0.24)" : colors.glassProminent) : colors.selectedBg,
               borderColor: liquid ? (phoneDark ? "transparent" : "rgba(255,255,255,0.55)") : colors.selectedBorder,
               transform: [{ translateX: lensX }],
             },
@@ -508,7 +514,7 @@ export function GlassSegmented({
                       ? (phoneDark ? OBSIDIAN.ink : glassLens ? "#FFFFFF" : "#1C1917")
                       : colors.primary
                     : liquid
-                      ? (phoneDark ? OBSIDIAN.secondary : "#FFFFFF")
+                      ? (phoneDark ? "#3E5A7A" : "#FFFFFF")
                       : colors.muted,
                 },
               ]}
@@ -536,7 +542,7 @@ export function GlassSegmented({
 export function ScrollEdgeFade({ edge }: { edge: "top" | "bottom" }) {
   const colors = useColors();
   if (colors.background !== "transparent") return null;
-  const phoneDark = colors.foreground === "#F4F7FA";
+  const phoneDark = colors.foreground === "#0A0B0F";
   const strips = [0.34, 0.22, 0.12, 0.05];
   const ordered = edge === "top" ? strips : [...strips].reverse();
   return (
@@ -548,7 +554,7 @@ export function ScrollEdgeFade({ edge }: { edge: "top" | "bottom" }) {
       {ordered.map((alpha, i) => (
         <View
           key={i}
-          style={{ height: 5, backgroundColor: phoneDark ? (edge === "top" ? `rgba(27,29,32,${alpha})` : `rgba(11,12,14,${alpha})`) : `rgba(47,55,66,${alpha})` }}
+          style={{ height: 5, backgroundColor: phoneDark ? (edge === "top" ? `rgba(158,198,248,${alpha})` : `rgba(241,242,245,${alpha})`) : `rgba(47,55,66,${alpha})` }}
         />
       ))}
     </View>

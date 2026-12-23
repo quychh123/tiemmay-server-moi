@@ -10,16 +10,16 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
     expect(DASH).toContain("Xin chào anh");
     expect(DASH).toContain("Tổng quan");
     expect(DASH).not.toContain("Đang mở");
-    expect(DASH).toContain("fontSize: 25"); // headline Obsidian
+    expect(DASH).toContain("fontSize: 30"); // headline Obsidian
   });
 
   it("hero kính vàng gradient bo24 padding16, số 35 đếm lên, Đã thu/còn, progress animate", () => {
     expect(DASH).toContain('testID="liquid-hero"');
-    expect(DASH).toContain("DOANH THU THỰC HIỆN");
+    expect(DASH).toContain("2 · Lợi nhuận thực hiện");
     expect(DASH).toContain("dash.realizedRevenue");
-    expect(DASH).toContain("borderRadius: 28"); // hero Obsidian
+    expect(DASH).toContain("borderRadius: 14"); // hero Obsidian
     expect(DASH).toContain("padding: 16");
-    expect(DASH).toContain("fontSize: 44"); // hero figure Obsidian
+    expect(DASH).toContain("fontSize: 36"); // hero figure Obsidian
     expect(DASH).toContain("CountUp");
     expect(DASH).toContain("collectedProgress(dash.cashCollectedNet, dash.realizedRevenue)");
     expect(DASH).not.toContain('testID="liquid-progress"'); // Obsidian bo progress gradient
@@ -28,13 +28,13 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
   });
 
   it("KPI 2x2 demo trắng; lãi gate showCost", () => {
-    expect(DASH).toContain("borderRadius: 24"); // card Obsidian
-    expect(DASH).toContain("fontSize: 21");
-    for (const label of ["DOANH THU THỰC HIỆN", "CÒN NỢ · TOÀN THỜI GIAN", "PHIẾU ĐANG SỬA", "ĐƠN HÔM NAY"]) {
+    expect(DASH).toContain("borderRadius: 18"); // card Obsidian
+    expect(DASH).toContain("fontSize: 26");
+    for (const label of ["2 · Lợi nhuận thực hiện", "Còn nợ", "3 · Phiếu đang sửa", "4 · Tồn kho sắp hết"]) {
       expect(DASH).toContain(label);
     }
     expect(DASH).toContain("showCost");
-    expect(DASH).toContain("dash.netProfit");
+    expect(DASH).toContain("dash.grossProfit");
     expect(DASH).toContain("dash.debtTotal");
   });
 

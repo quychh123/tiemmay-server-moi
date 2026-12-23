@@ -31,21 +31,21 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
     // detachInactiveScreens=false) nen trong suot khong chong hinh.
     expect(TAB).toContain('detachInactiveScreens={Platform.OS === "web"}');
     // Aurora demo con nguyen o ThemeProvider.
-    expect(THEME).toContain('stopColor="#445664"');
-    expect(THEME).toContain('stopColor="#22303C"');
-    expect(THEME).toContain('"#0B0C0E"');
+    expect(THEME).toContain('stopColor="#9EC6F8"');
+    expect(THEME).toContain('stopColor="#9EC6F8"');
+    expect(THEME).toContain('"#F1F2F5"');
   });
 
   it("nav pill kinh .78 bo26 elevation 0, lens indigo nhat, icon+nhan active indigo ro", () => {
     const pill = TAB.slice(TAB.indexOf('testID="glass-nav-pill"'), TAB.indexOf('testID="glass-nav-lens"'));
     expect(pill).toContain('backgroundColor: OBSIDIAN.nav');
     expect(pill).toContain("borderRadius: 999"); // nav pill tron Obsidian
-    expect(pill).toContain("elevation: 0");
+    expect(pill).toContain("elevation: 3");
     expect(pill).not.toContain("#fdfdfe");
     const lens = TAB.slice(TAB.indexOf('testID="glass-nav-lens"'), TAB.indexOf('testID="screen-enter"'));
     expect(lens).toContain('backgroundColor: OBSIDIAN.navLens');
     expect(lens).toContain("elevation: 0");
-    expect(TAB).toContain('tabBarActiveTintColor: liquid ? OBSIDIAN.ink');
+    expect(TAB).toContain('tabBarActiveTintColor: liquid ? OBSIDIAN.blueText');
     expect(TAB).not.toContain('tabBarActiveTintColor: liquid ? "#FFFFFF"');
     expect(TAB).toContain('tabBarInactiveTintColor: liquid ? OBSIDIAN.secondary');
     // tabBar trong suot elevation 0 (khong dai trang/ghost), xep lop
@@ -56,8 +56,8 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
   });
 
   it("the dashboard kinh rgba demo + vien trang .82, elevation 0", () => {
-    expect(DASH).toContain('panel: "rgba(255,255,255,0.06)"');
-    expect(DASH).toContain('panel2: "rgba(255,255,255,0.10)"');
+    expect(DASH).toContain('panel: "#FFFFFF"');
+    expect(DASH).toContain('panel2: "#FFFFFF"');
     expect(DASH).not.toContain("#fcfdfe");
     expect(DASH).not.toContain('Platform.OS === "android" ? "#2447a8"');
     expect(DASH).toContain("elevation: 0");
@@ -67,22 +67,22 @@ describe("kinh trong suot Android 17/12 (demo trang cao cap)", () => {
 
   it("segmented kinh .62 elevation 0 Android, lens indigo nhat, chu active indigo", () => {
     expect(GLASS).not.toContain("#fcfdfe");
-    expect(GLASS).toContain('OBSIDIAN.panel');
+    expect(GLASS).toContain('OBSIDIAN.cta');
     expect(GLASS).toMatch(/Platform\?\.OS === "android" && liquid \? \{ elevation: 0 \}/);
-    expect(GLASS).toContain('backgroundColor: liquid ? (phoneDark ? OBSIDIAN.fchipOn');
+    expect(GLASS).toContain('backgroundColor: liquid ? (phoneDark ? "#FFFFFF"');
     expect(GLASS).toContain('phoneDark ? OBSIDIAN.ink');
     // GlassPressable: nen mo Android elevation 0 giu nguyen.
     expect(GLASS).toContain("isTranslucentBg");
   });
 
   it("sheet/modal/input rgba demo, toast trong suot elevation 0", () => {
-    expect(THEME).toContain('modalSurface: "#15181C"');
-    expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
+    expect(THEME).toContain('modalSurface: "#FFFFFF"');
+    expect(THEME).toContain('surface: "#FFFFFF"');
     expect(CONFIRM).toContain('backgroundColor: isPhone ? OBSIDIAN.sheet');
-    expect(CONFIRM).toContain('backgroundColor: "rgba(255,255,255,0.25)"'); // grab demo
+    expect(CONFIRM).toContain('backgroundColor: "#C9D4E2"'); // grab demo
     // Input phone web kinh .62 demo (khong .55 dac hon/lech demo).
     const phoneCss = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
-    expect(phoneCss).toContain("background-color: #20262D !important");
+    expect(phoneCss).toContain("background-color: #FFFFFF !important");
     expect(PERIOD).not.toContain("elevation: 12");
   });
 });

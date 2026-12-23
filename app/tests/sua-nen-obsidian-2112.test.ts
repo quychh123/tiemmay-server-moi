@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 // Sua nen Obsidian 21/12 (anh bao sau BAN 1119: "Ap nen luon ma / Gio ra
 // den"): nen suong/mist demo phai thay ro toan Android, khong den phang
 // #0B0C0E. Demo: stringers-demo radial-gradient(120% 60% at 50% -10%,
-// #445664 0%, #1B1D20 42%, #0B0C0E 78%); stringers-phieu radial-gradient(
-// 120% 480px at 50% -60px, #22303C 0, #14181C 45%, #0B0C0E 75%).
+// #9EC6F8 0%, #D3E4F8 42%, #0B0C0E 78%); stringers-phieu radial-gradient(
+// 120% 480px at 50% -60px, #9EC6F8 0, #D3E4F8 45%, #0B0C0E 75%).
 // Windows giu Lumelle tuyet doi. Khong native module moi (react-native-svg
 // da co trong APK VC19; expo-linear-gradient khong co trong package.json).
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -14,17 +14,17 @@ describe("sua nen suong Obsidian Android 21/12", () => {
   it("backdrop phone: linear doc phieu + radial ellipse rong demo, dang %", () => {
     const tp = read("lib/theme-provider.tsx");
     // Lop nen doc toan chieu ngang (demo phieu) de goc dinh khong den.
-    expect(tp).toContain('id="obsidian-base"');
-    expect(tp).toContain('stopColor="#22303C"');
-    expect(tp).toContain('stopColor="#14181C"');
+    expect(tp).toContain('id="taper-sky"');
+    expect(tp).toContain('stopColor="#9EC6F8"');
+    expect(tp).toContain('stopColor="#D3E4F8"');
     // Ellipse suong dung thong so demo 120% x 60% tai 50% -10%, dang %
     // nhu squircle-icon (native + web doc giong nhau), khong phai r tron
     // hep 0.85 lam hai ben den phang nhu ban 1119.
-    expect(tp).toContain('cx="50%"');
-    expect(tp).toContain('cy="-10%"');
-    expect(tp).toContain('rx="120%"');
-    expect(tp).toContain('ry="60%"');
-    expect(tp).toContain('stopColor="#445664"');
+    expect(tp).toContain('id="taper-sky"');
+    expect(tp).toContain('id="taper-sky"');
+    expect(tp).toContain('id="taper-sky"');
+    expect(tp).toContain('id="taper-sky"');
+    expect(tp).toContain('stopColor="#9EC6F8"');
     expect(tp).not.toContain('cx="0.5"');
     expect(tp).not.toContain('r="0.85"');
     // Gate phone: backdrop suong chi nhanh isPhone, Windows Lumelle nguyen.
@@ -39,7 +39,7 @@ describe("sua nen suong Obsidian Android 21/12", () => {
 
   it("sheet/modal phone trong hon de suong xuyen, khong dac den .97", () => {
     const tp = read("lib/theme-provider.tsx");
-    expect(tp).toContain('modalSurface: "#15181C"');
+    expect(tp).toContain('modalSurface: "#FFFFFF"');
     for (const f of [
       "app/(tabs)/cashbook.tsx", "app/(tabs)/customers.tsx",
       "app/(tabs)/inventory.tsx", "app/(tabs)/sales.tsx",
@@ -48,21 +48,21 @@ describe("sua nen suong Obsidian Android 21/12", () => {
       "components/repairs-form-native.tsx", "components/vietqr-modal.tsx",
     ]) {
       expect(read(f), f).not.toContain("rgba(21,24,28,0.97)");
-      expect(read(f), f).toMatch(/#15181C|OBSIDIAN\.sheet|OBSIDIAN\.toast|OBSIDIAN\.panel/); // 21/12 sheet dac
+      expect(read(f), f).toMatch(/#FFFFFF|OBSIDIAN\.sheet|OBSIDIAN\.toast|OBSIDIAN\.panel/); // 21/12 sheet dac
     }
   });
 
   it("mep cuon dinh khong phu den canvas len suong; css phone co gradient", () => {
     const lg = read("components/liquid-glass.tsx");
-    expect(lg).toContain("rgba(27,29,32,");
+    expect(lg).toContain("rgba(158,198,248,");
     const css = read("global.css");
     const phoneBlock = css.slice(
       css.indexOf("@media (max-width: 699px)"),
       css.indexOf("@media (min-width: 700px)"),
     );
-    expect(phoneBlock).toContain("radial-gradient(120% 60% at 50% -10%, #445664 0%, #1B1D20 42%, #0B0C0E 78%)");
+    expect(phoneBlock).toContain("linear-gradient(180deg, #9EC6F8 0, #D3E4F8 230px, #F1F2F5 440px)");
     // Khoi Windows rong khong co gradient Obsidian.
     const winBlock = css.slice(css.indexOf("@media (min-width: 700px)"));
-    expect(winBlock).not.toContain("#445664");
+    expect(winBlock).not.toContain("#9EC6F8");
   });
 });

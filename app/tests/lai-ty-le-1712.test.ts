@@ -383,7 +383,7 @@ describe("lai-ty-le-1712 vòng 2 — hoàn/thu lại chéo nhánh phiếu↔đơ
     expect(computeDebtSummary(orders, tickets, cash).totalDebt).toBe(0);
     expect(buildDebtTaskRows(orders, tickets, cash).reduce((s, r) => s + r.amount, 0)).toBe(0);
     const dash = computeDashboardSummary([], orders, tickets, cash, DEC);
-    expect(dash.netProfit).toBe(profit);
+    expect(dash.grossProfit).toBe(profit);
     expect(dash.cashCollectedNet).toBe(netCash);
     expect(dash.debtTotal).toBe(0);
     for (const mode of ["collect", "order"] as const) {
@@ -587,7 +587,7 @@ describe("lai-ty-le-1712 vòng 2 — giỏ hỗn hợp / nhiều phiếu / giả
     expect(journal.reduce((s, e) => s + e.thu - e.chi, 0)).toBe(netCash);
     expect(computeDebtSummary(orders, tickets, cash).totalDebt).toBe(0);
     const dash = computeDashboardSummary([], orders, tickets, cash, DEC);
-    expect(dash.netProfit).toBe(profit);
+    expect(dash.grossProfit).toBe(profit);
     expect(dash.cashCollectedNet).toBe(netCash);
     expect(dash.debtTotal).toBe(0);
     for (const mode of ["collect", "order"] as const) {

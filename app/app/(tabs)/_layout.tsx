@@ -95,7 +95,7 @@ export default function TabLayout() {
   // Liquid Glass toàn app Android (anh ra lệnh 23:05 14/12): nav pill
   // nổi lens vàng MỌI tab điện thoại; Windows rộng giữ sidebar Coban.
   const liquid = isPhone && !windowsAdmin;
-  const navSide = 14;
+  const navSide = 22;
   const tabBarStyle = windowsAdmin || windowsSales || panelRoute
     ? { ...baseTabBarStyle, display: "none" as const }
     : windowsSales
@@ -242,11 +242,11 @@ export default function TabLayout() {
               backgroundColor: OBSIDIAN.nav,
               borderWidth: 1,
               borderColor: OBSIDIAN.rim,
-              shadowColor: "#000000",
-              shadowOffset: { width: 0, height: 14 },
-              shadowOpacity: 0,
-              shadowRadius: 34,
-              elevation: 0,
+              shadowColor: "#1F3A5F",
+              shadowOffset: { width: 0, height: 5 },
+              shadowOpacity: 0.15,
+              shadowRadius: 12,
+              elevation: 3,
             }}
           />
           <Animated.View
@@ -257,8 +257,8 @@ export default function TabLayout() {
               left: navSide + 6,
               bottom: insets.bottom + FLOATING_NAV_BOTTOM_GAP + 6,
               width: navLensWidth - 2,
-              height: 48,
-              maxHeight: 48,
+              height: 50,
+              maxHeight: 50,
               overflow: "hidden",
               borderRadius: 999,
               // Glass Lens 18/12: lens vang chanh alpha .22 vien
@@ -303,7 +303,7 @@ export default function TabLayout() {
         // Web giu mac dinh cu (Windows khong doi hanh vi).
         detachInactiveScreens={Platform.OS === "web"}
         screenOptions={{
-        tabBarActiveTintColor: liquid ? OBSIDIAN.ink : windowsSales ? "#FACC15" : colors.primary,
+        tabBarActiveTintColor: liquid ? OBSIDIAN.blueText : windowsSales ? "#FACC15" : colors.primary,
         // Demo Android 14/12: tab đang chọn nền xanh nhạt bo tròn.
         tabBarActiveBackgroundColor: liquid || windowsSales ? "transparent" : colors.selectedBg,
         tabBarItemStyle: { borderRadius: liquid ? 999 : windowsSales ? 999 : 12, marginHorizontal: liquid || windowsSales ? 0 : 2 },
@@ -330,7 +330,7 @@ export default function TabLayout() {
         // Name Pill demo: nhan active weight 850, inactive 700 (chi phone).
         tabBarLabel: liquid
           ? ({ focused, color, children }: any) => (
-              <Text style={{ fontSize: 10, lineHeight: 12, marginTop: 1, color, fontWeight: focused ? "600" : "500" } as any}>
+              <Text style={{ fontSize: 10.5, lineHeight: 13, marginTop: 1, color, fontWeight: "600" } as any}>
                 {children}
               </Text>
             )

@@ -293,7 +293,7 @@ export function RefreshLatestButton({
       >
         <SquircleIcon name="update" size={32} />
         <Text style={[styles.title, { color }]}>{label}</Text>
-        <Text style={[styles.hint, { color }]}>{"Kiểm tra bản mới từ máy chủ"}</Text>
+        <Text style={[styles.hint, { color }, isPhone && { opacity: 0.92 }]}>{"Kiểm tra bản mới từ máy chủ"}</Text>
       </Pressable>
       {phase === "downloading" ? (
         <Pressable

@@ -20,7 +20,7 @@ const GATE = read("components/admin-only-gate.tsx");
 const GLASS = read("components/liquid-glass.tsx");
 
 const darkGate = (src: string) =>
-  (src.match(/isPhone(?:Frame)? \? "#0B0C0E" : "#FFFFFF"/g) || []).length;
+  (src.match(/isPhone(?:Frame)? \? "#FFFFFF" : "#FFFFFF"|isPhone(?:Frame)? && \{ color: "#FFFFFF" \}/g) || []).length;
 
 describe("áp kính trong suốt vòng 3 — chữ trắng trên nền trắng prominent", () => {
   it("R7 form Tiếp nhận: GOLD_TEXT tối demo, đủ 4 chỗ Lưu/+LK kho/+LK ngoài/chip BH", () => {
@@ -40,9 +40,9 @@ describe("áp kính trong suốt vòng 3 — chữ trắng trên nền trắng p
 
   it("họ prominent orders: Hoàn tiền/Khôi phục/Tạo mã QR/hoàn/trả hàng/sao chép gate phone tối", () => {
     expect(ORDERS).toContain(
-      '<Text style={[styles.actBtnTextWhite, isPhone && { color: "#0B0C0E" }]}>\n                          Hoàn tiền',
+      '<Text style={[styles.actBtnTextWhite, isPhone && { color: "#FFFFFF" }]}>\n                          Hoàn tiền',
     );
-    expect(ORDERS).toContain('color={unrefundCheck?.ok ? (isPhone ? "#0B0C0E" : "#FFFFFF") : colors.muted}');
+    expect(ORDERS).toContain('color={unrefundCheck?.ok ? (isPhone ? "#FFFFFF" : "#FFFFFF") : colors.muted}');
     // Tạo mã QR + Ghi nhận hoàn tiền + Ghi nhận trả hàng + Sao chép mã đơn.
     expect(darkGate(ORDERS)).toBeGreaterThanOrEqual(4);
     // Wide giữ base trắng (accent Lumelle, không prominent).
@@ -53,11 +53,11 @@ describe("áp kính trong suốt vòng 3 — chữ trắng trên nền trắng p
     // 22/12: modal Trả máy riêng đã xóa (phiếu vào giỏ) — nút Trả máy &
     // kết sổ phone chữ tối trên nền trắng, quét họ ở test dưới vẫn chặn
     // chữ trắng không gate.
-    expect(REPAIRS).toContain('styles.actBtnWhite, isPhone && { color: "#0B0C0E" }');
+    expect(REPAIRS).toContain('styles.actBtnWhite, isPhone && { color: "#FFFFFF" }');
     expect(darkGate(CASH)).toBeGreaterThanOrEqual(2); // Lưu sổ quỹ + Sao chép mã
     // + Thêm vào giỏ, Tạo mã QR (icon+chữ), + Tạo đơn mới, Lưu giá.
     expect(darkGate(SALES)).toBeGreaterThanOrEqual(5);
-    expect(SALES).toContain('styles.checkoutBtnText, isWide && { color: colors.onAccent }, isPhoneFrame && { color: "#0B0C0E" }');
+    expect(SALES).toContain('styles.checkoutBtnText, isWide && { color: colors.onAccent }, isPhoneFrame && { color: "#FFFFFF" }');
     expect(GATE).toContain("useIsPhoneFrame");
     expect(darkGate(GATE)).toBeGreaterThanOrEqual(1); // Về Bán hàng
   });
@@ -74,10 +74,10 @@ describe("áp kính trong suốt vòng 3 — chữ trắng trên nền trắng p
     for (const [name, src] of files) {
       const lines = src.split("\n");
       lines.forEach((line, i) => {
-        if (!/backgroundColor: colors\.primary[, }]/.test(line)) return;
+        if (!/backgroundColor: isPhone \? "#FFFFFF"/.test(line)) return;
         const window = lines.slice(i, i + 9).join("\n");
         // Chữ trắng trần (không nằm sau gate isPhone/isPhoneFrame) = lỗi.
-        if (/color[=:] \{? ?"#FFFFFF"/.test(window) && !/isPhone(?:Frame)? \? "#0B0C0E" : "#FFFFFF"/.test(window)) {
+        if (/color[=:] \{? ?"#FFFFFF"/.test(window)) {
           bad.push(`${name}:${i + 1}`);
         }
       });

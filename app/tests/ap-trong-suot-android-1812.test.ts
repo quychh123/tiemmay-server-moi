@@ -22,24 +22,24 @@ function walk(dir: string, out: string[] = []): string[] {
 
 describe("áp kính trong suốt Android 18/12", () => {
   it("token phone demo: bg #0B0C0E, ink #F4F7FA, muted #9fb0c3, lens #F4F7FA, thẻ trắng-alpha", () => {
-    expect(THEME).toContain('foreground: "#F4F7FA"');
-    expect(THEME).toContain('muted: "#A9B4BE"');
-    expect(THEME).toContain('accent2: "#F4F7FA"');
-    expect(THEME).toContain('"#0B0C0E"');
-    expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
-    expect(THEME).toContain('border: "rgba(255,255,255,0.12)"');
-    expect(THEME).toContain('modalSurface: "#15181C"');
+    expect(THEME).toContain('foreground: "#0A0B0F"');
+    expect(THEME).toContain('muted: "#5F646E"');
+    expect(THEME).toContain('accent2: "#1C8FE6"');
+    expect(THEME).toContain('"#F1F2F5"');
+    expect(THEME).toContain('surface: "#FFFFFF"');
+    expect(THEME).toContain('border: "rgba(110,155,200,0.45)"');
+    expect(THEME).toContain('modalSurface: "#FFFFFF"');
   });
 
   it("aurora 4 màu demo sky/violet/lens/ok, không aurora slate cũ", () => {
-    for (const c of ["#F4F7FA", "#8FD3A6", "#E8948A"]) expect(THEME).toContain(c); // glacier chi glow dashboard
+    for (const c of ["#F4F7FA", "#14663F", "#C2493E"]) expect(THEME).toContain(c); // glacier chi glow dashboard
     expect(THEME).not.toContain("toi-aurora-slate");
   });
 
   it("nav Glass Lens vàng chanh bo22 + pill kính bo28, active #F4F7FA", () => {
     expect(TAB).toContain('backgroundColor: OBSIDIAN.navLens');
     expect(TAB).toContain('borderColor: OBSIDIAN.rim');
-    expect(TAB).toContain('tabBarActiveTintColor: liquid ? OBSIDIAN.ink');
+    expect(TAB).toContain('tabBarActiveTintColor: liquid ? OBSIDIAN.blueText');
     expect(TAB).toContain('backgroundColor: OBSIDIAN.nav');
   });
 
@@ -53,12 +53,12 @@ describe("áp kính trong suốt Android 18/12", () => {
   });
 
   it("seg pill bo999 thumb trắng, phoneDark marker mới", () => {
-    expect(GLASS).toContain('const phoneDark = colors.foreground === "#F4F7FA"');
+    expect(GLASS).toContain('const phoneDark = colors.foreground === "#0A0B0F"');
     expect(GLASS).toContain("borderRadius: phoneDark ? 999 : 999");
   });
 
   it("header avatar kính tròn sky + tên ink mới", () => {
-    expect(HEADER).toContain('backgroundColor: "rgba(255,255,255,0.06)"');
+    expect(HEADER).toContain('backgroundColor: "#FFFFFF"');
     expect(HEADER).toContain('color: OBSIDIAN.ink');
   });
 

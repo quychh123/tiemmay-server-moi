@@ -70,18 +70,18 @@ export function GlobalSearchTasks({ compact = false, hideSearchButton = false }:
           onPress={() => setMode("search")} style={{ width: 0, height: 0, opacity: 0, position: "absolute" }} />
       ) : (
       <Pressable testID="global-search-open" accessibilityRole="button" accessibilityLabel="Tìm kiếm toàn cục"
-        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.06)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.12)" : colors.border }]}>
+        onPress={() => setMode("search")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "#FFFFFF" : colors.glassClear, borderColor: compact ? "rgba(110,155,200,0.45)" : colors.border }]}>
         <SquircleIcon name="search" size={compact ? 32 : 28} />
       </Pressable>
       )}
       <Pressable testID="tasks-open" accessibilityRole="button" accessibilityLabel={tasks.length > 0 ? `Việc cần làm, ${tasks.length} việc` : "Việc cần làm"}
-        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "rgba(255,255,255,0.06)" : colors.glassClear, borderColor: compact ? "rgba(255,255,255,0.12)" : colors.border }]}>
+        onPress={() => setMode("tasks")} style={[styles.iconBtn, compact && styles.iconBtnPhone, { backgroundColor: compact ? "#FFFFFF" : colors.glassClear, borderColor: compact ? "rgba(110,155,200,0.45)" : colors.border }]}>
         <SquircleIcon name="bell" size={compact ? 32 : 28} />
       </Pressable>
       <Modal statusBarTranslucent navigationBarTranslucent visible={mode !== null} transparent animationType="none" onRequestClose={() => setMode(null)}>
         <View style={styles.backdrop}>
           <GlassMaterialize testID={mode === "tasks" ? "tasks-sheet" : "global-search-sheet"}
-            style={[styles.sheet, compact ? { backgroundColor: OBSIDIAN.sheet, borderColor: OBSIDIAN.rim, borderRadius: 24, padding: 20, gap: 14 } : { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            style={[styles.sheet, compact ? { backgroundColor: OBSIDIAN.sheet, borderColor: OBSIDIAN.rim, borderRadius: 18, padding: 20, gap: 14 } : { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
             <View style={styles.head}>
               <Text style={[styles.title, { color: colors.foreground }]}>{mode === "tasks" ? "Việc cần làm" : "Tìm kiếm toàn cục"}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Đóng" onPress={() => setMode(null)} style={styles.close}>

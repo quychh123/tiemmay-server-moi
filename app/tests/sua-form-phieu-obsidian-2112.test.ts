@@ -9,13 +9,13 @@ import { describe, expect, it } from "vitest";
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 describe("sua form phieu Obsidian 21/12", () => {
-  it("sheet/modal phone nen dac #15181C, khong alpha .90 xuyen chu", () => {
+  it("sheet/modal phone nen dac #FFFFFF, khong alpha .90 xuyen chu", () => {
     const t = read("lib/obsidian.ts");
-    expect(t).toContain('sheet: "#15181C"');
+    expect(t).toContain('sheet: "#FFFFFF"');
     expect(t).not.toContain("rgba(21,24,28,0.90)");
     const theme = read("lib/theme-provider.tsx");
     expect(theme).not.toContain('modalSurface: "rgba(21,24,28,0.90)"');
-    expect(theme).toContain('modalSurface: "#15181C"');
+    expect(theme).toContain('modalSurface: "#FFFFFF"');
     // Windows Lumelle modal giu nguyen
     expect(theme).toContain('modalSurface: "rgba(32,18,32,0.97)"');
     expect(theme).toContain('modalSurface: "rgba(255,251,247,0.98)"');
@@ -63,13 +63,13 @@ describe("sua form phieu Obsidian 21/12", () => {
     expect(css).toContain("scrollbar-width: none");
   });
 
-  it("the may dac demo: card #151A1F vien #39434D radius24, savebar #0E1114 glow", () => {
+  it("the may dac demo: card #FFFFFF vien rgba(110,155,200,0.45) radius24, savebar #0E1114 glow", () => {
     const t = read("lib/obsidian.ts");
-    expect(t).toContain('cardSolid: "#151A1F"');
-    expect(t).toContain('saveBar: "#0E1114"');
+    expect(t).toContain('cardSolid: "#FFFFFF"');
+    expect(t).toContain('saveBar: "#FFFFFF"');
     const f = read("components/repairs-form-native.tsx");
     expect(f).toContain("OBSIDIAN.cardSolid");
     expect(f).toContain("OBSIDIAN.saveBar");
-    expect(f).toContain("157,197,227");
+    expect(f).toContain("110,155,200"); // vien Obsidian 10%
   });
 });

@@ -27,26 +27,26 @@ import {
 // Demo Android 5.0 (15/12, anh chốt): tông kính tối + vàng cho điện thoại/
 // màn hẹp; Windows màn rộng giữ Sáng Coban qua useColors() như cũ.
 const DEMO = {
-  gold: "#F4F7FA",
+  gold: "#0A7AFF",
   gold2: OBSIDIAN.secondary,
-  text: "#F4F7FA",
-  muted: "#A9B4BE",
-  card: "rgba(255,255,255,0.06)",
-  line: "rgba(255,255,255,0.12)",
-  dark: "#FFFFFF",
-  green: "#8FD3A6",
-  red: "#E8948A",
+  text: "#0A0B0F",
+  muted: "#5F646E",
+  card: "#FFFFFF",
+  line: "rgba(110,155,200,0.45)",
+  dark: "#0A0B0F",
+  green: "#14663F",
+  red: "#C2493E",
 };
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const AVATAR_TONES = {
-  green: { bg: "rgba(255,255,255,0.10)", fg: "#8FD3A6" },
-  gold: { bg: "rgba(255,255,255,0.10)", fg: "#A9B4BE" },
-  red: { bg: "rgba(255,255,255,0.10)", fg: "#E8948A" },
-  violet: { bg: "rgba(255,255,255,0.10)", fg: "#A9B4BE" },
-  orange: { bg: "rgba(255,255,255,0.10)", fg: "#F0A93B" },
+  green: { bg: "#D9F2E4", fg: "#14663F" },
+  gold: { bg: "#E4EFFD", fg: "#0A5FC2" },
+  red: { bg: "#FBE7E3", fg: "#C2493E" },
+  violet: { bg: "#E4EFFD", fg: "#0A5FC2" },
+  orange: { bg: "#FBEED3", fg: "#8A5A00" },
 } as const;
 
 // Thanh Số dư quỹ gradient demo (gold -> green): không thêm native module
@@ -54,8 +54,8 @@ const AVATAR_TONES = {
 function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
   const clamped = Math.max(0, Math.min(100, pct));
   return (
-    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.10)", overflow: "hidden" }}>
-      <View style={{ width: `${clamped}%`, height, backgroundColor: OBSIDIAN.ink }} />
+    <View style={{ height, borderRadius: 99, backgroundColor: "#E4EFFD", overflow: "hidden" }}>
+      <View style={{ width: `${clamped}%`, height, backgroundColor: OBSIDIAN.blue }} />
     </View>
   );
 }
@@ -312,7 +312,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                     : AVATAR_TONES.green;
             const avatarIcon: SquircleIconName = r.debt > 0 ? "clock" : r.status === "cancelled" ? "x" : r.status === "refunded" ? "update" : "check";
             return (
-              <StaggerRise active={staggerActive} key={r.key} index={7 + Math.min(ri, 8)} testID={`stagger-transactions-order-${ri}`} style={[styles.orderCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 24, padding: 16 }]}>
+              <StaggerRise active={staggerActive} key={r.key} index={7 + Math.min(ri, 8)} testID={`stagger-transactions-order-${ri}`} style={[styles.orderCard, { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 18, padding: 16 }]}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                   <SquircleIcon name={avatarIcon} size={44} />
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -348,7 +348,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                       onPress={() => router.navigate("/(tabs)/orders")}
                       style={[styles.collectBtn, { backgroundColor: DEMO.gold, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 }]}
                     >
-                      <Text style={[styles.collectBtnText, { color: "#0B0C0E" }]}>+ Thu</Text>
+                      <Text style={[styles.collectBtnText, { color: "#FFFFFF" }]}>+ Thu</Text>
                     </Pressable>
                   ) : (
                     <Text style={{ color: DEMO.muted, fontSize: 12 }}>Hoàn tất</Text>
@@ -509,7 +509,7 @@ export default function TransactionsScreen() {
           styles.container,
           isWindows && styles.containerWindows,
           isWide && styles.containerWide,
-          !isWindows && { paddingHorizontal: 20, paddingTop: 8 },
+          !isWindows && { paddingHorizontal: 18, paddingTop: 8 },
           // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
           !isWide && { paddingBottom: 16 },
         ]}
@@ -559,7 +559,7 @@ export default function TransactionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
+  container: { paddingHorizontal: 18, paddingTop: 8, gap: 12 },
   containerWindows: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48, gap: 12 },
   containerWide: { paddingHorizontal: 4, paddingTop: 2, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
@@ -636,14 +636,14 @@ const styles = StyleSheet.create({
   collectBtnText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   // Demo Android 5.0 điện thoại (15/12).
   demoEyebrow: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.tertiary },
-  demoH1: { color: OBSIDIAN.ink, fontSize: 25, lineHeight: 30, letterSpacing: -0.3, fontWeight: "600", marginTop: 5 },
+  demoH1: { color: OBSIDIAN.ink, fontSize: 30, lineHeight: 33, letterSpacing: -0.5, fontWeight: "800", marginTop: 5 },
   demoSub: { color: OBSIDIAN.secondary, fontSize: 14, marginTop: 4 },
   demoSummaryRow: { flexDirection: "row", gap: 14 },
-  demoSummaryCard: { flex: 1, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, borderRadius: 24, padding: 16 },
+  demoSummaryCard: { flex: 1, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, borderRadius: 18, padding: 16 },
   demoSummaryLabel: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.tertiary },
   demoSummaryVal: { color: OBSIDIAN.ink, fontSize: 21, fontWeight: "600", marginTop: 4, fontVariant: ["tabular-nums"] },
   demoSummarySub: { color: OBSIDIAN.secondary, fontSize: 12, marginTop: 2 },
-  demoBalanceCard: { borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, borderRadius: 28, padding: 16, gap: 14 },
+  demoBalanceCard: { borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, borderRadius: 14, padding: 16, gap: 14 },
   demoBalanceVal: { color: OBSIDIAN.ink, fontSize: 36, fontWeight: "500", letterSpacing: -0.6, fontVariant: ["tabular-nums"] },
   demoPill: { fontSize: 11, fontWeight: "600", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.chip, overflow: "hidden" },
   demoGroupTitle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4, paddingHorizontal: 2 },

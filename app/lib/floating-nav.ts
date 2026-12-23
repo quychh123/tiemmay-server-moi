@@ -7,7 +7,7 @@
  *
  * Nav Obsidian 21/12: bottom = inset + 12, height = 60 → đỉnh nav cách đáy màn inset + 72.
  */
-export const FLOATING_NAV_HEIGHT = 60;
+export const FLOATING_NAV_HEIGHT = 62;
 export const FLOATING_NAV_BOTTOM_GAP = 12;
 
 /** Khoảng cách từ đáy màn tới ĐỈNH nav nổi. */

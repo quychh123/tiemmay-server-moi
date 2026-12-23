@@ -56,37 +56,35 @@ html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textare
 /* Input phone ao toi Gemini (man hep): nen soft trang .05, chu
    #f4f7fb, caret sky. Windows rong giu input Lumelle o duoi. */
 @media (max-width: 699px) {
-  /* Form/sheet phone: khong thanh cuon xam tho (21/12 anh chup 1331);
-     Windows rong giu thanh cuon. Native dung showsVerticalScrollIndicator. */
+  /* Form/sheet phone: khong thanh cuon xam tho; Windows rong giu. */
   html { scrollbar-width: none; }
   ::-webkit-scrollbar { width: 0; height: 0; display: none; }
-  /* Nen suong Obsidian phone (demo stringers): body sau app/overscroll
-     cung gradient, khong den phang; Windows rong khong dung khoi nay. */
+  /* Nen Taper phone (23/12): body sau app/overscroll cung gradient sky
+     demo; Windows rong khong dung khoi nay. data-theme=dark la sentinel
+     noi bo phone, mau that la sang. */
   html[data-theme="dark"] body {
-    background-image: radial-gradient(120% 60% at 50% -10%, #445664 0%, #1B1D20 42%, #0B0C0E 78%);
-    background-color: #0B0C0E;
+    background-image: linear-gradient(180deg, #9EC6F8 0, #D3E4F8 230px, #F1F2F5 440px);
+    background-color: #F1F2F5;
   }
   html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
-    background-color: #20262D !important;
-    color: #F4F7FA !important;
-    caret-color: #F4F7FA;
-    color-scheme: dark;
+    background-color: #FFFFFF !important;
+    color: #0A0B0F !important;
+    caret-color: #0A7AFF;
+    color-scheme: light;
   }
-  html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: #9AA7B2 !important; }
+  html[data-theme="dark"] input::placeholder, html[data-theme="dark"] textarea::placeholder { color: #8A919C !important; }
   html[data-theme="dark"] input:focus, html[data-theme="dark"] select:focus, html[data-theme="dark"] textarea:focus {
-    background-color: #20262D !important;
-    color: #F4F7FA !important;
-    border-color: rgba(157,197,227,0.70) !important;
+    background-color: #FFFFFF !important;
+    color: #0A0B0F !important;
+    border-color: rgba(10,122,255,0.55) !important;
     box-shadow: none;
   }
   html[data-theme="dark"] input:-webkit-autofill, html[data-theme="dark"] input:-webkit-autofill:hover, html[data-theme="dark"] input:-webkit-autofill:focus,
   html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textarea:-webkit-autofill {
-    -webkit-text-fill-color: #F4F7FA !important;
-    -webkit-box-shadow: 0 0 0 1000px #15181C inset !important;
-    box-shadow: 0 0 0 1000px #15181C inset !important;
+    -webkit-text-fill-color: #0A0B0F !important;
+    -webkit-box-shadow: 0 0 0 1000px #FFFFFF inset !important;
+    box-shadow: 0 0 0 1000px #FFFFFF inset !important;
   }
-  /* Search Kho/Ban nhanh demo 17/12: hop ngoai da la nen soft .03 bo14,
-     input ben trong trong suot de khong chong hai lop nen. */
   html[data-theme="dark"] input[data-testid="mobile-sales-search"],
   html[data-theme="dark"] input[data-testid="inventory-search"] {
     background-color: transparent !important;

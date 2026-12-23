@@ -67,25 +67,25 @@ import {
 // Demo Android 5.0 (15/12, anh chốt): tông kính tối + vàng cho điện thoại/
 // màn hẹp; Windows màn rộng giữ Sáng Coban qua useColors() như cũ.
 const DEMO = {
-  gold: "#F4F7FA",
+  gold: "#0A7AFF",
   gold2: OBSIDIAN.secondary,
-  text: "#F4F7FA",
-  muted: "#A9B4BE",
-  card: "rgba(255,255,255,0.06)",
+  text: "#0A0B0F",
+  muted: "#5F646E",
+  card: "#FFFFFF",
   cardSoft: "transparent",
-  line: "rgba(255,255,255,0.12)",
-  dark: "#FFFFFF",
+  line: "rgba(110,155,200,0.45)",
+  dark: "#0A0B0F",
 };
 
 // Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const BADGE_TONES = {
-  blue: { bg: "rgba(255,255,255,0.10)", fg: "#A9B4BE" },
-  orange: { bg: "rgba(255,255,255,0.10)", fg: "#F0A93B" },
-  green: { bg: "rgba(255,255,255,0.10)", fg: "#8FD3A6" },
-  red: { bg: "rgba(255,255,255,0.10)", fg: "#E8948A" },
-  violet: { bg: "rgba(255,255,255,0.10)", fg: "#A9B4BE" },
+  blue: { bg: "#E4EFFD", fg: "#0A5FC2" },
+  orange: { bg: "#FBEED3", fg: "#8A5A00" },
+  green: { bg: "#D9F2E4", fg: "#14663F" },
+  red: { bg: "#FBE7E3", fg: "#C2493E" },
+  violet: { bg: "#E4EFFD", fg: "#0A5FC2" },
 } as const;
 type BadgeTone = keyof typeof BADGE_TONES;
 
@@ -94,8 +94,8 @@ type BadgeTone = keyof typeof BADGE_TONES;
 function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
   const clamped = Math.max(0, Math.min(100, pct));
   return (
-    <View style={{ height, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.10)", overflow: "hidden" }}>
-      <View style={{ width: `${clamped}%`, height, backgroundColor: OBSIDIAN.ink }} />
+    <View style={{ height, borderRadius: 99, backgroundColor: "#E4EFFD", overflow: "hidden" }}>
+      <View style={{ width: `${clamped}%`, height, backgroundColor: OBSIDIAN.blue }} />
     </View>
   );
 }
@@ -870,7 +870,7 @@ export default function RepairsScreen() {
           isWide && styles.containerWide,
           // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
           !isWide && { paddingBottom: 16 },
-          isPhone && { paddingHorizontal: 20, paddingTop: 8 },
+          isPhone && { paddingHorizontal: 18, paddingTop: 8 },
         ]}
       >
         {/* Dọn sót cũ Android 14/12: thẻ Phiên bản/Cập nhật + Nhân viên
@@ -892,7 +892,7 @@ export default function RepairsScreen() {
               style={[
                 styles.pageTitle,
                 isPhone
-                  ? { color: DEMO.text, fontSize: 25, lineHeight: 30, letterSpacing: -0.3, marginTop: 5 }
+                  ? { color: DEMO.text, fontSize: 30, lineHeight: 33, letterSpacing: -0.5, fontWeight: "800", marginTop: 5 }
                   : { color: colors.foreground, fontSize: isWide ? 34 : 22, lineHeight: isWide ? 38 : undefined, letterSpacing: isWide ? -0.5 : undefined },
               ]}
             >
@@ -912,7 +912,7 @@ export default function RepairsScreen() {
             accessibilityLabel="Tiếp nhận"
             style={
               isPhone
-                ? [styles.demoAddBtn, { backgroundColor: "#F4F7FA" }]
+                ? [styles.demoAddBtn, { backgroundColor: "#0A7AFF" }]
                 : [styles.primaryBtn, isWide && styles.primaryBtnWide, { backgroundColor: isWide ? colors.accent2 : colors.primary }]
             }
           >
@@ -935,11 +935,11 @@ export default function RepairsScreen() {
               <Text style={styles.demoStripLabel}>Đang xử lý</Text>
             </View>
             <View style={styles.demoStripCell}>
-              <Text testID="repairs-strip-waiting" style={[styles.demoStripVal, { color: "#F4F7FA" }]}>{repairStrip.waiting}</Text>
+              <Text testID="repairs-strip-waiting" style={[styles.demoStripVal, { color: "#0A0B0F" }]}>{repairStrip.waiting}</Text>
               <Text style={styles.demoStripLabel}>Chờ lấy máy</Text>
             </View>
             <View style={styles.demoStripCell}>
-              <Text testID="repairs-strip-debt" style={[styles.demoStripVal, { color: "#F0A93B" }]}>{formatVnd(repairStrip.debt)}</Text>
+              <Text testID="repairs-strip-debt" style={[styles.demoStripVal, { color: "#8A5A00" }]}>{formatVnd(repairStrip.debt)}</Text>
               <Text style={styles.demoStripLabel}>Nợ phiếu</Text>
             </View>
           </StaggerRise>
@@ -1088,7 +1088,7 @@ export default function RepairsScreen() {
                   styles.card,
                   isWide && styles.cardWide,
                   isPhone
-                    ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 24, padding: 16, gap: 14 }
+                    ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 18, padding: 16, gap: 14 }
                     : { backgroundColor: colors.surface, borderColor: colors.border },
                 ]}
               >
@@ -1407,7 +1407,7 @@ export default function RepairsScreen() {
                           : { backgroundColor: colors.primary },
                       ]}
                     >
-                      <Text style={[styles.actBtnWhite, isPhone && { color: "#0B0C0E" }]}>Trả máy & kết sổ</Text>
+                      <Text style={[styles.actBtnWhite, isPhone && { color: "#FFFFFF" }]}>Trả máy & kết sổ</Text>
                     </Pressable>
                   ) : null}
 
@@ -1855,7 +1855,7 @@ const styles = StyleSheet.create({
   obsidianInputPhone: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
   obsidianMethodPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
 
-  container: { paddingHorizontal: 20, paddingTop: 8, gap: 14 },
+  container: { paddingHorizontal: 18, paddingTop: 8, gap: 12 },
   containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "transparent" },
@@ -1924,7 +1924,7 @@ const styles = StyleSheet.create({
   draftPartItem: { borderWidth: 1, borderRadius: 10, padding: 10, gap: 8 },
   summaryBox: { borderRadius: 12, padding: 12, gap: 5 },
   sumRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  sumLabel: { color: "rgba(255,255,255,0.82)", fontSize: 12 },
+  sumLabel: { color: "#5F646E", fontSize: 12 },
   sumVal: { color: "#FFFFFF", fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] },
   sumDivider: { height: 1, marginVertical: 4 },
   twoCol: { flexDirection: "row", gap: 8 },
@@ -1938,11 +1938,11 @@ const styles = StyleSheet.create({
   demoAddBtnText: { color: OBSIDIAN.onCta, fontSize: 13, fontWeight: "600" },
   // Strip demo .strip/.cell: 3 o kinh, so 16/820, nhan 10.5 muted.
   demoStrip: { flexDirection: "row", gap: 14 },
-  demoStripCell: { flex: 1, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, borderRadius: 24, padding: 16, alignItems: "center" },
+  demoStripCell: { flex: 1, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, borderRadius: 18, padding: 16, alignItems: "center" },
   demoStripVal: { color: OBSIDIAN.ink, fontSize: 17, lineHeight: 20, fontWeight: "500", fontVariant: ["tabular-nums"] },
   demoStripLabel: { color: OBSIDIAN.secondary, fontSize: 12, marginTop: 2, textAlign: "center" },
   demoStatusGrid: { flexDirection: "row", gap: 14 },
-  demoStatusCell: { flex: 1, borderWidth: 1, borderRadius: 24, padding: 16, alignItems: "center" },
+  demoStatusCell: { flex: 1, borderWidth: 1, borderRadius: 18, padding: 16, alignItems: "center" },
   demoStatusNum: { color: OBSIDIAN.ink, fontSize: 21, fontWeight: "600", fontVariant: ["tabular-nums"] },
   demoStatusLabel: { fontSize: 12, color: OBSIDIAN.secondary, marginTop: 2, textAlign: "center" },
   demoChip: { paddingHorizontal: 14, minHeight: 48, justifyContent: "center" },

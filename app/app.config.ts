@@ -81,7 +81,7 @@ const config: ExpoConfig = {
   scheme: env.scheme,
   // Obsidian Mist Android (anh chốt 21/12): ép giao diện hệ thống tối
   // để status/nav bar khớp canvas #0B0C0E; splash + adaptive icon tối.
-  userInterfaceStyle: "dark",
+  userInterfaceStyle: "light",
   ios: {
     supportsTablet: true,
     bundleIdentifier: env.iosBundleId,
@@ -91,7 +91,7 @@ const config: ExpoConfig = {
   },
   android: {
     adaptiveIcon: {
-      backgroundColor: "#0B0C0E",
+      backgroundColor: "#D3E4F8",
       foregroundImage: "./assets/images/android-icon-foreground.png",
       backgroundImage: "./assets/images/android-icon-background.png",
       monochromeImage: "./assets/images/android-icon-monochrome.png",
@@ -145,9 +145,9 @@ const config: ExpoConfig = {
         imageWidth: 200,
         resizeMode: "contain",
         // Obsidian Mist: nền splash canvas #0B0C0E cả 2 variant.
-        backgroundColor: "#0B0C0E",
+        backgroundColor: "#D3E4F8",
         dark: {
-          backgroundColor: "#0B0C0E",
+          backgroundColor: "#D3E4F8",
         },
       },
     ],

@@ -1,99 +1,116 @@
 /**
- * Obsidian Mist — token + manh style dung chung RUOT tung tab Android
- * (21/12, anh chot demo stringers Obsidian + form phieu Obsidian, che
- * ban 1119/1155 moi doi nen: "May tab ben trong khong thay a").
- * Mot luat mot implementation: moi tab phone lay so do tu day, khong
- * tu che radius/mau rieng. Chi gate phone (isPhone/<700); Windows giu
- * Lumelle, khong import file nay o file Windows.
- * So do demo: card trang 6% rim 12% radius24 (hero28) padding16,
- * margin20 gap14 section24; chip trang10% rim12%; fchip off trong
- * suot chu secondary rim16%, on trang14% chu ink; CTA trang pill;
- * addbtn trang14% rim16%; tile trang6% rim12% radius14; row50
- * title15/600 body14 meta12; divider trang8%; nav pill noi margin
- * 0 14px 12px trang8% rim12% radius999 lens trang14%; sheet
- * #15181C; toast trang chu den; qty trang12%; micro-label 10px
- * uppercase tracking .8 tertiary; hero44/500 figure36/500
- * headline25. Dung 1 glow glacier/man (arc/chart trail), positive/
- * negative chi delta, amber chi badge dac biet. Cam panel long
- * panel, bong do, icon filled, >1 glow.
+ * Taper Latch 90% + Obsidian Mist 10% — token + manh style dung chung
+ * RUOT tung tab Android (23/12, anh chot demo Dashboard Taper 90/10
+ * roi lenh ap TOAN APP Android; Windows giu Lumelle tuyet doi).
+ * Ten export giu nguyen (OBSIDIAN/obsidian*) de ID/su kien/logic khong
+ * doi — mot luat mot implementation, gia tri la Taper sang.
+ * So do demo da soi: nen sky #9EC6F8 -> #D3E4F8 230px -> #F1F2F5
+ * 440px; the trang radius14 (stack)/18 (grouped) padding11x16/16,
+ * margin18, taper inset +10/bac overlap -5, shadow navy #1F3A5F nhe
+ * 10/8/7px; so lon dam tabular hero36/800 mid27/800 debt23/800,
+ * title30/800; blue #0A7AFF, tick #1C8FE6, wash #E4EFFD, mint-bg
+ * #D9F2E4 chu #14663F, amber-bg #FBEED3 chu #8A5A00; dock capsule
+ * trang margin22 cao62.
+ * Obsidian 10%: vien xanh/xam manh 1px rgba(110,155,200,.45), dung 1
+ * glow glacier #4F86B0 nho dau Dashboard, shadow nhe ban kinh nho,
+ * 2 the taper opacity .93/.88, blur toi da 1 lop nho (thanh ky).
+ * Cam: blur toan man, nhieu backdrop, glow khap noi, the trong suot
+ * chong nhieu, animation lien tuc, native module moi qua OTA.
+ * Chi gate phone (isPhone/<700); Windows khong import file nay o
+ * file Windows (dashboard-web/windows-main/lumelle/repairs-form-web).
  */
 export const OBSIDIAN = {
-  canvas: "#0B0C0E",
-  ink: "#F4F7FA",
-  secondary: "#A9B4BE",
-  tertiary: "#6C7780",
-  panel: "rgba(255,255,255,0.06)",
-  panelStrong: "rgba(255,255,255,0.10)",
-  rim: "rgba(255,255,255,0.12)",
-  divider: "rgba(255,255,255,0.08)",
-  chip: "rgba(255,255,255,0.10)",
-  fchipOn: "rgba(255,255,255,0.14)",
-  fchipRim: "rgba(255,255,255,0.16)",
-  cta: "#F4F7FA",
-  onCta: "#0B0C0E",
-  addBtn: "rgba(255,255,255,0.14)",
-  tile: "rgba(255,255,255,0.06)",
-  nav: "rgba(255,255,255,0.08)",
-  navLens: "rgba(255,255,255,0.14)",
+  canvas: "#F1F2F5",
+  ink: "#0A0B0F",
+  secondary: "#5F646E",
+  tertiary: "#70747E",
+  panel: "#FFFFFF",
+  panelStrong: "#FFFFFF",
+  rim: "rgba(110,155,200,0.45)",
+  divider: "#DFE1E6",
+  chip: "#E4EFFD",
+  fchipOn: "#E4EFFD",
+  fchipRim: "rgba(110,155,200,0.45)",
+  cta: "#0A7AFF",
+  onCta: "#FFFFFF",
+  addBtn: "#E4EFFD",
+  tile: "#E4EFFD",
+  nav: "#FFFFFF",
+  navLens: "#E4EFFD",
   // Sheet/modal phone nen DAC #15181C (21/12 anh chup 1331: alpha .90
   // thay chu man sau xuyen qua; demo sheetbox dac). Khong alpha.
-  sheet: "#15181C",
-  sheetSolid: "#15181C",
+  sheet: "#FFFFFF",
+  sheetSolid: "#FFFFFF",
   // The form phieu demo Obsidian: card dac #151A1F vien #39434D,
   // thanh luu dac #0E1114, placeholder #9AA7B2.
-  cardSolid: "#151A1F",
-  cardRim: "#39434D",
-  saveBar: "#0E1114",
-  placeholder: "#9AA7B2",
-  toast: "#F4F7FA",
-  qty: "rgba(255,255,255,0.12)",
-  glow: "#9DC5E3",
-  positive: "#8FD3A6",
-  negative: "#E8948A",
-  amber: "#F0A93B",
+  cardSolid: "#FFFFFF",
+  cardRim: "rgba(110,155,200,0.45)",
+  saveBar: "#FFFFFF",
+  placeholder: "#8A919C",
+  toast: "#0A0B0F",
+  qty: "#E4EFFD",
+  glow: "#4F86B0",
+  positive: "#14663F",
+  negative: "#C2493E",
+  amber: "#8A5A00",
   // Form phieu demo: input dac #20262D vien #39434D radius14.
-  inputBg: "#20262D",
-  inputRim: "#39434D",
-  radiusPanel: 24,
-  radiusHero: 28,
-  radiusTile: 14,
+  inputBg: "#FFFFFF",
+  inputRim: "rgba(110,155,200,0.45)",
+  radiusPanel: 18,
+  radiusHero: 14,
+  radiusTile: 12,
   padding: 16,
-  gap: 14,
-  margin: 20,
-  section: 24,
-  rowHeight: 50,
+  gap: 12,
+  margin: 18,
+  section: 12,
+  rowHeight: 56,
+  // Taper token bo sung (demo 23/12)
+  skyTop: "#9EC6F8",
+  skyMid: "#D3E4F8",
+  blue: "#0A7AFF",
+  blueText: "#0A5FC2",
+  tick: "#1C8FE6",
+  blueWash: "#E4EFFD",
+  mintBg: "#D9F2E4",
+  amberBg: "#FBEED3",
+  hairline: "#DFE1E6",
+  shadow: "#1F3A5F",
 } as const;
 
-/** Card panel demo: trang 6%, rim 12%, radius24, padding16, khong bong. */
+/** Card Taper: trang, rim xanh/xam manh, radius18, padding16, shadow navy nhe. */
 export const obsidianPanel = {
   backgroundColor: OBSIDIAN.panel,
   borderWidth: 1,
   borderColor: OBSIDIAN.rim,
-  borderRadius: 24,
+  borderRadius: 18,
   padding: 16,
-  shadowOpacity: 0,
-  elevation: 0,
+  shadowColor: "#1F3A5F",
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.12,
+  shadowRadius: 10,
+  elevation: 2,
 } as const;
 
-/** Hero panel radius28. */
+/** Hero/taper card radius14 padding 11x16. */
 export const obsidianHeroPanel = {
   ...obsidianPanel,
-  borderRadius: 28,
+  borderRadius: 14,
+  paddingVertical: 11,
 } as const;
 
-/** Chip trang thai: pill trang10% rim12%, chu secondary (delta mau rieng). */
+/** Chip trang thai: pill blue-wash rim manh (delta mau rieng). */
 export const obsidianChip = {
   backgroundColor: OBSIDIAN.chip,
   borderWidth: 1,
   borderColor: OBSIDIAN.rim,
   borderRadius: 999,
   paddingHorizontal: 9,
-  paddingVertical: 3,
+  paddingVertical: 4,
 } as const;
 
-/** Filter chip off: trong suot, chu secondary, rim16%, cham >=48. */
+/** Filter chip off: trang, chu secondary, rim manh, cham >=48. */
 export const obsidianFchip = {
-  backgroundColor: "transparent",
+  backgroundColor: "#FFFFFF",
   borderWidth: 1,
   borderColor: OBSIDIAN.fchipRim,
   borderRadius: 999,
@@ -103,14 +120,14 @@ export const obsidianFchip = {
   justifyContent: "center",
 } as const;
 
-/** Filter chip on: trang14%, chu ink, khong vien dac. */
+/** Filter chip on: blue-wash, chu blueText/ink o cho dung. */
 export const obsidianFchipOn = {
   ...obsidianFchip,
   backgroundColor: OBSIDIAN.fchipOn,
   borderColor: "transparent",
 } as const;
 
-/** CTA chinh: trang #F4F7FA chu #0B0C0E pill, cao >=48. */
+/** CTA chinh: blue #0A7AFF chu trang pill, cao >=48. */
 export const obsidianCta = {
   backgroundColor: OBSIDIAN.cta,
   borderRadius: 999,
@@ -122,7 +139,7 @@ export const obsidianCta = {
   elevation: 0,
 } as const;
 
-/** Nut them (+): trang14% rim16% tron 48. */
+/** Nut them (+): blue-wash rim manh tron 48. */
 export const obsidianAddBtn = {
   backgroundColor: OBSIDIAN.addBtn,
   borderWidth: 1,
@@ -134,52 +151,52 @@ export const obsidianAddBtn = {
   justifyContent: "center",
 } as const;
 
-/** Tile icon: trang6% rim12% radius14 (Squircle nam trong, 1 cho 1 icon). */
+/** Tile icon: blue-wash rim manh radius12 (Squircle nam trong, 1 cho 1 icon). */
 export const obsidianTile = {
   backgroundColor: OBSIDIAN.tile,
   borderWidth: 1,
   borderColor: OBSIDIAN.rim,
-  borderRadius: 14,
+  borderRadius: 12,
   alignItems: "center",
   justifyContent: "center",
 } as const;
 
-/** Micro-label/eyebrow: 10px uppercase tracking .8 tertiary. */
+/** Micro-label/eyebrow demo: 10.5/700 uppercase tracking .8 secondary. */
 export const obsidianMicro = {
-  fontSize: 10,
-  fontWeight: "500",
+  fontSize: 10.5,
+  fontWeight: "700",
   letterSpacing: 0.8,
   textTransform: "uppercase",
-  color: OBSIDIAN.tertiary,
+  color: OBSIDIAN.secondary,
 } as const;
 
-/** Headline 25 (payload semibold o cho dung). */
+/** Title demo 30/800. */
 export const obsidianHeadline = {
-  fontSize: 25,
-  fontWeight: "600",
-  letterSpacing: -0.3,
+  fontSize: 30,
+  fontWeight: "800",
+  letterSpacing: -0.5,
   color: OBSIDIAN.ink,
 } as const;
 
-/** Hero figure 44/500. */
+/** Hero num demo 36/800 tabular. */
 export const obsidianHeroFigure = {
-  fontSize: 44,
-  fontWeight: "500",
-  letterSpacing: -0.9,
+  fontSize: 36,
+  fontWeight: "800",
+  letterSpacing: -1,
   color: OBSIDIAN.ink,
   fontVariant: ["tabular-nums"],
 } as const;
 
-/** Figure 36/500. */
+/** Mid num demo 27/800 tabular. */
 export const obsidianFigure = {
-  fontSize: 36,
-  fontWeight: "500",
+  fontSize: 27,
+  fontWeight: "800",
   letterSpacing: -0.6,
   color: OBSIDIAN.ink,
   fontVariant: ["tabular-nums"],
 } as const;
 
-/** Row title 15/600, body 14, meta 12 secondary. */
+/** Row title 14.5-15/600, body 14, meta 12.5 secondary. */
 export const obsidianRowTitle = {
   fontSize: 15,
   fontWeight: "600",
@@ -192,21 +209,21 @@ export const obsidianBody = {
   color: OBSIDIAN.ink,
 } as const;
 export const obsidianMeta = {
-  fontSize: 12,
+  fontSize: 12.5,
   fontWeight: "400",
   color: OBSIDIAN.secondary,
 } as const;
 
-/** Row danh sach cao 50, divider trang8% (borderBottom o cho dung). */
+/** Row danh sach cao 56, divider hairline (borderBottom o cho dung). */
 export const obsidianRow = {
-  minHeight: 50,
+  minHeight: 56,
   flexDirection: "row",
   alignItems: "center",
   gap: 10,
   paddingVertical: 8,
 } as const;
 
-/** Input form phieu demo: #20262D vien #39434D radius14 cao50 chu15. */
+/** Input form gon 2122: trang vien rim radius12 cao44 chu15. */
 export const obsidianInput = {
   backgroundColor: OBSIDIAN.inputBg,
   borderWidth: 1,
@@ -218,17 +235,17 @@ export const obsidianInput = {
   color: OBSIDIAN.ink,
 } as const;
 
-/** Sheet: #15181C dac bo tren 26, rim tren 14%. */
+/** Sheet: trang dac bo tren 20, rim manh. */
 export const obsidianSheet = {
   backgroundColor: OBSIDIAN.sheet,
   borderTopWidth: 1,
-  borderColor: "rgba(255,255,255,0.14)",
+  borderColor: OBSIDIAN.rim,
   borderTopLeftRadius: 20,
   borderTopRightRadius: 20,
   padding: 16,
 } as const;
 
-/** Toast: trang chu den pill. */
+/** Toast: ink dac chu trang pill (noi tren nen sang). */
 export const obsidianToast = {
   backgroundColor: OBSIDIAN.toast,
   borderRadius: 999,
@@ -236,7 +253,7 @@ export const obsidianToast = {
   paddingVertical: 10,
 } as const;
 
-/** Nut qty -/+: trang12% tron 48. */
+/** Nut qty -/+: blue-wash tron 48. */
 export const obsidianQtyBtn = {
   backgroundColor: OBSIDIAN.qty,
   borderRadius: 999,

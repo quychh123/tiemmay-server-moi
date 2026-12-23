@@ -105,7 +105,7 @@ export function AutoUpdateBanner() {
         <Text style={[{ fontSize: 13, fontWeight: "800" }, { color: colors.foreground }]}>
           Đã có bản cập nhật mới
         </Text>
-        <Text style={[{ fontSize: 11, marginTop: 2, lineHeight: 15 }, { color: isPhone ? "#A9B4BE" : colors.muted }]}>
+        <Text style={[{ fontSize: 11, marginTop: 2, lineHeight: 15 }, { color: isPhone ? "#5F646E" : colors.muted }]}>
           {error ||
             "Bản mới đã tải xong. Khởi động lại app để áp dụng, hoặc để sau — bản đang dùng vẫn chạy bình thường."}
         </Text>
@@ -144,7 +144,7 @@ export function AutoUpdateBanner() {
           },
         ]}
       >
-        <Text style={[{ fontSize: 12, fontWeight: "900" }, { color: isPhone ? "#0B0C0E" : "#fff" }]}>
+        <Text style={[{ fontSize: 12, fontWeight: "900" }, { color: isPhone ? "#FFFFFF" : "#fff" }]}>
           {busy ? "Đang khởi động lại..." : "Khởi động lại"}
         </Text>
       </Pressable>

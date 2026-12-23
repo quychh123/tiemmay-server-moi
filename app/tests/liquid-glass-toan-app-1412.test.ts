@@ -19,7 +19,7 @@ const SALES = read("app/(tabs)/sales.tsx");
 describe("Liquid Glass toàn app Android/màn hẹp", () => {
   it("palette dark Liquid/Vitrea, light Coban dự phòng", () => {
     expect(THEME).toContain('background: "transparent"');
-    expect(PROVIDER).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"'); // trang cao cap phone
+    expect(PROVIDER).toContain('surface: "#FFFFFF"'); // trang cao cap phone
     expect(THEME).toContain('foreground: "#FFFFFF"');
     expect(THEME).toContain('background: "#F1F5F9"');
     expect(THEME).toContain("dark: liquid");
@@ -48,10 +48,10 @@ describe("Liquid Glass toàn app Android/màn hẹp", () => {
 
   it("Bán nhanh màn hẹp hết thẻ trắng/chữ đen sót", () => {
     const mobile = SALES.slice(SALES.indexOf("mobileRoot:"));
-    expect(mobile).not.toContain('backgroundColor: "#FFFFFF"');
+    expect(mobile).toContain('backgroundColor: "#FFFFFF"'); // the trang Taper
     expect(mobile).not.toContain('backgroundColor: "#F1F5F9"');
     expect(mobile).not.toContain('color: "#0F172A"');
-    expect(mobile).toContain("rgba(255,255,255,0.06)");
+    expect(mobile).toContain("OBSIDIAN.panel");
   });
 
   it("kỳ dữ liệu gọn 2 hàng chính: badge + Tháng/Tuần cùng hàng đầu", () => {
@@ -60,7 +60,7 @@ describe("Liquid Glass toàn app Android/màn hẹp", () => {
   });
 
   it("Dashboard thu gọn vừa máy", () => {
-    expect(DASH).toContain("fontSize: 44"); // hero demo 5.0
+    expect(DASH).toContain("fontSize: 36"); // hero demo 5.0
     expect(DASH).toContain("padding: 16");
     expect(DASH).not.toContain("fontSize: 32");
   });
@@ -87,7 +87,7 @@ describe("Sửa NO-GO checker: modal đặc + hydration + backdrop", () => {
   ];
   it("V1: token modalSurface gần đặc, thẻ thường vẫn trong suốt", () => {
     expect(THEME).toContain('modalSurface: "rgba(47,55,66,0.96)"');
-    expect(PROVIDER).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"'); // trang cao cap phone
+    expect(PROVIDER).toContain('surface: "#FFFFFF"'); // trang cao cap phone
     expect(THEME).toContain("modalSurface: { light: cobalt.modalSurface, dark: liquid.modalSurface }");
   });
   it("V1: mọi modal/sheet/form dùng modalSurface, không colors.surface trong suốt", () => {

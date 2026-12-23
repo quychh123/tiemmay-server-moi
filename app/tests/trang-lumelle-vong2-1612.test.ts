@@ -10,13 +10,13 @@ describe("Trang Lumelle vong 2 (checker NO-GO)", () => {
     expect(s).not.toContain("rgba(17,22,34");
     expect(s).not.toContain("rgba(24,31,46");
     expect(s).toContain('mobileCartBar50');
-    expect(s).toContain('backgroundColor: "rgba(255,255,255,0.07)"');
+    expect(s).toContain('backgroundColor: OBSIDIAN.sheet');
     expect(s).not.toContain('backgroundColor: "rgba(255,255,255,0.92)"');
-    expect(s).toContain('backgroundColor: "#15181C"');
+    expect(s).toContain('backgroundColor: "#FFFFFF"');
   });
   it("N2 Tong quan gon demo: hero Da thu giu rong, KPI demo, chart cot, di nhanh 4, khong Dang mo", () => {
     const s = read("components/dashboard-android.tsx");
-    for (const x of ["ĐÃ THU · GIỮ RÒNG", "DOANH THU THỰC HIỆN", "CÒN NỢ · TOÀN THỜI GIAN", "PHIẾU ĐANG SỬA", "ĐƠN HÔM NAY", "Thu 7 ngày gần nhất", "Việc cần làm", "Bán chạy nhất", "barPill"]) expect(s).toContain(x);
+    for (const x of ["1 · Đã thu thật", "2 · Lợi nhuận thực hiện", "Còn nợ", "3 · Phiếu đang sửa", "4 · Tồn kho sắp hết", "Thu 7 ngày gần nhất", "Việc cần làm", "Bán chạy nhất", "barPill"]) expect(s).toContain(x);
     expect(s).not.toContain("Đang mở");
     expect(read("app/(tabs)/_layout.tsx")).not.toContain("<AndroidPeriodBar />");
     expect(read("components/android-shell.tsx")).not.toContain("android-chip-khach-no");

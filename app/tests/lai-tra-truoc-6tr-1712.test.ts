@@ -89,7 +89,7 @@ describe("vụ 6tr/vốn 4,5tr/trả trước 3,5tr — lãi tỷ lệ tiền đ
     expect(expectedProfitWhenPaidInFull(tl, 0)).toBeNull();
     // Dashboard tháng gốc T12 chốt đủ 1,5tr dù thu nốt tháng 1.
     const dash = computeDashboardSummary([], [orderFull], [], cashFull, DEC);
-    expect(dash.netProfit).toBe(1_500_000);
+    expect(dash.grossProfit).toBe(1_500_000);
     expect(dash.debtTotal).toBe(0);
     // Sổ quỹ Thu thật: T12 lãi 875k (tỷ lệ phần thu T12), Theo đơn gốc
     // T12 lãi đủ 1,5tr (cả 2 lần thu gán tháng gốc).
@@ -100,7 +100,7 @@ describe("vụ 6tr/vốn 4,5tr/trả trước 3,5tr — lãi tỷ lệ tiền đ
   it("Dashboard/Sổ quỹ lúc trả trước: lãi kỳ 875k khớp nhau, nợ 2,5tr mọi màn", () => {
     const dash = computeDashboardSummary([], [orderPrepaid], [], cashPrepaid, DEC);
     expect(dash.cashCollectedNet).toBe(3_500_000);
-    expect(dash.netProfit).toBe(875_000);
+    expect(dash.grossProfit).toBe(875_000);
     expect(dash.debtTotal).toBe(2_500_000);
     for (const mode of ["collect", "order"] as const) {
       const cb = computeCashbookSummary([orderPrepaid], [], cashPrepaid, DEC, mode);

@@ -43,9 +43,9 @@ export function ConfirmModal({
     <Modal statusBarTranslucent navigationBarTranslucent visible={visible} transparent animationType="none" onRequestClose={onCancel}>
       <View style={[styles.backdrop, isPhone && { justifyContent: "flex-end", padding: 10, backgroundColor: "rgba(4,7,14,0.66)" }]}>
         <GlassMaterialize style={[styles.card, { backgroundColor: isPhone ? OBSIDIAN.sheet : colors.modalSurface, borderColor: isPhone ? OBSIDIAN.rim : colors.border, ...(isPhone ? { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap, maxWidth: 520 } : null) }]}>
-          {isPhone ? <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "rgba(255,255,255,0.25)", alignSelf: "center" }} /> : null}
+          {isPhone ? <View style={{ width: 40, height: 5, borderRadius: 99, backgroundColor: "#C9D4E2", alignSelf: "center" }} /> : null}
           <Text style={[styles.title, { color: colors.foreground, ...(isPhone ? { fontSize: 19, letterSpacing: -0.4 } : null) }]}>{title}</Text>
-          <Text style={[styles.message, { color: isPhone ? "#A9B4BE" : colors.muted }]}>{message}</Text>
+          <Text style={[styles.message, { color: isPhone ? "#5F646E" : colors.muted }]}>{message}</Text>
           <View style={[styles.actions, isPhone && { gap: 10 }]}>
             {singleAction ? null : (
               <Pressable
@@ -55,7 +55,7 @@ export function ConfirmModal({
                   styles.btn,
                   {
                     borderColor: isPhone ? OBSIDIAN.rim : colors.border,
-                    backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.background,
+                    backgroundColor: isPhone ? "#FFFFFF" : colors.background,
                     ...(isPhone ? { flex: 1, borderRadius: 999, paddingVertical: 10, minHeight: OBSIDIAN_FORM.btnHeight, justifyContent: "center" } : null),
                     opacity: pressed || busy ? 0.65 : 1,
                   },
@@ -71,14 +71,14 @@ export function ConfirmModal({
               style={({ pressed }) => [
                 styles.btn,
                 {
-                  borderColor: destructive ? colors.error : isPhone ? "#F4F7FA" : colors.primary,
+                  borderColor: destructive ? colors.error : isPhone ? "#0A7AFF" : colors.primary,
                   backgroundColor: destructive ? colors.error : isPhone ? OBSIDIAN.cta : colors.primary,
                   ...(isPhone ? { flex: 1, borderRadius: 999, paddingVertical: 10, minHeight: OBSIDIAN_FORM.btnHeight, justifyContent: "center" } : null),
                   opacity: pressed || busy ? 0.75 : 1,
                 },
               ]}
             >
-              <Text style={[styles.btnText, { color: isPhone && !destructive ? "#0B0C0E" : "#FFFFFF", ...(isPhone ? { fontWeight: "900" } : null) }]}>
+              <Text style={[styles.btnText, { color: isPhone && !destructive ? "#FFFFFF" : "#FFFFFF", ...(isPhone ? { fontWeight: "900" } : null) }]}>
                 {busy ? "Đang xử lý..." : confirmLabel}
               </Text>
             </Pressable>

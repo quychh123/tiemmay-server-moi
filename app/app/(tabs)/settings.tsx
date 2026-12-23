@@ -66,7 +66,7 @@ export default function SettingsScreen() {
         <View style={styles.headerRow}>
           <Pressable
             onPress={() => router.back()}
-            style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, ...(isPhone ? { borderRadius: 999, width: 48, height: 48 } : { width: 44, height: 44, borderRadius: 14 }) }]}>
+            style={[styles.backBtn, { borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, backgroundColor: isPhone ? "#FFFFFF" : colors.surface, ...(isPhone ? { borderRadius: 999, width: 48, height: 48 } : { width: 44, height: 44, borderRadius: 14 }) }]}>
             <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
           </Pressable>
           <Text style={[styles.pageTitle, { color: colors.foreground, flex: 1, fontSize: !isPhone ? 34 : 25, letterSpacing: !isPhone ? -0.8 : 0, lineHeight: !isPhone ? 40 : undefined }]}>
@@ -83,7 +83,7 @@ export default function SettingsScreen() {
         {/* Bảng tự kiểm toán 5 bất biến toán học */}
         <View style={!isPhone ? { flexDirection: "row", flexWrap: "wrap", gap: 14, alignItems: "flex-start" } : undefined}>
         {audit ? (
-          <View style={[styles.panel, !isPhone && { flexGrow: 1, flexBasis: "46%", minWidth: 380 }, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16, gap: 14 } : null) }]}>
+          <View style={[styles.panel, !isPhone && { flexGrow: 1, flexBasis: "46%", minWidth: 380 }, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : null) }]}>
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
               {isPhone ? "Kiểm toán tự động lõi tính tiền mới" : "Kiểm tra quỹ"}
             </Text>
@@ -109,7 +109,7 @@ export default function SettingsScreen() {
                 detail: "Cùng 1 mã nguồn Expo React Native + Web responsive, cùng 1 lõi money-engine.ts",
               }] : []),
             ].map((row, idx) => (
-              <View key={idx} style={[styles.auditRow, { borderBottomColor: isPhone ? "#A9B4BE" : colors.border, ...(isPhone ? { paddingVertical: 11 } : null) }]}>
+              <View key={idx} style={[styles.auditRow, { borderBottomColor: isPhone ? "#5F646E" : colors.border, ...(isPhone ? { paddingVertical: 11 } : null) }]}>
                 <View style={!isPhone ? { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: row.ok ? "rgba(74,222,128,0.12)" : "rgba(251,113,133,0.10)", borderWidth: 1, borderColor: row.ok ? "rgba(74,222,128,0.4)" : "rgba(251,113,133,0.45)" } : undefined}>
                   <IconSymbol
                     name={row.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}
@@ -119,7 +119,7 @@ export default function SettingsScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.foreground, fontSize: isPhone ? 13 : 14, fontWeight: "700" }}>{row.label}</Text>
-                  <Text style={{ color: isPhone ? "#A9B4BE" : colors.muted, fontSize: isPhone ? 12 : 12.5, marginTop: isPhone ? 2 : 4 }}>{row.detail}</Text>
+                  <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: isPhone ? 12 : 12.5, marginTop: isPhone ? 2 : 4 }}>{row.detail}</Text>
                 </View>
               </View>
             ))}
@@ -153,7 +153,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 14 },
+  container: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 40, gap: 12 },
   containerWide: { maxWidth: 1180, width: "100%", alignSelf: "center", paddingHorizontal: 28, paddingTop: 22, paddingBottom: 48, gap: 16 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },

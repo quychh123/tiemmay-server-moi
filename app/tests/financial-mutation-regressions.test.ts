@@ -352,7 +352,7 @@ describe("financial mutation safety", () => {
     expect(ticketEntries.reduce((sum, e) => sum + (e.cost ?? 0), 0)).toBe(617_648);
     const dash = computeDashboardSummary(result.state.products, result.state.orders, result.state.tickets, result.state.cash, { year: 2026, month: 11 });
     expect(dash.revenue).toBe(1_500_000);
-    expect(dash.netProfit).toBe(882_352);
+    expect(dash.grossProfit).toBe(882_352);
     // Thu not 200k o Don hang xong: don paid, phieu paidAt co ngay, het no
     const paid = await addOrderPayment({ orderId: result.order.id, amount: 200_000, method: "tien_mat" });
     expect(paid.state.orders.find((o) => o.id === result.order.id)?.status).toBe("paid");

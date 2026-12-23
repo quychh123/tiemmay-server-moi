@@ -48,11 +48,11 @@ describe("fix ghost/giat chuyen tab 18/12", () => {
 describe("kinh trong suot theo anh dashboard anh gui 18/12 16:07", () => {
   const THEME = readFileSync("lib/theme-provider.tsx", "utf8");
   it("aurora xuyen ro hon, the/modal trong hon, vien sang hon, khong blur", () => {
-    expect(THEME).toContain('stopColor="#445664"'); // Obsidian mist, khong aurora
-    expect(THEME).toContain('stopColor="#22303C"');
-    expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
-    expect(THEME).toContain('modalSurface: "#15181C"');
-    expect(THEME).toContain('border: "rgba(255,255,255,0.12)"');
+    expect(THEME).toContain('stopColor="#9EC6F8"'); // Obsidian mist, khong aurora
+    expect(THEME).toContain('stopColor="#9EC6F8"');
+    expect(THEME).toContain('surface: "#FFFFFF"');
+    expect(THEME).toContain('modalSurface: "#FFFFFF"');
+    expect(THEME).toContain('border: "rgba(110,155,200,0.45)"');
     expect(THEME).not.toContain("BlurView");
     expect(THEME).not.toContain("backdropFilter");
   });

@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 // vietqr/banner/cart/toast) chua theo he token 1626.
 // He token moi (phone clear): the .045, lop trong/input .03, chip .04,
 // nav pill .035, modal/sheet/toast toi .88, vien .30-.36, aurora
-// violet/sky .46, muted sang hon #A9B4BE de giu tuong phan.
+// violet/sky .46, muted sang hon #5F646E de giu tuong phan.
 // Windows Lumelle wide + kinh dac (regular) + nut prominent trang
 // chu toi + fix ghost 1626 giu nguyen.
 const read = (p: string) => readFileSync(p, "utf8");
@@ -28,15 +28,15 @@ const PHONE_FILES = [
 describe("kinh trong hon 18/12 — he token phone", () => {
   const THEME = read("lib/theme-provider.tsx");
   it("theme phone: the/lop trong/modal/vien/aurora/muted moi", () => {
-    expect(THEME).toContain('surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
-    expect(THEME).toContain('surface2: solid ? "rgba(27,29,32,0.92)" : "rgba(255,255,255,0.10)"');
-    expect(THEME).toContain('modalSurface: "#15181C"');
-    expect(THEME).toContain('border: "rgba(255,255,255,0.12)"');
-    expect(THEME).toContain('glassRegular: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)"');
-    expect(THEME).toContain('glassClear: solid ? "rgba(27,29,32,0.92)" : "rgba(255,255,255,0.10)"');
-    expect(THEME).toContain('muted: "#A9B4BE"');
-    expect(THEME).toContain('stopColor="#445664"');
-    expect(THEME).toContain('stopColor="#22303C"');
+    expect(THEME).toContain('surface: "#FFFFFF"');
+    expect(THEME).toContain('surface2: "#F7FAFD"');
+    expect(THEME).toContain('modalSurface: "#FFFFFF"');
+    expect(THEME).toContain('border: "rgba(110,155,200,0.45)"');
+    expect(THEME).toContain('glassRegular: "#FFFFFF"');
+    expect(THEME).toContain('glassClear: "#FFFFFF"');
+    expect(THEME).toContain('muted: "#5F646E"');
+    expect(THEME).toContain('stopColor="#9EC6F8"');
+    expect(THEME).toContain('stopColor="#9EC6F8"');
     expect(THEME).not.toContain("BlurView");
     expect(THEME).not.toContain("backdropFilter");
   });
@@ -72,7 +72,7 @@ describe("kinh trong hon 18/12 — he token phone", () => {
     const lens = tab.slice(tab.indexOf('testID="glass-nav-lens"'), tab.indexOf('testID="screen-enter"'));
     expect(lens).toContain('backgroundColor: OBSIDIAN.navLens');
     const liquid = read("components/liquid-glass.tsx");
-    expect(liquid).toContain('? OBSIDIAN.panel');
+    expect(liquid).toContain('rgba(255,255,255,0.62)');
     expect(liquid).toContain('phoneDark ? OBSIDIAN.rim');
     const sales = read("app/(tabs)/sales.tsx");
     expect(sales).toContain('backgroundColor: OBSIDIAN.sheet'); // cart bar 50
@@ -82,9 +82,9 @@ describe("kinh trong hon 18/12 — he token phone", () => {
     expect(period).not.toContain("rgba(248,250,252,0.97)");
     const css = read("global.css");
     const phoneCss = css.slice(css.indexOf("@media (max-width: 699px)"), css.indexOf("@media (min-width: 700px)"));
-    expect(phoneCss).toContain("background-color: #20262D !important");
-    expect(phoneCss).toContain("border-color: rgba(157,197,227,0.70) !important");
-    expect(phoneCss).toContain("color: #9AA7B2 !important");
+    expect(phoneCss).toContain("background-color: #FFFFFF !important");
+    expect(phoneCss).toContain("border-color: rgba(10,122,255,0.55) !important");
+    expect(phoneCss).toContain("color: #8A919C !important");
   });
 
   it("prominent trang chu toi + ghost fix 1626 giu nguyen", () => {

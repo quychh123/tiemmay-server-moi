@@ -183,7 +183,7 @@ export default function AccountsScreen() {
 
   const inputStyleFor = (key: string) => [
     styles.textInput,
-    { color: isPhone ? "#F4F7FA" : colors.foreground, borderColor: isPhone ? "rgba(255,255,255,0.12)" : focusedField === key ? colors.accent2 : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : focusedField === key ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 14 } : null) },
+    { color: isPhone ? "#0A0B0F" : colors.foreground, borderColor: isPhone ? "rgba(110,155,200,0.45)" : focusedField === key ? colors.accent2 : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : focusedField === key ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 14 } : null) },
   ];
 
   return (
@@ -195,7 +195,7 @@ export default function AccountsScreen() {
             {!isWindows ? (
               <Pressable
                 onPress={() => router.back()}
-                style={[styles.backBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, ...(isPhone ? { borderRadius: 999, width: 48, height: 48 } : null) }]}
+                style={[styles.backBtn, { borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, backgroundColor: isPhone ? "#FFFFFF" : colors.surface, ...(isPhone ? { borderRadius: 999, width: 48, height: 48 } : null) }]}
               >
                 <IconSymbol name="chevron.left" size={20} color={colors.foreground} />
               </Pressable>
@@ -209,17 +209,17 @@ export default function AccountsScreen() {
             )}
           </View>
           {!isWindows ? (
-          <Text style={{ color: "#A9B4BE", fontSize: 13 }}>
+          <Text style={{ color: "#5F646E", fontSize: 13 }}>
             Quản lý tài khoản đăng nhập và vai trò ADMIN / SALES
           </Text>
           ) : null}
 
           <View style={width >= 1180 ? styles.panelGrid : { gap: isPhone ? 11 : 16 }}>
           {/* STK nhận chuyển khoản (VietQR) — 14/12 */}
-          <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16, gap: 14 } : { gap: 14 }), ...(width >= 1180 ? { flex: 1 } : null) }]}>
+          <View style={[styles.panel, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : { gap: 14 }), ...(width >= 1180 ? { flex: 1 } : null) }]}>
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(isWindows ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>{isWindows ? "STK nhận chuyển khoản VietQR" : "STK nhận chuyển khoản (VietQR)"}</Text>
             {bankConfigured && bank ? (
-              <Text testID="bank-current" style={{ color: isPhone ? "#A9B4BE" : colors.muted, fontSize: 13 }}>
+              <Text testID="bank-current" style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 13 }}>
                 Đang dùng: <Text style={{ color: colors.foreground, fontWeight: "800" }}>{maskAccount(bank.account)}</Text>
                 {" · "}{bank.name}{" · BIN "}{bank.bin}
               </Text>
@@ -236,7 +236,7 @@ export default function AccountsScreen() {
                   style={[
                     styles.roleChip,
                     {
-                      borderColor: isPhone ? (bankForm.bin === b.bin ? "transparent" : "rgba(255,255,255,0.12)") : bankForm.bin === b.bin ? colors.accent2 : colors.border,
+                      borderColor: isPhone ? (bankForm.bin === b.bin ? "transparent" : "rgba(110,155,200,0.45)") : bankForm.bin === b.bin ? colors.accent2 : colors.border,
                       backgroundColor: isPhone ? (bankForm.bin === b.bin ? OBSIDIAN.fchipOn : "transparent") : bankForm.bin === b.bin ? colors.warningSoft : colors.surface2,
                       ...(isPhone ? { borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8 } : null),
                     },
@@ -253,7 +253,7 @@ export default function AccountsScreen() {
                 value={bankForm.bin}
                 onChangeText={(v) => setBankForm((x) => ({ ...x, bin: v.replace(/[^\d]/g, "") }))}
                 placeholder="Mã BIN (6 số)"
-                placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
+                placeholderTextColor={isPhone ? "#5F646E" : colors.muted}
                 keyboardType="number-pad"
                 maxLength={6}
                 style={[inputStyleFor("f1"), { flex: 1, minWidth: 0 }]}
@@ -262,7 +262,7 @@ export default function AccountsScreen() {
                 value={bankForm.account}
                 onChangeText={(v) => setBankForm((x) => ({ ...x, account: v }))}
                 placeholder={bankConfigured && bank ? `STK mới (đang dùng ${maskAccount(bank.account)})` : "Số tài khoản"}
-                placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
+                placeholderTextColor={isPhone ? "#5F646E" : colors.muted}
                 keyboardType="number-pad"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -273,7 +273,7 @@ export default function AccountsScreen() {
               value={bankForm.name}
               onChangeText={(v) => setBankForm((x) => ({ ...x, name: v }))}
               placeholder="Tên chủ tài khoản (vd: NGUYEN VAN A)"
-              placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
+              placeholderTextColor={isPhone ? "#5F646E" : colors.muted}
               autoCapitalize="characters"
               style={inputStyleFor("f5")}
             />
@@ -282,19 +282,19 @@ export default function AccountsScreen() {
             <Pressable
               disabled={updateBank.isPending}
               onPress={submitBank}
-              style={[styles.primaryBtn, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, opacity: updateBank.isPending ? 0.65 : 1, ...(isPhone ? { borderRadius: 999, height: 50 } : null) }]}>
-              <Text style={[styles.primaryBtnText, { color: isPhone ? "#0B0C0E" : colors.onAccent, fontWeight: isPhone ? "700" : "900" }]}>{updateBank.isPending ? "Đang lưu..." : "Lưu STK"}</Text>
+              style={[styles.primaryBtn, { backgroundColor: isPhone ? "#0A7AFF" : colors.accent2, opacity: updateBank.isPending ? 0.65 : 1, ...(isPhone ? { borderRadius: 999, height: 50 } : null) }]}>
+              <Text style={[styles.primaryBtnText, { color: isPhone ? "#FFFFFF" : colors.onAccent, fontWeight: isPhone ? "700" : "900" }]}>{updateBank.isPending ? "Đang lưu..." : "Lưu STK"}</Text>
             </Pressable>
           </View>
 
           {/* Form tạo tài khoản mới */}
-          <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16, gap: 14 } : { gap: 14 }), ...(width >= 1180 ? { flex: 1 } : null) }]}>
+          <View style={[styles.panel, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : { gap: 14 }), ...(width >= 1180 ? { flex: 1 } : null) }]}>
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(isWindows ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>Tạo tài khoản mới</Text>
             <TextInput onFocus={() => setFocusedField("f4")} onBlur={() => setFocusedField("")}
               value={form.username}
               onChangeText={(v) => setForm((x) => ({ ...x, username: v }))}
               placeholder="Tên đăng nhập (vd: nvlan)"
-              placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
+              placeholderTextColor={isPhone ? "#5F646E" : colors.muted}
               autoCapitalize="none"
               style={inputStyleFor("f6")}
             />
@@ -302,7 +302,7 @@ export default function AccountsScreen() {
               value={form.displayName}
               onChangeText={(v) => setForm((x) => ({ ...x, displayName: v }))}
               placeholder="Tên hiển thị (vd: Nhân viên Lan)"
-              placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
+              placeholderTextColor={isPhone ? "#5F646E" : colors.muted}
               style={inputStyleFor("f7")}
             />
             <View style={[styles.twoCol, isWindows && { gap: 12 }]}>
@@ -310,7 +310,7 @@ export default function AccountsScreen() {
                 value={form.password}
                 onChangeText={(v) => setForm((x) => ({ ...x, password: v }))}
                 placeholder="Mật khẩu (≥ 8 ký tự)"
-                placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
+                placeholderTextColor={isPhone ? "#5F646E" : colors.muted}
                 secureTextEntry
                 // 08/12 (hqsale): ô mật khẩu form tạo THIẾU autoCapitalize
                 // trong khi form đăng nhập có — bàn phím có thể tự viết hoa
@@ -324,7 +324,7 @@ export default function AccountsScreen() {
                 value={form.pin}
                 onChangeText={(v) => setForm((x) => ({ ...x, pin: v }))}
                 placeholder="PIN 4 số"
-                placeholderTextColor={isPhone ? "#A9B4BE" : colors.muted}
+                placeholderTextColor={isPhone ? "#5F646E" : colors.muted}
                 secureTextEntry
                 keyboardType="number-pad"
                 maxLength={4}
@@ -332,7 +332,7 @@ export default function AccountsScreen() {
               />
             </View>
             <View style={styles.roleRow}>
-              <Text style={{ color: isPhone ? "#A9B4BE" : colors.muted, fontSize: 13, fontWeight: "700" }}>Vai trò:</Text>
+              <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 13, fontWeight: "700" }}>Vai trò:</Text>
               {(["SALES", "ADMIN"] as Role[]).map((r) => (
                 <Pressable
                   key={r}
@@ -340,7 +340,7 @@ export default function AccountsScreen() {
                   style={[
                     styles.roleChip,
                     {
-                      borderColor: isPhone ? (role === r ? "transparent" : "rgba(255,255,255,0.12)") : role === r ? colors.accent2 : colors.border,
+                      borderColor: isPhone ? (role === r ? "transparent" : "rgba(110,155,200,0.45)") : role === r ? colors.accent2 : colors.border,
                       backgroundColor: isPhone ? (role === r ? OBSIDIAN.fchipOn : "transparent") : role === r ? colors.warningSoft : colors.surface2,
                       ...(isPhone ? { borderRadius: 18, padding: 14 } : null),
                     },
@@ -352,7 +352,7 @@ export default function AccountsScreen() {
                 </Pressable>
               ))}
             </View>
-            <Text style={{ color: isPhone ? "#A9B4BE" : colors.muted, fontSize: 12 }}>
+            <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 12 }}>
               ADMIN xem được giá gốc, lời, két và quản lý tài khoản. SALES chỉ Bán hàng, Đơn hàng, Sửa chữa.
             </Text>
             {error ? <Text style={{ color: colors.error, fontSize: 13 }}>{error}</Text> : null}
@@ -360,34 +360,34 @@ export default function AccountsScreen() {
             <Pressable
               disabled={busy}
               onPress={submitCreate}
-              style={[styles.primaryBtn, { backgroundColor: isPhone ? "#ffffff" : colors.accent2, opacity: busy ? 0.65 : 1, ...(isPhone ? { borderRadius: 999, height: 50 } : null) }]}>
-              <Text style={[styles.primaryBtnText, { color: isPhone ? "#0B0C0E" : colors.onAccent, fontWeight: isPhone ? "700" : "900" }]}>{createUser.isPending ? "Đang tạo..." : "Tạo tài khoản"}</Text>
+              style={[styles.primaryBtn, { backgroundColor: isPhone ? "#0A7AFF" : colors.accent2, opacity: busy ? 0.65 : 1, ...(isPhone ? { borderRadius: 999, height: 50 } : null) }]}>
+              <Text style={[styles.primaryBtnText, { color: isPhone ? "#FFFFFF" : colors.onAccent, fontWeight: isPhone ? "700" : "900" }]}>{createUser.isPending ? "Đang tạo..." : "Tạo tài khoản"}</Text>
             </Pressable>
           </View>
 
           </View>
 
           {/* Danh sách tài khoản */}
-          <View style={[styles.panel, { backgroundColor: isPhone ? "rgba(255,255,255,0.06)" : colors.surface, borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { borderRadius: 24, padding: 16, gap: 14 } : { gap: 14 }) }]}>
+          <View style={[styles.panel, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : { gap: 14 }) }]}>
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(isWindows ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>{isWindows ? "Phân quyền" : "Danh sách tài khoản"}</Text>
             {list.isPending ? (
-              <Text style={{ color: isPhone ? "#A9B4BE" : colors.muted, fontSize: 13 }}>Đang tải danh sách...</Text>
+              <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 13 }}>Đang tải danh sách...</Text>
             ) : list.isError ? (
               <Text style={{ color: colors.error, fontSize: 13 }}>Không tải được danh sách tài khoản.</Text>
             ) : (list.data ?? []).length === 0 ? (
-              <Text style={{ color: isPhone ? "#A9B4BE" : colors.muted, fontSize: 13 }}>Chưa có tài khoản nào.</Text>
+              <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 13 }}>Chưa có tài khoản nào.</Text>
             ) : (
               (list.data ?? []).map((a) => {
                 const isMe = me?.id === a.id;
                 const nextRole: Role = a.role === "ADMIN" ? "SALES" : "ADMIN";
                 return (
-                  <View key={a.id} style={[styles.accountRow, { borderBottomColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, ...(isPhone ? { paddingVertical: 11 } : null) }]}>
+                  <View key={a.id} style={[styles.accountRow, { borderBottomColor: isPhone ? "#DFE1E6" : colors.border, ...(isPhone ? { paddingVertical: 11 } : null) }]}>
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: colors.foreground, fontSize: isWindows ? 15 : 14, fontWeight: "800" }}>
                         {a.displayName}
                         {isMe ? " · đang dùng" : ""}
                       </Text>
-                      <Text style={{ color: isPhone ? "#A9B4BE" : colors.muted, fontSize: 13, marginTop: 2 }}>
+                      <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 13, marginTop: 2 }}>
                         {a.username} · <Text style={{ color: a.role === "ADMIN" ? colors.accent2 : colors.primary, fontWeight: "700" }}>{a.role === "ADMIN" ? "ADMIN — Quản lý" : "SALES — Bán hàng"}</Text>
                       </Text>
                     </View>
@@ -396,7 +396,7 @@ export default function AccountsScreen() {
                         <Pressable
                           disabled={busy}
                           onPress={() => setConfirmRole(a)}
-                          style={[styles.smallBtn, { borderColor: isPhone ? "rgba(255,255,255,0.12)" : colors.border, opacity: busy ? 0.65 : 1, ...(isPhone ? { borderRadius: 999, paddingVertical: 10, backgroundColor: "rgba(255,255,255,0.06)" } : { paddingHorizontal: 14, backgroundColor: colors.surface2 }) }]}>
+                          style={[styles.smallBtn, { borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, opacity: busy ? 0.65 : 1, ...(isPhone ? { borderRadius: 999, paddingVertical: 10, backgroundColor: "#FFFFFF" } : { paddingHorizontal: 14, backgroundColor: colors.surface2 }) }]}>
                           <Text style={[styles.smallBtnText, { color: isPhone ? OBSIDIAN.secondary : colors.border }]}>
                             Đổi thành {nextRole}
                           </Text>
@@ -404,7 +404,7 @@ export default function AccountsScreen() {
                         <Pressable
                           disabled={busy}
                           onPress={() => setConfirmDelete(a)}
-                          style={[styles.smallBtn, { borderColor: colors.error, opacity: busy ? 0.65 : 1, ...(isPhone ? { borderRadius: 999, paddingVertical: 10, backgroundColor: "rgba(255,255,255,0.06)" } : { paddingHorizontal: 14, backgroundColor: colors.surface2 }) }]}>
+                          style={[styles.smallBtn, { borderColor: colors.error, opacity: busy ? 0.65 : 1, ...(isPhone ? { borderRadius: 999, paddingVertical: 10, backgroundColor: "#FFFFFF" } : { paddingHorizontal: 14, backgroundColor: colors.surface2 }) }]}>
                           <Text style={[styles.smallBtnText, { color: colors.error }]}>Xóa</Text>
                         </Pressable>
                       </View>
@@ -450,7 +450,7 @@ export default function AccountsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 14 },
+  container: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 40, gap: 12 },
   containerWide: { width: "100%", alignSelf: "center", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },

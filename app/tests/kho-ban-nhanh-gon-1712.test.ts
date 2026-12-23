@@ -42,7 +42,7 @@ describe("Ban nhanh luoi 2 cot + tong quan (phone)", () => {
   it("luoi 2 cot: container wrap, the mon be ngang px tinh tu width, khong hang doc 1 cot", () => {
     expect(sales).toMatch(/mobileGrid50: \{[^}]*flexDirection: "row"[^}]*flexWrap: "wrap"/);
     expect(sales).toContain("cardWidth");
-    expect(sales).toMatch(/mobileProductCard50: \{[^}]*padding: 16[^}]*borderRadius: 24/);
+    expect(sales).toMatch(/mobileProductCard50: \{[^}]*padding: 16[^}]*borderRadius: 18/);
   });
 
   it("the mon: icon squircle 40, ten 2 dong, meta 2 dong khong lap nhom, thanh ton, stepper 25", () => {

@@ -363,7 +363,7 @@ export function ToastBanner() {
       : toast.type === "error"
         ? colors.error
          : colors.primary;
-  const phoneDark = colors.foreground === "#F4F7FA";
+  const phoneDark = colors.foreground === "#0A0B0F";
 
   return (
     <Animated.View

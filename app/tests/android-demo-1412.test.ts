@@ -45,8 +45,8 @@ describe("khung Android demo 14/12", () => {
     }
     expect(dash).toContain("Xin chào anh"); // demo trắng 16/12
     expect(dash).not.toContain("Món sắp hết hàng"); // anh chốt xóa 15/12
-    expect(dash).toContain("CÒN NỢ · TOÀN THỜI GIAN");
-    expect(dash).toContain("ĐƠN HÔM NAY");
+    expect(dash).toContain("Còn nợ");
+    expect(dash).toContain("4 · Tồn kho sắp hết");
     const index = read("app/(tabs)/index.tsx");
     expect(index).toContain('Platform.OS === "web" && width >= 700');
   });

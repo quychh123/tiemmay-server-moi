@@ -3,7 +3,7 @@ import { Appearance, Platform, useWindowDimensions, View } from "react-native";
 import { colorScheme as nativewindColorScheme, vars } from "nativewind";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { Colors, SchemeColors, type ColorScheme, type ThemeColorPalette } from "@/constants/theme";
 import { LUMELLE_ACCENTS, parseStoredAccent, serializeAccent, ThemeContext, type GlassDensity, type LumelleAccent, type WinTheme } from "@/lib/theme-context";
 
@@ -86,36 +86,39 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     // = slate .96 nhu html.solid demo. Windows rong giu Lumelle.
     // background van "transparent" de nhanh liquid chay nhu cu.
     if (isPhone && colorScheme === "dark") {
-      const solid = glassDensity === "regular";
+      // Taper Latch 90% + Obsidian 10% (23/12): phone sang, the trang,
+      // blue #0A7AFF hanh dong, rim xanh/xam manh. colorScheme "dark"
+      // chi con la sentinel noi bo (phoneDark) — mau that la sang.
+      // Kinh dac (regular) = trang dac nhu clear (khong blur toan man).
       return {
         ...base,
-        primary: "#F4F7FA",
+        primary: "#0A7AFF",
         background: "transparent",
-        surface: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)",
-        surface2: solid ? "rgba(27,29,32,0.92)" : "rgba(255,255,255,0.10)",
-        modalSurface: "#15181C", // dac: modal phone khong xuyen chu man sau (21/12)
-        foreground: "#F4F7FA",
-        muted: "#A9B4BE",
-        border: "rgba(255,255,255,0.12)",
-        success: "#8FD3A6",
-        warning: "#F0A93B",
-        error: "#E8948A",
-        info: "#A9B4BE",
-        primarySoft: "rgba(255,255,255,0.10)",
-        selectedBg: "rgba(255,255,255,0.14)",
-        selectedBorder: "rgba(255,255,255,0.16)",
-        successSoft: "rgba(255,255,255,0.10)",
-        errorSoft: "rgba(255,255,255,0.10)",
-        warningSoft: "rgba(255,255,255,0.10)",
-        infoSoft: "rgba(255,255,255,0.10)",
-        glassRegular: solid ? "rgba(27,29,32,0.96)" : "rgba(255,255,255,0.06)",
-        glassClear: solid ? "rgba(27,29,32,0.92)" : "rgba(255,255,255,0.10)",
-        glassIdentity: "#F4F7FA",
-        glassProminent: "#F4F7FA",
-        glassBorderDark: "rgba(255,255,255,0.12)",
-        glassSpecular: "rgba(255,255,255,0.12)",
-        accent2: "#F4F7FA",
-        onAccent: "#0B0C0E",
+        surface: "#FFFFFF",
+        surface2: "#F7FAFD",
+        modalSurface: "#FFFFFF",
+        foreground: "#0A0B0F",
+        muted: "#5F646E",
+        border: "rgba(110,155,200,0.45)",
+        success: "#14663F",
+        warning: "#8A5A00",
+        error: "#C2493E",
+        info: "#0A5FC2",
+        primarySoft: "#E4EFFD",
+        selectedBg: "#E4EFFD",
+        selectedBorder: "rgba(110,155,200,0.45)",
+        successSoft: "#D9F2E4",
+        errorSoft: "#FBE7E3",
+        warningSoft: "#FBEED3",
+        infoSoft: "#E4EFFD",
+        glassRegular: "#FFFFFF",
+        glassClear: "#FFFFFF",
+        glassIdentity: "#0A7AFF",
+        glassProminent: "#0A7AFF",
+        glassBorderDark: "rgba(110,155,200,0.45)",
+        glassSpecular: "rgba(255,255,255,0.9)",
+        accent2: "#1C8FE6",
+        onAccent: "#FFFFFF",
       };
     }
     if (!isPhone) {
@@ -221,13 +224,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       // kịp render (đang tải chunk) thì phần hiện ra là body/html — mặc
       // định trắng nên lóe trắng chói trên nền tối của app (VC10.1).
       // Nay nền theme đã sáng (#F1F5F9) nên phần hiện ra vẫn khớp tông.
-      const pageBg = isPhone ? (scheme === "dark" ? "#0B0C0E" : palette.background) : winTheme === "light" ? "#FFF4EC" : "#160D16";
+      const pageBg = isPhone ? (scheme === "dark" ? "#D3E4F8" : palette.background) : winTheme === "light" ? "#FFF4EC" : "#160D16";
       root.style.backgroundColor = pageBg;
       document.body.style.backgroundColor = pageBg;
       // Nen suong Obsidian chi phone web hep (overscroll/chuyen tab);
       // Windows rong xoa anh nen, giu Lumelle phang nhu cu.
       const pageImg = isPhone && scheme === "dark"
-        ? "radial-gradient(120% 60% at 50% -10%, #445664 0%, #1B1D20 42%, #0B0C0E 78%)"
+        ? "linear-gradient(180deg, #9EC6F8 0, #D3E4F8 230px, #F1F2F5 440px)"
         : "";
       root.style.backgroundImage = pageImg;
       document.body.style.backgroundImage = pageImg;
@@ -288,42 +291,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     <ThemeContext.Provider value={value}>
       <View
         style={[
-          { flex: 1, backgroundColor: isPhone ? (colorScheme === "dark" ? "#0B0C0E" : undefined) : winTheme === "light" ? "#FFF4EC" : "#160D16" },
+          { flex: 1, backgroundColor: isPhone ? (colorScheme === "dark" ? "#F1F2F5" : undefined) : winTheme === "light" ? "#FFF4EC" : "#160D16" },
           themeVariables,
         ]}
       >
         {colorScheme === "dark" ? (
-          // Checker 15/12: bỏ orb/vòng ellipse nền (cạnh cứng tạo vòng
-          // cong trên Android/Windows, demo là gradient mềm). Nền phẳng
-          // tối demo: phone #0B1020, Windows #05070C, không đốm trang trí.
+          // Taper sky 23/12: 1 lop linear tinh react-native-svg (da co
+          // trong APK VC19, khong native module moi, khong blur/
+          // animation): #9EC6F8 -> #D3E4F8 26% -> #F1F2F5 50%.
           isPhone ? (
-            // Obsidian Mist 21/12 (sua nen sau BAN 1119 anh bao "ra
-            // den"): 2 lop tinh react-native-svg (da co trong APK
-            // VC19, khong native module moi, khong blur/animation).
-            // Lop 1 linear doc demo phieu #22303C -> #14181C 45% ->
-            // #0B0C0E 75% toan chieu ngang de goc/hai ben khong den
-            // phang. Lop 2 ellipse suong demo tong 120% x 60% tai
-            // 50% -10% #445664 -> #1B1D20 42% -> trong 78%, dang %
-            // nhu squircle-icon de native/web doc giong nhau (ban
-            // 1119 dung r tron 0.85: ellipse hep/dai, hai ben den).
             <View pointerEvents="none" style={liquidBackdrop}>
               <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <Defs>
-                  <LinearGradient id="obsidian-base" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#22303C" />
-                    <Stop offset="0.45" stopColor="#14181C" />
-                    <Stop offset="0.75" stopColor="#0B0C0E" />
-                    <Stop offset="1" stopColor="#0B0C0E" />
+                  <LinearGradient id="taper-sky" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor="#9EC6F8" />
+                    <Stop offset="0.26" stopColor="#D3E4F8" />
+                    <Stop offset="0.5" stopColor="#F1F2F5" />
+                    <Stop offset="1" stopColor="#F1F2F5" />
                   </LinearGradient>
-                  <RadialGradient id="obsidian-mist" cx="50%" cy="-10%" rx="120%" ry="60%">
-                    <Stop offset="0" stopColor="#445664" stopOpacity={0.95} />
-                    <Stop offset="0.42" stopColor="#2E3E4C" stopOpacity={0.55} />
-                    <Stop offset="0.78" stopColor="#0B0C0E" stopOpacity={0} />
-                    <Stop offset="1" stopColor="#0B0C0E" stopOpacity={0} />
-                  </RadialGradient>
                 </Defs>
-                <Rect x={0} y={0} width={100} height={100} fill="url(#obsidian-base)" />
-                <Rect x={0} y={0} width={100} height={100} fill="url(#obsidian-mist)" />
+                <Rect x={0} y={0} width={100} height={100} fill="url(#taper-sky)" />
               </Svg>
             </View>
           ) : (
