@@ -62,7 +62,7 @@ describe("Liquid Glass toàn app Android/màn hẹp", () => {
   it("Dashboard thu gọn vừa máy", () => {
     expect(DASH).toContain("fontSize: 36"); // hero demo 5.0
     expect(DASH).toContain("padding: 16");
-    expect(DASH).not.toContain("fontSize: 32");
+    expect(DASH).not.toContain("fontSize: 44"); // hero gon 32 tu 24/12
   });
 
   it("không native module mới", () => {

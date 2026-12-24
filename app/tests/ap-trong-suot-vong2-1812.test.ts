@@ -50,7 +50,7 @@ describe("áp kính trong suốt vòng 2 — 5 Vừa checker", () => {
     expect(SALES).toContain("minHeight: 48"); // fchip/vung cham Obsidian
     expect(SALES).toContain("mobileStepBtn50: { width: 48, height: 48"); // qty 48 Obsidian
     // Bề ngang thẻ theo lưới phẳng 2 cột.
-    expect(SALES).toContain("Math.floor((width - 40 - 14) / 2)");
+    expect(SALES).toContain("Math.floor((width - 28 - 10) / 2)"); // gon 24/12
   });
 
   it("R7 Sửa chữa strip thống kê số thật + nút Tiếp nhận có nhãn", () => {

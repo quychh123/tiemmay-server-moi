@@ -10,7 +10,7 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
     expect(DASH).toContain("Xin chào anh");
     expect(DASH).toContain("Tổng quan");
     expect(DASH).not.toContain("Đang mở");
-    expect(DASH).toContain("fontSize: 30"); // headline Obsidian
+    expect(DASH).toContain("fontSize: 26"); // headline gon 24/12
   });
 
   it("hero kính vàng gradient bo24 padding16, số 35 đếm lên, Đã thu/còn, progress animate", () => {

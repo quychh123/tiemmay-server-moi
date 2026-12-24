@@ -650,7 +650,7 @@ const styles = StyleSheet.create({
   filterRow: { flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" },
   searchBox: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, height: 48, gap: 8, minWidth: 220 },
   searchInput: { flex: 1, fontSize: 14 },
-  filterChip: { paddingHorizontal: 12, height: 42, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  filterChip: { paddingHorizontal: 12, height: 48, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   list: { gap: 10 },
   pageTitleWindows: { fontSize: 34, fontWeight: "800", letterSpacing: -0.8, lineHeight: 40 },
   tableCard: { flex: 1, minWidth: 860, borderWidth: 1, borderRadius: 22, overflow: "hidden" },

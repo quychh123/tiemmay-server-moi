@@ -618,7 +618,7 @@ const styles = StyleSheet.create({
   segText: { fontSize: 12.5, fontWeight: "700" },
   kpiRowPhone: { flexDirection: "row", gap: 8 },
   payPillRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
-  payPill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  payPill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, minHeight: 48, justifyContent: "center" },
   orderCard: { borderWidth: 1, borderRadius: 24, padding: 16, gap: 10 },
   debtBadge: { fontSize: 11, fontWeight: "800", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1, overflow: "hidden", fontVariant: ["tabular-nums"] },
   collectBtn: { borderRadius: 999, paddingHorizontal: 14, minHeight: 48, justifyContent: "center" },

@@ -16,7 +16,7 @@ describe("ap Taper toan app Android 23/12", () => {
     expect([...idx].sort((a,b)=>a-b)).toEqual(idx);
     expect((d.match(/dashboard-glow-line/g) || []).length).toBe(1);
     expect(d).toContain("dash.debtTotal > 0");
-    expect(d).toContain("Chỉ từ phiếu tiếp nhận / bán điện thoại");
+    expect(d).toContain("Chỉ phiếu / điện thoại"); // meta gon 24/12
     expect(d).toContain("marginHorizontal: 10");
     expect(d).toContain("marginHorizontal: 20");
     expect(d).toContain("fontSize: 36");

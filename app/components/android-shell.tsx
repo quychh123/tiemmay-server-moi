@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
     backgroundColor: "transparent",
   },
-  brand: { flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0 },
+  brand: { flexDirection: "row", alignItems: "center", flex: 1, minWidth: 0, minHeight: 48 },
   // Demo .logo: 42 bo14, gradient vàng (RN không gradient sẵn — vàng đặc
   // #F5C518 + bóng vàng + viền sáng trên như inset highlight của demo).
   logo: {

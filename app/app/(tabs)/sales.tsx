@@ -303,11 +303,11 @@ const MobileProductRow = React.memo(function MobileProductRow({
       ? Math.max(product.qty > 0 ? 6 : 0, Math.min(100, (product.qty / 20) * 100))
       : 0;
     // Bề ngang chữ trong thẻ = cardWidth - padding 6x2 - viền 1x2.
-    const cardInner = (cardWidth ?? 179) - 34; // padding16x2 + vien1x2 Obsidian
+    const cardInner = (cardWidth ?? 179) - 22; // padding10x2 + vien1x2 (24/12 gon the)
     const priceText = product.price > 0 ? formatVnd(product.price) : "Giá 0đ — chưa bán được";
     // Giá cạnh stepper 25x2 + số 11 + gap 4x2 = 69, gap giá-stepper 5:
     // font co để giá trọn (ước lượng bề ngang chữ ở font 13 ~7,4px/ký tự).
-    const priceAvail = cardInner - 74;
+    const priceAvail = cardInner - 54; // nut + 48 + gap 6, gia canh nut (24/12)
     const priceFontSize = Math.max(
       9.5,
       Math.min(13, Math.floor(((13 * priceAvail) / (priceText.length * 7.4)) * 2) / 2),
@@ -408,7 +408,7 @@ const MobileProductRow = React.memo(function MobileProductRow({
       >
         <View style={styles.mobileCardTop50}>
           <View style={styles.mobileThumb50}>
-            <ProductIsoIcon product={product} size={40} />
+            <ProductIsoIcon product={product} size={34} />
           </View>
           {chipLabel ? (
             <View style={[styles.mobileStockChip50, { backgroundColor: chipTone.backgroundColor }]}>
@@ -435,9 +435,9 @@ const MobileProductRow = React.memo(function MobileProductRow({
           </Text>
 
         </View>
-        <View style={styles.mobileCardBottom50}>
+        <View style={[styles.mobileCardBottom50, qty > 0 && { flexDirection: "column", alignItems: "stretch", gap: 6 }]}>
           <Text
-            style={[styles.mobileProductPrice50, { fontSize: priceFontSize }]}
+            style={[styles.mobileProductPrice50, { fontSize: priceFontSize, flexShrink: 1, minWidth: 0 }]}
             numberOfLines={1}
           >
             {priceText}
@@ -2414,7 +2414,7 @@ export default function SalesScreen() {
                   qty={cartQtyByProductId.get(product.id) ?? 0}
                   showCost={showCost}
                   demo50={demo50}
-                  cardWidth={demo50 && group.key !== "cuong_luc" ? Math.floor((width - 40 - 14) / 2) : undefined}
+                  cardWidth={demo50 && group.key !== "cuong_luc" ? Math.floor((width - 28 - 10) / 2) : undefined}
                   onPress={handleMobileProductPress}
                   onDecrement={handleMobileDecrement}
                   onIncrement={handleMobileProductPress}
@@ -3707,8 +3707,8 @@ const styles = StyleSheet.create({
   // Nền trong suốt, thẻ kính rgba(255,255,255,.07-.10), viền .16,
   // muted #A9B4BE, vàng #f5c518 chữ đen. Không flexGrow/width% ở row
   // (luật inner measured width của GlassPressable giữ nguyên).
-  mobileHeader50: { backgroundColor: "transparent", borderBottomWidth: 0, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 0, gap: 12 },
-  mobileH1_50: { color: OBSIDIAN.ink, fontSize: 30, lineHeight: 33, fontWeight: "800", letterSpacing: -0.5 },
+  mobileHeader50: { backgroundColor: "transparent", borderBottomWidth: 0, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 0, gap: 10 },
+  mobileH1_50: { color: OBSIDIAN.ink, fontSize: 26, lineHeight: 29, fontWeight: "800", letterSpacing: -0.5 },
   mobileResetBtn50: { borderColor: OBSIDIAN.fchipRim, borderRadius: 999, backgroundColor: "transparent", paddingHorizontal: 14, minHeight: 48, justifyContent: "center" },
   mobileResetText50: { color: "#5F646E", fontSize: 12 },
   mobileSearchBox50: { height: 48, gap: 8, borderColor: OBSIDIAN.rim, borderRadius: 999, backgroundColor: OBSIDIAN.panel, paddingLeft: 14, paddingRight: 6 },
@@ -3720,7 +3720,7 @@ const styles = StyleSheet.create({
   mobilePillTextActive50: { color: OBSIDIAN.ink },
   mobileServicePill50: { minHeight: 48, borderColor: OBSIDIAN.fchipRim, backgroundColor: "transparent", paddingHorizontal: 14, paddingVertical: 8, justifyContent: "center" },
   mobileServicePillText50: { color: OBSIDIAN.secondary, fontSize: 13, fontWeight: "600" },
-  mobileCatalogContent50: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 188, gap: 12 },
+  mobileCatalogContent50: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 180, gap: 10 },
   // Vong 2: nhom phang nhu demo prod-grid (khong the boc padding an
   // chieu cao) — group-head + luoi 2 cot, 8 mon tron/man 412.
   mobileGroupCard50: {
@@ -3732,13 +3732,13 @@ const styles = StyleSheet.create({
     padding: 0,
     gap: 0,
   },
-  mobileGroupHeader50: { minHeight: 50, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "transparent", borderBottomWidth: 0, paddingHorizontal: 0, paddingVertical: 8, marginTop: 10, marginBottom: 0 },
+  mobileGroupHeader50: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "transparent", borderBottomWidth: 0, paddingHorizontal: 0, paddingVertical: 8, marginTop: 10, marginBottom: 0 },
   mobileGroupTitle50: { fontSize: 15, fontWeight: "600", letterSpacing: -0.15, color: OBSIDIAN.ink },
   mobileGroupCount50: { color: OBSIDIAN.secondary, fontSize: 12 },
   // Luoi 2 cot the mon (dot gon 17/12, vong 2 meta 2 dong): the cao
   // ~117px, 4 hang luoi = 8 mon tron ven o 412x880. Thanh ton day the.
-  mobileGrid50: { flexDirection: "row", flexWrap: "wrap", gap: 14, width: "100%" },
-  mobileProductCard50: { flexDirection: "column", gap: 4, padding: 12, borderRadius: 18, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, overflow: "hidden" },
+  mobileGrid50: { flexDirection: "row", flexWrap: "wrap", gap: 10, width: "100%" },
+  mobileProductCard50: { flexDirection: "column", gap: 3, padding: 10, borderRadius: 18, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, overflow: "hidden" },
   mobileProductRowSelected50: { backgroundColor: OBSIDIAN.panelStrong, borderColor: OBSIDIAN.fchipRim },
   mobileCardTop50: {
     flexDirection: "row",
@@ -3748,12 +3748,12 @@ const styles = StyleSheet.create({
   },
   mobileMetaLine50: { minHeight: 12, lineHeight: 12 },
   mobileCardMetaRow50: { flexDirection: "row", alignItems: "center", gap: 6 },
-  mobileThumb50: { width: 46, height: 46, borderRadius: 14, backgroundColor: OBSIDIAN.tile, borderWidth: 1, borderColor: OBSIDIAN.rim, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  mobileThumb50: { width: 38, height: 38, borderRadius: 14, backgroundColor: OBSIDIAN.tile, borderWidth: 1, borderColor: OBSIDIAN.rim, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   mobileStockChip50: { backgroundColor: OBSIDIAN.chip, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, flexShrink: 1, minWidth: 0 },
   mobileStockChipText50: { fontSize: 10.5, lineHeight: 13, fontWeight: "700" },
-  mobileProductName50: { color: OBSIDIAN.ink, fontSize: 14, lineHeight: 17, fontWeight: "600", letterSpacing: -0.15, minHeight: 34 },
-  mobileMeta50: { color: OBSIDIAN.secondary, fontSize: 12, lineHeight: 16 },
-  mobileCardBottom50: { flexDirection: "column", alignItems: "stretch", gap: 8 },
+  mobileProductName50: { color: OBSIDIAN.ink, fontSize: 13.5, lineHeight: 16, fontWeight: "600", letterSpacing: -0.15, minHeight: 32 },
+  mobileMeta50: { color: OBSIDIAN.secondary, fontSize: 12, lineHeight: 14 },
+  mobileCardBottom50: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
   mobileProductPrice50: { color: OBSIDIAN.ink, fontSize: 15, lineHeight: 18, fontWeight: "600", fontVariant: ["tabular-nums"], flexShrink: 0 },
   mobileStockBar50: { position: "absolute", left: 0, right: 0, bottom: 0, height: 3, backgroundColor: "#E4EFFD" },
   mobileStockFill50: { height: 3, borderRadius: 2 },
@@ -3789,8 +3789,8 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     paddingLeft: 16,
     paddingRight: 16,
-    paddingTop: 12,
-    paddingBottom: 12,
+    paddingTop: 8,
+    paddingBottom: 8,
   },
   mobileCartText50: { color: "#5F646E", fontSize: 12, lineHeight: 15, fontWeight: "600" },
   mobileCartTotal50: { color: "#0A0B0F", fontSize: 15, lineHeight: 18, fontWeight: "700" },

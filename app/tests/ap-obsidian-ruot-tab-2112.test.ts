@@ -53,7 +53,7 @@ describe("ap Obsidian ruot tung tab Android 21/12", () => {
       "rowHeight: 56",
       "fontSize: 36", // hero figure
       "fontSize: 27", // figure
-      "fontSize: 30", // headline
+      "fontSize: 30", // headline token
       "fontSize: 10", // micro-label
       "letterSpacing: 0.8",
       'textTransform: "uppercase"',
@@ -103,7 +103,7 @@ describe("ap Obsidian ruot tung tab Android 21/12", () => {
     expect(d).toContain("OBSIDIAN.glow");
     expect(d).not.toContain("dash-toi-progress");
     expect(d).not.toContain("dash-toi-kpi-");
-    expect(d).toContain("paddingHorizontal: 18");
+    expect(d).toContain("paddingHorizontal: 14"); // gon 24/12
     expect(d).toContain("borderRadius: 14");
     expect(d).toContain("borderRadius: 18");
   });

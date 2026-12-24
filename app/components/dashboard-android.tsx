@@ -278,7 +278,7 @@ export function DashboardAndroid({
                 { key: "year", label: "Cả năm", testID: "dashboard-period-year" },
               ]}
             />
-            <Pressable testID="dashboard-period-open" accessibilityRole="button" accessibilityLabel="Đổi kỳ dữ liệu" onPress={() => setPeriodOpen((v) => !v)} style={{ alignSelf: "flex-end", paddingVertical: 6 }}>
+            <Pressable testID="dashboard-period-open" accessibilityRole="button" accessibilityLabel="Đổi kỳ dữ liệu" onPress={() => setPeriodOpen((v) => !v)} style={{ alignSelf: "flex-end", minHeight: 48, justifyContent: "center", paddingHorizontal: 4 }}>
               <Text style={{ color: C.muted, fontSize: 12, fontWeight: "700" }}>{period.month === "all" ? `Cả năm ${period.year}` : `Tháng ${period.month}/${period.year}`} ›</Text>
             </Pressable>
             {periodOpen ? <PeriodBar variant="liquid" /> : null}
@@ -305,7 +305,7 @@ export function DashboardAndroid({
                     <Text style={[styles.chip, styles.chipMint]} numberOfLines={1}>Tiền đã về tiệm</Text>
                   </View>
                   <CountUp value={dash.cashCollectedNet} format={formatVndRoundedDisplay} reducedMotion={reducedMotion} style={styles.heroValue} />
-                  <Text style={styles.cardMeta}>Tiền khách đã trả thật trong kỳ, đã trừ hoàn tiền · {progressPct} doanh thu · Số dư quỹ {formatVndRoundedDisplay(cashbook.allTimeBalance)} (làm tròn 100đ, chi tiết ở Sổ quỹ)</Text>
+                  <Text style={styles.cardMeta}>{progressPct} doanh thu · Số dư quỹ {formatVndRoundedDisplay(cashbook.allTimeBalance)} · ≈100đ</Text>
                 </View>
                 {showCost ? (
                   <View testID="dashboard-profit" style={[styles.taperCard, styles.taper1]}>
@@ -314,7 +314,7 @@ export function DashboardAndroid({
                       <Text style={styles.chip} numberOfLines={1}>Chỉ ADMIN</Text>
                     </View>
                     <CountUp value={dash.grossProfit} format={formatVndRoundedDisplay} reducedMotion={reducedMotion} style={styles.midValue} />
-                    <Text style={styles.cardMeta}>Chia theo tỷ lệ tiền đã thu thật · Doanh thu thực hiện {formatVndRoundedDisplay(dash.realizedRevenue)} · Số làm tròn 100đ (≈), chi tiết ở Sổ quỹ/Đơn hàng</Text>
+                    <Text style={styles.cardMeta}>Doanh thu thực hiện {formatVndRoundedDisplay(dash.realizedRevenue)} · ≈100đ</Text>
                   </View>
                 ) : null}
                 {dash.debtTotal > 0 ? (
@@ -324,7 +324,7 @@ export function DashboardAndroid({
                       <Text style={[styles.chip, styles.chipAmber]} numberOfLines={1}>{debtRows.length} khoản</Text>
                     </View>
                     <CountUp value={dash.debtTotal} format={formatVndRoundedDisplay} reducedMotion={reducedMotion} style={styles.debtValue} />
-                    <Text style={styles.cardMeta}>Chỉ từ phiếu tiếp nhận / bán điện thoại. Phụ kiện + dịch vụ thu đủ 100% nên không có nợ. · Số làm tròn 100đ (≈), chi tiết ở Khách nợ</Text>
+                    <Text style={styles.cardMeta}>Chỉ phiếu / điện thoại · ≈100đ, chi tiết ở Khách nợ</Text>
                   </View>
                 ) : null}
               </View>
@@ -333,16 +333,16 @@ export function DashboardAndroid({
             <View style={styles.grid2}>
               <Rise active={staggerActive} index={3} reducedMotion={reducedMotion} style={styles.kpiWrap}>
                 <Pressable testID="dashboard-kpi-repairs" accessibilityRole="button" accessibilityLabel="Phiếu đang sửa" onPress={() => router.navigate("/(tabs)/repairs" as never)} style={styles.kpiCard}>
-                  <SquircleIcon name="wrench" size={36} />
-                  <Text style={[styles.kpiLabel, { marginTop: 8 }]} numberOfLines={1}>3 · Phiếu đang sửa</Text>
+                  <SquircleIcon name="wrench" size={30} />
+                  <Text style={[styles.kpiLabel, { marginTop: 6 }]} numberOfLines={1}>3 · Phiếu đang sửa</Text>
                   <Text style={styles.kpiValue}>{repairingCount} <Text style={styles.kpiUnit}>phiếu</Text></Text>
                   <Text style={styles.kpiSub} numberOfLines={1}>{waitingTicketCount ? `${waitingTicketCount} máy xong chờ lấy` : "Chưa máy nào chờ lấy"}</Text>
                 </Pressable>
               </Rise>
               <Rise active={staggerActive} index={4} reducedMotion={reducedMotion} style={styles.kpiWrap}>
                 <Pressable testID="dashboard-kpi-lowstock" accessibilityRole="button" accessibilityLabel="Tồn kho sắp hết" onPress={() => router.navigate("/(tabs)/inventory" as never)} style={styles.kpiCard}>
-                  <SquircleIcon name="box" size={36} />
-                  <Text style={[styles.kpiLabel, { marginTop: 8 }]} numberOfLines={1}>4 · Tồn kho sắp hết</Text>
+                  <SquircleIcon name="box" size={30} />
+                  <Text style={[styles.kpiLabel, { marginTop: 6 }]} numberOfLines={1}>4 · Tồn kho sắp hết</Text>
                   <Text style={styles.kpiValue}>{lowStock} <Text style={styles.kpiUnit}>món</Text></Text>
                   <Text style={styles.kpiSub} numberOfLines={1}>{lowStock ? "Cần nhập thêm" : "Không món nào sắp hết"}</Text>
                 </Pressable>
@@ -473,12 +473,12 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "transparent" },
   backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   scroll: { flex: 1, backgroundColor: "transparent" },
-  container: { paddingHorizontal: 18, paddingTop: 8, gap: 12, maxWidth: 520, width: "100%", alignSelf: "center" },
+  container: { paddingHorizontal: 14, paddingTop: 6, gap: 10, maxWidth: 520, width: "100%", alignSelf: "center" },
   centerBox: { paddingVertical: 60, alignItems: "center", gap: 10 },
   loadingText: { color: C.muted, fontSize: 14 },
   headRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 },
   eyebrow: { ...obsidianMicro },
-  h1: { color: C.text, fontSize: 30, lineHeight: 33, fontWeight: "800", letterSpacing: -0.5 },
+  h1: { color: C.text, fontSize: 26, lineHeight: 29, fontWeight: "800", letterSpacing: -0.5 },
   headerSub: { color: C.muted, fontSize: 13, marginTop: 3 },
   openPill: {
     flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4,
@@ -501,8 +501,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: C.line,
     borderRadius: 14,
-    paddingVertical: 11,
-    paddingHorizontal: 16,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
   },
   taper0: { zIndex: 3, shadowColor: "#1F3A5F", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.18, shadowRadius: 10, elevation: 3 },
   taper1: { zIndex: 2, marginTop: -5, marginHorizontal: 10, backgroundColor: "rgba(255,255,255,0.93)", shadowColor: "#1F3A5F", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.14, shadowRadius: 8, elevation: 2 },
@@ -510,10 +510,10 @@ const styles = StyleSheet.create({
   chip: { color: "#0A5FC2", backgroundColor: "#E4EFFD", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, fontSize: 11, fontWeight: "700", overflow: "hidden", flexShrink: 1 },
   chipMint: { color: "#14663F", backgroundColor: "#D9F2E4" },
   chipAmber: { color: "#8A5A00", backgroundColor: "#FBEED3" },
-  cardMeta: { color: C.muted, fontSize: 12.5, lineHeight: 17, marginTop: 3 },
-  midValue: { color: C.text, fontSize: 27, fontWeight: "800", letterSpacing: -0.6, fontVariant: ["tabular-nums"], marginTop: 3 },
-  debtValue: { color: C.text, fontSize: 23, fontWeight: "800", letterSpacing: -0.5, fontVariant: ["tabular-nums"], marginTop: 3 },
-  sectionTitle: { color: C.text, fontSize: 19, fontWeight: "800", letterSpacing: -0.3, marginBottom: 4 },
+  cardMeta: { color: C.muted, fontSize: 12, lineHeight: 16, marginTop: 2 },
+  midValue: { color: C.text, fontSize: 24, fontWeight: "800", letterSpacing: -0.6, fontVariant: ["tabular-nums"], marginTop: 3 },
+  debtValue: { color: C.text, fontSize: 21, fontWeight: "800", letterSpacing: -0.5, fontVariant: ["tabular-nums"], marginTop: 3 },
+  sectionTitle: { color: C.text, fontSize: 17, fontWeight: "800", letterSpacing: -0.3, marginBottom: 4 },
   taskMeta: { color: C.muted, fontSize: 12.5, marginTop: 1 },
   chev: { color: "#A9ADB6", fontSize: 18, fontWeight: "600" },
   kpiUnit: { fontSize: 13, fontWeight: "700", color: C.muted },
@@ -553,7 +553,7 @@ const styles = StyleSheet.create({
   heroBtnText: { color: OBSIDIAN.secondary, fontSize: 13, fontWeight: "600" },
   heroBtnPrimaryText: { color: OBSIDIAN.onCta, fontSize: 13, fontWeight: "600" },
   heroValue: {
-    color: C.text, fontSize: 36, fontWeight: "800", letterSpacing: -1,
+    color: C.text, fontSize: 32, fontWeight: "800", letterSpacing: -1,
     fontVariant: ["tabular-nums"], marginTop: 4,
   },
   heroSub: { color: "#5F646E", fontSize: 13 },
@@ -562,7 +562,7 @@ const styles = StyleSheet.create({
   kpiWrap: { flexGrow: 1, flexBasis: "45%", minWidth: 0 },
   kpiCard: {
     backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
-    borderRadius: 14, paddingVertical: 11, paddingHorizontal: 16, minHeight: 96, ...glassShadow,
+    borderRadius: 14, paddingVertical: 10, paddingHorizontal: 14, ...glassShadow,
   },
   kpiIcon: {
     width: 31, height: 31, borderRadius: 12, alignItems: "center", justifyContent: "center",
@@ -570,13 +570,13 @@ const styles = StyleSheet.create({
   },
   kpiLabel: { ...obsidianMicro, lineHeight: 14 },
   kpiValue: {
-    color: C.text, fontSize: 26, fontWeight: "800", letterSpacing: -0.5,
-    fontVariant: ["tabular-nums"], marginTop: 4,
+    color: C.text, fontSize: 22, fontWeight: "800", letterSpacing: -0.5,
+    fontVariant: ["tabular-nums"], marginTop: 2,
   },
-  kpiSub: { color: C.muted, fontSize: 12.5, marginTop: 3 },
+  kpiSub: { color: C.muted, fontSize: 12, marginTop: 2 },
   card: {
     backgroundColor: C.panel, borderWidth: 1, borderColor: C.line,
-    borderRadius: 18, paddingVertical: 11, paddingHorizontal: 16, ...glassShadow,
+    borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14, ...glassShadow,
   },
   cardHeadRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
   cardTitle: { ...obsidianMicro, lineHeight: 14 },
@@ -593,7 +593,7 @@ const styles = StyleSheet.create({
     width: "100%", maxWidth: 24, borderRadius: 999, borderWidth: 1,
     backgroundColor: "#BBD6F7", borderColor: "transparent",
   },
-  taskRow: { flexDirection: "row", alignItems: "center", gap: 11, minHeight: 56, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: OBSIDIAN.divider },
+  taskRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: OBSIDIAN.divider },
   taskText: { color: C.text, fontSize: 14.5, fontWeight: "600" },
   taskAmt: { color: C.text, fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] },
   daysRow: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 2, marginTop: 2 },
@@ -602,7 +602,7 @@ const styles = StyleSheet.create({
   actionWrap: { flex: 1, minWidth: 0 },
   actionCard: {
     borderWidth: 1, borderColor: C.line, borderRadius: 18,
-    paddingVertical: 16, paddingHorizontal: 4, alignItems: "center", gap: 7,
+    paddingVertical: 12, paddingHorizontal: 4, alignItems: "center", gap: 6,
     ...glassShadow,
   },
   actionIcon: {

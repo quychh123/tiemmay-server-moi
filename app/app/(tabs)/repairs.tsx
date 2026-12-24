@@ -351,6 +351,8 @@ export default function RepairsScreen() {
 
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | TicketStatus>("all");
+  // 24/12: Huy/Xoa phieu la thao tac phu, thu sau nut ••• tren the (phone).
+  const [expandedMoreId, setExpandedMoreId] = useState<string | null>(null);
 
   // Modal tạo mới / chỉnh sửa phiếu tiếp nhận (12/12 phiếu nhiều máy:
   // 1 phiếu · 1 khách · nhiều máy; thông tin khách nhập 1 lần, mỗi máy
@@ -870,7 +872,7 @@ export default function RepairsScreen() {
           isWide && styles.containerWide,
           // Fix 15/12: padding đáy theo insets.bottom thật, vượt đỉnh nav nổi.
           !isWide && { paddingBottom: 16 },
-          isPhone && { paddingHorizontal: 18, paddingTop: 8 },
+          isPhone && { paddingHorizontal: 14, paddingTop: 6 },
         ]}
       >
         {/* Dọn sót cũ Android 14/12: thẻ Phiên bản/Cập nhật + Nhân viên
@@ -892,7 +894,7 @@ export default function RepairsScreen() {
               style={[
                 styles.pageTitle,
                 isPhone
-                  ? { color: DEMO.text, fontSize: 30, lineHeight: 33, letterSpacing: -0.5, fontWeight: "800", marginTop: 5 }
+                  ? { color: DEMO.text, fontSize: 26, lineHeight: 29, letterSpacing: -0.5, fontWeight: "800", marginTop: 3 }
                   : { color: colors.foreground, fontSize: isWide ? 34 : 22, lineHeight: isWide ? 38 : undefined, letterSpacing: isWide ? -0.5 : undefined },
               ]}
             >
@@ -1088,15 +1090,15 @@ export default function RepairsScreen() {
                   styles.card,
                   isWide && styles.cardWide,
                   isPhone
-                    ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 18, padding: 16, gap: 14 }
+                    ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 18, padding: 12, gap: 10 }
                     : { backgroundColor: colors.surface, borderColor: colors.border },
                 ]}
               >
                 <View style={styles.cardTop}>
                   {isPhone ? (
-                    <SquircleIcon name={avatarIcon} size={44} />
+                    <SquircleIcon name={avatarIcon} size={38} />
                   ) : null}
-                  <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={{ flex: 1, minWidth: 0, paddingRight: isPhone ? 42 : 0 }}>
                     <View style={styles.titleRow}>
                       <Text numberOfLines={2} style={[styles.modelTitle, { color: isPhone ? DEMO.text : colors.foreground, fontSize: isPhone ? 14 : 15 }]}>
                         {t.model}
@@ -1185,6 +1187,17 @@ export default function RepairsScreen() {
                         </View>
                       ) : null}
                     </View>
+                    {isPhone && ((isAdmin && t.status !== "cancelled") || canDeleteTicket) ? (
+                      <Pressable
+                        testID={`repair-more-${t.id}`}
+                        accessibilityRole="button"
+                        accessibilityLabel="Thao tác khác"
+                        onPress={() => setExpandedMoreId((cur) => (cur === t.id ? null : t.id))}
+                        style={{ position: "absolute", top: -6, right: -6, width: 48, height: 48, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: expandedMoreId === t.id ? OBSIDIAN.chip : "transparent" }}
+                      >
+                        <Text style={{ color: DEMO.muted, fontSize: 18, fontWeight: "800" }}>•••</Text>
+                      </Pressable>
+                    ) : null}
                     <Text style={[styles.subLine, { color: isPhone ? DEMO.muted : colors.muted }]}>
                       {t.customerName || "Khách lẻ"}
                       {t.customerPhone ? ` · ${t.customerPhone}` : ""}
@@ -1482,7 +1495,7 @@ export default function RepairsScreen() {
                   {/* Hủy phiếu kèm hoàn tiền là đường mới sau 0749, server
                       cũ không có endpoint tương đương nên GIỮ ADMIN-only.
                       Đường hủy kiểu cũ của nhân viên là nút Xóa phiếu. */}
-                  {isAdmin && t.status !== "cancelled" ? (
+                  {isAdmin && t.status !== "cancelled" && (!isPhone || expandedMoreId === t.id) ? (
                     <Pressable
                       disabled={syncing}
                       onPress={() => {
@@ -1495,7 +1508,7 @@ export default function RepairsScreen() {
                       style={[
                         styles.actBtnOutline, isPhone && styles.obsidianBtnPhone,
                         isPhone
-                          ? { borderColor: DEMO.line, backgroundColor: BADGE_TONES.red.bg, borderRadius: 999 }
+                          ? { borderColor: DEMO.line, backgroundColor: "transparent", borderRadius: 999 }
                           : { borderColor: colors.error },
                       ]}
                     >
@@ -1505,14 +1518,14 @@ export default function RepairsScreen() {
                     </Pressable>
                   ) : null}
 
-                  {canDeleteTicket ? (
+                  {canDeleteTicket && (!isPhone || expandedMoreId === t.id) ? (
                     <Pressable
                       disabled={syncing}
                       onPress={() => setDeleteTarget(t)}
                       style={[
                         styles.actBtnOutline, isPhone && styles.obsidianBtnPhone,
                         isPhone
-                          ? { borderColor: DEMO.line, backgroundColor: BADGE_TONES.red.bg, borderRadius: 999 }
+                          ? { borderColor: DEMO.line, backgroundColor: "transparent", borderRadius: 999 }
                           : { borderColor: colors.error },
                       ]}
                     >
@@ -1850,12 +1863,12 @@ export default function RepairsScreen() {
 }
 
 const styles = StyleSheet.create({
-  obsidianBtnPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
+  obsidianBtnPhone: { minHeight: 48, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
   obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
   obsidianInputPhone: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
   obsidianMethodPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
 
-  container: { paddingHorizontal: 18, paddingTop: 8, gap: 12 },
+  container: { paddingHorizontal: 14, paddingTop: 6, gap: 10 },
   containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
   // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "transparent" },
@@ -1889,7 +1902,7 @@ const styles = StyleSheet.create({
   chipRow: { gap: 6, paddingVertical: 2 },
   chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   chipText: { fontSize: 12, fontWeight: "600" },
-  list: { gap: 12 },
+  list: { gap: 10 },
   card: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
   cardTop: { flexDirection: "row", justifyContent: "space-between", gap: 10 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
@@ -1937,8 +1950,8 @@ const styles = StyleSheet.create({
   demoAddBtn: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 48, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center" },
   demoAddBtnText: { color: OBSIDIAN.onCta, fontSize: 13, fontWeight: "600" },
   // Strip demo .strip/.cell: 3 o kinh, so 16/820, nhan 10.5 muted.
-  demoStrip: { flexDirection: "row", gap: 14 },
-  demoStripCell: { flex: 1, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, borderRadius: 18, padding: 16, alignItems: "center" },
+  demoStrip: { flexDirection: "row", gap: 8 },
+  demoStripCell: { flex: 1, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.panel, borderRadius: 18, padding: 10, alignItems: "center" },
   demoStripVal: { color: OBSIDIAN.ink, fontSize: 17, lineHeight: 20, fontWeight: "500", fontVariant: ["tabular-nums"] },
   demoStripLabel: { color: OBSIDIAN.secondary, fontSize: 12, marginTop: 2, textAlign: "center" },
   demoStatusGrid: { flexDirection: "row", gap: 14 },

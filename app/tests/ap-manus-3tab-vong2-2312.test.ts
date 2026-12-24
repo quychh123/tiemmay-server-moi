@@ -78,9 +78,9 @@ describe("Vua 3: Kho 4 the tron + chip Dien thoai/Dich vu tron mep", () => {
     expect(INV).toContain("inventory-chip-${k}");
   });
   it("the Kho gon: hang Von/Loi + nut 1 hang, padding/title gon", () => {
-    expect(INV).toContain('flexWrap: isPhoneItem ? "wrap" : "nowrap"');
+    expect(INV).toContain("prodRightCol50"); // cum gia phai gon 24/12
     expect(INV).toContain("paddingVertical: 6");
-    expect(INV).toContain("minHeight: 32");
+    expect(INV).toContain("minHeight: 28"); // group title gon 24/12
     expect(INV).toContain('width < 380 ? "+ Nhập" : "+ Nhập thêm"');
   });
 });
@@ -140,7 +140,7 @@ describe("Nhe: badge/placeholder/KPI Kho/nhan lam tron/thoi/phu de", () => {
     expect(kpi).not.toContain("[products]");
   });
   it("Dashboard nhan lam tron 100d tai ca 3 the; thoi khong lap; phu de 1 dong", () => {
-    expect(DASH.split("làm tròn 100đ").length - 1).toBeGreaterThanOrEqual(3);
+    expect(DASH.split("≈100đ").length - 1).toBeGreaterThanOrEqual(3); // meta gon 24/12
     expect(SALES.split("Tiền thối:").length - 1).toBeLessThanOrEqual(2);
     expect(SALES).toContain('numberOfLines={1} style={{ color: "#5F646E", fontSize: 11');
   });
