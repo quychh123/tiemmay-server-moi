@@ -53,13 +53,13 @@ describe("áp kính trong suốt vòng 3 — chữ trắng trên nền trắng p
     // 22/12: modal Trả máy riêng đã xóa (phiếu vào giỏ) — nút Trả máy &
     // kết sổ phone chữ tối trên nền trắng, quét họ ở test dưới vẫn chặn
     // chữ trắng không gate.
-    expect(REPAIRS).toContain('styles.actBtnWhite, isPhone && { color: "#FFFFFF" }');
+    expect(REPAIRS).toContain('styles.actBtnWhite, { color: isPhone ? "#FFFFFF" : "#2B1600" }'); // V45: nut cam chu nau dam
     expect(darkGate(CASH)).toBeGreaterThanOrEqual(2); // Lưu sổ quỹ + Sao chép mã
     // + Thêm vào giỏ, Tạo mã QR (icon+chữ), + Tạo đơn mới, Lưu giá.
     expect(darkGate(SALES)).toBeGreaterThanOrEqual(5);
     expect(SALES).toContain('styles.checkoutBtnText, isWide && { color: colors.onAccent }, isPhoneFrame && { color: "#FFFFFF" }');
     expect(GATE).toContain("useIsPhoneFrame");
-    expect(darkGate(GATE)).toBeGreaterThanOrEqual(1); // Về Bán hàng
+    expect(GATE).toContain('backgroundColor: isPhone ? OBSIDIAN.cta : "#7C3AED"'); // Về Bán hàng
   });
 
   it("quét họ: không còn bg colors.primary + chữ #FFFFFF không gate trong 8 dòng sau", () => {

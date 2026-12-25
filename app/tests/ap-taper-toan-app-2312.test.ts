@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // Ap Taper Latch 90% + Obsidian 10% toan app Android 23/12/2026.
-// Windows giu nguyen Lumelle. Checklist demo dashboard-taper-obsidian-2312.
+// Windows giu nguyen V45. Checklist demo dashboard-taper-obsidian-2312.
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 describe("ap Taper toan app Android 23/12", () => {
   it("token Taper sang + vien Obsidian 10%", () => {
@@ -37,8 +37,8 @@ describe("ap Taper toan app Android 23/12", () => {
     expect(f).toContain("Không BH");
     expect(read("lib/obsidian.ts")).toContain("inputHeight: 44");
   });
-  it("Windows Lumelle khong token Taper phone", () => {
-    for (const f of ["components/dashboard-web.tsx","components/windows-main-tabs.tsx","components/lumelle-ui.tsx","components/repairs-form-web.tsx"]) {
+  it("Windows V45 khong token Taper phone", () => {
+    for (const f of ["components/dashboard-web.tsx","components/windows-main-tabs.tsx","components/v45-ui.tsx","components/repairs-form-web.tsx"]) {
       expect(read(f), f).not.toContain("@/lib/obsidian");
       expect(read(f), f).not.toContain("taper-sky");
     }

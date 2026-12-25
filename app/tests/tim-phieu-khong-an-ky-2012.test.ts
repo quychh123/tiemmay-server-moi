@@ -37,7 +37,7 @@ vi.mock("@/components/repairs-form-summary", () => ({ validateTicketDraft: () =>
 vi.mock("@/components/screen-container", () => ({ ScreenContainer: () => null, useBottomInset: () => 0 }));
 vi.mock("@/lib/floating-nav", () => ({ contentBottomPadding: () => 0 }));
 vi.mock("@/components/squircle-icon", () => ({ SquircleIcon: () => null }));
-vi.mock("@/components/lumelle-ui", () => ({ LumelleHead: () => null, lumelleCard: () => ({}) }));
+vi.mock("@/components/v45-ui", () => ({ V45Head: () => null, v45Card: () => ({}) }));
 vi.mock("@/hooks/use-colors", () => ({ useColors: () => ({}) }));
 vi.mock("@/hooks/use-is-admin", () => ({ useIsAdmin: () => ({ isAdmin: true }) }));
 vi.mock("@/lib/counter-mode", () => ({ useShowCost: () => true }));

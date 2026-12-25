@@ -166,7 +166,7 @@ describe("ap Obsidian ruot tung tab Android 21/12", () => {
     const grabs = c.match(/width: 40, height: 5, borderRadius: 99, backgroundColor: "#C9D4E2"/g) ?? [];
     expect(grabs.length).toBe(2); // thu no + tao khach
     expect(c).not.toContain("width: 46, height: 5");
-    expect(c).not.toContain("rgba(255,255,255,0.07)");
+    expect(c).toContain('backgroundColor: "rgba(255,255,255,0.07)"'); // Windows V45 ghost, phone sheet giu Obsidian
   });
 
   it("So quy: avatar hoan chip trang Obsidian nhu tab khac, het soft-fill cam", () => {
@@ -177,7 +177,7 @@ describe("ap Obsidian ruot tung tab Android 21/12", () => {
 
   it("Windows file Lumelle khong chua token ruot tab Obsidian", () => {
     for (const f of [
-      "components/lumelle-ui.tsx", "components/dashboard-web.tsx",
+      "components/v45-ui.tsx", "components/dashboard-web.tsx",
       "components/windows-main-tabs.tsx", "components/repairs-form-web.tsx",
     ]) {
       expect(read(f), f).not.toContain("@/lib/obsidian");

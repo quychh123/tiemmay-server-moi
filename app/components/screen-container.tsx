@@ -1,4 +1,4 @@
-import { View, type ViewProps } from "react-native";
+import { Platform, useWindowDimensions, View, type ViewProps } from "react-native";
 import { SafeAreaView, useSafeAreaInsets, type Edge } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/use-colors";
@@ -50,6 +50,11 @@ export function ScreenContainer({
   ...props
 }: ScreenContainerProps) {
   const colors = useColors();
+  const { width } = useWindowDimensions();
+  // Windows V45: nen trong suot de gradient/glow cua so demo hien xuyen
+  // noi dung (truoc day #0E0F13 phang che het — sot cai cu 25/12).
+  // Phone/Android giu nguyen mau nen cu.
+  const isWindows = Platform.OS === "web" && width >= 700;
   return (
     <View
       // Nền lấy thẳng từ bảng màu inline (colors.background) thay vì class
@@ -57,7 +62,7 @@ export function ScreenContainer({
       // wrapper của ThemeProvider đang giữ giá trị LIGHT (#F1F5F9) dù app
       // đang ở dark — nên nền trang sáng chói trong khi thẻ nội dung tối
       // (VC10.1). Inline thì luôn khớp tông với mọi màu inline khác.
-      style={{ backgroundColor: colors.background }}
+      style={{ backgroundColor: isWindows ? "transparent" : colors.background }}
       className={cn(
         "flex-1",
         containerClassName
@@ -69,7 +74,7 @@ export function ScreenContainer({
         className={cn("flex-1", safeAreaClassName)}
         style={style}
       >
-        <View className={cn("flex-1", className)}>{children}<ScrollEdgeFade edge="top" /><ScrollEdgeFade edge="bottom" /></View>
+        <View className={cn("flex-1", className)}>{children}{isWindows ? null : <><ScrollEdgeFade edge="top" /><ScrollEdgeFade edge="bottom" /></>}</View>
       </SafeAreaView>
     </View>
   );

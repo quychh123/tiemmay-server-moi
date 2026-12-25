@@ -4,6 +4,7 @@ import { OBSIDIAN, OBSIDIAN_FORM } from "@/lib/obsidian";
 import { CountUp } from "@/components/dashboard-android";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -17,7 +18,6 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { ConfirmModal } from "@/components/confirm-modal";
-import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
@@ -27,7 +27,7 @@ import { validateTicketDraft } from "@/components/repairs-form-summary";
 import { ScreenContainer, useBottomInset, useTopInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
-import { LumelleHead } from "@/components/lumelle-ui";
+import { V45, V45Head, V45Icon } from "@/components/v45-ui";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useShowCost } from "@/lib/counter-mode";
@@ -65,7 +65,7 @@ import {
 } from "@/shared/money-engine";
 
 // Demo Android 5.0 (15/12, anh chốt): tông kính tối + vàng cho điện thoại/
-// màn hẹp; Windows màn rộng giữ Sáng Coban qua useColors() như cũ.
+// màn hẹp; Windows màn rộng dùng V45 qua useColors().
 const DEMO = {
   gold: "#0A7AFF",
   gold2: OBSIDIAN.secondary,
@@ -77,7 +77,7 @@ const DEMO = {
   dark: "#0A0B0F",
 };
 
-// Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
+// Windows V45: áo tối demo chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const BADGE_TONES = {
@@ -298,12 +298,12 @@ export function filterRepairTickets(
   allTickets: readonly RepairTicket[],
   period: PeriodFilter,
   query: string,
-  statusFilter: "all" | TicketStatus,
+  statusFilter: "all" | TicketStatus | "dang_sua_group",
 ): RepairTicket[] {
   const searching = query.trim().length > 0;
   return allTickets
     .filter((t) => searching || inPeriodYmd(t.date, period))
-    .filter((t) => (statusFilter === "all" ? true : t.status === statusFilter))
+    .filter((t) => statusFilter === "all" ? true : statusFilter === "dang_sua_group" ? ["dang_kiem_tra", "cho_linh_kien", "dang_sua"].includes(t.status) : t.status === statusFilter)
     .filter((t) =>
       // 12/12 phiếu nhiều máy: tìm khớp model/IMEI/lỗi của MỌI máy trong phiếu.
       matchesSearch(
@@ -321,12 +321,16 @@ export default function RepairsScreen() {
   // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
   const [staggerActive, setStaggerActive] = useState(false);
   useFocusEffect(useCallback(() => {
-    // Windows rong: stagger tat (enabled=false) — khong setState rerender
-    // ca man moi lan doi tab (sua lag 16/12). Dien thoai giu nguyen.
-    if (Platform.OS === "web" && Dimensions.get("window").width >= 700) return;
+    // Vong 4 A6 (checker vong 3): Windows web >=700 stagger phai chay
+    // that — ban cu early-return nen staggerActive khong bao gio bat,
+    // the lech co dinh translateY(10px). Focus bat, blur tat de replay
+    // moi lan vao panel nhu demo (StaggerRise motion Windows replay
+    // khi active false->true; reduced-motion tu ve dich ngay).
+    // Phone giu nguyen: bat 1 lan, khong tat khi blur (fix lag 18/12).
+    const isWindowsWeb = Platform.OS === "web" && Dimensions.get("window").width >= 700;
     setStaggerActive(true);
-    // Fix lag 18/12: khong tat khi blur — tat = rerender man an +
-    // stagger replay moi lan quay lai tab. Chi bat 1 lan dau.
+    if (!isWindowsWeb) return;
+    return () => setStaggerActive(false);
   }, []));
   const router = useRouter();
   const bottomInset = useBottomInset();
@@ -350,7 +354,7 @@ export default function RepairsScreen() {
   const showCost = useShowCost();
 
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | TicketStatus>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | TicketStatus | "dang_sua_group">("all");
   // 24/12: Huy/Xoa phieu la thao tac phu, thu sau nut ••• tren the (phone).
   const [expandedMoreId, setExpandedMoreId] = useState<string | null>(null);
 
@@ -541,6 +545,26 @@ export default function RepairsScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams.tao]);
+
+  // 25/12 ghost form phieu (video anh gui): Android adjustResize da co
+  // cua so theo ban phim; KAV behavior height tru them lan nua + backdrop
+  // justify center day sheet con header/thanh Luu giua man. Nay KAV
+  // Android undefined (iOS padding), sheet neo dinh, ban phim mo/doi
+  // so-chu thi cuon toi o dang nhap, mot sheet duy nhat khong ghost.
+  React.useEffect(() => {
+    if (!formOpen || Platform.OS === "web") return;
+    const sub = Keyboard.addListener("keyboardDidShow", () => {
+      const focused: any = (TextInput as any).State?.currentlyFocusedInput?.();
+      const scroller: any = formScrollRef.current;
+      if (!focused?.measureLayout || !scroller) return;
+      try {
+        focused.measureLayout(scroller, (_x: number, y: number) => {
+          scroller.scrollTo({ y: Math.max(0, y - 72), animated: true });
+        }, () => {});
+      } catch { /* o nhap ngoai scroll thi bo qua */ }
+    });
+    return () => sub.remove();
+  }, [formOpen]);
 
   // 13/12 fix lưu phiếu: đóng form thì xóa banner lỗi; sửa trường nào thì
   // xóa lỗi cũ (lỗi đó đã lỗi thời, lần bấm Lưu sau sẽ kiểm lại).
@@ -848,16 +872,16 @@ export default function RepairsScreen() {
         isWide && styles.searchBoxWide,
         isPhone
           ? { backgroundColor: OBSIDIAN.panel, borderColor: OBSIDIAN.rim, borderRadius: 999, height: 48, paddingHorizontal: 14 }
-          : { backgroundColor: colors.surface, borderColor: colors.border },
+          : { backgroundColor: V45.inputBg, borderColor: V45.line, borderRadius: 10, height: 40, paddingHorizontal: 11, width: 340, maxWidth: "100%", minWidth: 220, flexShrink: 1 },
       ]}
     >
-      <SquircleIcon name="search" size={32} />
+      {isPhone ? <SquircleIcon name="search" size={32} /> : <V45Icon name="search" size={16} color={V45.muted} />}
       <TextInput
         value={query}
         onChangeText={setQuery}
         placeholder="Tìm đời máy, IMEI, khách, linh kiện, lỗi tiếp nhận..."
-        placeholderTextColor={isPhone ? "rgba(195,208,226,0.75)" : colors.muted}
-        style={[styles.searchInput, { color: isPhone ? DEMO.text : colors.foreground, backgroundColor: isWide ? "transparent" : undefined }]}
+        placeholderTextColor={isPhone ? "rgba(195,208,226,0.75)" : V45.muted2}
+        style={[styles.searchInput, { color: isPhone ? DEMO.text : V45.text, backgroundColor: isWide ? "transparent" : undefined }]}
       />
     </View>
   );
@@ -911,6 +935,10 @@ export default function RepairsScreen() {
                       ? "orange"
                       : "blue";
             const avatarIcon: SquircleIconName = t.status === "cancelled" ? "x" : t.status === "da_tra" && sum.balanceDue > 0 ? "alert" : t.status === "sua_xong" || t.status === "da_tra" ? "wrench" : "phone";
+            // Vong 3: the pipeline Windows gon kieu demo — 1 nut chinh
+            // (Tra may cam / Thu no xanh) + nut ••• mo cac nut phu
+            // (Sua/Chuyen/Tra truoc/Huy/Xoa giu nguyen luat + xac nhan).
+            const pipeExpanded = !inPipeline || expandedMoreId === t.id;
             const paidPct =
               sum.totalDue > 0
                 ? (sum.paidTotal / sum.totalDue) * 100
@@ -922,7 +950,8 @@ export default function RepairsScreen() {
               <StaggerRise active={staggerActive}
                 key={t.id}
                 index={6 + Math.min(ti, 8)}
-                enabled={isPhone}
+                enabled
+                motion={isPhone ? undefined : { ms: 420, stepMs: 45, shiftPx: 10 }}
                 testID={`stagger-repairs-ticket-${ti}`}
                 style={[
                   styles.card,
@@ -935,13 +964,11 @@ export default function RepairsScreen() {
                 ]}
               >
                 <View style={[styles.cardTop, inPipeline && { flexDirection: "column", gap: 6 }]}>
-                  {isPhone ? (
-                    <SquircleIcon name={avatarIcon} size={38} />
-                  ) : null}
+                  {isPhone ? <SquircleIcon name={avatarIcon} size={38} /> : null}
                   <View style={{ flex: 1, minWidth: 0, paddingRight: isPhone ? 42 : 0 }}>
                     <View style={styles.titleRow}>
                       <Text numberOfLines={2} style={[styles.modelTitle, { color: isPhone ? DEMO.text : colors.foreground, fontSize: isPhone ? 14 : 15 }]}>
-                        {t.model}
+                        {isPhone ? t.model : t.customerName || "Khách lẻ"}
                       </Text>
                       {cardMachines.length > 1 ? (
                         <View
@@ -1038,11 +1065,18 @@ export default function RepairsScreen() {
                         <Text style={{ color: DEMO.muted, fontSize: 18, fontWeight: "800" }}>•••</Text>
                       </Pressable>
                     ) : null}
-                    <Text style={[styles.subLine, { color: isPhone ? DEMO.muted : colors.muted }]}>
-                      {t.customerName || "Khách lẻ"}
-                      {t.customerPhone ? ` · ${t.customerPhone}` : ""}
-                      {t.imei ? ` · IMEI ${t.imei}` : ""} · Nhận {formatDisplayDate(t.date)}
-                    </Text>
+                    {inPipeline ? (
+                      <>
+                        <Text style={[styles.subLine, { color: colors.muted }]} numberOfLines={1}>{t.model}</Text>
+                        <Text style={[styles.subLine, { color: colors.muted }]} numberOfLines={1}>
+                          {t.customerPhone ? `${t.customerPhone} · ` : ""}Nhận {formatDisplayDate(t.date)}
+                        </Text>
+                      </>
+                    ) : (
+                      <Text style={[styles.subLine, { color: isPhone ? DEMO.muted : colors.muted }]} numberOfLines={isPhone ? undefined : 1}>
+                        {isPhone ? `${t.customerName || "Khách lẻ"}${t.customerPhone ? ` · ${t.customerPhone}` : ""}${t.imei ? ` · IMEI ${t.imei}` : ""} · Nhận ${formatDisplayDate(t.date)}` : `${t.model}${t.customerPhone ? ` · ${t.customerPhone}` : ""} · Nhận ${formatDisplayDate(t.date)}`}
+                      </Text>
+                    )}
                     {t.intake ? (
                       <Text style={[styles.intakeText, { color: isPhone ? DEMO.text : colors.foreground }]}>Lỗi: {t.intake}</Text>
                     ) : null}
@@ -1119,7 +1153,7 @@ export default function RepairsScreen() {
 
                 {/* Danh sách linh kiện phân biệt Trong kho / Ngoài kho kèm Giá gốc & Giá thay
                     — 12/12 phiếu nhiều máy: gom theo từng máy khi phiếu có >1 máy. */}
-                {isPhone ? null : (() => {
+                {isPhone || inPipeline ? null : (() => {
                   const hasAnyPart = cardMachines.some((m) => m.parts.length > 0);
                   if (!hasAnyPart) {
                     return t.laborFee > 0 ? (
@@ -1132,7 +1166,7 @@ export default function RepairsScreen() {
                         styles.partsBox,
                         isPhone
                           ? { backgroundColor: DEMO.cardSoft, borderColor: DEMO.line, borderRadius: 16 }
-                          : { backgroundColor: colors.background, borderColor: colors.border },
+                          : { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0, padding: 0 },
                       ]}
                     >
                       {cardMachines.map((m, mi) => {
@@ -1203,7 +1237,7 @@ export default function RepairsScreen() {
                 <View style={styles.actionRow}>
                   {/* Quyền cũ PATCH /api/tickets/:id (server.js:3362): nhân
                       viên được sửa phiếu/linh kiện. */}
-                  {t.status !== "da_tra" && t.status !== "cancelled" ? (
+                  {t.status !== "da_tra" && t.status !== "cancelled" && pipeExpanded ? (
                     <Pressable
                       disabled={syncing}
                       onPress={() => openEditModal(t)}
@@ -1211,10 +1245,10 @@ export default function RepairsScreen() {
                         styles.actBtnOutline, isPhone && styles.obsidianBtnPhone,
                         isPhone
                           ? { borderColor: DEMO.line, backgroundColor: "transparent", borderRadius: 999 }
-                          : { borderColor: colors.primary },
+                          : { borderColor: "transparent", backgroundColor: "rgba(255,255,255,0.07)" },
                       ]}
                     >
-                      <Text style={{ color: isPhone ? DEMO.text : colors.primary, fontSize: 12, fontWeight: "700" }}>
+                      <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontSize: 12, fontWeight: "700" }}>
                         Sửa phiếu / Linh kiện
                       </Text>
                     </Pressable>
@@ -1222,7 +1256,7 @@ export default function RepairsScreen() {
 
                   {/* Quyền cũ POST /api/tickets/:id/status (server.js:3376):
                       nhân viên được đổi trạng thái phiếu. */}
-                  {nextStatus && nextStatus !== "da_tra" ? (
+                  {nextStatus && nextStatus !== "da_tra" && pipeExpanded ? (
                     <Pressable
                       disabled={syncing}
                       onPress={() => updateTicketStatus({ ticketId: t.id, status: nextStatus })}
@@ -1230,7 +1264,7 @@ export default function RepairsScreen() {
                         styles.actBtnOutline, isPhone && styles.obsidianBtnPhone,
                         isPhone
                           ? { borderColor: DEMO.line, backgroundColor: "transparent", borderRadius: 999 }
-                          : { borderColor: colors.foreground },
+                          : { borderColor: "transparent", backgroundColor: "rgba(255,255,255,0.07)" },
                       ]}
                     >
                       <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontSize: 12, fontWeight: "700" }}>
@@ -1257,10 +1291,10 @@ export default function RepairsScreen() {
                         styles.actBtn, isPhone && styles.obsidianBtnPhone,
                         isPhone
                           ? { backgroundColor: DEMO.gold, borderRadius: 999 }
-                          : { backgroundColor: colors.primary },
+                          : { backgroundColor: "#F2760A" },
                       ]}
                     >
-                      <Text style={[styles.actBtnWhite, isPhone && { color: "#FFFFFF" }]}>Trả máy & kết sổ</Text>
+                      <Text style={[styles.actBtnWhite, { color: isPhone ? "#FFFFFF" : "#2B1600" }]}>Trả máy & kết sổ</Text>
                     </Pressable>
                   ) : null}
 
@@ -1281,7 +1315,7 @@ export default function RepairsScreen() {
                           styles.actBtn, isPhone && styles.obsidianBtnPhone,
                           isPhone
                             ? { backgroundColor: BADGE_TONES.green.bg, borderRadius: 999 }
-                            : { backgroundColor: colors.success },
+                            : { backgroundColor: "#164C39" },
                         ]}
                       >
                         <Text style={[styles.actBtnWhite, isPhone && { color: BADGE_TONES.green.fg }]}>
@@ -1300,14 +1334,14 @@ export default function RepairsScreen() {
                           styles.actBtn, isPhone && styles.obsidianBtnPhone,
                           isPhone
                             ? { backgroundColor: BADGE_TONES.green.bg, borderRadius: 999 }
-                            : { backgroundColor: colors.success },
+                            : { backgroundColor: "#164C39" },
                         ]}
                       >
                         <Text style={[styles.actBtnWhite, isPhone && { color: BADGE_TONES.green.fg }]}>
                           Thu nợ
                         </Text>
                       </Pressable>
-                    ) : isAdmin ? (
+                    ) : isAdmin && pipeExpanded ? (
                       <Pressable
                         onPress={() => {
                           setPayTarget(t);
@@ -1322,7 +1356,7 @@ export default function RepairsScreen() {
                           styles.actBtn, isPhone && styles.obsidianBtnPhone,
                           isPhone
                             ? { backgroundColor: BADGE_TONES.green.bg, borderRadius: 999 }
-                            : { backgroundColor: colors.success },
+                            : { backgroundColor: "#164C39" },
                         ]}
                       >
                         <Text style={[styles.actBtnWhite, isPhone && { color: BADGE_TONES.green.fg }]}>
@@ -1335,7 +1369,7 @@ export default function RepairsScreen() {
                   {/* Hủy phiếu kèm hoàn tiền là đường mới sau 0749, server
                       cũ không có endpoint tương đương nên GIỮ ADMIN-only.
                       Đường hủy kiểu cũ của nhân viên là nút Xóa phiếu. */}
-                  {isAdmin && t.status !== "cancelled" && (!isPhone || expandedMoreId === t.id) ? (
+                  {isAdmin && t.status !== "cancelled" && (!isPhone || expandedMoreId === t.id) && pipeExpanded ? (
                     <Pressable
                       disabled={syncing}
                       onPress={() => {
@@ -1349,16 +1383,16 @@ export default function RepairsScreen() {
                         styles.actBtnOutline, isPhone && styles.obsidianBtnPhone,
                         isPhone
                           ? { borderColor: DEMO.line, backgroundColor: "transparent", borderRadius: 999 }
-                          : { borderColor: colors.error },
+                          : { borderColor: "transparent", backgroundColor: "rgba(255,92,92,0.14)" },
                       ]}
                     >
-                      <Text style={{ color: isPhone ? BADGE_TONES.red.fg : colors.error, fontSize: 12, fontWeight: "700" }}>
+                      <Text style={{ color: isPhone ? BADGE_TONES.red.fg : "#FF8FB4", fontSize: 12, fontWeight: "700" }}>
                         Hủy phiếu
                       </Text>
                     </Pressable>
                   ) : null}
 
-                  {canDeleteTicket && (!isPhone || expandedMoreId === t.id) ? (
+                  {canDeleteTicket && (!isPhone || expandedMoreId === t.id) && pipeExpanded ? (
                     <Pressable
                       disabled={syncing}
                       onPress={() => setDeleteTarget(t)}
@@ -1366,12 +1400,23 @@ export default function RepairsScreen() {
                         styles.actBtnOutline, isPhone && styles.obsidianBtnPhone,
                         isPhone
                           ? { borderColor: DEMO.line, backgroundColor: "transparent", borderRadius: 999 }
-                          : { borderColor: colors.error },
+                          : { borderColor: "transparent", backgroundColor: "rgba(255,92,92,0.14)" },
                       ]}
                     >
-                      <Text style={{ color: isPhone ? BADGE_TONES.red.fg : colors.error, fontSize: 12, fontWeight: "700" }}>
+                      <Text style={{ color: isPhone ? BADGE_TONES.red.fg : "#FF8FB4", fontSize: 12, fontWeight: "700" }}>
                         Xóa phiếu
                       </Text>
+                    </Pressable>
+                  ) : null}
+                  {inPipeline ? (
+                    <Pressable
+                      testID={`repair-pipeline-more-${t.id}`}
+                      accessibilityRole="button"
+                      accessibilityLabel="Thao tác khác"
+                      onPress={() => setExpandedMoreId((cur) => (cur === t.id ? null : t.id))}
+                      style={{ minWidth: 38, minHeight: 30, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: expandedMoreId === t.id ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)" }}
+                    >
+                      <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "800" }}>•••</Text>
                     </Pressable>
                   ) : null}
                 </View>
@@ -1408,12 +1453,12 @@ export default function RepairsScreen() {
             quầy gom vào Hệ thống; điện thoại theo demo (thẻ Phiếu sửa
             chữa đầu màn). Windows giữ thẻ cũ. */}
         {!isPhone ? (
-          <LumelleHead
+          <V45Head
             eyebrow="PHIẾU TIẾP NHẬN"
             title="Sửa chữa"
             sub="Nhiều máy một phiếu, linh kiện trong/ngoài kho, bảo hành rõ."
             compact={width <= 1500}
-            right={<CounterModeToggle />}
+            right={null}
           />
         ) : null}
         {isPhone ? (
@@ -1447,8 +1492,8 @@ export default function RepairsScreen() {
                 : [styles.primaryBtn, isWide && styles.primaryBtnWide, { backgroundColor: isWide ? colors.accent2 : colors.primary }]
             }
           >
-            <SquircleIcon name="plus" size={28} />
-            {isPhone ? <Text numberOfLines={1} style={styles.demoAddBtnText}>Tiếp nhận</Text> : null}
+            {isPhone ? <SquircleIcon name="plus" size={28} /> : <V45Icon name="plus" size={16} color="#FFFFFF" />}
+            {isPhone ? <Text numberOfLines={1} style={styles.demoAddBtnText}>Tiếp nhận</Text> : <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "700" }}>+ Tạo phiếu</Text>}
           </Pressable>
         </StaggerRise>
         ) : null}
@@ -1456,6 +1501,7 @@ export default function RepairsScreen() {
 
         {/* Đợt v2.0 (lọc Tháng/Tuần): phiếu lọc theo kỳ (ngày tiếp nhận). */}
 
+        <View testID={!isPhone ? "windows-repairs-toolbar" : undefined} style={!isPhone ? { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" } : undefined}>
         {!isPhone ? searchBoxEl : null}
 
 
@@ -1476,7 +1522,7 @@ export default function RepairsScreen() {
           </StaggerRise>
         ) : null}
 
-        <StaggerRise active={staggerActive} index={4} enabled={isPhone} testID="stagger-repairs-4">
+        <StaggerRise active={staggerActive} index={4} enabled motion={isPhone ? undefined : { ms: 420, stepMs: 45, shiftPx: 10 }} testID="stagger-repairs-4" style={!isPhone ? { flex: 1, minWidth: 0 } : undefined}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           <Pressable
             onPress={() => setStatusFilter("all")}
@@ -1489,7 +1535,7 @@ export default function RepairsScreen() {
                   ? { backgroundColor: OBSIDIAN.fchipOn, borderColor: "transparent" }
                   : { backgroundColor: "transparent", borderColor: DEMO.line }
                 : {
-                    backgroundColor: statusFilter === "all" ? "#FFFFFF" : colors.surface2,
+                    backgroundColor: statusFilter === "all" ? "#FFFFFF" : "rgba(255,255,255,0.07)",
                     borderColor: statusFilter === "all" ? "#FFFFFF" : colors.border,
                   },
             ]}
@@ -1505,7 +1551,25 @@ export default function RepairsScreen() {
               Tất cả
             </Text>
           </Pressable>
-          {TICKET_STATUS_LIST.map((st) => {
+          {!isPhone ? ([
+            { key: "nhan_may", label: "Mới nhận" },
+            { key: "dang_sua_group", label: "Đang sửa" },
+            { key: "sua_xong", label: "Chờ lấy" },
+            { key: "da_tra", label: "Đã trả máy" },
+            { key: "cancelled", label: "Đã hủy" },
+          ] as const).map((c) => {
+            const active = statusFilter === c.key;
+            return (
+              <Pressable
+                key={c.key}
+                onPress={() => setStatusFilter(c.key)}
+                style={[styles.chip, styles.chipWide, { backgroundColor: active ? "#FFFFFF" : "rgba(255,255,255,0.07)", borderColor: active ? "#FFFFFF" : colors.border }]}
+              >
+                <Text style={[styles.chipText, { color: active ? "#17181E" : colors.foreground }]}>{c.label}</Text>
+              </Pressable>
+            );
+          }) : null}
+          {isPhone ? TICKET_STATUS_LIST.map((st) => {
             const active = statusFilter === st;
             const cnt = periodTickets.filter((t) => t.status === st).length;
             return (
@@ -1521,7 +1585,7 @@ export default function RepairsScreen() {
                       ? { backgroundColor: OBSIDIAN.fchipOn, borderColor: "transparent" }
                       : { backgroundColor: "transparent", borderColor: DEMO.line }
                     : {
-                        backgroundColor: active ? "#FFFFFF" : colors.surface2,
+                        backgroundColor: active ? "#FFFFFF" : "rgba(255,255,255,0.07)",
                         borderColor: active ? "#FFFFFF" : colors.border,
                       },
                 ]}
@@ -1538,19 +1602,20 @@ export default function RepairsScreen() {
                 </Text>
               </Pressable>
             );
-          })}
+          }) : null}
           {!isPhone ? (
             <Pressable
               onPress={openCreateModal}
               accessibilityRole="button"
               accessibilityLabel="+ Tạo phiếu"
-              style={{ minHeight: 40, borderRadius: 14, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent2 }}
+              style={{ minHeight: 38, borderRadius: 999, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#F2760A" }}
             >
               <Text style={{ color: colors.onAccent, fontSize: 13, fontWeight: "800" }}>+ Tạo phiếu</Text>
             </Pressable>
           ) : null}
         </ScrollView>
         </StaggerRise>
+        </View>
 
         {isPhone ? <StaggerRise active={staggerActive} index={5} testID="stagger-repairs-5">{searchBoxEl}</StaggerRise> : null}
 
@@ -1560,24 +1625,6 @@ export default function RepairsScreen() {
           </View>
         ) : (
           <View style={{ gap: 14 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-              <View style={{ flex: 1, minWidth: 240 }}>
-                <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: "800" }}>Pipeline phiếu sửa chữa</Text>
-                <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>Bấm Chuyển trên thẻ để đổi trạng thái · phiếu đã hủy ở mục dưới</Text>
-              </View>
-              {(() => {
-                const all = dataset?.tickets ?? [];
-                const today = todayYmd();
-                const returned = all.filter((t) => t.status === "da_tra" && t.returnDate === today);
-                const waitingParts = all.filter((t) => t.status === "cho_linh_kien");
-                const warranty = all.filter((t) => t.warrantyUntil && t.warrantyUntil >= today && t.status !== "cancelled");
-                return (
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>
-                    Hôm nay: đã trả {returned.length} phiếu ({formatVnd(returned.reduce((sum, t) => sum + (t.price || 0), 0))}) · chờ linh kiện {waitingParts.length} · còn bảo hành {warranty.length}
-                  </Text>
-                );
-              })()}
-            </View>
             <View testID="windows-repairs-pipeline" style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
               {pipelineCols.map((col) => {
                 const list = tickets.filter((t) => col.statuses.includes(t.status));
@@ -1599,6 +1646,37 @@ export default function RepairsScreen() {
                 );
               })}
             </View>
+            <View testID="windows-repairs-table" style={{ gap: 0, borderWidth: 1, borderColor: colors.border, borderRadius: 16, overflow: "hidden", backgroundColor: colors.surface }}>
+              <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "800", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8 }}>Danh sách phiếu</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: "rgba(255,255,255,0.035)" }}>
+                <Text style={{ width: 92, color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Mã phiếu</Text>
+                <Text style={{ width: 150, color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Khách</Text>
+                <Text style={{ flex: 1, minWidth: 140, color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Máy · lỗi</Text>
+                <Text style={{ width: 118, color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Trạng thái</Text>
+                <Text style={{ width: 110, textAlign: "right", color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Tổng</Text>
+                <Text style={{ width: 110, textAlign: "right", color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Đã thu</Text>
+                <Text style={{ width: 168, textAlign: "right", color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Còn nợ / thu khi lấy máy</Text>
+                <Text style={{ width: 118, color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Bảo hành</Text>
+              </View>
+              {tickets.slice(0, 30).map((t) => {
+                const sum = summarizeTicketPayment(t, dataset?.orders ?? [], dataset?.cash ?? [], linkMap);
+                const bh = t.warrantyTest7 ? "Bao test 7 ngày" : t.warrantyMonths > 0 ? `BH ${t.warrantyMonths} tháng` : "Không BH";
+                return (
+                  <View key={`list-${t.id}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 9, borderTopWidth: 1, borderTopColor: colors.border }}>
+                    <Text style={{ width: 92, color: colors.foreground, fontSize: 12.5, fontWeight: "800" }} numberOfLines={1}>{t.id.slice(-6).toUpperCase()}</Text>
+                    <Text style={{ width: 150, color: colors.foreground, fontSize: 12.5, fontWeight: "600" }} numberOfLines={1}>{t.customerName || "Khách lẻ"}</Text>
+                    <Text style={{ flex: 1, minWidth: 140, color: colors.muted, fontSize: 12.5 }} numberOfLines={1}>{t.model || "Máy"}{t.intake ? ` · ${t.intake}` : ""}</Text>
+                    <Text style={{ width: 118, color: colors.muted, fontSize: 12 }}>{ticketDisplayStatus(t)}</Text>
+                    <Text style={{ width: 110, textAlign: "right", color: colors.foreground, fontSize: 12.5, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{formatVnd(t.price || 0)}</Text>
+                    <Text style={{ width: 110, textAlign: "right", color: colors.muted, fontSize: 12.5, fontVariant: ["tabular-nums"] }}>{formatVnd(sum.paidTotal)}</Text>
+                    <Text style={{ width: 168, textAlign: "right", color: sum.balanceDue > 0 ? "#FFC46B" : colors.muted, fontSize: 12.5, fontWeight: sum.balanceDue > 0 ? "800" : "400", fontVariant: ["tabular-nums"] }}>
+                      {t.status === "da_tra" ? (sum.balanceDue > 0 ? `Còn nợ ${formatVnd(sum.balanceDue)}` : "Đã thu đủ") : `Thu khi lấy máy ${formatVnd(sum.balanceDue)}`}
+                    </Text>
+                    <Text style={{ width: 118, color: colors.muted, fontSize: 12.5 }}>{bh}</Text>
+                  </View>
+                );
+              })}
+            </View>
             {cancelledTickets.length > 0 ? (
               <View style={{ gap: 10 }}>
                 <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "800" }}>Đã hủy · {cancelledTickets.length} phiếu</Text>
@@ -1611,7 +1689,7 @@ export default function RepairsScreen() {
 
       {/* Modal Tiếp nhận mới / Sửa phiếu tiếp nhận */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={formOpen} transparent animationType="none" onRequestClose={closeForm}>
-        <View style={[styles.modalBackdrop, !isWeb && { padding: 0, backgroundColor: OBSIDIAN.sheet }]}>
+        <View style={[styles.modalBackdrop, !isWeb && { padding: 0, justifyContent: "flex-start", backgroundColor: OBSIDIAN.sheet }]}>
           {/* 13/12 fix cuộn §6: nhánh native tách khỏi nhánh web để footer
               (RepairsFormFooter) nằm NGOÀI ScrollView, cố định đáy màn hình
               form. Nhánh web giữ nguyên ScrollView + card cũ, không đụng. */}
@@ -1621,19 +1699,19 @@ export default function RepairsScreen() {
                 style={[
                   styles.modalCardWide,
                   {
-                    backgroundColor: colors.modalSurface,
-                    borderColor: colors.border,
+                    backgroundColor: "#1C1D26",
+                    borderColor: "rgba(255,255,255,0.15)",
                     // Web (Windows, mẫu 2): modal rộng như demo (max-w-6xl).
                     maxWidth: 1120,
                   },
                 ]}
               >
                 <View style={styles.headerRow}>
-                  <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                  <Text style={[styles.modalTitle, { color: V45.text, fontSize: 18 }]}>
                     {editingTicketId ? "Chỉnh sửa phiếu & linh kiện" : "+ Thêm phiếu tiếp nhận sửa chữa"}
                   </Text>
-                  <Pressable onPress={closeForm} style={{ padding: 4 }}>
-                    <SquircleIcon name="x" size={28} />
+                  <Pressable onPress={closeForm} accessibilityRole="button" accessibilityLabel="Đóng form phiếu" style={{ width: 36, height: 36, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.09)", alignItems: "center", justifyContent: "center" }}>
+                    <V45Icon name="x" size={16} />
                   </Pressable>
                 </View>
                 <RepairsFormWeb
@@ -1667,7 +1745,7 @@ export default function RepairsScreen() {
             </ScrollView>
           ) : (
             <KeyboardAvoidingView
-              behavior={Platform.OS === "ios" ? "padding" : "height"}
+              behavior={Platform.OS === "ios" ? "padding" : undefined}
               style={{ flex: 1, width: "100%", maxWidth: 620, alignSelf: "center" }}
             >
             <View
@@ -1691,7 +1769,7 @@ export default function RepairsScreen() {
                   <SquircleIcon name="x" size={26} />
                 </Pressable>
               </View>
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: OBSIDIAN_FORM.margin, paddingBottom: 10 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <ScrollView ref={formScrollRef} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: OBSIDIAN_FORM.margin, paddingBottom: 28 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
                 <RepairsFormNative
                   colors={colors}
                   customerName={customerName}
@@ -1735,9 +1813,9 @@ export default function RepairsScreen() {
 
       {/* Modal Thu nợ / Trả trước phiếu */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(payTarget)} transparent animationType="none" onRequestClose={() => setPayTarget(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Thu tiền phiếu · {payTarget?.model}</Text>
+        <View style={[styles.modalBackdrop, !isPhone && styles.modalBackdropWide]}>
+          <View style={[styles.modalCard, !isPhone && styles.modalCardWide, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, !isPhone && styles.modalTitleWide, { color: colors.foreground }]}>Thu tiền phiếu · {payTarget?.model}</Text>
             {payTarget ? (
               <TicketMoneySummary
                 ticket={payTarget}
@@ -1771,7 +1849,7 @@ export default function RepairsScreen() {
               ))}
             </View>
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setPayTarget(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setPayTarget(null)} style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
               </Pressable>
               <Pressable
@@ -1794,7 +1872,7 @@ export default function RepairsScreen() {
                   });
                   setPayTarget(null);
                 }}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.success, borderColor: colors.success }]}
+                style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.success, borderColor: colors.success }]}
               >
                 <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>
                   {payAmt > 0 ? `Xác nhận thu ${formatVnd(payAmt)}` : "Xác nhận thu"}
@@ -1807,9 +1885,9 @@ export default function RepairsScreen() {
 
       {/* Modal Hủy phiếu: phiếu còn đơn sống sẽ bị server chặn để tránh hoàn trùng. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(cancelTarget)} transparent animationType="none" onRequestClose={() => setCancelTarget(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Hủy phiếu · {cancelTarget?.model}</Text>
+        <View style={[styles.modalBackdrop, !isPhone && styles.modalBackdropWide]}>
+          <View style={[styles.modalCard, !isPhone && styles.modalCardWide, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, !isPhone && styles.modalTitleWide, { color: colors.foreground }]}>Hủy phiếu · {cancelTarget?.model}</Text>
             <Text style={{ color: colors.muted, fontSize: 13 }}>
               Nếu phiếu còn gắn đơn sống, hãy hủy đơn trước. Tiền đã thu được giữ nguyên dòng thu; số không hoàn là tiền tiệm giữ, không phải công nợ.
             </Text>
@@ -1849,7 +1927,7 @@ export default function RepairsScreen() {
               style={[styles.textInput, isPhone && styles.obsidianInputPhone, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
             />
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setCancelTarget(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setCancelTarget(null)} style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Quay lại</Text>
               </Pressable>
               <Pressable
@@ -1865,7 +1943,7 @@ export default function RepairsScreen() {
                   await cancelTicket({ ticketId: cancelTarget.id, refundAmount: cancelAmount, method: cancelMethod ?? "tien_mat", reason: cancelReason.trim() });
                   setCancelTarget(null);
                 }}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.error, borderColor: colors.error, opacity: syncing || !cancelReason.trim() ? 0.5 : 1 }]}
+                style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.error, borderColor: colors.error, opacity: syncing || !cancelReason.trim() ? 0.5 : 1 }]}
               >
                 <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Xác nhận hủy phiếu</Text>
               </Pressable>
@@ -1905,22 +1983,22 @@ export default function RepairsScreen() {
 
 const styles = StyleSheet.create({
   obsidianBtnPhone: { minHeight: 48, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
-  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
+  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap, maxHeight: "92%" },
   obsidianInputPhone: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
   obsidianMethodPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
 
   container: { paddingHorizontal: 14, paddingTop: 6, gap: 10 },
-  containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
-  // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
+  containerWide: { width: "100%", paddingHorizontal: 20, paddingTop: 6, paddingBottom: 96, gap: 14 },
+  // Windows V45: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "transparent" },
   pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
   chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
   chipTextWide: { fontSize: 13, fontWeight: "700" },
-  searchBoxWide: { height: 48, borderRadius: 999, paddingHorizontal: 16 },
-  cardWide: { borderRadius: 22, padding: 20 },
+  searchBoxWide: { height: 40, borderRadius: 10, paddingHorizontal: 11 },
+  cardWide: { borderRadius: 14, padding: 12 },
   badgeWide: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   primaryBtnWide: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, flexShrink: 0 },
-  priceTextWide: { fontSize: 20 },
+  priceTextWide: { fontSize: 17 },
   refreshStrip: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, padding: 9 },
   headerRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 },
   pageTitle: { fontSize: 22, fontWeight: "800" },
@@ -1956,14 +2034,14 @@ const styles = StyleSheet.create({
   partsBox: { borderWidth: 1, borderRadius: 10, padding: 10, gap: 6 },
   partRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
   srcPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, borderWidth: 1 },
-  actionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  actBtn: { paddingHorizontal: 13, paddingVertical: 9, borderRadius: 9 },
-  actBtnOutline: { paddingHorizontal: 13, paddingVertical: 9, borderRadius: 9, borderWidth: 1 },
+  actionRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  actBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999 },
+  actBtnOutline: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1 },
   actBtnWhite: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
   modalBackdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.65)", justifyContent: "center", padding: 14 },
   modalScroll: { flexGrow: 1, justifyContent: "center", alignItems: "center", paddingVertical: 12 },
   modalCard: { width: "100%", maxWidth: 480, borderWidth: 1, borderRadius: 16, padding: 18, gap: 10 },
-  modalCardWide: { width: "100%", maxWidth: 620, borderWidth: 1, borderRadius: 16, padding: 18, gap: 10 },
+  modalCardWide: { width: "100%", maxWidth: 620, borderWidth: 1, borderRadius: 22, paddingVertical: 22, paddingHorizontal: 24, gap: 12 },
   // 12/12 phiếu nhiều máy: khối riêng từng máy trong form + nút thêm máy.
   machineBlock: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
   addMachineBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderRadius: 12, paddingVertical: 12 },
@@ -1985,7 +2063,10 @@ const styles = StyleSheet.create({
   textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },
   methodBtn: { flex: 1, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 6 },
+  modalBackdropWide: { backgroundColor: "rgba(5,6,9,0.66)", padding: 26, alignItems: "center" },
+  modalTitleWide: { fontSize: 18, fontWeight: "700", letterSpacing: -0.2 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  mBtnWide: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, minHeight: 38, justifyContent: "center" },
   // Demo Android 5.0 điện thoại (15/12).
   demoEyebrow: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.tertiary },
   demoAddBtn: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 48, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center" },

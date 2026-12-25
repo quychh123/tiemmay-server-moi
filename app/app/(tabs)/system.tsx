@@ -17,7 +17,7 @@ import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon"
 import { useColors } from "@/hooks/use-colors";
 
 import { useThemeContext } from "@/lib/theme-context";
-import { LumelleHead } from "@/components/lumelle-ui";
+import { V45, V45Head, V45Toggle, v45Card } from "@/components/v45-ui";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 
 /**
@@ -179,7 +179,7 @@ export default function SystemScreen() {
           <ScrollView contentContainerStyle={[styles.container, isPhone ? { padding: 16, gap: 11 } : styles.containerWide]}>
             {!isPhone ? (
               <View style={{ flexBasis: "100%" }}>
-                <LumelleHead eyebrow="HỆ THỐNG" title="Hệ thống" sub="Cập nhật, giao diện, chuyển động và phiên đăng nhập." />
+                <V45Head eyebrow="HỆ THỐNG" title="Hệ thống" sub="Cập nhật, giao diện, chuyển động và phiên đăng nhập." />
               </View>
             ) : null}
             {isPhone ? (
@@ -191,77 +191,67 @@ export default function SystemScreen() {
               </Pressable>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.pageTitle, { color: colors.foreground, ...(isPhone ? { fontSize: 30, letterSpacing: -0.5, fontWeight: "800" } : { fontSize: 34, letterSpacing: -0.8, lineHeight: 40 }) }]}>Hệ thống</Text>
-                <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: isPhone ? 12 : 13.5, marginTop: isPhone ? 2 : 4 }}>
+                <Text style={{ color: isPhone ? "#5F646E" : V45.muted, fontSize: isPhone ? 12 : 13.5, marginTop: isPhone ? 2 : 4 }}>
                   Sao lưu, tài khoản và đối chiếu số liệu
                 </Text>
               </View>
             </View>
             ) : null}
 
-            <View style={[styles.card, !isPhone && styles.cardWide, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : null), flexDirection: "column", alignItems: "stretch" }]}>
-              <Text style={[styles.cardTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.2 } : null) }]}>
+            <View style={[styles.card, !isPhone && styles.cardWide, isPhone ? { backgroundColor: "#FFFFFF", borderColor: "rgba(110,155,200,0.45)", borderRadius: 18, padding: 16, gap: 14 } : v45Card(colors), { flexDirection: "column", alignItems: "stretch" }]}>
+              <Text style={[styles.cardTitle, { color: isPhone ? colors.foreground : V45.text, ...(!isPhone ? { fontSize: 15, letterSpacing: -0.2 } : null) }]}>
                 {session.user ? `${session.user.displayName} · ${session.user.role}` : "Tài khoản"}
               </Text>
-              <Text style={[styles.cardSub, { color: isPhone ? "#5F646E" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>
+              <Text style={[styles.cardSub, { color: isPhone ? "#5F646E" : V45.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>
                 {session.user ? session.user.username : ""}
               </Text>
               <View style={styles.sessionRow}>
                 <Pressable
                   testID="system-switch-account"
                   onPress={session.switchAccount}
-                  style={[styles.sessionBtn, { backgroundColor: isPhone ? "#0A7AFF" : colors.accent2, borderColor: isPhone ? OBSIDIAN.secondary : colors.accent2, ...(isPhone ? { borderRadius: 999, paddingVertical: 13 } : null) }]}>
-                  <Text style={[styles.sessionBtnText, { color: isPhone ? "#FFFFFF" : colors.onAccent }]}>Đổi tài khoản</Text>
+                  style={[styles.sessionBtn, { backgroundColor: isPhone ? "#0A7AFF" : "#7C3AED", borderColor: isPhone ? OBSIDIAN.secondary : "transparent", borderRadius: 999, paddingVertical: isPhone ? 13 : 9, paddingHorizontal: 16 }]}>
+                  <Text style={[styles.sessionBtnText, { color: "#FFFFFF" }]}>Đổi tài khoản</Text>
                 </Pressable>
                 <Pressable
                   testID="system-logout"
                   onPress={session.logout}
-                  style={[styles.sessionBtn, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 999, paddingVertical: 13 } : null) }]}
+                  style={[styles.sessionBtn, isPhone ? { backgroundColor: "#FFFFFF", borderColor: "rgba(110,155,200,0.45)", borderRadius: 999, paddingVertical: 13 } : { backgroundColor: "rgba(255,92,92,0.16)", borderColor: "transparent", borderRadius: 999, paddingVertical: 9, paddingHorizontal: 16 }]}
                 >
-                  <Text style={[styles.sessionBtnText, { color: colors.error }]}>Đăng xuất</Text>
+                  <Text style={[styles.sessionBtnText, { color: isPhone ? colors.error : "#FFB3B3" }]}>Đăng xuất</Text>
                 </Pressable>
               </View>
             </View>
 
-            <View style={[styles.card, !isPhone && styles.cardWide, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : null), flexDirection: "column", alignItems: "stretch" }]}>
+            <View style={[styles.card, !isPhone && styles.cardWide, isPhone ? { backgroundColor: "#FFFFFF", borderColor: "rgba(110,155,200,0.45)", borderRadius: 18, padding: 16, gap: 14 } : v45Card(colors), { flexDirection: "column", alignItems: "stretch" }]}>
               <View style={{ minWidth: 0 }}>
-                <Text style={[styles.cardTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.2 } : null) }]}>{isPhone ? "Phiên bản ứng dụng" : "Cập nhật"}</Text>
-                <Text style={[styles.cardSub, { color: isPhone ? "#5F646E" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>
+                <Text style={[styles.cardTitle, { color: isPhone ? colors.foreground : V45.text, ...(!isPhone ? { fontSize: 15, letterSpacing: -0.2 } : null) }]}>{isPhone ? "Phiên bản ứng dụng" : "Cập nhật"}</Text>
+                <Text style={[styles.cardSub, { color: isPhone ? "#5F646E" : V45.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>
                   Bản đang chạy {!isPhone && winStamp ? winStamp : APP_CODE_VERSION} · Nhận bản mới nhất từ máy chủ
                 </Text>
               </View>
               <RefreshLatestButton
-                color={isPhone ? "#FFFFFF" : colors.onAccent}
-                borderColor={isPhone ? "transparent" : colors.accent2}
-                backgroundColor={isPhone ? OBSIDIAN.cta : colors.accent2}
+                color="#FFFFFF"
+                borderColor="transparent"
+                backgroundColor={isPhone ? OBSIDIAN.cta : "rgba(255,255,255,0.07)"}
                 syncing={syncing}
                 onNativeRefresh={refreshState}
               />
             </View>
 
             {!isPhone ? (
-              <View testID="system-appearance" style={[styles.card, styles.cardWide, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: "column", alignItems: "stretch" }]}>
-                <Text style={[styles.cardTitle, { color: colors.foreground, fontSize: 16, letterSpacing: -0.2 }]}>Giao diện V45</Text>
-                <Text style={[styles.cardSub, { color: colors.muted, fontSize: 12.5, marginTop: 4 }]}>Windows tối cố định theo demo V45 (rail icon, dock, thẻ tối). Android giữ nguyên Taper.</Text>
-                <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
-                  <Pressable
-                    testID="system-motion-toggle"
-                    accessibilityRole="button"
-                    onPress={() => setReducedMotion(!reducedMotion)}
-                    style={{ minHeight: 44, borderRadius: 999, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2 }}
-                  >
-                    <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "800" }}>
-                      {reducedMotion ? "Giảm chuyển động" : "Chuyển động đầy đủ"}
-                    </Text>
-                  </Pressable>
-                </View>
+              <View testID="system-appearance" style={[styles.card, styles.cardWide, { ...v45Card(colors), flexDirection: "row", alignItems: "center", gap: 12 }]}>
+                <Text style={[styles.cardTitle, { color: V45.text, fontSize: 15, letterSpacing: -0.2 }]}>Giảm chuyển động</Text>
+                
+                <View style={{ flex: 1 }} />
+                <V45Toggle testID="system-motion-toggle" label="Giảm chuyển động" on={reducedMotion} onToggle={() => setReducedMotion(!reducedMotion)} />
               </View>
             ) : null}
 
             {roleLoaded && isAdmin ? (
-              <View style={[styles.card, !isPhone && styles.cardWide, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : null) }]}>
+              <View style={[styles.card, !isPhone && styles.cardWide, isPhone ? { backgroundColor: "#FFFFFF", borderColor: "rgba(110,155,200,0.45)", borderRadius: 18, padding: 16, gap: 14 } : v45Card(colors)]}>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={[styles.cardTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.2 } : null) }]}>Chế độ quầy</Text>
-                  <Text style={[styles.cardSub, { color: isPhone ? "#5F646E" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>Ẩn vốn/lãi khi nhân viên xem máy</Text>
+                  <Text style={[styles.cardTitle, { color: isPhone ? colors.foreground : V45.text, ...(!isPhone ? { fontSize: 15, letterSpacing: -0.2 } : null) }]}>Chế độ quầy</Text>
+                  <Text style={[styles.cardSub, { color: isPhone ? "#5F646E" : V45.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>Ẩn vốn/lãi khi nhân viên xem máy</Text>
                 </View>
                 <CounterModeToggle />
               </View>
@@ -309,13 +299,13 @@ export default function SystemScreen() {
                 style={({ pressed }) => [
                   styles.card,
                   !isPhone && styles.cardWide,
-                  { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : null), opacity: pressed ? 0.78 : 1 },
+                  isPhone ? { backgroundColor: "#FFFFFF", borderColor: "rgba(110,155,200,0.45)", borderRadius: 18, padding: 16, gap: 14 } : v45Card(colors), { opacity: pressed ? 0.78 : 1 },
                 ]}
               >
                 <SquircleIcon name={item.icon} size={44} />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={[styles.cardTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.2 } : null) }]}>{item.title}</Text>
-                  <Text style={[styles.cardSub, { color: isPhone ? "#5F646E" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>{item.sub}</Text>
+                  <Text style={[styles.cardTitle, { color: isPhone ? colors.foreground : V45.text, ...(!isPhone ? { fontSize: 15, letterSpacing: -0.2 } : null) }]}>{item.title}</Text>
+                  {isPhone ? <Text style={[styles.cardSub, { color: "#5F646E" }]}>{item.sub}</Text> : null}
                 </View>
                 <IconSymbol name="chevron.right" size={18} color={colors.muted} />
               </Pressable>
@@ -327,7 +317,7 @@ export default function SystemScreen() {
 
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 40, gap: 12, maxWidth: 560, width: "100%", alignSelf: "center" },
-  containerWide: { maxWidth: 1180, padding: 28, paddingTop: 22, paddingBottom: 48, gap: 16, flexDirection: "row", flexWrap: "wrap", alignItems: "stretch" },
+  containerWide: { width: "100%", maxWidth: "100%", alignSelf: "stretch", paddingHorizontal: 20, paddingTop: 6, paddingBottom: 96, gap: 14, flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start" },
   cardWide: { flexGrow: 1, flexBasis: "47%", minWidth: 340 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },

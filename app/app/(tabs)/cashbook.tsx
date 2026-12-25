@@ -4,6 +4,7 @@ import { GlassPressable as Pressable, GlassSegmented } from "@/components/liquid
 import { OBSIDIAN, OBSIDIAN_FORM } from "@/lib/obsidian";
 import {
   Modal,
+  Pressable as RNPressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,7 +14,6 @@ import {
 } from "react-native";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { ConfirmModal } from "@/components/confirm-modal";
-import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
@@ -21,7 +21,7 @@ import { contentBottomPadding } from "@/lib/floating-nav";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { SquircleIcon } from "@/components/squircle-icon";
-import { LumelleHead, LumelleKpis, LumellePrimaryButton } from "@/components/lumelle-ui";
+import { V45, V45Head, V45Icon, V45Kpis, V45PrimaryButton, V45_PRIMARY_GRADIENT } from "@/components/v45-ui";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
 import { copyText } from "@/lib/clipboard";
@@ -46,7 +46,7 @@ import {
 // Ghi chú khi 2 chế độ tháng Sổ quỹ cho số giống nhau (10/12) — chữ Y NGUYÊN,
 // không sửa 1 từ. Chỉ hiện ở kỳ 1 tháng cụ thể, không hiện ở kỳ "Cả năm".
 export const MODES_EQUAL_NOTE =
-  "Tháng này 2 chế độ giống nhau vì chưa có khoản thu lệch tháng.";
+  "";
 
 /** So 7 số trên thẻ tóm tắt (không so debtTotal: nợ toàn thời gian, không phụ thuộc kỳ). */
 export function cashbookModeSummariesEqual(a: CashbookSummary, b: CashbookSummary): boolean {
@@ -121,7 +121,7 @@ export function cashbookPeriodLabel(period: PeriodFilter): string {
 }
 
 // Demo Android 5.0 (15/12, anh chốt): màn phụ của Giao dịch đổi áo cùng
-// tông kính tối + vàng trên điện thoại/màn hẹp; Windows giữ Sáng Coban.
+// tông kính tối + vàng trên điện thoại/màn hẹp; Windows dùng V45.
 const DEMO = {
   gold: "#0A7AFF",
   gold2: OBSIDIAN.secondary,
@@ -134,7 +134,7 @@ const DEMO = {
   red: "#C2493E",
 };
 
-// Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
+// Windows V45: áo tối demo chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const AVATAR_TONES = {
@@ -295,12 +295,12 @@ export default function CashbookScreen() {
         ]}
       >
         {!isPhone ? (
-          <LumelleHead
+          <V45Head
             eyebrow="SỔ QUỸ"
             title="Sổ quỹ thu / chi"
             sub="Màn chính gọn; Đầu kỳ và Cuối kỳ chỉ mở trong Đối soát kỳ."
             compact={width <= 1500}
-            right={<CounterModeToggle />}
+            right={null}
           />
         ) : null}
         <View style={[styles.headerRow, isPhone && { alignItems: "flex-start", gap: 10 }]}>
@@ -318,11 +318,11 @@ export default function CashbookScreen() {
               isWide && styles.primaryBtnWide,
               isPhone
                 ? { backgroundColor: DEMO.gold, borderRadius: 999, minHeight: 48, paddingHorizontal: 16, justifyContent: "center" }
-                : { backgroundColor: isWide ? colors.accent2 : colors.primary },
+                : { backgroundColor: isWide ? "#7C3AED" : colors.primary },
             ]}
           >
-            <SquircleIcon name="plus" size={28} />
-            <Text numberOfLines={1} style={[styles.primaryBtnText, { color: isPhone ? "#FFFFFF" : DEMO.dark }]}>Ghi thu / chi</Text>
+            {isPhone ? <SquircleIcon name="plus" size={28} /> : <V45Icon name="plus" size={16} color="#FFFFFF" />}
+            <Text numberOfLines={1} style={[styles.primaryBtnText, { color: "#FFFFFF" }]}>Ghi thu / chi</Text>
           </Pressable>
           ) : null}
         </View>
@@ -351,20 +351,20 @@ export default function CashbookScreen() {
             isWide && styles.modeBarWide,
             isPhone
               ? { backgroundColor: OBSIDIAN.panel, borderColor: OBSIDIAN.rim, borderRadius: 999, padding: 3, gap: 3 }
-              : { backgroundColor: colors.surface, borderColor: colors.border },
+              : { backgroundColor: "rgba(255,255,255,0.06)", borderColor: "transparent", alignSelf: "flex-start", width: 470, maxWidth: "100%", borderRadius: 999, padding: 3, gap: 3 },
           ]}
         >
           <Pressable
             onPress={() => setCashbookMode("collect")}
             style={[
               styles.modeBtn,
-              isPhone ? { borderRadius: 999, minHeight: 48, justifyContent: "center", paddingHorizontal: 8 } : isWide ? { borderRadius: 999 } : null,
+              isPhone ? { borderRadius: 999, minHeight: 48, justifyContent: "center", paddingHorizontal: 8 } : isWide ? { borderRadius: 999, flex: 1, paddingHorizontal: 16 } : null,
               {
                 backgroundColor:
                   cashbookMode === "collect"
                     ? isPhone
                       ? OBSIDIAN.fchipOn
-                      : "#FFFFFF"
+                      : "rgba(255,255,255,0.15)"
                     : "transparent",
               },
             ]}
@@ -377,7 +377,7 @@ export default function CashbookScreen() {
                     cashbookMode === "collect"
                       ? isPhone
                         ? OBSIDIAN.ink
-                        : "#17181E"
+                        : "#FFFFFF"
                       : isPhone
                         ? DEMO.muted
                         : colors.foreground,
@@ -391,13 +391,13 @@ export default function CashbookScreen() {
             onPress={() => setCashbookMode("order")}
             style={[
               styles.modeBtn,
-              isPhone ? { borderRadius: 999, minHeight: 48, justifyContent: "center", paddingHorizontal: 8 } : isWide ? { borderRadius: 999 } : null,
+              isPhone ? { borderRadius: 999, minHeight: 48, justifyContent: "center", paddingHorizontal: 8 } : isWide ? { borderRadius: 999, flex: 1, paddingHorizontal: 16 } : null,
               {
                 backgroundColor:
                   cashbookMode === "order"
                     ? isPhone
                       ? OBSIDIAN.fchipOn
-                      : "#FFFFFF"
+                      : "rgba(255,255,255,0.15)"
                     : "transparent",
               },
             ]}
@@ -410,7 +410,7 @@ export default function CashbookScreen() {
                     cashbookMode === "order"
                       ? isPhone
                         ? OBSIDIAN.ink
-                        : "#17181E"
+                        : "#FFFFFF"
                       : isPhone
                         ? DEMO.muted
                         : colors.foreground,
@@ -443,19 +443,19 @@ export default function CashbookScreen() {
               if (!isPhone) {
                 return (
                   <View style={{ gap: 14 }}>
-                    <LumelleKpis
+                    <V45Kpis
                       items={[
-                        { label: "SỐ DƯ HIỆN TẠI", value: formatVnd(rec.currentBalance), sub: summary.reconciled ? "Tiền thực giữ · Khớp quỹ" : "Tiền thực giữ · Kiểm tra quỹ", testID: "cashbook-current-balance" },
-                        { label: "THU TRONG KỲ · GỘP", value: `+${formatVnd(rec.thu)}`, sub: "Gồm thu gốc đơn hủy, thu tay, trả trước · theo chế độ đang xem", testID: "cashbook-thu" },
-                        { label: "CHI TRONG KỲ · CHƯA HOÀN", value: rec.chi > 0 ? `−${formatVnd(rec.chi)}` : formatVnd(0), sub: "Chi không gồm hoàn tiền", testID: "cashbook-chi" },
-                        { label: "HOÀN TRONG KỲ", value: rec.hoan > 0 ? `−${formatVnd(rec.hoan)}` : formatVnd(0), sub: "Hoàn đơn/phiếu, tách riêng khỏi Chi", testID: "cashbook-hoan" },
+                        { label: "SỐ DƯ HIỆN TẠI", value: formatVnd(rec.currentBalance), sub: summary.reconciled ? "Khớp quỹ" : "Kiểm tra quỹ", testID: "cashbook-current-balance" },
+                        { label: "THU TRONG KỲ · GỘP", value: `+${formatVnd(rec.thu)}`, sub: cashbookMode === "collect" ? "Theo ngày thu thật" : "Theo ngày đơn gốc", testID: "cashbook-thu" },
+                        { label: "CHI TRONG KỲ · CHƯA HOÀN", value: rec.chi > 0 ? `−${formatVnd(rec.chi)}` : formatVnd(0), testID: "cashbook-chi" },
+                        { label: "HOÀN TRONG KỲ", value: rec.hoan > 0 ? `−${formatVnd(rec.hoan)}` : formatVnd(0), testID: "cashbook-hoan" },
                         showCost
                           ? { label: "LỜI RÒNG", value: formatVnd(rec.profitNet), sub: `Còn nợ toàn thời gian ${formatVnd(rec.debtTotal)}`, testID: "cashbook-profit" }
-                          : { label: "CÒN NỢ", value: formatVnd(rec.debtTotal), sub: "Toàn thời gian", testID: "cashbook-debt" },
+                          : { label: "CÒN NỢ", value: formatVnd(rec.debtTotal), testID: "cashbook-debt" },
                       ]}
                     />
                     <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
-                      <LumellePrimaryButton label="+ Ghi thu / chi" onPress={() => { setCashDate(todayYmd()); setAddError(""); setMethod(null); setAddOpen(true); }} />
+                      <V45PrimaryButton label="+ Ghi thu / chi" onPress={() => { setCashDate(todayYmd()); setAddError(""); setMethod(null); setAddOpen(true); }} />
                       <Pressable
                         testID="cashbook-reconcile-open"
                         accessibilityRole="button"
@@ -562,12 +562,16 @@ export default function CashbookScreen() {
               {/* 17/12 (lai-ty-le-1712): "Lời" mỗi dòng = lãi tỷ lệ tiền đã
                   thu thật của lần thu đó; dòng hoàn trừ lời theo tỷ lệ.
                   Hiện cả điện thoại + Windows. */}
-              {showCost && !isPhone ? (
-                <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 8 }}>
-                  Lời mỗi dòng = lãi theo tỷ lệ tiền đã thu thật của lần thu đó; lãi lũy kế + lời dự kiến khi thu đủ xem ở Đơn hàng.
-                </Text>
-              ) : null}
+              
               {/* Đợt v2.0 (Giai đoạn 4): chip lọc Tất cả/Khoản thu/Khoản chi + đếm. */}
+              {!isPhone ? (
+                <View testID="windows-cashbook-table" style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+                  <Text style={{ flex: 1, minWidth: 160, color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Nội dung</Text>
+                  <Text style={{ width: 140, textAlign: "right", color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Thu / Chi</Text>
+                  <Text style={{ width: 210, textAlign: "right", color: colors.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Gốc · Lời</Text>
+                  <View style={{ width: 38 }} />
+                </View>
+              ) : null}
               {(
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
                 {([
@@ -644,8 +648,9 @@ export default function CashbookScreen() {
                       ? AVATAR_TONES.green
                       : AVATAR_TONES.red;
                   const glyph = isRefund ? "↩" : entry.thu > 0 ? "↙" : "↗";
+                  const RowPressable: any = isPhone ? Pressable : RNPressable;
                   return (
-                    <Pressable
+                    <RowPressable
                       key={entry.id}
                       onPress={() => setTxDetail(entry)}
                       style={[
@@ -668,8 +673,8 @@ export default function CashbookScreen() {
                           <Text style={{ color: tone.fg, fontSize: 16, fontWeight: "900" }}>{glyph}</Text>
                         </View>
                       ) : null}
-                      <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
-                        <Text style={[styles.entryNote, { color: isPhone ? DEMO.text : colors.foreground }]}>
+                      <View style={{ flex: 1, gap: 2, minWidth: isPhone ? 0 : 160, ...(isPhone ? null : {}) }}>
+                        <Text style={[styles.entryNote, { color: isPhone ? DEMO.text : colors.foreground }]} numberOfLines={isPhone ? undefined : 1}>
                           {entry.note}
                         </Text>
                         <Text style={[styles.entryMeta, { color: isPhone ? DEMO.muted : colors.muted }]}>
@@ -692,19 +697,19 @@ export default function CashbookScreen() {
                             : ""}
                         </Text>
                       </View>
-                      <View style={styles.numsCol}>
+                      <View style={[styles.numsCol, !isPhone && { width: 368, flexDirection: "row", alignItems: "center", gap: 18, marginLeft: "auto" }]}>
                         {entry.thu > 0 ? (
-                          <Text style={[styles.amtText, { color: isPhone ? DEMO.green : colors.success }]}>
+                          <Text style={[styles.amtText, { color: isPhone ? DEMO.green : colors.success }, !isPhone && { width: 140, textAlign: "right" }]}>
                             +{formatVnd(entry.thu)}
                           </Text>
                         ) : null}
                         {entry.chi > 0 ? (
-                          <Text style={[styles.amtText, { color: isPhone ? DEMO.red : colors.error }]}>
+                          <Text style={[styles.amtText, { color: isPhone ? DEMO.red : colors.error }, !isPhone && { width: 140, textAlign: "right" }]}>
                             −{formatVnd(entry.chi)}
                           </Text>
                         ) : null}
                         {showCost ? (
-                          <Text style={[styles.subNum, { color: isPhone ? DEMO.muted : colors.muted }]}>
+                          <Text style={[styles.subNum, { color: isPhone ? DEMO.muted : colors.muted }, !isPhone && { width: 210, textAlign: "right" }]}>
                             Gốc: {entry.cost === null ? "—" : formatVnd(entry.cost)} · Lời:{" "}
                             {entry.profit === null ? "—" : formatVnd(entry.profit)}
                           </Text>
@@ -723,7 +728,7 @@ export default function CashbookScreen() {
                           <IconSymbol name="trash.fill" size={16} color={isPhone ? DEMO.red : colors.error} />
                         </Pressable>
                       ) : null}
-                    </Pressable>
+                    </RowPressable>
                   );
                 })
               )}
@@ -734,9 +739,9 @@ export default function CashbookScreen() {
 
       {/* Modal Ghi thu/chi tay */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={addOpen} transparent animationType="none" onRequestClose={() => setAddOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Ghi phiếu thu / chi thủ công</Text>
+        <View style={[styles.modalBackdrop, !isPhone && styles.modalBackdropWide]}>
+          <View style={[styles.modalCard, !isPhone && styles.modalCardWide, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, !isPhone && styles.modalTitleWide, { color: colors.foreground }]}>Ghi phiếu thu / chi thủ công</Text>
             <View style={styles.twoCol}>
               {(["chi", "thu"] as const).map((k) => (
                 <Pressable
@@ -833,13 +838,13 @@ export default function CashbookScreen() {
             />
 
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setAddOpen(false)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setAddOpen(false)} style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Hủy</Text>
               </Pressable>
               <Pressable
                 disabled={syncing}
                 onPress={handleAddCash}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }, !isPhone && ({ backgroundImage: V45_PRIMARY_GRADIENT, borderColor: "transparent" } as never)]}
               >
                 <Text style={{ color: isPhone ? "#FFFFFF" : "#FFFFFF", fontWeight: "700" }}>Lưu sổ quỹ</Text>
               </Pressable>
@@ -865,9 +870,9 @@ export default function CashbookScreen() {
 
       {/* Modal Chi tiết giao dịch (đợt v2.0, Giai đoạn 4): bấm 1 dòng sổ quỹ để xem + chép mã dòng. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={txDetail !== null} transparent animationType="none" onRequestClose={() => setTxDetail(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Chi tiết giao dịch</Text>
+        <View style={[styles.modalBackdrop, !isPhone && styles.modalBackdropWide]}>
+          <View style={[styles.modalCard, !isPhone && styles.modalCardWide, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, !isPhone && styles.modalTitleWide, { color: colors.foreground }]}>Chi tiết giao dịch</Text>
             {txDetail ? (
               <>
                 <View style={{ gap: 4 }}>
@@ -925,11 +930,11 @@ export default function CashbookScreen() {
                       : `Chưa chép tự động được trên bản này — mã dòng: ${txDetail.id}`,
                   );
                 }}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }, !isPhone && ({ backgroundImage: V45_PRIMARY_GRADIENT, borderColor: "transparent" } as never)]}
               >
                 <Text style={{ color: isPhone ? "#FFFFFF" : "#FFFFFF", fontWeight: "700" }}>Sao chép mã đầy đủ</Text>
               </Pressable>
-              <Pressable onPress={() => setTxDetail(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setTxDetail(null)} style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
               </Pressable>
             </View>
@@ -939,8 +944,8 @@ export default function CashbookScreen() {
 
       {/* Vong 2: giai thich So quy vao (i) — card phone chi 4 so gon. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={cashInfoOpen && summary !== null} transparent animationType="none" onRequestClose={() => setCashInfoOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <View testID="cashbook-info-sheet" style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: isPhone ? "#FFFFFF" : colors.modalSurface, borderColor: isPhone ? DEMO.line : colors.border }]}>
+        <View style={[styles.modalBackdrop, !isPhone && styles.modalBackdropWide]}>
+          <View testID="cashbook-info-sheet" style={[styles.modalCard, !isPhone && styles.modalCardWide, isPhone && styles.obsidianModalPhone, { backgroundColor: isPhone ? "#FFFFFF" : colors.modalSurface, borderColor: isPhone ? DEMO.line : colors.border }]}>
             <Text style={[styles.modalTitle, { color: isPhone ? DEMO.text : colors.foreground }]}>Sổ quỹ hoạt động thế nào?</Text>
             <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 8 }}>
               <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 13 }}>
@@ -965,11 +970,11 @@ export default function CashbookScreen() {
                 </>
               ) : null}
               <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 13 }}>
-                Thu thật gồm thu gốc hủy/thu tay/trả trước. Hoàn tiền thật tách riêng khỏi Chi. Lời mỗi dòng = lãi theo tỷ lệ tiền đã thu thật của lần thu đó; lãi lũy kế + lời dự kiến khi thu đủ xem ở Đơn hàng.
+                
               </Text>
             </ScrollView>
             <View style={styles.modalActions}>
-              <Pressable testID="cashbook-info-close" onPress={() => setCashInfoOpen(false)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: isPhone ? DEMO.line : colors.border }]}>
+              <Pressable testID="cashbook-info-close" onPress={() => setCashInfoOpen(false)} style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { borderColor: isPhone ? DEMO.line : colors.border }]}>
                 <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontWeight: "700" }}>Đã hiểu</Text>
               </Pressable>
             </View>
@@ -987,11 +992,11 @@ export default function CashbookScreen() {
         animationType="none"
         onRequestClose={() => setReconcileOpen(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <View style={[styles.modalBackdrop, !isPhone && styles.modalBackdropWide]}>
           <View
             testID="cashbook-reconcile-sheet"
             style={[
-              styles.modalCard, isPhone && styles.obsidianModalPhone,
+              styles.modalCard, !isPhone && styles.modalCardWide, isPhone && styles.obsidianModalPhone,
               styles.reconcileCard,
               {
                 backgroundColor: isPhone ? "#FFFFFF" : colors.modalSurface,
@@ -1111,7 +1116,7 @@ export default function CashbookScreen() {
                         <Pressable
                           testID="cashbook-reconcile-close"
                           onPress={() => setReconcileOpen(false)}
-                          style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: line }]}
+                          style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { borderColor: line }]}
                         >
                           <Text style={{ color: fg, fontWeight: "700" }}>Đóng</Text>
                         </Pressable>
@@ -1130,26 +1135,26 @@ export default function CashbookScreen() {
 
 const styles = StyleSheet.create({
   obsidianBtnPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
-  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
+  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap, maxHeight: "92%" },
   obsidianInputPhone: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
   obsidianMethodPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
 
   container: { paddingHorizontal: 18, paddingTop: 8, gap: 12 },
-  containerWide: { width: "100%", paddingHorizontal: 26, paddingTop: 18, paddingBottom: 48, gap: 16 },
-  // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
+  containerWide: { width: "100%", paddingHorizontal: 20, paddingTop: 6, paddingBottom: 96, gap: 14 },
+  // Windows V45: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "transparent" },
   pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
   chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
   chipTextWide: { fontSize: 13, fontWeight: "700" },
-  searchBoxWide: { height: 48, borderRadius: 999, paddingHorizontal: 16 },
-  cardWide: { borderRadius: 22, padding: 20 },
+  searchBoxWide: { height: 40, borderRadius: 10, paddingHorizontal: 11 },
+  cardWide: { borderRadius: 18, padding: 16 },
   badgeWide: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   primaryBtnWide: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, flexShrink: 0 },
-  modeBarWide: { borderRadius: 999, padding: 5 },
-  heroPanelWide: { borderRadius: 22, padding: 20 },
-  heroValWide: { fontSize: 22 },
-  panelWide: { borderRadius: 22, padding: 20 },
-  entryRowWide: { paddingVertical: 14 },
+  modeBarWide: { borderRadius: 14, padding: 3 },
+  heroPanelWide: { borderRadius: 18, padding: 16 },
+  heroValWide: { fontSize: 21 },
+  panelWide: { borderRadius: 18, padding: 16, width: "100%", alignSelf: "stretch" },
+  entryRowWide: { paddingVertical: 11, width: "100%", alignSelf: "stretch" },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   pageTitle: { fontSize: 22, fontWeight: "800" },
   primaryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 10 },
@@ -1167,7 +1172,7 @@ const styles = StyleSheet.create({
   // Thẻ chính gọn + sheet Đối soát kỳ (mockup 15/12).
   heroTopRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   currentBalance: { fontSize: 36, lineHeight: 42, fontWeight: "500", letterSpacing: -0.7, marginTop: 4, fontVariant: ["tabular-nums"] },
-  currentBalanceWide: { fontSize: 34, lineHeight: 40 },
+  currentBalanceWide: { fontSize: 28, lineHeight: 34 },
   balancePill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, fontSize: 11, fontWeight: "700", overflow: "hidden" },
   heroSub: { fontSize: 11, marginTop: 2 },
   reconcileBtn: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13 },
@@ -1201,7 +1206,11 @@ const styles = StyleSheet.create({
   catChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
   textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
+  modalBackdropWide: { backgroundColor: "rgba(5,6,9,0.66)", padding: 26, alignItems: "center" },
+  modalCardWide: { maxWidth: 560, borderRadius: 22, padding: 22, gap: 12, backgroundColor: "#1C1D26", borderColor: "rgba(255,255,255,0.15)", shadowColor: "#000000", shadowOffset: { width: 0, height: 24 }, shadowOpacity: 0.55, shadowRadius: 60 },
+  modalTitleWide: { fontSize: 18, fontWeight: "700", letterSpacing: -0.2 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  mBtnWide: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, minHeight: 38, justifyContent: "center" },
   // Demo Android 5.0 điện thoại (15/12).
   demoEyebrow: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.tertiary },
   demoH1: { color: OBSIDIAN.ink, fontSize: 30, lineHeight: 33, letterSpacing: -0.5, fontWeight: "800", marginTop: 5 },

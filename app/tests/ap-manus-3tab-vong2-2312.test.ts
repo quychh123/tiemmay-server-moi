@@ -69,7 +69,7 @@ describe("Vua 2: KPI Khach no khong cat so", () => {
 describe("Vua 3: Kho 4 the tron + chip Dien thoai/Dich vu tron mep", () => {
   it("chip chinh dung truoc Linh kien + goi y cuon", () => {
     const may = INV.indexOf('["nhom_may", "Điện thoại"]');
-    const dv = INV.indexOf('["nhom_dich_vu", "Dịch vụ"]');
+    const dv = INV.indexOf('["nhom_phu_kien_dich_vu", "Phụ kiện · Dịch vụ"]');
     const lk = INV.indexOf('["nhom_linh_kien", "Linh kiện"]');
     expect(may).toBeGreaterThanOrEqual(0);
     expect(may).toBeLessThan(dv);

@@ -87,11 +87,20 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
   const lastRevenueIndex = chart.reduce((last, c, i) => (c.revenue > 0 ? i : last), -1);
   const chartCols = chart.slice(Math.max(0, (lastRevenueIndex >= 0 ? lastRevenueIndex + 1 : chart.length) - 12), lastRevenueIndex >= 0 ? lastRevenueIndex + 1 : chart.length);
   const chartMax = Math.max(1, ...chartCols.map((c) => c.revenue));
-  const linePoints = chartCols.map((c, i) => {
-    const x = chartCols.length <= 1 ? 260 : (i / (chartCols.length - 1)) * 520;
-    const y = 104 - (c.revenue / chartMax) * 78;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(" ");
+  const linePts = chartCols.map((c, i) => ({
+    x: chartCols.length <= 1 ? 260 : (i / (chartCols.length - 1)) * 520,
+    y: 104 - (c.revenue / chartMax) * 78,
+  }));
+  // Đường cong mượt kiểu demo (Catmull-Rom -> Bezier), không gãy khúc.
+  const smoothPath = linePts.length < 2
+    ? (linePts[0] ? `M${linePts[0].x},${linePts[0].y}` : "")
+    : linePts.reduce((d, p, i) => {
+        if (i === 0) return `M${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+        const p0 = linePts[Math.max(0, i - 2)], p1 = linePts[i - 1], p3 = linePts[Math.min(linePts.length - 1, i + 1)];
+        const c1x = p1.x + (p.x - p0.x) / 6, c1y = p1.y + (p.y - p0.y) / 6;
+        const c2x = p.x - (p3.x - p1.x) / 6, c2y = p.y - (p3.y - p1.y) / 6;
+        return `${d} C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+      }, "");
   const breakdown = dash?.revenueBreakdown;
   const srcMax = Math.max(1, breakdown?.device ?? 0, breakdown?.repair ?? 0, breakdown?.accessory ?? 0);
   const periodLabel = period.month === "all" ? `cả năm ${period.year}` : `tháng ${period.month}/${period.year}`;
@@ -123,12 +132,12 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
         <ToastBanner />
         <View testID="windows-hero-title">
-          <Text style={styles.sub}>Số liệu {periodLabel} · tháng gốc đơn/phiếu · tiền đã thu thật</Text>
+          <Text style={styles.sub}>Số liệu {periodLabel}</Text>
         </View>
         {loading && !dash ? (
           <View style={styles.loading}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={{ color: colors.muted, fontSize: 13 }}>Đang tải dữ liệu...</Text>
+            <ActivityIndicator color="#A31D7E" />
+            <Text style={{ color: "#A9ACB8", fontSize: 13 }}>Đang tải dữ liệu...</Text>
           </View>
         ) : (
           <View style={{ gap: 14 }}>
@@ -137,12 +146,12 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                 <View style={[styles.card, styles.cardPurple, { height: "100%" }]}>
                   <Text style={styles.cardTitleLight}>Đã thu thật ›</Text>
                   <CountMoney testID="dashboard-cash-collected" value={dash?.cashCollectedNet ?? 0} active={riseActive} reduced={reducedMotion} style={styles.big} />
-                  <Text style={styles.subPurple}>Tiền đã thu thật trong kỳ · nợ tháng cũ thu tháng này tính tháng gốc · ≈ làm tròn hiển thị</Text>
+                  <Text style={styles.subPurple}>Tháng gốc · ≈ làm tròn hiển thị</Text>
                   {chartCols.length ? (
                     <Svg viewBox="0 0 520 118" style={{ width: "100%", height: winH <= 960 ? 64 : 82, marginTop: 6 }} preserveAspectRatio="none">
                       <Defs><LinearGradient id="v45-g-purple" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.32} /><Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} /></LinearGradient></Defs>
-                      <Path d={`M${linePoints.split(" ").join(" L")} L520,118 L0,118 Z`} fill="url(#v45-g-purple)" />
-                      <Path d={`M${linePoints.split(" ").join(" L")}`} fill="none" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" />
+                      <Path d={`${smoothPath} L520,118 L0,118 Z`} fill="url(#v45-g-purple)" />
+                      <Path d={smoothPath} fill="none" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" />
                     </Svg>
                   ) : <Text style={styles.subPurple}>Chưa có dữ liệu biểu đồ trong kỳ.</Text>}
                   <View style={styles.axisRow}>{chartCols.map((c, i) => <Text key={i} style={styles.axisText} numberOfLines={1}>{c.label}</Text>)}</View>
@@ -154,7 +163,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                   {showCost
                     ? <CountMoney testID="dashboard-net-profit" value={dash?.netProfit ?? 0} active={riseActive} reduced={reducedMotion} style={[styles.big, { color: "#173A56" }]} />
                     : <Text testID="dashboard-net-profit" style={[styles.big, { color: "#173A56" }]}>—</Text>}
-                  <Text style={[styles.sub, { color: "#3D6486" }]}>Chia theo tỷ lệ tiền đã thu thật · chỉ ADMIN thấy</Text>
+                  <Text style={[styles.sub, { color: "#3D6486" }]}>Theo tỷ lệ đã thu thật</Text>
                   <View style={{ marginTop: 10, gap: 2 }}>
                     {bar("Điện thoại", breakdown?.device ?? 0, srcMax, "#173A56", "rgba(23,58,86,0.16)", "#173A56", money(breakdown?.device))}
                     {bar("Sửa chữa", breakdown?.repair ?? 0, srcMax, "#2F7FC4", "rgba(23,58,86,0.16)", "#173A56", money(breakdown?.repair))}
@@ -228,7 +237,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
               <StaggerRise index={4} active={riseActive} motion={WIN_RISE_MOTION} testID="dashboard-rise-kpi-3" style={{ flex: 4, minWidth: 300 }}>
                 <View style={[styles.card, styles.cardOrange, { height: "100%" }]}>
                   <Text style={[styles.cardTitleLight, { color: "#331C00" }]}>Còn nợ ›</Text>
-                  <Text style={[styles.sub, { color: "#6B4200", fontWeight: "600" }]}>Chỉ điện thoại + phiếu sửa · phụ kiện/dịch vụ thu đủ, không nợ · nợ hiện tại, không theo kỳ</Text>
+                  <Text style={[styles.sub, { color: "#6B4200", fontWeight: "600" }]}>Điện thoại + phiếu sửa · nợ hiện tại</Text>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 18, marginTop: 10 }}>
                     <View style={{ width: 104, height: 104 }}>
                       <Svg viewBox="0 0 110 110" style={{ width: 104, height: 104 }}>
@@ -294,26 +303,31 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                   ))}
                 </View>
                 {chartCols.length === 0 ? <Text style={styles.empty}>Chưa có dữ liệu biểu đồ trong kỳ.</Text> : (
-                  <View testID="dashboard-chart" style={styles.barChart}>
-                    {chartCols.map((c, i) => (
-                      <View key={`${c.label}-${i}`} style={styles.barCol}>
-                        <Animated.View style={[styles.barStack, { height: chartProgress.interpolate({ inputRange: [0, 1], outputRange: [3, c.revenue > 0 ? Math.max(6, Math.round((c.revenue / chartMax) * 72)) : 3] }), opacity: c.revenue > 0 ? 1 : 0.25 }]}>
-                          {c.revenue > 0 ? (<>
-                            <View style={{ height: `${(c.accessory / c.revenue) * 100}%`, backgroundColor: "#60A5FA" }} />
-                            <View style={{ height: `${(c.repair / c.revenue) * 100}%`, backgroundColor: "#EC2C6D" }} />
-                            <View style={{ height: `${(c.counter / c.revenue) * 100}%`, backgroundColor: "#F2760A" }} />
-                          </>) : <View style={{ height: "100%", backgroundColor: "#7E8190" }} />}
-                        </Animated.View>
-                        <Text style={styles.axisText} numberOfLines={1}>{c.label}</Text>
-                      </View>
-                    ))}
+                  <View testID="dashboard-chart" style={{ flexDirection: "row", flexWrap: "wrap", gap: 22, marginTop: 10, alignItems: "flex-end" }}>
+                    <View style={{ flexGrow: 1, flexBasis: 420, minWidth: 280 }}>
+                      <Text style={styles.mutedSmall}>Đã thu theo ngày</Text>
+                      <Svg viewBox="0 0 520 118" style={{ width: "100%", height: 92, marginTop: 4 }} preserveAspectRatio="none">
+                        <Defs><LinearGradient id="v45-g-pink" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#EC2C6D" stopOpacity={0.42} /><Stop offset="1" stopColor="#EC2C6D" stopOpacity={0} /></LinearGradient></Defs>
+                        <Path d={`${smoothPath} L520,118 L0,118 Z`} fill="url(#v45-g-pink)" />
+                        <Path d={smoothPath} fill="none" stroke="#EC2C6D" strokeWidth={2.6} strokeLinecap="round" />
+                      </Svg>
+                      <View style={styles.axisRow}>{chartCols.map((c, i) => <Text key={i} style={styles.axisText} numberOfLines={1}>{c.label}</Text>)}</View>
+                    </View>
+                    <View testID="windows-source-bars" style={{ flexDirection: "row", alignItems: "flex-end", gap: 16, minWidth: 300 }}>
+                      {[
+                        { label: "Điện thoại", value: breakdown?.device ?? 0, color: "#F2760A" },
+                        { label: "Sửa chữa", value: breakdown?.repair ?? 0, color: "#EC2C6D" },
+                        { label: "Phụ kiện", value: breakdown?.accessory ?? 0, color: "#60A5FA" },
+                      ].map((b) => (
+                        <View key={b.label} style={{ alignItems: "center", gap: 6, width: 92 }}>
+                          <Text style={{ color: "#F5F5F7", fontSize: 12, fontWeight: "800", fontVariant: ["tabular-nums"] }} numberOfLines={1} adjustsFontSizeToFit>{money(b.value)}</Text>
+                          <Animated.View style={{ width: 72, borderRadius: 9, backgroundColor: b.color, height: chartProgress.interpolate({ inputRange: [0, 1], outputRange: [4, b.value > 0 ? Math.max(10, Math.round((b.value / srcMax) * 84)) : 4] }) }} />
+                          <Text style={styles.mutedSmall}>{b.label}</Text>
+                        </View>
+                      ))}
+                    </View>
                   </View>
                 )}
-                <View style={styles.legendRow}>
-                  <Text style={styles.mutedSmall}>■ Bán tại quầy</Text>
-                  <Text style={styles.mutedSmall}>■ Sửa chữa</Text>
-                  <Text style={styles.mutedSmall}>■ Phụ kiện</Text>
-                </View>
               </View>
             </StaggerRise>
 
@@ -355,7 +369,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                 <View style={[styles.card, { height: "100%" }]}>
                   <Text style={styles.cardTitle}>Số dư quỹ</Text>
                   <Text testID="dashboard-cash-balance" style={[styles.kpiValue, { marginTop: 10 }]}>{money(dash?.cashBalance)}</Text>
-                  <Text style={[styles.todoSub, { marginTop: 6 }]}>Tiền tiệm thực giữ. Đầu kỳ/Cuối kỳ nằm trong Đối soát kỳ.</Text>
+                  
                   <Pressable testID="dashboard-open-reconcile" accessibilityRole="button" onPress={() => router.navigate("/(tabs)/cashbook?doisoat=1" as never)} style={[styles.quickBtn, { marginTop: 14 }]}>
                     <Text style={styles.quickBtnText}>Mở đối soát kỳ</Text>
                   </Pressable>
@@ -372,16 +386,16 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
 const styles = StyleSheet.create({
   root: { flex: 1, minHeight: 0, backgroundColor: "transparent", overflow: "hidden" },
   scroll: { flex: 1, minHeight: 0 },
-  container: { paddingHorizontal: 20, paddingTop: 2, paddingBottom: 24, gap: 12 },
+  container: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 96, gap: 12 },
   sub: { fontSize: 12.5, color: "#A9ACB8" },
   subPurple: { fontSize: 12.5, color: "#F3C6E6", marginTop: 2 },
   loading: { alignItems: "center", gap: 10, paddingVertical: 40 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 14 },
   card: { borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", borderRadius: 18, backgroundColor: "#1E1F27", padding: 16, shadowColor: "#000000", shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.28, shadowRadius: 26 },
-  cardPurple: { backgroundColor: "#8E1A6E", borderColor: "rgba(255,255,255,0.14)" },
-  cardBlue: { backgroundColor: "#A9D7F7", borderColor: "rgba(255,255,255,0.3)" },
-  cardGreen: { backgroundColor: "#164C39", borderColor: "rgba(255,255,255,0.12)" },
-  cardOrange: { backgroundColor: "#F08A12", borderColor: "rgba(255,255,255,0.25)" },
+  cardPurple: { backgroundColor: "#6D1660", borderColor: "rgba(255,255,255,0.14)" },
+  cardBlue: { backgroundColor: "#8FC3E8", borderColor: "rgba(255,255,255,0.3)" },
+  cardGreen: { backgroundColor: "#123B2C", borderColor: "rgba(255,255,255,0.12)" },
+  cardOrange: { backgroundColor: "#C96A0A", borderColor: "rgba(255,255,255,0.25)" },
   cardTitle: { fontSize: 13, fontWeight: "600", color: "#E9EAEF" },
   cardTitleLight: { fontSize: 13, fontWeight: "600", color: "#F5F5F7" },
   cardHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
@@ -403,7 +417,7 @@ const styles = StyleSheet.create({
   todoAvaText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 },
   todoTitle: { color: "#F5F5F7", fontSize: 13, fontWeight: "700" },
   todoSub: { color: "#A9ACB8", fontSize: 11.5, marginTop: 1 },
-  todoBtn: { color: "#FFC46B", fontSize: 11, fontWeight: "800" },
+  todoBtn: { color: "#F5F5F7", backgroundColor: "rgba(255,255,255,0.09)", fontSize: 11, fontWeight: "700", borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5, overflow: "hidden" },
   todoAmt: { color: "#F5F5F7", fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] },
   stockRow: { flexDirection: "row", alignItems: "center", gap: 9, paddingVertical: 7.5, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.08)" },
   stockName: { flex: 1, minWidth: 0, color: "#F5F5F7", fontSize: 12.5 },

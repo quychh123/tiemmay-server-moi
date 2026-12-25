@@ -78,7 +78,7 @@ describe("Dashboard Windows — demo tổng hợp mới 14/12", () => {
       'label: "Sửa chữa"',
       'label: "Sao lưu"',
       'label: "Tài khoản"',
-      "Windows · kiểu V45",
+      "Chủ tiệm",
     ]) {
       expect(SHELL_SRC).toContain(label);
     }

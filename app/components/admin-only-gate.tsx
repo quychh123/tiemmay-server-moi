@@ -7,6 +7,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useIsPhoneFrame } from "@/components/phone-frame";
+import { V45, v45Card } from "@/components/v45-ui";
 
 // Cổng chặn màn chỉ-ADMIN (08/12, đợt tổng thể Dashboard + quyền SALES):
 // Dashboard, Sổ quỹ, Kho, Đối chiếu, Sao lưu chứa giá vốn/lời/số dư két nên
@@ -25,7 +26,7 @@ export function AdminOnlyGate({ children }: { children: React.ReactNode }) {
     return (
       <ScreenContainer>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 60 }}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <ActivityIndicator size="large" color={isPhone ? colors.primary : V45.purple2} />
         </View>
       </ScreenContainer>
     );
@@ -35,18 +36,20 @@ export function AdminOnlyGate({ children }: { children: React.ReactNode }) {
     return (
       <ScreenContainer>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 }}>
-          <Text style={{ color: colors.foreground, fontSize: isPhone ? 25 : 16, fontWeight: "600", letterSpacing: -0.3, textAlign: "center" }}>
+          <View style={isPhone ? { alignItems: "center", gap: 12 } : { ...v45Card(colors), width: "100%", maxWidth: 520, alignItems: "center", gap: 12, padding: 24 }}>
+          <Text style={{ color: isPhone ? colors.foreground : V45.text, fontSize: isPhone ? 25 : 18, fontWeight: "700", letterSpacing: -0.3, textAlign: "center" }}>
             Chỉ tài khoản ADMIN xem được màn này
           </Text>
-          <Text style={{ color: colors.muted, fontSize: 13, textAlign: "center" }}>
+          <Text style={{ color: isPhone ? colors.muted : V45.muted, fontSize: 13, textAlign: "center" }}>
             Tài khoản bán hàng chỉ dùng Bán hàng, Đơn hàng và Sửa chữa.
           </Text>
           <Pressable
             onPress={() => router.replace("/(tabs)/sales")}
-            style={{ marginTop: 8, paddingHorizontal: 18, minHeight: 48, justifyContent: "center", borderRadius: isPhone ? 999 : 10, backgroundColor: isPhone ? OBSIDIAN.cta : colors.primary }}
+            style={{ marginTop: 8, paddingHorizontal: 18, minHeight: isPhone ? 48 : 38, justifyContent: "center", borderRadius: 999, backgroundColor: isPhone ? OBSIDIAN.cta : "#7C3AED" }}
           >
-            <Text style={{ color: isPhone ? "#FFFFFF" : "#FFFFFF", fontWeight: "800", fontSize: 14 }}>Về Bán hàng</Text>
+            <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>Về Bán hàng</Text>
           </Pressable>
+          </View>
         </View>
       </ScreenContainer>
     );

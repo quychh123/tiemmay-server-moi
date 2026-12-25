@@ -52,7 +52,7 @@ vi.mock("@/lib/floating-nav", () => ({ contentBottomPadding: () => 0 }));
 vi.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
 vi.mock("@/components/squircle-icon", () => ({ SquircleIcon: () => null }));
 vi.mock("@/components/vietqr-modal", () => ({ VietQrModal: () => null }));
-vi.mock("@/components/lumelle-ui", () => ({ LumelleHead: () => null, LumelleKpis: () => null }));
+vi.mock("@/components/v45-ui", () => ({ V45Head: () => null, V45Kpis: () => null }));
 vi.mock("@/hooks/use-bank-payment-qr", () => ({ useBankPaymentQr: () => ({}) }));
 vi.mock("@/hooks/use-colors", () => ({ useColors: () => ({}) }));
 vi.mock("@/hooks/use-is-admin", () => ({ useIsAdmin: () => ({ isAdmin: true, roleLoaded: true }) }));

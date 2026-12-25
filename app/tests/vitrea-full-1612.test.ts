@@ -12,14 +12,14 @@ const UPDATES = read("lib/app-updates.ts");
 // Checklist 35 mục demo Vitrea vs app0106 (16/12) — ký bằng số đo trong code.
 describe("Vitrea full 16/12: shell", () => {
   it("#1 nền gradient 145deg + radial + swoosh, #2 padding 18/26/20/18", () => {
-    for (const x of ["#0E0F13", "windows-dock", "colors.accent2", "v45-glow-purple", "windows-sidebar", "windows-topbar", "borderRadius: 26"]) expect(SHELL).toContain(x);
+    for (const x of ["#0E0F13", "windows-dock", "V45Icon", "v45-glow-purple", "windows-sidebar", "windows-topbar", "borderRadius: 26"]) expect(SHELL).toContain(x);
   });
   it("#3 brand logo gradient 30 + sub demo, #4 nav căn giữa, #5 nút 13.5/600/8x15/icon15", () => {
-    for (const x of ["colors.accent2", "Windows · kiểu V45", "BÁN HÀNG", "VẬN HÀNH", "HỆ THỐNG", "fontSize: 20", "railW"]) expect(SHELL).toContain(x);
+    for (const x of ["V45Icon", "Chủ tiệm", "BÁN HÀNG", "VẬN HÀNH", "HỆ THỐNG", "fontSize: 20", "railW"]) expect(SHELL).toContain(x);
     expect(SHELL).not.toContain("Quản trị viên: ADMIN · Ổn định");
   });
   it("#6 lens vệt sáng :after 45%, #8 rail full-height nút36 gap6 spacer cài đặt/kính, #10 plus gradient 36", () => {
-    for (const x of ["windows-nav-lens", "v45-bg", "windows-dock", "windows-dock", "windows-create-order", "SquircleIcon"]) expect(SHELL).toContain(x);
+    for (const x of ["windows-nav-lens", "v45-bg", "windows-dock", "windows-dock", "windows-create-ticket", "V45Icon"]) expect(SHELL).toContain(x);
   });
   it("#28 sửa lag 16/12: bỏ leave chờ/blur, bấm là lens+nội dung đi ngay, #33 ngưỡng <=1500", () => {
     for (const x of ["leaveWaitMs", "leaveBlurPx", "enterBlurPx"]) expect(MOTION).not.toContain(x);
@@ -106,7 +106,7 @@ describe("Hồi quy probe PASS giả + thẻ nhanh cắt đáy (16/12)", () => {
   });
   it("hero 6 tab cùng lề trái, Sao lưu/Tài khoản không bị maxWidth 1180 bóp", () => {
     for (const f of ["app/(tabs)/transactions.tsx", "app/(tabs)/inventory.tsx", "app/(tabs)/customers.tsx", "app/(tabs)/repairs.tsx", "app/(tabs)/backup.tsx", "app/(tabs)/accounts.tsx"]) {
-      expect(read(f)).toContain("paddingHorizontal: 4, paddingTop: 2");
+      expect(read(f)).toContain("paddingHorizontal: 20");
       expect(read(f)).not.toContain("maxWidth: 1180");
     }
   });

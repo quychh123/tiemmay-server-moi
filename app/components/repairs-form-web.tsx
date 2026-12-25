@@ -8,7 +8,7 @@
  * §3 tổng hợp toàn phiếu · §4 chỉ nút thao tác.
  *
  * Khác demo (đã chốt, xem PLAN.md):
- * - Tông coban app (colors.primary), không dùng indigo của demo.
+ * - Tông V45 Windows: tím chính, cam thêm phiếu, input #17181F viền tím khi focus.
  * - Linh kiện kho: "Tự trừ tồn kho khi TRẢ MÁY" (luật live; chữ demo
  *   "khi tạo máy" là sai). Giữ luồng live 2 bước (chọn → sửa giá → thêm).
  * - KHÔNG có nút trạng thái thanh toán lúc tạo phiếu — form chỉ đưa giá;
@@ -39,6 +39,7 @@ import {
   type Product,
 } from "@/shared/money-engine";
 import type { DraftMachine } from "@/app/(tabs)/repairs";
+import { V45, V45_PRIMARY_GRADIENT, v45Input } from "@/components/v45-ui";
 
 export interface WarrantyPreset {
   label: string;
@@ -135,18 +136,18 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
   }, [draftMachines]);
 
   const [focusedField, setFocusedField] = useState("");
-  // Áo Vitrea Windows: kính mỏng trên nền tối, viền sáng mảnh (demo 15/12).
-  const inputBg = colors.surface2;
-  const cardBg = "rgba(255,255,255,0.055)";
-  const innerBg = colors.surface2;
-  const line = "rgba(255,255,255,0.14)";
-  const muted = colors.muted;
+  // Áo V45 Windows: thẻ panel, viền line, input tối.
+  const inputBg = V45.inputBg;
+  const cardBg = V45.panel;
+  const innerBg = V45.inputBg;
+  const line = V45.line;
+  const muted = V45.muted;
   const fieldStyle = (key: string) => [
     webStyles.textInput,
     {
-      color: colors.foreground,
-      borderColor: focusedField === key ? colors.accent2 : line,
-      backgroundColor: focusedField === key ? colors.surface : inputBg,
+      ...v45Input(focusedField === key),
+      color: V45.text,
+      height: 40,
     },
   ];
 
@@ -155,14 +156,11 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
       {/* §1 THÔNG TIN KHÁCH HÀNG — nhập 1 lần (theo demo). */}
       <View style={[webStyles.sectionCard, { backgroundColor: cardBg, borderColor: line }]}>
         <View style={webStyles.sectionHead}>
-          <View style={[webStyles.numBadge, { backgroundColor: colors.accent2 }]}>
-            <Text style={webStyles.numBadgeText}>1</Text>
-          </View>
-          <Text style={[webStyles.sectionTitle, { color: colors.foreground }]}>1. THÔNG TIN KHÁCH HÀNG</Text>
+          <Text style={[webStyles.sectionTitle, { color: V45.text }]}>Khách hàng</Text>
         </View>
         <View style={isWide ? webStyles.row2 : webStyles.col}>
           <View style={{ flex: 1 }}>
-            <Text style={[webStyles.fieldLabel, { color: colors.foreground }]}>Tên khách hàng *</Text>
+            <Text style={[webStyles.fieldLabel, { color: V45.text }]}>Tên khách hàng *</Text>
             <TextInput onFocus={() => setFocusedField("f1")} onBlur={() => setFocusedField("")}
               value={customerName}
               onChangeText={onCustomerName}
@@ -172,7 +170,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[webStyles.fieldLabel, { color: colors.foreground }]}>SĐT khách</Text>
+            <Text style={[webStyles.fieldLabel, { color: V45.text }]}>SĐT khách</Text>
             <TextInput onFocus={() => setFocusedField("f2")} onBlur={() => setFocusedField("")}
               value={customerPhone}
               onChangeText={onCustomerPhone}
@@ -183,16 +181,11 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
             />
           </View>
         </View>
-        <View style={[webStyles.infoBox, { backgroundColor: innerBg, borderColor: line }]}>
-          <Text style={{ color: muted, fontSize: 12 }}>
-            Mã phiếu: {editingTicketId ?? "Tự sinh khi lưu"} · Tên và số điện thoại khách chỉ lưu một lần, không lặp lại
-            trong từng máy.
-          </Text>
-        </View>
+        {editingTicketId ? <Text style={{ color: muted, fontSize: 12 }}>Mã phiếu: {editingTicketId}</Text> : null}
       </View>
 
       {/* §2 THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN */}
-      <Text style={[webStyles.sectionTitle, { color: colors.foreground }]}>2. THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN</Text>
+      <Text style={[webStyles.sectionTitle, { color: V45.text }]}>Máy & tình trạng tiếp nhận</Text>
       {draftMachines.map((m, mi) => {
         const mSummary = summary.perMachine.find((p) => p.localKey === m.localKey) ?? {
           partsCost: 0,
@@ -211,11 +204,11 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
             style={[webStyles.machineCard, { backgroundColor: cardBg, borderColor: line }]}
           >
             <View style={[webStyles.machineHead, { borderBottomColor: "rgba(255,255,255,0.08)" }]}>
-              <Text style={[webStyles.machineTitle, { color: colors.foreground }]}>
-                {`02.${mi + 1} · THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN`}
+              <Text style={[webStyles.machineTitle, { color: V45.text }]}>
+                {`Máy ${mi + 1}`}
               </Text>
-              <View style={[webStyles.detailPill, { backgroundColor: colors.infoSoft, borderColor: colors.border }]}>
-                <Text style={{ color: colors.primary, fontSize: 11, fontWeight: "700" }}>
+              <View style={[webStyles.detailPill, { backgroundColor: "rgba(168,85,247,0.20)", borderColor: "transparent" }]}>
+                <Text style={{ color: "#D0A2FF", fontSize: 11, fontWeight: "700" }}>
                   Chi tiết công - {mi + 1}/{draftMachines.length}
                 </Text>
               </View>
@@ -230,7 +223,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
               {/* 3 ô model / IMEI / mật khẩu — 3 cột khi rộng, xếp dọc khi hẹp. */}
               <View style={isWide ? webStyles.row3 : webStyles.col}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[webStyles.fieldLabel, { color: colors.foreground }]}>Đời máy</Text>
+                  <Text style={[webStyles.fieldLabel, { color: V45.text }]}>Đời máy</Text>
                   <TextInput onFocus={() => setFocusedField("f3")} onBlur={() => setFocusedField("")}
                     value={m.model}
                     onChangeText={(v) => updateMachine(m.localKey, { model: v })}
@@ -240,7 +233,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[webStyles.fieldLabel, { color: colors.foreground }]}>IMEI / Serial</Text>
+                  <Text style={[webStyles.fieldLabel, { color: V45.text }]}>IMEI / Serial</Text>
                   <TextInput onFocus={() => setFocusedField("f4")} onBlur={() => setFocusedField("")}
                     value={m.imei}
                     onChangeText={(v) => updateMachine(m.localKey, { imei: v })}
@@ -250,7 +243,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[webStyles.fieldLabel, { color: colors.foreground }]}>Mật khẩu mở máy</Text>
+                  <Text style={[webStyles.fieldLabel, { color: V45.text }]}>Mật khẩu mở máy</Text>
                   <TextInput onFocus={() => setFocusedField("f5")} onBlur={() => setFocusedField("")}
                     value={m.unlockPassword}
                     onChangeText={(v) => updateMachine(m.localKey, { unlockPassword: v })}
@@ -261,7 +254,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                 </View>
               </View>
               <View>
-                <Text style={[webStyles.fieldLabel, { color: colors.foreground }]}>Tình trạng tiếp nhận / lỗi báo khách</Text>
+                <Text style={[webStyles.fieldLabel, { color: V45.text }]}>Tình trạng tiếp nhận / lỗi báo khách</Text>
                 <TextInput onFocus={() => setFocusedField("f6")} onBlur={() => setFocusedField("")}
                   value={m.intake}
                   onChangeText={(v) => updateMachine(m.localKey, { intake: v })}
@@ -272,7 +265,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
               </View>
               {/* 1 ô ngày/máy (live): đã là ngày ghi trên phiếu, có hint ghi bù. */}
               <View>
-                <Text style={[webStyles.fieldLabel, { color: colors.foreground }]}>Ngày tiếp nhận</Text>
+                <Text style={[webStyles.fieldLabel, { color: V45.text }]}>Ngày tiếp nhận</Text>
                 <TextInput onFocus={() => setFocusedField("f7")} onBlur={() => setFocusedField("")}
                   value={m.intakeDate}
                   onChangeText={(v) => updateMachine(m.localKey, { intakeDate: v })}
@@ -280,25 +273,19 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                   placeholderTextColor={muted}
                   style={fieldStyle("f7")}
                 />
-                {isYmd(m.intakeDate.trim()) ? (
-                  <Text style={{ color: muted, fontSize: 11, marginTop: 4 }}>
-                    Ngày ghi trên phiếu: {formatDisplayDate(m.intakeDate.trim())} · Chọn được ngày đã qua để ghi bù
-                  </Text>
-                ) : null}
               </View>
 
               {/* LINH KIỆN THAY THẾ — 2 cột song song khi rộng (theo demo). */}
-              <View style={[webStyles.partsBox, { backgroundColor: innerBg, borderColor: line }]}>
-                <Text style={[webStyles.sectionTitle, { color: colors.foreground }]}>
-                  LINH KIỆN THAY THẾ (GIÁ GỐC - GIÁ THAY)
+              <View style={[webStyles.partsBox, { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0, padding: 0 }]}>
+                <Text style={[webStyles.sectionTitle, { color: V45.text }]}>
+                  Linh kiện thay thế
                 </Text>
                 <View style={isWide ? webStyles.row2 : webStyles.col}>
                   {/* Cột TRONG KHO */}
-                  <View style={[webStyles.partPanel, { backgroundColor: "rgba(255,255,255,0.045)", borderColor: "rgba(124,196,255,0.4)" }]}>
-                    <View style={[webStyles.partPanelHead, { backgroundColor: "#1D4ED8" }]}>
+                  <View style={[webStyles.partPanel, { backgroundColor: V45.inputBg, borderColor: V45.line }]}>
+                    <View style={[webStyles.partPanelHead, { backgroundColor: "transparent" }]}>
                       <View>
-                        <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>Linh kiện TRONG KHO</Text>
-                        <Text style={{ color: "#FFFFFF", fontSize: 11 }}>Tự trừ tồn kho khi trả máy</Text>
+                        <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>Linh kiện trong kho</Text>
                       </View>
                     </View>
                     <TextInput onFocus={() => setFocusedField("f8")} onBlur={() => setFocusedField("")}
@@ -310,7 +297,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                     />
                     {mWarehouseParts.length === 0 ? (
                       <Text style={{ color: muted, fontSize: 12 }}>
-                        Không có linh kiện/pin nào còn tồn kho phù hợp. Bạn có thể nhập ở cột "Linh kiện NGOÀI KHO".
+                        Không có linh kiện/pin còn tồn kho phù hợp.
                       </Text>
                     ) : (
                       <View style={webStyles.whGrid}>
@@ -323,23 +310,23 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                               style={[
                                 webStyles.whBtn,
                                 {
-                                  backgroundColor: active ? colors.warningSoft : inputBg,
-                                  borderColor: active ? colors.accent2 : line,
+                                  backgroundColor: active ? "rgba(168,85,247,0.20)" : inputBg,
+                                  borderColor: active ? "rgba(168,85,247,0.55)" : line,
                                 },
                               ]}
                             >
                               <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 4 }}>
                                 <Text
-                                  style={{ color: active ? colors.accent2 : colors.foreground, fontSize: 12, fontWeight: "700", flex: 1 }}
+                                  style={{ color: active ? "#D0A2FF" : V45.text, fontSize: 12, fontWeight: "700", flex: 1 }}
                                   numberOfLines={1}
                                 >
                                   {prod.name}
                                 </Text>
-                                <Text style={{ color: colors.primary, fontSize: 11, fontWeight: "700" }}>
+                                <Text style={{ color: "#D0A2FF", fontSize: 11, fontWeight: "700" }}>
                                   + Chọn
                                 </Text>
                               </View>
-                              <Text style={{ color: active ? colors.accent2 : muted, fontSize: 11 }}>
+                              <Text style={{ color: active ? "#D0A2FF" : muted, fontSize: 11 }}>
                                 Tồn {prod.qty}
                                 {showCost ? ` · Gốc ${formatVnd(prod.cost)}` : ""}
                                 {` · Bán ${formatVnd(prod.price)}`}
@@ -351,7 +338,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                     )}
                     {mSelectedWarehouseProduct ? (
                       <View style={[webStyles.addPartCard, { backgroundColor: innerBg, borderColor: "rgba(124,196,255,0.5)" }]}>
-                        <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700" }}>
+                        <Text style={{ color: V45.text, fontSize: 13, fontWeight: "700" }}>
                           Đã chọn kho: {mSelectedWarehouseProduct.name} (còn {mSelectedWarehouseProduct.qty})
                         </Text>
                         <View style={webStyles.row2}>
@@ -372,7 +359,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                           ) : <View />}
                           <Pressable
                             onPress={() => handleAddWarehousePart(m.localKey)}
-                            style={[webStyles.smallAddBtn, { backgroundColor: "#2563EB" }]}>
+                            style={[webStyles.smallAddBtn, { backgroundColor: "#7C3AED" }]}>
                             <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>+ Thêm từ kho</Text>
                           </Pressable>
                         </View>
@@ -381,11 +368,10 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                   </View>
 
                   {/* Cột NGOÀI KHO */}
-                  <View style={[webStyles.partPanel, { backgroundColor: "rgba(255,255,255,0.045)", borderColor: "rgba(74,222,128,0.4)" }]}>
-                    <View style={[webStyles.partPanelHead, { backgroundColor: "#15803D" }]}>
+                  <View style={[webStyles.partPanel, { backgroundColor: V45.inputBg, borderColor: V45.line }]}>
+                    <View style={[webStyles.partPanelHead, { backgroundColor: "transparent" }]}>
                       <View>
-                        <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>Linh kiện NGOÀI KHO</Text>
-                        <Text style={{ color: "#FFFFFF", fontSize: 11 }}>Mua ngoài - Không trừ tồn kho</Text>
+                        <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "800" }}>Linh kiện ngoài kho</Text>
                       </View>
                     </View>
                     <TextInput onFocus={() => setFocusedField("f9")} onBlur={() => setFocusedField("")}
@@ -402,7 +388,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                           label="Giá gốc (nhập ngoài, không bắt buộc)"
                           value={m.extCost}
                           onChangeValue={(v) => updateMachine(m.localKey, { extCost: v })}
-                          helperText="Để trống = 0đ, lời tính theo giá thay"
+                         
                         />
                       </View>
                       ) : null}
@@ -418,7 +404,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                       ) : <View />}
                       <Pressable
                         onPress={() => handleAddExternalPart(m.localKey)}
-                        style={[webStyles.smallAddBtn, { backgroundColor: "#16A34A" }]}>
+                        style={[webStyles.smallAddBtn, { backgroundColor: V45.green }]}>
                         <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>+ Thêm ngoài kho</Text>
                       </Pressable>
                     </View>
@@ -429,7 +415,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                 {m.parts.length > 0 ? (
                   <View style={{ gap: 8, marginTop: 4 }}>
                     <Text style={{ color: muted, fontSize: 11, fontWeight: "700" }}>
-                      DANH SÁCH LINH KIỆN MÁY NÀY ({m.parts.length}):
+                      Linh kiện đã thêm ({m.parts.length})
                     </Text>
                     {m.parts.map((part) => {
                       const kho = part.src === "kho";
@@ -460,7 +446,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                                   {kho ? "TRONG KHO" : "NGOÀI KHO"}
                                 </Text>
                               </View>
-                              <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700", flex: 1 }} numberOfLines={1}>
+                              <Text style={{ color: V45.text, fontSize: 13, fontWeight: "700", flex: 1 }} numberOfLines={1}>
                                 {part.name}
                               </Text>
                             </View>
@@ -503,11 +489,11 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
               {/* TIỀN CÔNG & BẢO HÀNH */}
               <View style={isWide ? webStyles.row2 : webStyles.col}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[webStyles.sectionTitle, { color: colors.foreground }]}>TIỀN CÔNG & BẢO HÀNH</Text>
+                  <Text style={[webStyles.sectionTitle, { color: V45.text }]}>Tiền công & bảo hành</Text>
                   <MoneyInput label="Tiền công sửa chữa" value={m.laborFee} onChangeValue={(v) => updateMachine(m.localKey, { laborFee: v })} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[webStyles.fieldLabel, { color: colors.foreground, marginTop: isWide ? 18 : 0 }]}>
+                  <Text style={[webStyles.fieldLabel, { color: V45.text, marginTop: isWide ? 18 : 0 }]}>
                     Mức bảo hành
                   </Text>
                   <View style={webStyles.chipWrap}>
@@ -520,12 +506,12 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                           style={[
                             webStyles.chip,
                             {
-                              backgroundColor: active ? colors.warningSoft : inputBg,
-                              borderColor: active ? colors.accent2 : line,
+                              backgroundColor: active ? "rgba(168,85,247,0.20)" : inputBg,
+                              borderColor: active ? "rgba(168,85,247,0.55)" : line,
                             },
                           ]}
                         >
-                          <Text style={{ color: active ? colors.accent2 : colors.foreground, fontSize: 12, fontWeight: "600" }}>
+                          <Text style={{ color: active ? "#D0A2FF" : V45.text, fontSize: 12, fontWeight: "600" }}>
                             {w.label}
                           </Text>
                         </Pressable>
@@ -539,19 +525,19 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
               <View style={[webStyles.machineTotals, { backgroundColor: innerBg, borderColor: line }]}>
                 <View style={webStyles.totalCell}>
                   <Text style={{ color: muted, fontSize: 11 }}>Tổng giá gốc linh kiện:</Text>
-                  <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700" }}>{formatVnd(mSummary.partsCost)}</Text>
+                  <Text style={{ color: V45.text, fontSize: 13, fontWeight: "700" }}>{formatVnd(mSummary.partsCost)}</Text>
                 </View>
                 <View style={webStyles.totalCell}>
                   <Text style={{ color: muted, fontSize: 11 }}>Tổng giá thay linh kiện:</Text>
-                  <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700" }}>{formatVnd(mSummary.partsSale)}</Text>
+                  <Text style={{ color: V45.text, fontSize: 13, fontWeight: "700" }}>{formatVnd(mSummary.partsSale)}</Text>
                 </View>
                 <View style={webStyles.totalCell}>
                   <Text style={{ color: muted, fontSize: 11 }}>Tiền công thợ:</Text>
-                  <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700" }}>{formatVnd(mSummary.laborFee)}</Text>
+                  <Text style={{ color: V45.text, fontSize: 13, fontWeight: "700" }}>{formatVnd(mSummary.laborFee)}</Text>
                 </View>
-                <View style={[webStyles.totalCell, webStyles.totalCellHi, { backgroundColor: "rgba(250,204,21,0.1)", borderColor: "rgba(250,204,21,0.55)" }]}>
-                  <Text style={{ color: colors.accent2, fontSize: 11, fontWeight: "800" }}>TỔNG TIỀN MÁY NÀY:</Text>
-                  <Text style={{ color: colors.foreground, fontSize: 17, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+                <View style={[webStyles.totalCell, webStyles.totalCellHi, { backgroundColor: "rgba(168,85,247,0.16)", borderColor: "rgba(168,85,247,0.45)" }]}>
+                  <Text style={{ color: "#D0A2FF", fontSize: 11, fontWeight: "800" }}>Tổng tiền máy này</Text>
+                  <Text style={{ color: V45.text, fontSize: 17, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
                     {formatVnd(mSummary.total)}
                   </Text>
                 </View>
@@ -564,18 +550,13 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
       {/* Nút Thêm máy thứ N — 1 nút (live), nhãn tự tăng. */}
       <Pressable
         onPress={addMachine}
-        style={[webStyles.addMachineBtn, { backgroundColor: "rgba(250,204,21,0.08)", borderColor: "rgba(250,204,21,0.5)" }]}>
-        <View style={[webStyles.addMachineArrow, { backgroundColor: colors.accent2 }]}>
+        style={[webStyles.addMachineBtn, { backgroundColor: "rgba(255,255,255,0.05)", borderColor: V45.line }]}>
+        <View style={[webStyles.addMachineArrow, { backgroundColor: "#7C3AED" }]}>
           <Text style={{ color: colors.onAccent, fontSize: 16, fontWeight: "900" }}>↓</Text>
         </View>
         <View style={{ gap: 2 }}>
-          <Text style={{ color: colors.accent2, fontSize: 14, fontWeight: "800" }}>
+          <Text style={{ color: V45.text, fontSize: 14, fontWeight: "800" }}>
             Thêm máy thứ {draftMachines.length + 1}
-          </Text>
-          <Text style={{ color: muted, fontSize: 11 }}>
-            {draftMachines.length === 1
-              ? "Nhấn mũi tên để mở thêm thông tin điện thoại cùng khách hàng"
-              : "Nhấn mũi tên để thêm điện thoại tiếp theo vào cùng phiếu"}
           </Text>
         </View>
       </Pressable>
@@ -583,10 +564,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
       {/* §3 TỔNG HỢP TOÀN PHIẾU (theo demo). */}
       <View style={[webStyles.sectionCard, { backgroundColor: cardBg, borderColor: line }]}>
         <View style={webStyles.sectionHead}>
-          <View style={[webStyles.numBadge, { backgroundColor: colors.accent2 }]}>
-            <Text style={webStyles.numBadgeText}>3</Text>
-          </View>
-          <Text style={[webStyles.sectionTitle, { color: colors.foreground }]}>3. TỔNG HỢP TOÀN PHIẾU</Text>
+          <Text style={[webStyles.sectionTitle, { color: V45.text }]}>Tổng hợp toàn phiếu</Text>
         </View>
         <View style={isWide ? webStyles.row2 : webStyles.col}>
           <View style={[webStyles.summaryCol, { backgroundColor: innerBg, borderColor: line }]}>
@@ -594,17 +572,17 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
               const t = summary.perMachine.find((p) => p.localKey === dm.localKey) ?? { total: 0 };
               return (
                 <View key={dm.localKey} style={webStyles.sumRow}>
-                  <Text style={{ color: colors.foreground, fontSize: 12 }}>
+                  <Text style={{ color: V45.text, fontSize: 12 }}>
                     Máy {di + 1}
                     {dm.model.trim() ? ` · ${dm.model.trim()}` : ""}
                   </Text>
-                  <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
+                  <Text style={{ color: V45.text, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
                     {formatVnd(t.total)}
                   </Text>
                 </View>
               );
             })}
-            <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "700", marginTop: 4 }}>
+            <Text style={{ color: "#D0A2FF", fontSize: 12, fontWeight: "700", marginTop: 4 }}>
               Số máy: {summary.grand.machineCount}{showCost ? ` · Trong kho: ${formatVnd(summary.khoCostTotal)} · Ngoài kho: ${formatVnd(summary.ngoaiCostTotal)}` : ""}
             </Text>
           </View>
@@ -612,34 +590,34 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
             {showCost ? (
             <View style={webStyles.sumRow}>
               <Text style={{ color: muted, fontSize: 12 }}>Tổng giá gốc linh kiện:</Text>
-              <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
+              <Text style={{ color: V45.text, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
                 {formatVnd(summary.costTotal)}
               </Text>
             </View>
             ) : null}
             <View style={webStyles.sumRow}>
               <Text style={{ color: muted, fontSize: 12 }}>Tổng giá thay linh kiện:</Text>
-              <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
+              <Text style={{ color: V45.text, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
                 {formatVnd(summary.partsSaleTotal)}
               </Text>
             </View>
             <View style={webStyles.sumRow}>
               <Text style={{ color: muted, fontSize: 12 }}>Tiền công thợ:</Text>
-              <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
+              <Text style={{ color: V45.text, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
                 {formatVnd(summary.grand.laborFee)}
               </Text>
             </View>
           </View>
         </View>
         <View style={isWide ? webStyles.row2 : webStyles.col}>
-          <View style={[webStyles.grandCard, { backgroundColor: "rgba(250,204,21,0.12)", borderColor: "rgba(250,204,21,0.55)" }]}>
-            <Text style={{ color: colors.accent2, fontSize: 12, fontWeight: "800" }}>TỔNG GIÁ TRỊ PHIẾU:</Text>
-            <Text style={{ color: colors.foreground, fontSize: 22, fontWeight: "900", fontVariant: ["tabular-nums"] }}>
+          <View style={[webStyles.grandCard, { backgroundColor: "rgba(168,85,247,0.16)", borderColor: "rgba(168,85,247,0.45)" }]}>
+            <Text style={{ color: "#D0A2FF", fontSize: 12, fontWeight: "800" }}>Tổng giá trị phiếu</Text>
+            <Text style={{ color: V45.text, fontSize: 22, fontWeight: "900", fontVariant: ["tabular-nums"] }}>
               {formatVnd(summary.customerTotal)}
             </Text>
           </View>
           {showCost ? (
-          <View style={[webStyles.grandCard, { backgroundColor: "rgba(74,222,128,0.12)", borderColor: "rgba(74,222,128,0.5)" }]}>
+          <View style={[webStyles.grandCard, { backgroundColor: "rgba(46,204,133,0.14)", borderColor: "rgba(46,204,133,0.40)" }]}>
             <Text style={{ color: colors.success, fontSize: 12, fontWeight: "800" }}>LỜI DỰ KIẾN:</Text>
             <Text
               style={{
@@ -659,10 +637,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
       {/* §4 NÚT THAO TÁC — web chỉ nút thao tác (form chỉ đưa giá; thu tiền vẫn lúc trả máy). */}
       <View style={[webStyles.sectionCard, { backgroundColor: cardBg, borderColor: line }]}>
         <View style={webStyles.sectionHead}>
-          <View style={[webStyles.numBadge, { backgroundColor: colors.accent2 }]}>
-            <Text style={webStyles.numBadgeText}>4</Text>
-          </View>
-          <Text style={[webStyles.sectionTitle, { color: colors.foreground }]}>4. NÚT THAO TÁC</Text>
+          <Text style={[webStyles.sectionTitle, { color: V45.text }]}>Thao tác</Text>
         </View>
         {formError ? (
           <View
@@ -672,20 +647,20 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
           </View>
         ) : null}
         <View style={webStyles.actionsRow}>
-          <Pressable onPress={onClose} style={[webStyles.mBtn, { borderColor: line, backgroundColor: colors.surface2 }]}>
-            <Text style={{ color: colors.foreground, fontWeight: "600" }}>Hủy</Text>
+          <Pressable onPress={onClose} style={[webStyles.mBtn, { borderColor: "transparent", backgroundColor: "rgba(255,255,255,0.07)" }]}>
+            <Text style={{ color: V45.text, fontWeight: "600" }}>Hủy</Text>
           </Pressable>
           <Pressable
             disabled={syncing}
             onPress={handleSaveTicket}
-            style={[webStyles.mBtn, { backgroundColor: colors.accent2, borderColor: colors.accent2 }]}>
+            style={[webStyles.mBtn, { backgroundColor: "#7C3AED", borderColor: "transparent", backgroundImage: V45_PRIMARY_GRADIENT } as never]}>
             <Text style={{ color: colors.onAccent, fontWeight: "800" }}>{editingTicketId ? "Cập nhật phiếu" : "Lưu phiếu"}</Text>
           </Pressable>
           {!editingTicketId ? (
             <Pressable
               disabled={syncing}
               onPress={handleSaveAndAddAnother}
-              style={[webStyles.mBtn, { backgroundColor: "#16A34A", borderColor: "#16A34A" }]}>
+              style={[webStyles.mBtn, { backgroundColor: V45.green, borderColor: "transparent" }]}>
               <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Lưu & + phiếu khác</Text>
             </Pressable>
           ) : null}
@@ -696,25 +671,25 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
 }
 
 const webStyles = StyleSheet.create({
-  sectionCard: { borderWidth: 1, borderRadius: 22, padding: 20, gap: 14 },
+  sectionCard: { borderWidth: 0, borderRadius: 0, padding: 0, gap: 12 },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  numBadge: { width: 28, height: 28, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  numBadgeText: { color: "#17181E", fontSize: 13, fontWeight: "800" },
-  sectionTitle: { fontSize: 13, fontWeight: "800", letterSpacing: 0.6 },
-  fieldLabel: { fontSize: 12.5, fontWeight: "700", marginBottom: 6 },
+  numBadge: { width: 26, height: 26, borderRadius: 9, alignItems: "center", justifyContent: "center" },
+  numBadgeText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  sectionTitle: { fontSize: 15, fontWeight: "700", letterSpacing: -0.2 },
+  fieldLabel: { fontSize: 12, fontWeight: "600", marginBottom: 6, color: "#A9ACB8" },
   textInput: { borderWidth: 1, borderRadius: 14, height: 48, paddingHorizontal: 14, fontSize: 14 },
   infoBox: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
   row2: { flexDirection: "row", gap: 14 },
   row3: { flexDirection: "row", gap: 14 },
   col: { gap: 10 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, minWidth: 0 },
-  machineCard: { borderWidth: 1, borderRadius: 22, padding: 20, gap: 14 },
+  machineCard: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 12 },
   machineHead: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, borderBottomWidth: 1, paddingBottom: 10 },
   machineTitle: { fontSize: 13, fontWeight: "800", letterSpacing: 0.6, flex: 1, minWidth: 200 },
   detailPill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
   partsBox: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 12 },
-  partPanel: { flex: 1, borderWidth: 1, borderRadius: 18, padding: 16, gap: 12 },
-  partPanelHead: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 },
+  partPanel: { flex: 1, borderWidth: 0, borderRadius: 0, padding: 0, gap: 10 },
+  partPanelHead: { borderRadius: 0, paddingHorizontal: 0, paddingVertical: 2 },
   whGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   whBtn: { width: "48%", borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, gap: 2 },
   addPartCard: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
@@ -726,11 +701,11 @@ const webStyles = StyleSheet.create({
   machineTotals: { flexDirection: "row", flexWrap: "wrap", gap: 10, borderWidth: 1, borderRadius: 16, padding: 14 },
   totalCell: { flex: 1, minWidth: 140, gap: 2 },
   totalCellHi: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
-  addMachineBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderRadius: 18, paddingVertical: 14 },
+  addMachineBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, borderWidth: 1, borderRadius: 14, paddingVertical: 11 },
   addMachineArrow: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   summaryCol: { flex: 1, borderWidth: 1, borderRadius: 16, padding: 14, gap: 8 },
   sumRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  grandCard: { flex: 1, flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 },
+  grandCard: { flex: 1, flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
   actionsRow: { flexDirection: "row", justifyContent: "flex-end", flexWrap: "wrap", gap: 10 },
-  mBtn: { paddingHorizontal: 20, paddingVertical: 12, borderRadius: 14, borderWidth: 1 },
+  mBtn: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999, borderWidth: 1, minHeight: 38, justifyContent: "center" },
 });

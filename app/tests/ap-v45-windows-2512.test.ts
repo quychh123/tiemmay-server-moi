@@ -27,7 +27,7 @@ describe("Áp V45 Windows 25/12, Android giữ nguyên", () => {
   });
   it("shell rail 62 nở 210 + dock + topbar V45, xóa Lumelle", () => {
     for (const x of ["windows-sidebar", "windows-dock", "windows-dock-indicator", "windows-topbar",
-      "windows-screen-title", "windows-create-ticket", "Windows · kiểu V45", "marginLeft: 62"])
+      "windows-screen-title", "windows-create-ticket", "Chủ tiệm", "marginLeft: 62"])
       expect(SHELL).toContain(x);
     expect(SHELL).not.toContain("windows-collapse");
     expect(SHELL).not.toContain("windows-glass-density");
@@ -48,7 +48,7 @@ describe("Áp V45 Windows 25/12, Android giữ nguyên", () => {
     expect(DASH).not.toContain("Chào buổi sáng");
   });
   it("hệ thống bỏ Tối/Sáng/màu nhấn/kính Windows, giữ motion + stamp Windows riêng", () => {
-    expect(SYSTEM).toContain("Giao diện V45");
+    expect(SYSTEM).toContain("Giảm chuyển động");
     expect(SYSTEM).not.toContain("win-theme-light");
     expect(SYSTEM).not.toContain("win-accent-custom-a");
     expect(SYSTEM).toContain("version.json");
@@ -105,6 +105,6 @@ describe("Áp V45 Windows 25/12, Android giữ nguyên", () => {
   });
   it("Bán nhanh Tiền mặt sáng sẵn cả Windows, stamp Android giữ 1249", () => {
     expect(SALES).toContain('useState<PaymentMethod | null>("tien_mat")');
-    expect(UPDATES).toContain('APP_CODE_VERSION = "2026.12.24.1249"');
+    expect(UPDATES).toContain('APP_CODE_VERSION = "2026.12.25.1730"');
   });
 });

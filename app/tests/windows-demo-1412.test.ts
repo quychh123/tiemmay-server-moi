@@ -130,7 +130,7 @@ describe("Windows demo mới — khóa bố cục, gỡ bố cục cũ", () => {
   const backup = read("../app/(tabs)/backup.tsx");
 
   it("khung Vitrea top pill 7 mục + lọc kỳ, năm từ availableFilterYears (2026+)", () => {
-    for (const label of ["windows-sidebar", "windows-nav-lens", "windows-topbar", "Kỳ dữ liệu", "Đổi kỳ", "Cả năm", "Tất cả tuần", "Windows · kiểu V45"]) {
+    for (const label of ["windows-sidebar", "windows-nav-lens", "windows-topbar", "Đổi kỳ", "Cả năm", "Tất cả tuần", "Chủ tiệm"]) {
       expect(shell).toContain(label);
     }
     expect(shell).toContain("availableFilterYears");
@@ -142,7 +142,7 @@ describe("Windows demo mới — khóa bố cục, gỡ bố cục cũ", () => {
   });
 
   it("Kho thẻ nhóm Lumelle đúng demo vòng 3, không Ẩn Tồn 0, không nút −1/+1", () => {
-    for (const label of ["inventory-group-", "inventory-view-toggle", "+ Thêm món", "Vốn tồn kho", "Giá trị bán dự kiến", "mặt hàng hiển thị"]) {
+    for (const label of ["inventory-group-", "V45Kpis", "+ Thêm món", "Vốn tồn", "Giá gốc", "Giá khách"]) {
       expect(inventory).toContain(label);
     }
     expect(inventory).not.toContain("Ẩn Tồn 0");
@@ -151,7 +151,7 @@ describe("Windows demo mới — khóa bố cục, gỡ bố cục cũ", () => {
   });
 
   it("Khách bảng đúng cột demo + Thu nợ thật", () => {
-    for (const label of ["KHÁCH HÀNG", "GIAO DỊCH", "TỔNG CHI", "CÒN NỢ", "THAO TÁC", "+ Thêm khách", "Thu nợ"]) {
+    for (const label of ["Khách hàng", "Giao dịch", "Tổng đã mua", "Hẹn trả", "Còn nợ", "Thao tác", "+ Thêm khách", "Thu nợ"]) {
       expect(customers).toContain(label);
     }
     expect(customers).toContain("addOrderPayment({");

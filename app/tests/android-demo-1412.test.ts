@@ -74,7 +74,7 @@ describe("khung Android demo 14/12", () => {
     expect(inv).not.toContain("adjStock");
     const cust = read("app/(tabs)/customers.tsx");
     expect(cust).toContain("Ưu tiên khách đang nợ lên đầu");
-    expect(cust).toContain('"+ Khách"');
+    expect(cust).toContain(">+ Khách</Text>");
   });
 
   it("Hệ thống hub dẫn vào sao lưu/tài khoản/đối chiếu thật (dọn sót cũ: SALES vào phần phiên)", () => {

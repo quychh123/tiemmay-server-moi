@@ -17,7 +17,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { SquircleIcon } from "@/components/squircle-icon";
-import { LumelleHead } from "@/components/lumelle-ui";
+import { V45, V45Head, V45Icon, V45_PRIMARY_GRADIENT, v45Card, v45Input } from "@/components/v45-ui";
 import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
 import { useStoreData } from "@/lib/store-provider";
@@ -195,7 +195,7 @@ export default function BackupScreen() {
     <ScreenContainer>
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
-        <View style={styles.headerRow}>
+        <View style={[styles.headerRow, isWindows && { width: "100%", order: 0 } as any]}>
           {!isWindows ? (
             <Pressable
               onPress={() => router.back()}
@@ -206,7 +206,7 @@ export default function BackupScreen() {
           ) : null}
           {isWindows ? (
             <View style={{ flex: 1 }}>
-              <LumelleHead eyebrow="DỮ LIỆU TIỆM" title="Sao lưu & Khôi phục" sub="Mã hóa, xem trước, gộp an toàn hoặc thay toàn bộ có hoàn tác." compact={width <= 1500} />
+              <V45Head eyebrow="DỮ LIỆU TIỆM" title="Sao lưu & Khôi phục" sub="Mã hóa, xem trước, gộp an toàn hoặc thay toàn bộ có hoàn tác." compact={width <= 1500} />
             </View>
           ) : (
           <View style={{ flex: 1 }}>
@@ -244,16 +244,18 @@ export default function BackupScreen() {
         ) : null}
 
         {/* KHỐI 1: NHẬP, ĐỐI CHIẾU & KHÔI PHỤC KHÔNG ĐÈ DỮ LIỆU */}
-        <View style={[styles.panel, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : { gap: 14 }) }]}>
+        <View style={[styles.panel, isPhone ? { backgroundColor: "#FFFFFF", borderColor: "rgba(110,155,200,0.45)", borderRadius: 18, padding: 16, gap: 14 } : { ...v45Card(colors), gap: 12, flexBasis: "100%", flexGrow: 1, order: 3 } as any]}>
           <View style={styles.sectionHeader}>
-            <SquircleIcon name="cloud" size={44} />
+            {isPhone ? <SquircleIcon name="cloud" size={44} /> : <View style={{ width: 42, height: 42, borderRadius: 13, backgroundColor: "rgba(96,165,250,0.18)", alignItems: "center", justifyContent: "center" }}><V45Icon name="cloud" size={21} color="#93C5FD" /></View>}
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(isWindows ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
-              {isWindows ? "Khôi phục" : "1. Đối chiếu & Khôi phục từ tệp .hqbak / .json"}
+              {isWindows ? "Khôi phục từ file" : "1. Đối chiếu & Khôi phục từ tệp .hqbak / .json"}
             </Text>
           </View>
-          <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 12, lineHeight: 18 }}>
+          {isPhone ? (
+          <Text style={{ color: "#5F646E", fontSize: 12, lineHeight: 18 }}>
             Mặc định bật chế độ <Text style={{ color: colors.success, fontWeight: "700" }}>Gộp an toàn — KHÔNG đè dữ liệu</Text>: toàn bộ bản ghi đang có trong máy được giữ nguyên 100%, chỉ bổ sung bản ghi chưa tồn tại và luôn tự chụp Snapshot bảo vệ trước khi áp dụng.
           </Text>
+          ) : null}
 
           {Platform.OS === "web" ? (
             <View style={styles.filePickerRow}>
@@ -266,10 +268,10 @@ export default function BackupScreen() {
               />
               <Pressable
                 onPress={() => webFileInputRef.current?.click()}
-                style={[styles.pickBtn, { backgroundColor: isPhone ? "#0A7AFF" : colors.accent2, ...(isPhone ? { borderRadius: 999, paddingVertical: 13 } : null) }]}
+                style={[styles.pickBtn, { backgroundColor: isPhone ? "#0A7AFF" : "#7C3AED", ...(isPhone ? { borderRadius: 999, paddingVertical: 13 } : { backgroundImage: V45_PRIMARY_GRADIENT, borderRadius: 999 } as never) }]}
               >
-                <SquircleIcon name="plus" size={28} />
-                <Text style={{ color: isPhone ? "#FFFFFF" : colors.onAccent, fontWeight: "700", fontSize: 13 }}>
+                {isPhone ? <SquircleIcon name="plus" size={28} /> : <V45Icon name="upload" size={16} color="#FFFFFF" />}
+                <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
                   Chọn tệp .hqbak / .json từ máy tính
                 </Text>
               </Pressable>
@@ -293,7 +295,7 @@ export default function BackupScreen() {
             placeholderTextColor={isPhone ? "#5F646E" : colors.muted}
             style={[
               styles.textArea,
-              { color: isPhone ? "#0A0B0F" : colors.foreground, borderColor: isPhone ? "rgba(110,155,200,0.45)" : focusedField === "f1" ? colors.accent2 : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : focusedField === "f1" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 14, paddingHorizontal: 12 } : null) },
+              { color: isPhone ? "#0A0B0F" : V45.text, borderColor: isPhone ? "rgba(110,155,200,0.45)" : focusedField === "f1" ? V45.focus : V45.line, backgroundColor: isPhone ? OBSIDIAN.inputBg : V45.inputBg, ...(isPhone ? { borderRadius: 14, paddingHorizontal: 12 } : null) },
             ]}
           />
 
@@ -306,14 +308,14 @@ export default function BackupScreen() {
               placeholderTextColor={isPhone ? "#5F646E" : colors.muted}
               style={[
                 styles.textInput,
-                { flex: 1, color: isPhone ? "#0A0B0F" : colors.foreground, borderColor: isPhone ? "rgba(110,155,200,0.45)" : focusedField === "f2" ? colors.accent2 : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : focusedField === "f2" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 14 } : null) },
+                { flex: 1, color: isPhone ? "#0A0B0F" : V45.text, borderColor: isPhone ? "rgba(110,155,200,0.45)" : focusedField === "f2" ? V45.focus : V45.line, backgroundColor: isPhone ? OBSIDIAN.inputBg : V45.inputBg, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 14 } : null) },
               ]}
             />
             <Pressable
               disabled={busy}
               onPress={handlePreview}
-              style={[styles.actionBtn, { backgroundColor: isPhone ? "#0A7AFF" : colors.accent2, opacity: busy ? 0.65 : 1, ...(isPhone ? { borderRadius: 999, height: 48 } : null) }]}>
-              <Text style={[styles.actionBtnText, { color: isPhone ? "#FFFFFF" : colors.onAccent }]}>
+              style={[styles.actionBtn, { backgroundColor: isPhone ? "#0A7AFF" : "#7C3AED", opacity: busy ? 0.65 : 1, ...(isPhone ? { borderRadius: 999, height: 48 } : { backgroundImage: V45_PRIMARY_GRADIENT, borderRadius: 999 } as never) }]}>
+              <Text style={[styles.actionBtnText, { color: "#FFFFFF" }]}>
                 {previewMut.isPending ? "Đang giải mã..." : "Giải mã & Đối chiếu"}
               </Text>
             </Pressable>
@@ -439,8 +441,8 @@ export default function BackupScreen() {
                 style={[
                   styles.applyBtn,
                   {
-                    ...(isPhone ? { borderRadius: 999, height: 50 } : null),
-                    backgroundColor: restoreMode === "merge_safe" ? "#16A34A" : "#E11D48",
+                    ...(isPhone ? { borderRadius: 999, height: 50 } : { borderRadius: 999, minHeight: 38 }),
+                    backgroundColor: isPhone ? (restoreMode === "merge_safe" ? "#16A34A" : "#E11D48") : restoreMode === "merge_safe" ? "#14532D" : "rgba(255,92,92,0.18)",
                     opacity:
                       busy ||
                       (restoreMode === "replace" &&
@@ -470,9 +472,9 @@ export default function BackupScreen() {
         <View style={width >= 1180 ? styles.panelGrid : { gap: isPhone ? 11 : 16 }}>
         {/* KHỐI 2: XUẤT TỆP SAO LƯU MÃ HÓA .HQBAK — chỉ ADMIN */}
         {isAdmin ? (
-        <View style={[styles.panel, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : { gap: 14 }), ...(width >= 1180 ? { flex: 1 } : null) }]}>
+        <View style={[styles.panel, { ...(isPhone ? { backgroundColor: "#FFFFFF", borderColor: "rgba(110,155,200,0.45)", borderRadius: 18, padding: 16, gap: 14 } : { ...v45Card(colors), gap: 12 }), ...(width >= 1180 ? { flexBasis: "48%", flexGrow: 1, order: 1 } as any : null) }]}>
           <View style={styles.sectionHeader}>
-            <SquircleIcon name="shield" size={44} />
+            {isPhone ? <SquircleIcon name="shield" size={44} /> : <View style={{ width: 42, height: 42, borderRadius: 13, backgroundColor: "rgba(46,204,133,0.18)", alignItems: "center", justifyContent: "center" }}><V45Icon name="shield" size={21} color="#6FE3AE" /></View>}
             <Text style={[styles.sectionTitle, { color: colors.foreground, ...(isWindows ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
               {isWindows ? "Sao lưu mã hóa" : "2. Xuất tệp sao lưu mới (.hqbak mã hóa hoặc .json)"}
             </Text>
@@ -486,7 +488,7 @@ export default function BackupScreen() {
               placeholderTextColor={isPhone ? "#5F646E" : colors.muted}
               style={[
                 styles.textInput,
-                { flex: 1, color: isPhone ? "#0A0B0F" : colors.foreground, borderColor: isPhone ? "rgba(110,155,200,0.45)" : focusedField === "f4" ? colors.accent2 : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : focusedField === "f4" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 14 } : null) },
+                { flex: 1, color: isPhone ? "#0A0B0F" : V45.text, borderColor: isPhone ? "rgba(110,155,200,0.45)" : focusedField === "f4" ? V45.focus : V45.line, backgroundColor: isPhone ? OBSIDIAN.inputBg : V45.inputBg, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 14 } : null) },
               ]}
             />
             <TextInput onFocus={() => setFocusedField("f5")} onBlur={() => setFocusedField("")}
@@ -497,7 +499,7 @@ export default function BackupScreen() {
               placeholderTextColor={isPhone ? "#5F646E" : colors.muted}
               style={[
                 styles.textInput,
-                { flex: 1, color: isPhone ? "#0A0B0F" : colors.foreground, borderColor: isPhone ? "rgba(110,155,200,0.45)" : focusedField === "f5" ? colors.accent2 : colors.border, backgroundColor: isPhone ? OBSIDIAN.inputBg : focusedField === "f5" ? colors.surface : colors.surface2, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 14 } : null) },
+                { flex: 1, color: isPhone ? "#0A0B0F" : V45.text, borderColor: isPhone ? "rgba(110,155,200,0.45)" : focusedField === "f5" ? V45.focus : V45.line, backgroundColor: isPhone ? OBSIDIAN.inputBg : V45.inputBg, ...(isPhone ? { borderRadius: 14, height: 50, paddingHorizontal: 14 } : null) },
               ]}
             />
           </View>
@@ -505,8 +507,8 @@ export default function BackupScreen() {
             <Pressable
               disabled={busy}
               onPress={() => handleExport(true)}
-              style={[styles.actionBtn, { flex: 1, backgroundColor: isPhone ? "#0A7AFF" : colors.accent2, ...(isPhone ? { borderRadius: 999, height: 48 } : null) }]}>
-              <Text style={[styles.actionBtnText, { color: isPhone ? "#FFFFFF" : colors.onAccent }]}>
+              style={[styles.actionBtn, { flex: 1, backgroundColor: isPhone ? "#0A7AFF" : "#7C3AED", ...(isPhone ? { borderRadius: 999, height: 48 } : { backgroundImage: V45_PRIMARY_GRADIENT, borderRadius: 999 } as never) }]}>
+              <Text style={[styles.actionBtnText, { color: "#FFFFFF" }]}>
                 Xuất tệp .hqbak (Mã hóa)
               </Text>
             </Pressable>
@@ -527,13 +529,13 @@ export default function BackupScreen() {
 
         {/* KHỐI 3: LỊCH SỬ SNAPSHOT HOÀN TÁC — chỉ ADMIN */}
         {isAdmin ? (
-        <View style={[styles.panel, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : { gap: 14 }), ...(width >= 1180 ? { flex: 1 } : null) }]}>
+        <View style={[styles.panel, { ...(isPhone ? { backgroundColor: "#FFFFFF", borderColor: "rgba(110,155,200,0.45)", borderRadius: 18, padding: 16, gap: 14 } : { ...v45Card(colors), gap: 12 }), ...(width >= 1180 ? { flexBasis: "48%", flexGrow: 1, order: 2 } as any : null) }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground, ...(isWindows ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
             {isWindows ? "Bản chụp bảo vệ" : "3. Bản chụp bảo vệ trước khôi phục (Snapshot hoàn tác 1 chạm)"}
           </Text>
           {(snapshotsQuery.data ?? []).length === 0 ? (
             <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 13 }}>
-              Chưa có bản chụp nào. Mỗi lần bạn khôi phục hoặc gộp dữ liệu, hệ thống sẽ tự chụp 1 bản bảo vệ tại đây.
+              Chưa có bản chụp nào.
             </Text>
           ) : (
             (snapshotsQuery.data ?? []).map((snap) => (
@@ -596,7 +598,7 @@ export default function BackupScreen() {
 
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 44, gap: 12 },
-  containerWide: { width: "100%", alignSelf: "center", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
+  containerWide: { width: "100%", alignSelf: "center", paddingHorizontal: 20, paddingTop: 6, paddingBottom: 96, gap: 14, flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start" },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 15, fontWeight: "800" },
@@ -608,7 +610,7 @@ const styles = StyleSheet.create({
   countVal: { fontSize: 21, fontWeight: "600", fontVariant: ["tabular-nums"] },
   countLbl: { fontSize: 11, marginTop: 2 },
   panel: { borderWidth: 1, borderRadius: 22, paddingHorizontal: 22, paddingVertical: 20, gap: 12 },
-  panelGrid: { flexDirection: "row", gap: 16, alignItems: "stretch" },
+  panelGrid: { flexDirection: "row", gap: 16, alignItems: "stretch", width: "100%" },
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   sectionTitle: { fontSize: 15, fontWeight: "800", flex: 1 },
   filePickerRow: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },

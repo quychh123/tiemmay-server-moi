@@ -25,7 +25,7 @@ describe("Chuyển động Windows Lumelle 17/12", () => {
     const shell = read("../components/windows-main-tabs.tsx");
     expect(shell).not.toContain("prefers-reduced-motion");
     expect(shell).not.toContain("systemReducedMotion");
-    expect(shell).toContain("WIN_MOTION.panelMs");
+    expect(shell).toContain("duration: 440");
     expect(shell).toContain("WIN_MOTION.sidebarMs");
     expect(shell).toContain("theme?.reducedMotion");
   });
@@ -71,10 +71,10 @@ describe("V-1/V-2 + Nhẹ vòng 3 (checker 17/12)", () => {
   });
 
   it("Nhẹ: 5 thẻ KPI Sổ quỹ co flexBasis, không rớt thẻ Lời ròng xuống hàng riêng", () => {
-    const ui = read2("../components/lumelle-ui.tsx");
+    const ui = read2("../components/v45-ui.tsx");
     expect(ui).toContain("items.length >= 5");
     expect(ui).toMatch(/flexBasis: items\.length >= 5 \? 180 : 220/);
     // Co ca padding/font de so tien khong bi cat "..." o the hep.
-    expect(ui).toMatch(/fontSize: items\.length >= 5 \? 20 : 24/);
+    expect(ui).toContain("fontSize: 21"); // KPI V45 so 21
   });
 });

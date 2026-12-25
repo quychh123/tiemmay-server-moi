@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 // Áp tổng Obsidian Mist Android 21/12 (anh chốt "tổng luôn đi", "win giữ"):
 // token demo stringers, thay hẳn Glass Lens vàng/aurora Android,
-// Windows giữ nguyên Lumelle, APK VC20 chuẩn bị (chưa build).
+// Windows giữ nguyên V45, APK VC20 chuẩn bị (chưa build).
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 describe("áp tổng Obsidian Mist Android 21/12", () => {
@@ -34,12 +34,12 @@ describe("áp tổng Obsidian Mist Android 21/12", () => {
     expect(motion).toContain("lensMs: 550");
   });
 
-  it("Windows giữ Lumelle: palette nhánh rộng + file Windows còn nguyên dấu Lumelle", () => {
+  it("Windows giữ V45: palette nhánh rộng + file Windows còn nguyên dấu V45", () => {
     const tp = read("lib/theme-provider.tsx");
     expect(tp).toContain("#0E0F13");
     expect(tp).toContain("#0E0F13");
     expect(read("components/windows-main-tabs.tsx")).toContain("v45-bg");
-    expect(read("components/lumelle-ui.tsx").length).toBeGreaterThan(0);
+    expect(read("components/v45-ui.tsx").length).toBeGreaterThan(0);
     const css = read("global.css");
     expect(css).toContain("@media (min-width: 700px)");
     expect(css).toContain("rgba(255,255,255,0.65)");

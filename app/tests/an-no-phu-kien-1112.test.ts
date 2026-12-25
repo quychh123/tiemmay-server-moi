@@ -184,13 +184,13 @@ describe("T1 — thẻ đơn Nhóm 1 ẩn nợ (DH0121 / DH0120)", () => {
 });
 
 describe("T2 — chip lọc 'Còn nợ' không hiện ở tab Nhóm 1", () => {
-  it("paymentChips chỉ có chip partial khi groupTab === 2", () => {
+  it("chip partial: phone chi tab 2, Windows luon hien + bam sang nhom 2 (vong 3)", () => {
     const chips = chipsBlock();
     expect(chips).toContain("Còn nợ");
     // Chip partial phải nằm trong nhánh chỉ bật ở tab 2.
-    expect(chips).toMatch(/groupTab === 2[\s\S]{0,200}key: "partial"/);
+    expect(chips).toMatch(/groupTab === 2 \|\| windowsDebtChip[\s\S]{0,200}key: "partial"/);
     // Không còn dòng chip partial vô điều kiện ngoài nhánh tab 2.
-    const unguarded = chips.replace(/groupTab === 2\s*\? \[[\s\S]*?\]\s*:\s*\[\]/g, "");
+    const unguarded = chips.replace(/groupTab === 2 \|\| windowsDebtChip\s*\? \[[\s\S]*?\]\s*:\s*\[\]/g, "");
     expect(unguarded).not.toContain('key: "partial"');
   });
 

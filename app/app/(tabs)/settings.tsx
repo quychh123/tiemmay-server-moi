@@ -14,7 +14,7 @@ import { ScreenContainer } from "@/components/screen-container";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { GlassSegmented } from "@/components/liquid-glass";
-import { LumelleHead } from "@/components/lumelle-ui";
+import { V45, V45Head, V45Toggle, v45Card } from "@/components/v45-ui";
 import { useThemeContextOptional } from "@/lib/theme-context";
 import { useColors } from "@/hooks/use-colors";
 import { useIsPhoneFrame } from "@/components/phone-frame";
@@ -60,7 +60,7 @@ export default function SettingsScreen() {
       <ToastBanner />
       <ScrollView contentContainerStyle={[styles.container, isWide && styles.containerWide]}>
         {!isPhone ? (
-          <LumelleHead eyebrow="CÀI ĐẶT" title="Cài đặt & Kiểm tra" sub="Đối chiếu quỹ, nợ và số đếm liên màn." compact={width <= 1500} />
+          <V45Head eyebrow="CÀI ĐẶT" title="Cài đặt & Kiểm tra" sub="Đối chiếu quỹ, nợ và số đếm liên màn." compact={width <= 1500} />
         ) : null}
         {isPhone ? (
         <View style={styles.headerRow}>
@@ -83,8 +83,8 @@ export default function SettingsScreen() {
         {/* Bảng tự kiểm toán 5 bất biến toán học */}
         <View style={!isPhone ? { flexDirection: "row", flexWrap: "wrap", gap: 14, alignItems: "flex-start" } : undefined}>
         {audit ? (
-          <View style={[styles.panel, !isPhone && { flexGrow: 1, flexBasis: "46%", minWidth: 380 }, { backgroundColor: isPhone ? "#FFFFFF" : colors.surface, borderColor: isPhone ? "rgba(110,155,200,0.45)" : colors.border, ...(isPhone ? { borderRadius: 18, padding: 16, gap: 14 } : null) }]}>
-            <Text style={[styles.sectionTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 17, letterSpacing: -0.3 } : null) }]}>
+          <View style={[styles.panel, !isPhone && { flexGrow: 1, flexBasis: "46%", minWidth: 380 }, isPhone ? { backgroundColor: "#FFFFFF", borderColor: "rgba(110,155,200,0.45)", borderRadius: 18, padding: 16, gap: 14 } : v45Card(colors)]}>
+            <Text style={[styles.sectionTitle, { color: isPhone ? colors.foreground : V45.text, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.3 } : null) }]}>
               {isPhone ? "Kiểm toán tự động lõi tính tiền mới" : "Kiểm tra quỹ"}
             </Text>
             {[
@@ -109,7 +109,7 @@ export default function SettingsScreen() {
                 detail: "Cùng 1 mã nguồn Expo React Native + Web responsive, cùng 1 lõi money-engine.ts",
               }] : []),
             ].map((row, idx) => (
-              <View key={idx} style={[styles.auditRow, { borderBottomColor: isPhone ? "#5F646E" : colors.border, ...(isPhone ? { paddingVertical: 11 } : null) }]}>
+              <View key={idx} style={[styles.auditRow, { borderBottomColor: isPhone ? "#5F646E" : V45.line, ...(isPhone ? { paddingVertical: 11 } : null) }]}>
                 <View style={!isPhone ? { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: row.ok ? "rgba(74,222,128,0.12)" : "rgba(251,113,133,0.10)", borderWidth: 1, borderColor: row.ok ? "rgba(74,222,128,0.4)" : "rgba(251,113,133,0.45)" } : undefined}>
                   <IconSymbol
                     name={row.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"}
@@ -118,31 +118,21 @@ export default function SettingsScreen() {
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ color: colors.foreground, fontSize: isPhone ? 13 : 14, fontWeight: "700" }}>{row.label}</Text>
-                  <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: isPhone ? 12 : 12.5, marginTop: isPhone ? 2 : 4 }}>{row.detail}</Text>
+                  <Text style={{ color: isPhone ? colors.foreground : V45.text, fontSize: isPhone ? 13 : 13.5, fontWeight: "700" }}>{row.label}</Text>
+                  <Text style={{ color: isPhone ? "#5F646E" : V45.muted, fontSize: isPhone ? 12 : 12.5, marginTop: isPhone ? 2 : 4 }}>{row.detail}</Text>
                 </View>
               </View>
             ))}
           </View>
         ) : null}
         {!isPhone ? (
-          <View style={[styles.panel, { flexGrow: 1, flexBasis: "46%", minWidth: 380, backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.sectionTitle, { color: colors.foreground, fontSize: 17, letterSpacing: -0.3 }]}>Tùy chọn</Text>
-            <Text style={{ color: colors.muted, fontSize: 13, marginTop: 6 }}>Chuyển động</Text>
+          <View style={[styles.panel, { flexGrow: 1, flexBasis: "46%", minWidth: 380, ...v45Card(colors) }]}>
+            <Text style={[styles.sectionTitle, { color: V45.text, fontSize: 16, letterSpacing: -0.3 }]}>Tùy chọn</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 6 }}><Text style={{ flex: 1, color: V45.text, fontSize: 13.5, fontWeight: "600" }}>Giảm chuyển động</Text>
             {theme ? (
-              <GlassSegmented
-                testID="settings-motion-segmented"
-                value={theme.reducedMotion ? "on" : "off"}
-                onChange={(key) => theme.setReducedMotion(key === "on")}
-                options={[
-                  { key: "off", label: "Đầy đủ", testID: "settings-motion-full" },
-                  { key: "on", label: "Giảm chuyển động", testID: "settings-motion-reduced" },
-                ]}
-              />
+              <V45Toggle testID="settings-motion-segmented" label="Giảm chuyển động" on={theme.reducedMotion} onToggle={() => theme.setReducedMotion(!theme.reducedMotion)} />
             ) : null}
-            <Text style={{ color: colors.muted, fontSize: 13, marginTop: 10 }}>
-              Kỳ dữ liệu đổi ở thanh trên cùng; giao diện V45 tối cố định, chuyển động ở Hệ thống.
-            </Text>
+            </View>
           </View>
         ) : null}
         </View>
@@ -154,11 +144,11 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 40, gap: 12 },
-  containerWide: { maxWidth: 1180, width: "100%", alignSelf: "center", paddingHorizontal: 28, paddingTop: 22, paddingBottom: 48, gap: 16 },
+  containerWide: { width: "100%", paddingHorizontal: 20, paddingTop: 6, paddingBottom: 96, gap: 14 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   pageTitle: { fontSize: 21, fontWeight: "800" },
-  panel: { borderWidth: 1, borderRadius: 22, padding: 22, gap: 12 },
+  panel: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 12 },
   sectionHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   sectionTitle: { fontSize: 15, fontWeight: "800" },
   textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },

@@ -124,7 +124,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     for (const id of ["stagger-inventory-0", "stagger-inventory-3", "stagger-inventory-4", "stagger-inventory-group-"]) {
       expect(inv).toContain(id);
     }
-    expect(inv).toContain("enabled={phoneUi}");
+    expect(inv).toContain("enabled motion={phoneUi ? undefined");
     // Stagger chạy khi màn focus (tab mount ẩn), tôn trọng reduced-motion
     const g = read("components/liquid-glass.tsx");
     expect(g).not.toContain('from "expo-router"');
@@ -154,7 +154,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
 
   it("sửa lag 16/12: enter Windows không blur/opacity 0, không native module", () => {
     const s = read("components/windows-main-tabs.tsx");
-    expect(s).toContain("WIN_MOTION.panelMs"); // panel truot 260ms, khong blur/opacity
+    expect(s).toContain("duration: 440"); // panel hai nhip V45
     expect(s).not.toContain("enterBlur");
     expect(s).not.toContain("leaveWaitMs");
     expect(s).not.toContain("backdropFilter");

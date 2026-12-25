@@ -280,12 +280,13 @@ function createInitialSeedDataset(): StoreDataset {
       total: 350_000,
       costBasisTotal: 350_000,
       method: "tien_mat",
-      note: "Trả trước 200k, còn nợ 150k",
+      note: "Khách mua củ sạc, thu đủ tại quầy",
       warrantyMonths: 0,
       touchWarranty: false,
       cashId: "c_demo_2",
-      status: "partial",
-      dueDate: addDaysYmd(today, 5),
+      // Vong 4 F2: phu kien thu du 100%, khong ban no (luat 10/12) —
+      // seed cu partial 200/350 trai luat, badge Con no nhung cot 0d.
+      status: "paid",
       rev: 1,
     },
     {
@@ -426,12 +427,11 @@ function createInitialSeedDataset(): StoreDataset {
     {
       id: "c_demo_2",
       kind: "thu",
-      amount: 200_000,
+      amount: 350_000,
       method: "tien_mat",
-      note: "Thu 1 phần · DH0102 · Trần Thị Lan",
+      note: "Bán hàng · DH0102 · Trần Thị Lan",
       date: prevDay,
       orderId: "o_demo_2",
-      orderPaymentId: "op_demo_2",
       createdAt: now - 86_400_000 * 2,
     },
     {

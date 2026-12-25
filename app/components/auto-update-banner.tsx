@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { OBSIDIAN } from "@/lib/obsidian";
-import { AppState, Platform, Text, View } from "react-native";
+import { AppState, Platform, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import { useIsPhoneFrame } from "@/components/phone-frame";
@@ -35,8 +35,15 @@ async function loadAppUpdates() {
  * bản đang dùng chạy bình thường; bấm Hệ thống→Cập nhật sau vẫn áp
  * được bản đã tải). Không tự reload cắt ngang trong mọi trường hợp.
  * Lỗi mạng/không có bản mới: im lặng, banner không hiện (R5).
- * Web/Windows: runAutoUpdateCheck no-op "disabled", banner không
- * bao giờ hiện — Windows giữ nguyên đường tự OTA của vỏ.
+ *
+ * Windows web >=700 (vong 4 D4, demo V45 .update-banner): kiem tra nen
+ * checkWindowsUpdateAvailable (so jsVersion manifest voi stamp dang
+ * chay, KHONG tai/ap ngay) — co ban moi thi banner gradient tim-cam
+ * "De sau" / "Khoi dong lai de cap nhat". Bam khoi dong lai moi di
+ * duong windows-ota that: performAutomaticUpdate (cau hqApp cua vo
+ * tai+nap+reload, hoac web-update-available -> applyWebOtaUpdate).
+ * Khong tu reload cat ngang, khong pha vo OTA; loi mang im lang giu
+ * ban cu. De sau: an banner phien nay, He thong -> Cap nhat van ap duoc.
  */
 export function AutoUpdateBanner() {
   const colors = useColors();
@@ -46,6 +53,40 @@ export function AutoUpdateBanner() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dismissedRef = useRef(false);
+  const { width } = useWindowDimensions();
+  const isWindowsWeb = Platform.OS === "web" && width >= 700;
+  const [winVersion, setWinVersion] = useState<string | null>(null);
+  const winDismissedRef = useRef<string | null>(null);
+  const winLastCheckRef = useRef(0);
+
+  // Windows: kiem tra nen luc mount + quay lai focus cua so, throttle
+  // 3 phut nhu Android. Chi hien banner khi manifest bao stamp moi hon.
+  useEffect(() => {
+    if (!isWindowsWeb) return;
+    let alive = true;
+    const check = () => {
+      const now = Date.now();
+      if (now - winLastCheckRef.current < 3 * 60_000) return;
+      winLastCheckRef.current = now;
+      void loadAppUpdates()
+        .then((m) => m.checkWindowsUpdateAvailable())
+        .then((result) => {
+          if (!alive || !result.available || !result.version) return;
+          if (winDismissedRef.current === result.version) return;
+          setWinVersion(result.version);
+        })
+        .catch(() => {
+          // Loi mang/manifest thieu: im lang giu ban cu, khong banner gia.
+        });
+    };
+    check();
+    const onFocus = () => check();
+    if (typeof window !== "undefined") window.addEventListener("focus", onFocus);
+    return () => {
+      alive = false;
+      if (typeof window !== "undefined") window.removeEventListener("focus", onFocus);
+    };
+  }, [isWindowsWeb]);
 
   useEffect(() => {
     if (Platform.OS === "web") return;
@@ -72,6 +113,117 @@ export function AutoUpdateBanner() {
       sub.remove();
     };
   }, []);
+
+  if (isWindowsWeb && winVersion) {
+    const restartWindows = async () => {
+      if (busy) return;
+      setBusy(true);
+      setError("");
+      try {
+        const m = await loadAppUpdates();
+        const result = await m.performAutomaticUpdate();
+        if (result.status === "web-update-available") {
+          await m.applyWebOtaUpdate(result.server);
+          return; // reload dang dien ra
+        }
+        if (
+          result.status === "windows-ota-applied" ||
+          result.status === "windows-updating" ||
+          result.status === "updated"
+        ) {
+          return; // vo/app dang mo lai ban moi
+        }
+        if (result.status === "windows-ota-busy") {
+          setError("Windows đang kiểm tra/tải bản mới. Chờ một lát rồi bấm lại.");
+        } else if (result.status === "windows-migration-required") {
+          setError("Cần cài bản Windows mới 1 lần để chuyển sang cập nhật qua mạng.");
+        } else {
+          setError("Bản mới chưa sẵn sàng trên máy này. Bấm Hệ thống → Cập nhật để thử lại.");
+        }
+        setBusy(false);
+      } catch {
+        setError("Chưa cập nhật được. Kiểm tra mạng rồi bấm lại, hoặc Hệ thống → Cập nhật.");
+        setBusy(false);
+      }
+    };
+    return (
+      <View
+        testID="windows-update-banner"
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 13,
+          marginHorizontal: 14,
+          marginTop: 10,
+          borderWidth: 1,
+          borderColor: "rgba(255,255,255,0.2)",
+          borderRadius: 16,
+          paddingVertical: 14,
+          paddingHorizontal: 16,
+          backgroundColor: "#2A1A2E",
+          backgroundImage:
+            "linear-gradient(90deg,rgba(163,29,126,.35),rgba(242,118,10,.3))" as never,
+        }}
+      >
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontSize: 13.5, fontWeight: "800", color: "#F5F5F7" }}>
+            Có bản giao diện mới
+          </Text>
+          <Text style={{ fontSize: 12, marginTop: 2, lineHeight: 16, color: "rgba(245,245,247,0.85)" }}>
+            {error ||
+              `Bản ${winVersion} · chỉ thay code giao diện, dữ liệu giữ nguyên, tải lỗi giữ bản cũ.`}
+          </Text>
+        </View>
+        <Pressable
+          testID="windows-update-later"
+          accessibilityRole="button"
+          accessibilityLabel="Để sau — chưa áp bản cập nhật mới"
+          disabled={busy}
+          onPress={() => {
+            winDismissedRef.current = winVersion;
+            setWinVersion(null);
+          }}
+          style={({ pressed }: any) => [
+            {
+              borderWidth: 1,
+              borderColor: "rgba(255,255,255,0.2)",
+              borderRadius: 999,
+              paddingHorizontal: 16,
+              minHeight: 38,
+              justifyContent: "center",
+              flexShrink: 0,
+              backgroundColor: "rgba(255,255,255,0.07)",
+            },
+            { opacity: pressed || busy ? 0.65 : 1 },
+          ]}
+        >
+          <Text style={{ fontSize: 12.5, fontWeight: "700", color: "#F5F5F7" }}>Để sau</Text>
+        </Pressable>
+        <Pressable
+          testID="windows-update-restart"
+          accessibilityRole="button"
+          accessibilityLabel="Khởi động lại để cập nhật bản mới"
+          disabled={busy}
+          onPress={() => void restartWindows()}
+          style={({ pressed }: any) => [
+            {
+              borderRadius: 999,
+              paddingHorizontal: 16,
+              minHeight: 38,
+              justifyContent: "center",
+              flexShrink: 0,
+              backgroundColor: "#F2760A",
+            },
+            { opacity: pressed || busy ? 0.65 : 1 },
+          ]}
+        >
+          <Text style={{ fontSize: 12.5, fontWeight: "800", color: "#FFFFFF" }}>
+            {busy ? "Đang tải bản mới…" : "Khởi động lại để cập nhật"}
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   if (!visible) return null;
 

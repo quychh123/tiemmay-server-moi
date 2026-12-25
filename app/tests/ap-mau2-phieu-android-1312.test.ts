@@ -226,8 +226,8 @@ describe("Áp mẫu 2 tối — cổng native trong repairs.tsx", () => {
   });
 
   it("web không đổi: RepairsFormWeb vẫn đủ 4 mục + không nút thanh toán", () => {
-    expect(WEB_SRC).toContain("1. THÔNG TIN KHÁCH HÀNG");
-    expect(WEB_SRC).toContain("4. NÚT THAO TÁC");
+    expect(WEB_SRC).toContain("Khách hàng");
+    expect(WEB_SRC).toContain("Thao tác");
     expect(WEB_SRC).not.toContain("Thanh toán đủ");
     expect(WEB_SRC).not.toContain("Chưa thanh toán");
   });

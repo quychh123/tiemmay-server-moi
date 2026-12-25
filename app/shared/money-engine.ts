@@ -2180,6 +2180,11 @@ export function orderDisplayStatus(
     const d = buildOrderDisplayPaymentStates(context.orders, context.tickets, cash).get(order.id);
     if (d) return d.status;
   }
+  // Vong 4 F2 (DH0102): don Nhom 1 (chi phu kien/cuong luc/SIM/dich vu)
+  // khong co khai niem no (luat 10-11/12, thu du 100%) — legacy partial
+  // thieu tien cung khong badge "Con no", khop cot no 0/Khach/cong no.
+  // Don trong thanh phan phieu (context o tren) van theo no phieu that.
+  if (classifyOrderGroup(order) === 1) return "paid";
   const st = computeOrderPaymentState(order, cash);
   return st.debtAmount > 0 ? "partial" : "paid";
 }
@@ -3298,22 +3303,35 @@ export function buildOrderDisplayPaymentStates(
   for (const o of orders) {
     const st = computeOrderPaymentState(o, cash);
     const voided = isOrderVoided(o);
+    // Vong 4 F2 (DH0102): Nhom 1 song khong hien no o bat ky dang nao
+    // (badge/cot Con no/nut Thu them/chip/modal/hoa don doc tu map nay)
+    // — legacy partial phu kien thieu 150k truoc day badge "Con no"
+    // nhung cot 0d va 150k khong nam o Khach/cong no nao. Tien that
+    // (paidTotal/computeOrderPaymentState) giu nguyen, khong bu/sua tien.
+    // Thanh phan phieu ben duoi ghi de neu co no phieu that lien ket.
+    const group1NoDebt = !voided && classifyOrderGroup(o) === 1;
     out.set(o.id, {
       orderId: o.id,
       totalDue: st.adjustedTotal,
       paidTotal: st.cardPaidAmount,
       paidNet: st.normalizedNetCashHeld,
-      balanceDue: st.debtAmount,
+      balanceDue: group1NoDebt ? 0 : st.debtAmount,
       paidPercent: st.paidPercent,
-      debtPercent: st.debtPercent,
+      debtPercent: group1NoDebt ? 0 : st.debtPercent,
       status: voided
         ? st.grossPaidAmount > 0 && st.grossPaidAmount >= st.adjustedTotal
           ? "paid"
           : o.status
-        : st.debtAmount > 0
-          ? "partial"
-          : "paid",
-      paymentStatus: st.paymentStatus,
+        : group1NoDebt
+          ? "paid"
+          : st.debtAmount > 0
+            ? "partial"
+            : "paid",
+      paymentStatus: group1NoDebt
+        ? st.adjustedTotal === 0
+          ? "not_due"
+          : "paid"
+        : st.paymentStatus,
       isPartialRefund: st.isPartialRefund,
       refundAmount: st.refundedAmount,
       realizedRevenue: st.realizedRevenue,

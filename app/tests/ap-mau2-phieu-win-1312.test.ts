@@ -53,11 +53,11 @@ describe("Áp mẫu 2 tối — cổng web (Windows) trong repairs.tsx", () => {
 describe("Áp mẫu 2 tối — form web (components/repairs-form-web.tsx)", () => {
   it("tồn tại và có đủ 4 mục theo demo", () => {
     expect(fs.existsSync(WEB_PATH)).toBe(true);
-    expect(WEB_SRC).toContain("1. THÔNG TIN KHÁCH HÀNG");
-    expect(WEB_SRC).toContain("THÔNG TIN MÁY & TÌNH TRẠNG TIẾP NHẬN");
-    expect(WEB_SRC).toContain("3. TỔNG HỢP TOÀN PHIẾU");
-    expect(WEB_SRC).toContain("TỔNG GIÁ TRỊ PHIẾU");
-    expect(WEB_SRC).toContain("LỜI DỰ KIẾN");
+    expect(WEB_SRC).toContain("Khách hàng");
+    expect(WEB_SRC).toContain("Máy & tình trạng tiếp nhận");
+    expect(WEB_SRC).toContain("Tổng hợp toàn phiếu");
+    expect(WEB_SRC).toContain("Tổng giá trị phiếu");
+    expect(WEB_SRC).toContain("Lời linh kiện");
   });
 
   it("thẻ máy: pill 'Chi tiết công' đúng chữ demo", () => {
@@ -66,12 +66,12 @@ describe("Áp mẫu 2 tối — form web (components/repairs-form-web.tsx)", () 
   });
 
   it("linh kiện: 2 cột trong kho + ngoài kho, chữ trừ tồn đúng luật live", () => {
-    expect(WEB_SRC).toContain("Linh kiện TRONG KHO");
-    expect(WEB_SRC).toContain("Linh kiện NGOÀI KHO");
+    expect(WEB_SRC).toContain("Linh kiện trong kho");
+    expect(WEB_SRC).toContain("Linh kiện ngoài kho");
     // Luật live: trừ tồn khi TRẢ máy — chữ demo "khi tạo máy" là SAI.
-    expect(WEB_SRC).toContain("Tự trừ tồn kho khi trả máy");
+    expect(WEB_SRC).not.toContain('sub="Tự trừ tồn kho khi trả máy"');
     expect(WEB_SRC).not.toContain("Tự trừ tồn kho khi tạo máy");
-    expect(WEB_SRC).toContain("Mua ngoài");
+    expect(WEB_SRC).toContain("Linh kiện ngoài kho");
     expect(WEB_SRC).toContain("Không trừ tồn kho");
   });
 
@@ -89,10 +89,10 @@ describe("Áp mẫu 2 tối — form web (components/repairs-form-web.tsx)", () 
     expect(WEB_SRC).toContain("Lưu & + phiếu khác");
   });
 
-  it("tông coban app, KHÔNG dùng indigo demo #6366F1", () => {
+  it("tông xanh chủ đạo app, KHÔNG dùng indigo demo #6366F1", () => {
     expect(WEB_SRC).not.toContain("#6366F1");
     expect(WEB_SRC).not.toContain("#6366f1");
-    // Nhấn chính dùng colors.primary (coban #1D4ED8 của app).
+    // Nhấn chính dùng colors.primary (xanh chủ đạo #1D4ED8 của app).
     expect(WEB_SRC).toContain("colors.primary");
   });
 
@@ -102,7 +102,7 @@ describe("Áp mẫu 2 tối — form web (components/repairs-form-web.tsx)", () 
     expect(WEB_SRC).not.toContain("Ngày tiếp nhận trên phiếu");
     // 1 ô ngày tiếp nhận + hint ngày ghi trên phiếu / ghi bù.
     expect(WEB_SRC).toContain("Ngày tiếp nhận");
-    expect(WEB_SRC).toContain("Ngày ghi trên phiếu");
+    expect(WEB_SRC).not.toContain("Ngày ghi trên phiếu"); // vong 3: xoa chu phu
     expect(WEB_SRC).toContain("ghi bù");
   });
 

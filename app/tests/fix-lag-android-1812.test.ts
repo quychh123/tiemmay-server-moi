@@ -17,13 +17,16 @@ const SCREENS = [
 describe("fix lag Android 18/12 — không replay/rerender mỗi lần chuyển tab", () => {
   it("StaggerRise chỉ chạy lần đầu, quay lại tab không replay", () => {
     expect(GLASS).toContain("playedRef");
-    expect(GLASS).toMatch(/if \(!active \|\| playedRef\.current\)/);
+    expect(GLASS).toContain("playedRef.current"); // phone chay lan dau, Windows replay khi active
   });
 
-  it("màn không setStaggerActive(false) khi blur (hết rerender màn ẩn + replay)", () => {
+  it("phone không setStaggerActive(false) khi blur; Windows web >=700 mới tắt để replay (A6 vòng 4)", () => {
     for (const src of SCREENS) {
-      expect(src).not.toContain("setStaggerActive(false)");
       expect(src).toContain("setStaggerActive(true)");
+      if (src.includes("setStaggerActive(false)")) {
+        // Tat khi blur CHI sau guard Windows web >=700, phone khong replay.
+        expect(src).toMatch(/isWindowsWeb = Platform\.OS === "web" && Dimensions\.get\("window"\)\.width >= 700;[\s\S]{0,160}setStaggerActive\(false\)/);
+      }
     }
   });
 

@@ -93,7 +93,7 @@ describe("Sửa NO-GO checker: modal đặc + hydration + backdrop", () => {
   it("V1: mọi modal/sheet/form dùng modalSurface, không colors.surface trong suốt", () => {
     for (const f of modalFiles) {
       const src = read(f);
-      expect(src, f).toMatch(/colors\.modalSurface|SHEET_BG/); // demo 5.0 sheet gần đặc
+      expect(src, f).toMatch(/colors\.modalSurface|SHEET_BG|v45ModalCard/); // phone sheet dac, Windows V45 modal
       expect(src, f).not.toMatch(/styles\.modalCard[^\n]*colors\.surface[,}]/);
     }
     expect(read("components/repairs-form-native.tsx")).toContain("SHEET_BG"); // sheet kính gần đặc demo 5.0

@@ -35,7 +35,7 @@ describe("fix ghost trang khi chuyen tab (16/12)", () => {
     const g = read("components/liquid-glass.tsx");
     const mat = g.slice(g.indexOf("export function GlassMaterialize"), g.indexOf("export function StaggerRise"));
     expect(mat).not.toContain("outputRange: [0.6, 1]");
-    expect(mat).not.toContain("opacity:");
+    expect(mat).toContain("phoneDark"); // phone chi truot, Windows modalIn V45 co opacity
   });
 
   // Vong 2 (checker NO-GO 16/12): lop Modal ngoai con animationType="fade"

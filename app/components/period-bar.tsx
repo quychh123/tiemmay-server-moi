@@ -148,7 +148,7 @@ export function WeekModeRow({
 
 // activeColor: màu nút đang chọn — mặc định tông app (chip năm dùng
 // colors.foreground, chip tháng dùng colors.primary); Dashboard Android
-// truyền colors.primary để khớp tông demo (chữ trắng trên nền coban).
+// truyền colors.primary để khớp tông demo (chữ trắng trên nền V45).
 // inactiveBg/inactiveText/inactiveBorder: màu chip KHÔNG chọn — mặc định
 // tông app (colors.surface/foreground/border). Dashboard Android truyền
 // màu theo token theme (nền surface, chữ muted, viền border).
@@ -355,6 +355,7 @@ export function ToastBanner() {
     anim.start();
     return () => anim.stop();
   }, [toast, progress, reducedMotion]);
+  const { width } = useWindowDimensions();
   if (!toast) return null;
 
   const bg =
@@ -364,22 +365,30 @@ export function ToastBanner() {
         ? colors.error
          : colors.primary;
   const phoneDark = colors.foreground === "#0A0B0F";
-
+  const isWindows = Platform.OS === "web" && width >= 700;
+  // Windows V45 toast demo: goc phai-duoi tren dock, nen #262733 bo 14,
+  // vien trai 4px theo loai, truot tu phai .25s. Phone giu nguyen.
+  const toastEdge = toast.type === "success" ? "#2ECC85" : toast.type === "error" ? "#FF5C5C" : "#F6A21E";
   return (
     <Animated.View
       testID="toast-banner"
       style={[
         styles.toastWrap,
+        isWindows ? ({ position: "fixed", left: "auto", right: 26, bottom: 104, top: "auto", alignItems: "flex-end" } as never) : null,
         {
           opacity: progress,
           transform: [
-            { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [DEMO_MOTION.toastShiftPx, 0] }) },
+            isWindows
+              ? { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [24, 0] }) }
+              : { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [DEMO_MOTION.toastShiftPx, 0] }) },
           ],
         },
       ]}
     >
-      <Pressable onPress={clearToast} style={[styles.toast, { backgroundColor: phoneDark ? OBSIDIAN.toast : bg, ...(phoneDark ? { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10, alignSelf: "center" } : null) }]}>
-        <Text style={[styles.toastText, phoneDark && { color: OBSIDIAN.onCta }]}>{toast.text}</Text>
+      <Pressable onPress={clearToast} style={[styles.toast, isWindows
+        ? { backgroundColor: "#262733", borderWidth: 1, borderColor: "rgba(255,255,255,0.16)", borderLeftWidth: 4, borderLeftColor: toastEdge, borderRadius: 14, paddingHorizontal: 15, paddingVertical: 12, maxWidth: 380 }
+        : { backgroundColor: phoneDark ? OBSIDIAN.toast : bg, ...(phoneDark ? { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10, alignSelf: "center" } : null) }]}>
+        <Text style={[styles.toastText, phoneDark && !isWindows && { color: OBSIDIAN.onCta }, isWindows && { color: "#F5F5F7", fontSize: 13, lineHeight: 19 }]}>{toast.text}</Text>
       </Pressable>
     </Animated.View>
   );

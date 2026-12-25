@@ -54,7 +54,7 @@ describe("áp kính trong suốt Android 18/12", () => {
 
   it("seg pill bo999 thumb trắng, phoneDark marker mới", () => {
     expect(GLASS).toContain('const phoneDark = colors.foreground === "#0A0B0F"');
-    expect(GLASS).toContain("borderRadius: phoneDark ? 999 : 999");
+    expect(GLASS).toContain("borderRadius: liquid ? 999 : 14"); // phone pill, Windows V45 subtabs r14
   });
 
   it("header avatar kính tròn sky + tên ink mới", () => {

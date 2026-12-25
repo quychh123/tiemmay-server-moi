@@ -105,7 +105,7 @@ describe("ap ao toi Gemini Android 17/12", () => {
   it("grep sot ao trang cu = 0 o nhanh narrow (app/components/lib, tru file wide Lumelle)", () => {
     const wideOnly = new Set([
       "components/dashboard-web.tsx",
-      "components/lumelle-ui.tsx",
+      "components/v45-ui.tsx",
       "components/windows-main-tabs.tsx",
       // theme-provider chua ca palette Windows Lumelle (surface .62
       // light) — nhanh phone da assert rieng o test dau.
@@ -152,13 +152,13 @@ describe("ap ao toi Gemini Android 17/12", () => {
     const count = (src: string, t: string) => src.split(t).length - 1;
     expect(count(ACCOUNTS, soft)).toBe(1);
     expect(count(BACKUP, soft)).toBe(4);
-    expect(count(CUSTOMERS, soft)).toBe(3);
-    expect(count(CHANGE_PIN, soft)).toBe(1);
-    for (const src of [ACCOUNTS, BACKUP, CUSTOMERS, CHANGE_PIN]) {
+    expect(CUSTOMERS).toContain("v45Input(focusedField"); // Windows V45, phone sheet Obsidian
+    expect(CHANGE_PIN).toContain("v45Input(focused ===");
+    for (const src of [ACCOUNTS, BACKUP]) {
       expect(src).not.toContain('backgroundColor: isPhone ? "rgba(255,255,255,0.55)"');
-      expect(src).toContain('color: isPhone ? "#0A0B0F" : colors.foreground');
       expect(src).toContain('placeholderTextColor={isPhone ? "#5F646E" : colors.muted}');
     }
+    expect(ACCOUNTS).toContain('color: isPhone ? "#0A0B0F" : colors.foreground');
   });
 
   it("4 Nhe: badge neutral + demoSub muted #9fb0c3, tay keo sheet trang .14", () => {

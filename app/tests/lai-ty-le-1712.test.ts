@@ -325,7 +325,7 @@ describe("lai-ty-le-1712 — phân bổ lãi theo tỷ lệ tiền đã thu th�
       expect(src, f).not.toContain("trừ hết vốn");
     }
     expect(readFileSync("shared/money-engine.ts", "utf8")).toBe(readFileSync("server/money-engine.ts", "utf8"));
-    expect(readFileSync("app/(tabs)/cashbook.tsx", "utf8")).toContain("tỷ lệ tiền đã thu");
+    expect(readFileSync("app/(tabs)/cashbook.tsx", "utf8")).not.toContain("Lời mỗi dòng");
   });
 });
 

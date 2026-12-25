@@ -65,13 +65,13 @@ export default function RootLayout() {
   const { width: winWidth } = useWindowDimensions();
   // Liquid Glass toàn app Android/màn hẹp: theme điều hướng trong suốt
   // để backdrop tối mờ hiện xuyên scene (mặc định rgb(242,242,242) che
-  // kính thành thẻ trắng — soi mắt probe 14/12). Windows rộng Coban.
+  // kính thành thẻ trắng — soi mắt probe 14/12). Windows rộng V45.
   // Hydration web (checker V2): render đầu xác định, sau mount mới theo width.
   const [hydrated, setHydrated] = useState(Platform.OS !== "web");
   useEffect(() => { setHydrated(true); }, []);
-  const liquidNav = Platform.OS !== "web" || hydrated; // Vitrea Windows rộng kính tối 15/12
+  const liquidNav = Platform.OS !== "web" || hydrated; // V45 Windows rộng tối 25/12
   // Demo trang cao cap 16/12: phone nav theme trang/muc/indigo; Windows
-  // rong giu nguyen DarkTheme Vitrea tung mau.
+  // rong giu nguyen DarkTheme V45 tung mau.
   const phoneNav = Platform.OS !== "web" || (hydrated && winWidth < 700);
   const initialInsets = initialWindowMetrics?.insets ?? DEFAULT_WEB_INSETS;
   const initialFrame = initialWindowMetrics?.frame ?? DEFAULT_WEB_FRAME;

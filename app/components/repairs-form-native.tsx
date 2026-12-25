@@ -2,7 +2,7 @@
  * repairs-form-native.tsx — Form phiếu tiếp nhận Android theo demo
  * Obsidian Mist (stringers-phieu-2112/demo.html, anh chốt 21/12, chụp
  * app 1331 lệch demo). CHỈ phone (Android native + web hẹp); Windows
- * giữ RepairsFormWeb Lumelle, không đụng.
+ * giữ RepairsFormWeb V45, không đụng.
  *
  * Số đo GỌN 22/12 (anh chụp 18:31 ô/card/chữ quá to, mới tới Linh
  * kiện trong kho đã hết màn 393x873; chuẩn 412x880 chính, 393x873 máy

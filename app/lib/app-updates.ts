@@ -29,8 +29,8 @@ function normalizeRenderUrl(input: string): string {
 // cập nhật): sort phụ kiện giữ vị trí (sortAccessoriesInPlace), hiện BẢN
 // trên Android, OTA lỗi không báo sai "mới nhất", Windows tự tải + cài
 // lặng lẽ qua cầu Electron (window.hqUpdate) = 2026.12.09.0727.
-// Đợt Vitrea full Windows + cầu hqApp (16/12): stamp chung Android+Windows.
-export const APP_CODE_VERSION = "2026.12.24.1249";
+// Đợt V45 full Windows + cầu hqApp (16/12): stamp chung Android+Windows.
+export const APP_CODE_VERSION = "2026.12.25.1730";
 
 // Manifest cập nhật nằm trên MÁY CHỦ MỚI (tiemmay-api), KHÔNG phải máy chủ
 // dữ liệu (renderConfig.baseUrl = máy chủ cũ 0749). Endpoint
@@ -356,6 +356,37 @@ export async function checkWebJsVersion(): Promise<{
   }
   const installed = getInstalledVersionInfo();
   return { server, newer: isNewerJsVersion(jsVersion, installed.codeVersion) };
+}
+
+/**
+ * Vong 4 D4 — banner cap nhat Windows trong app (demo V45
+ * .update-banner): kiem tra nen co ban moi chua ma KHONG tai/ap ngay
+ * (vo hqApp checkUpdate tai+reload ngay, khong co che do chi-hoi).
+ * So stamp JS manifest (jsVersion, dang cung dot Android+Windows OTA)
+ * voi APP_CODE_VERSION dang chay — cung luat checkWebJsVersion.
+ * Thieu jsVersion/loi mang: nem loi nhu checkWebJsVersion de banner
+ * tu im lang giu ban cu (khong bao moi nhat gia, khong hien banner gia).
+ * Bam "Khoi dong lai de cap nhat" moi goi performAutomaticUpdate()
+ * (duong windows-ota that: cau hqApp cua vo, hoac web-update-available
+ * -> applyWebOtaUpdate) — khong pha vo OTA, khong tu reload cat ngang.
+ */
+export async function checkWindowsUpdateAvailable(): Promise<{
+  available: boolean;
+  version: string | null;
+  server: ServerAppVersion;
+}> {
+  const checked = await checkRenderAppVersion();
+  const server = checked.server;
+  if (!server) throw new Error("Máy chủ chưa có thông tin bản mới. Thử lại sau.");
+  const jsVersion = String(server.jsVersion || "").trim();
+  if (!jsVersion) {
+    throw new Error("Máy chủ chưa công bố phiên bản web mới. Thử lại sau khi có bản phát hành mới.");
+  }
+  return {
+    available: isNewerJsVersion(server.jsVersion, APP_CODE_VERSION),
+    version: jsVersion,
+    server,
+  };
 }
 
 /** Khóa sessionStorage ghi trước khi reload để nhận bản mới (xem dưới). */

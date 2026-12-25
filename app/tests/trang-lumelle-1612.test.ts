@@ -16,8 +16,8 @@ describe("Trang cao cap Android + Lumelle Windows 16/12", () => {
   });
   it("Windows sidebar Lumelle 11 muc 3 nhom, xoa top pill + rail Vitrea", () => {
     const s = read("components/windows-main-tabs.tsx");
-    for (const x of ["windows-sidebar", "windows-topbar", "windows-dock", "BÁN HÀNG", "VẬN HÀNH", "HỆ THỐNG", "windows-dock", "colors.accent2", "SquircleIcon", "railW"]) expect(s).toContain(x);
-    for (const x of ["windows-top-nav", "windows-rail", "backdropFilter"]) expect(s).not.toContain(x);
+    for (const x of ["windows-sidebar", "windows-topbar", "windows-dock", "BÁN HÀNG", "VẬN HÀNH", "HỆ THỐNG", "windows-dock", "V45Icon", "windows-dock-tasks", "railW"]) expect(s).toContain(x);
+    for (const x of ["windows-top-nav", "backdropFilter"]) expect(s).not.toContain(x); // V45 co rail badge overlay
     for (const label of ["Tổng quan","Bán nhanh","Đơn hàng","Sổ quỹ","Sửa chữa","Kho hàng","Khách & Công nợ","Sao lưu","Tài khoản","Hệ thống","Cài đặt"]) expect(s).toContain(`label: "${label}"`);
   });
   it("khong hard-import native module moi trong shell/theme", () => {

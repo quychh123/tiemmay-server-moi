@@ -60,7 +60,7 @@ describe("form phieu 6 de xuat 23/12", () => {
 
   it("6. nut X vung bam >=48, safe-area topInset, khong nut huy thap", () => {
     const r = read("app/(tabs)/repairs.tsx");
-    const head = r.slice(r.indexOf('accessibilityLabel="Đóng form phiếu"') - 300, r.indexOf('accessibilityLabel="Đóng form phiếu"'));
+    const head = r.slice(r.lastIndexOf('accessibilityLabel="Đóng form phiếu"') - 300, r.lastIndexOf('accessibilityLabel="Đóng form phiếu"'));
     expect(head).toContain("minWidth: 48");
     expect(head).toContain("minHeight: 48");
     expect(form()).not.toContain("Hủy phiếu");

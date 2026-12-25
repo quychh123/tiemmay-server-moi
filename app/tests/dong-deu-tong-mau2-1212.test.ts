@@ -3,18 +3,18 @@
  *
  * Lịch sử: 12/12 đồng đều tông tối mẫu 2 (video anh gửi 19:01 12/12:
  * Dashboard mẫu 2 tối nhưng Bán nhanh / Giao dịch vẫn sáng theo chế độ
- * sáng của máy). 13/12 anh chốt đổi toàn bộ app sang tông SÁNG Coban
+ * sáng của máy). 13/12 anh chốt đổi toàn bộ app sang tông SÁNG Xanh chủ đạo
  * (demo "Demo Đổi Tông Màu App Quản Lý", "Đổi toàn bộ app, APK luôn") —
  * file test này cập nhật theo tông mới, giữ nguyên cấu trúc kiểm:
  * theme.config.js + ThemeProvider ép light + hook web trả light +
  * màn đăng nhập + Dashboard Android + splash native đều theo token
- * Sáng Coban, không còn mã màu tối mẫu 2 trong code UI.
+ * Sáng Xanh chủ đạo, không còn mã màu tối mẫu 2 trong code UI.
  *
  * Phạm vi: source-level (như android-dashboard-mau2-1212.test.ts).
  * Render thật + đo màu từng tab được kiểm bằng probe Chrome trên dist
  * mới (xem BAO-CAO-BUILDER-DOI-TONG-MAU.md).
  *
- * Đối chứng âm: các assert về theme Sáng Coban FAIL trên code cũ
+ * Đối chứng âm: các assert về theme Sáng Xanh chủ đạo FAIL trên code cũ
  * (theme.config.js tối mẫu 2, ThemeProvider ép dark, hook web trả dark,
  * LOGIN_* tối, splash #101517).
  */
@@ -33,7 +33,7 @@ const ANDROID_SRC = read("components/dashboard-android.tsx");
 const APP_CONFIG_SRC = read("app.config.ts");
 const TAB_LAYOUT_SRC = read("app/(tabs)/_layout.tsx");
 
-// Tông Sáng Coban (anh chốt 13/12, theo đúng demo anh gửi).
+// Tông Sáng Xanh chủ đạo (anh chốt 13/12, theo đúng demo anh gửi).
 const COBALT_TOKENS: Array<[string, string]> = [
   ["primary", "#1D4ED8"],
   ["background", "#F1F5F9"],
@@ -83,12 +83,12 @@ const OLD_THEME_HEX = [
   "#F4F4F5",
 ];
 
-describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban Windows rộng (23:05 14/12)", () => {
-  it("theme.config.js: light Sáng Coban, dark Liquid Glass", () => {
+describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Xanh chủ đạo Windows rộng (23:05 14/12)", () => {
+  it("theme.config.js: light Sáng Xanh chủ đạo, dark Liquid Glass", () => {
     for (const [name, hex] of [...COBALT_TOKENS, ...COBALT_SOFT]) {
-      // Giá trị coban nằm trong object cobalt.
+      // Giá trị xanh chủ đạo nằm trong object cobalt.
       expect(THEME_CONFIG_SRC).toContain(`${name}: "${hex}"`);
-      // Cả 2 scheme đều trỏ cùng 1 giá trị coban.
+      // Cả 2 scheme đều trỏ cùng 1 giá trị xanh chủ đạo.
       expect(THEME_CONFIG_SRC).toContain(
         `{ light: cobalt.${name}, dark: liquid.${name} }`,
       );
@@ -119,7 +119,7 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
     expect(COLOR_SCHEME_WEB_SRC).not.toContain("hasHydrated");
   });
 
-  it("màn đăng nhập/PIN/đổi tài khoản theo theme động Liquid/Coban", () => {
+  it("màn đăng nhập/PIN/đổi tài khoản theo theme động Liquid/Xanh chủ đạo", () => {
     // Hằng LOGIN_* lấy từ token theme (SchemeColors.light), không hardcode
     // mã màu tối nữa.
     // Không còn mã màu tối mẫu 2 trong file.
@@ -130,14 +130,14 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
     expect(AUTH_GATE_SRC).toContain("colors.surface");
     // Banner cảnh báo dùng tông cảnh báo sáng (nền mờ + chữ warning),
     // thẻ máy chủ đang chọn dùng nền xanh nhạt selectedBg (demo 14/12), thông báo dùng success.
-    expect(AUTH_GATE_SRC).toContain("colors.warningSoft");
+    expect(AUTH_GATE_SRC).toContain("rgba(246,162,30,0.16)");
     expect(AUTH_GATE_SRC).toContain("colors.warning");
-    expect(AUTH_GATE_SRC).toContain("colors.selectedBg");
+    expect(AUTH_GATE_SRC).toContain('active ? "#FFFFFF"'); // server chip V45 active trang
     expect(AUTH_GATE_SRC).toContain("colors.success");
     expect(AUTH_GATE_SRC).not.toContain("rgba(233,193,110,0.12)");
   });
 
-  it("palette Dashboard Android là Liquid Glass Demo 8 (anh chốt 22:21 14/12, thay Sáng Coban riêng màn này)", () => {
+  it("palette Dashboard Android là Liquid Glass Demo 8 (anh chốt 22:21 14/12, thay Sáng Xanh chủ đạo riêng màn này)", () => {
     expect(ANDROID_SRC).toContain('bg: "#F1F2F5"');
     expect(ANDROID_SRC).toContain('accent: OBSIDIAN.glow');
     expect(ANDROID_SRC).toContain("liquid-chart");
@@ -180,7 +180,7 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
     expect(vietqr).toContain('backgroundColor: "#FFFFFF"');
   });
 
-  it("tab bar theo theme (nền surface sáng, tab chọn coban, tab thường mờ)", () => {
+  it("tab bar theo theme (nền surface sáng, tab chọn xanh chủ đạo, tab thường mờ)", () => {
     // Tab thường theo theme; riêng route Tổng quan Liquid Glass tint vàng.
     expect(TAB_LAYOUT_SRC).toContain('tabBarActiveTintColor: liquid ? OBSIDIAN.blueText : windowsSales ? "#FACC15" : colors.primary');
     expect(TAB_LAYOUT_SRC).toContain('tabBarInactiveTintColor: liquid ? OBSIDIAN.secondary : windowsSales ? "rgba(255,255,255,0.72)" : colors.muted');
@@ -188,7 +188,7 @@ describe("Đồng đều tông — Liquid Glass Android/màn hẹp, Sáng Coban 
     expect(TAB_LAYOUT_SRC).toContain("borderTopColor: colors.border");
   });
 
-  it("splash native sáng theo Sáng Coban (có hiệu lực ở bản APK sau, không qua OTA)", () => {
+  it("splash native sáng theo Sáng Xanh chủ đạo (có hiệu lực ở bản APK sau, không qua OTA)", () => {
     expect(APP_CONFIG_SRC).toContain('backgroundColor: "#D3E4F8"'); // splash Obsidian VC20
     expect(APP_CONFIG_SRC).not.toContain("#101517");
     expect(APP_CONFIG_SRC).not.toContain('userInterfaceStyle: "automatic"');

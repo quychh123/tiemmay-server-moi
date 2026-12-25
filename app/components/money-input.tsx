@@ -3,6 +3,7 @@ import { OBSIDIAN, OBSIDIAN_FORM } from "@/lib/obsidian";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { useColors } from "@/hooks/use-colors";
 import { formatMoneyInput, parseMoneyInput } from "@/shared/money-engine";
+import { V45 } from "@/components/v45-ui";
 
 interface MoneyInputProps {
   label?: string;
@@ -33,12 +34,12 @@ export function MoneyInput({
   return (
     <View style={styles.wrap}>
       {label ? (
-        <Text style={[compact ? styles.labelCompact : styles.label, { color: colors.muted }, phoneDark && { fontSize: OBSIDIAN_FORM.labelFont, fontWeight: "800", letterSpacing: 0.8, textTransform: "uppercase", color: "#3D4652" }]}>{label}</Text>
+        <Text style={[compact ? styles.labelCompact : styles.label, { color: phoneDark ? colors.muted : V45.muted }, phoneDark && { fontSize: OBSIDIAN_FORM.labelFont, fontWeight: "800", letterSpacing: 0.8, textTransform: "uppercase", color: "#3D4652" }]}>{label}</Text>
       ) : null}
       <View
         style={[
           compact ? styles.inputBoxCompact : styles.inputBox,
-          phoneDark ? { backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH } : { backgroundColor: colors.background, borderColor: colors.border },
+          phoneDark ? { backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH } : { backgroundColor: V45.inputBg, borderColor: V45.line, borderRadius: 10, height: compact ? 36 : 40, paddingHorizontal: 11 },
         ]}
       >
         <TextInput
@@ -47,12 +48,12 @@ export function MoneyInput({
           onChangeText={(txt) => onChangeValue(Math.max(0, parseMoneyInput(txt) ?? 0))}
           keyboardType="numeric"
           placeholder={placeholder}
-          placeholderTextColor={colors.muted}
-          style={[compact ? styles.inputCompact : styles.input, { color: colors.foreground }]}
+          placeholderTextColor={phoneDark ? colors.muted : V45.muted2}
+          style={[compact ? styles.inputCompact : styles.input, { color: phoneDark ? colors.foreground : V45.text, fontSize: compact ? 12 : 13.5 }]}
         />
-        <Text style={[compact ? styles.suffixCompact : styles.suffix, { color: colors.muted }]}>đ</Text>
+        <Text style={[compact ? styles.suffixCompact : styles.suffix, { color: phoneDark ? colors.muted : V45.muted }]}>đ</Text>
       </View>
-      {helperText ? <Text style={[styles.helper, { color: colors.muted }]}>{helperText}</Text> : null}
+      {helperText ? <Text style={[styles.helper, { color: phoneDark ? colors.muted : V45.muted }]}>{helperText}</Text> : null}
     </View>
   );
 }

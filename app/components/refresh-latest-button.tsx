@@ -6,6 +6,7 @@ import { ConfirmModal } from "@/components/confirm-modal";
 import { SquircleIcon } from "@/components/squircle-icon";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
+import { V45, V45Icon } from "@/components/v45-ui";
 import {
   applyWebOtaUpdate,
   checkPendingWebUpdate,
@@ -287,13 +288,13 @@ export function RefreshLatestButton({
         disabled={busy}
         onPress={() => void handleRefresh()}
         style={({ pressed }) => [
-          styles.button, isPhone && { minHeight: 48, borderRadius: 999, borderColor: OBSIDIAN.fchipRim },
-          { backgroundColor, borderColor, opacity: pressed || busy ? 0.65 : 1 },
+          styles.button, isPhone ? { minHeight: 48, borderRadius: 999, borderColor: OBSIDIAN.fchipRim, backgroundColor } : { minHeight: 38, borderRadius: 999, borderColor: "transparent", backgroundColor: "rgba(255,255,255,0.07)", paddingHorizontal: 16 },
+          { opacity: pressed || busy ? 0.65 : 1 },
         ]}
       >
-        <SquircleIcon name="update" size={32} />
-        <Text style={[styles.title, { color }]}>{label}</Text>
-        <Text style={[styles.hint, { color }, isPhone && { opacity: 0.92 }]}>{"Kiểm tra bản mới từ máy chủ"}</Text>
+        {isPhone ? <SquircleIcon name="update" size={32} /> : <V45Icon name="update" size={16} color={V45.text} />}
+        <Text style={[styles.title, { color: isPhone ? color : V45.text }]}>{label}</Text>
+        {isPhone ? <Text style={[styles.hint, { color, opacity: 0.92 }]}>{"Kiểm tra bản mới từ máy chủ"}</Text> : null}
       </Pressable>
       {phase === "downloading" ? (
         <Pressable
@@ -302,11 +303,11 @@ export function RefreshLatestButton({
           disabled={cancelRequested}
           onPress={() => void handleCancel()}
           style={({ pressed }) => [
-            styles.cancelButton, isPhone && { minHeight: 48, borderRadius: 999 },
-            { borderColor, opacity: pressed || cancelRequested ? 0.65 : 1 },
+            styles.cancelButton, isPhone ? { minHeight: 48, borderRadius: 999, borderColor } : { minHeight: 38, borderRadius: 999, borderColor: "transparent", backgroundColor: "rgba(255,92,92,0.16)" },
+            { opacity: pressed || cancelRequested ? 0.65 : 1 },
           ]}
         >
-          <Text style={[styles.cancelTitle, { color }]}>{cancelRequested ? "Đang hủy..." : "Hủy"}</Text>
+          <Text style={[styles.cancelTitle, { color: isPhone ? color : "#FFB3B3" }]}>{cancelRequested ? "Đang hủy..." : "Hủy"}</Text>
         </Pressable>
       ) : null}
       {webAlert ? (

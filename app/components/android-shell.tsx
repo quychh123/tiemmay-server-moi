@@ -20,7 +20,7 @@ import { OBSIDIAN } from "@/lib/obsidian";
  * Hệ thống như demo (brand clickable); Khách nợ là chip kính gọn chỉ
  * ADMIN, SALES không có chip này nhưng vẫn vào Hệ thống qua brand
  * (Đổi tài khoản/Đăng xuất/Cập nhật). Chỉ điện thoại (native hoặc web
- * màn hẹp < 700); Windows màn rộng giữ sidebar Vitrea.
+ * màn hẹp < 700); Windows màn rộng dùng shell V45.
  */
 /** Route Tổng quan (Dashboard) — giữ cho test/route, áo Liquid nay toàn app. */
 export function isDashboardRoute(pathname: string): boolean {

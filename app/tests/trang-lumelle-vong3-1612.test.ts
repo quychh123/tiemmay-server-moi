@@ -8,7 +8,7 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 const ts = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d);
 
 describe("Trang Lumelle vong 3 (checker NO-GO W1)", () => {
-  it("W1: 10 man trong Windows co LumelleHead demo, khong header an display none", () => {
+  it("W1: 10 man trong Windows co V45Head demo, khong header an display none", () => {
     const heads: Array<[string, string, string]> = [
       ["app/(tabs)/sales.tsx", "QUẦY BÁN HÀNG", "Bán nhanh"],
       ["app/(tabs)/orders.tsx", "ĐƠN HÀNG", "Đơn hàng"],
@@ -50,7 +50,7 @@ describe("Trang Lumelle vong 3 (checker NO-GO W1)", () => {
         expect(src, f).not.toContain(x);
     }
     const system = read("app/(tabs)/system.tsx");
-    for (const x of ["system-appearance", "system-motion-toggle", "Giao diện V45"])
+    for (const x of ["system-appearance", "system-motion-toggle", "Giảm chuyển động"])
       expect(system).toContain(x);
   });
 
@@ -89,9 +89,8 @@ describe("Trang Lumelle vong 3 (checker NO-GO W1)", () => {
     const keys = ["phu_kien", "cuong_luc", "sim", "dich_vu"].map((k) => sales.indexOf(`{ key: "${k}"`, groupsAt));
     expect(keys.every((x) => x >= 0)).toBe(true);
     expect([...keys].sort((a, b) => a - b)).toEqual(keys);
-    expect(inv).toContain('testID="inventory-view-toggle"');
-    expect(inv).toContain("Danh sách");
-    expect(inv).toContain("Lưới");
+    expect(inv).toContain('V45Kpis');
+    expect(inv).not.toContain("inventory-view-toggle");
   });
 
   it("A3: chart Windows tach nguon that, tong segment = revenue tung cot", () => {
@@ -129,6 +128,6 @@ describe("Trang Lumelle vong 3 (checker NO-GO W1)", () => {
     expect(web).toContain("Báo cáo kỳ này");
     expect(web).toContain('"#EC2C6D"');
     expect(web).toContain('#EC2C6D');
-    expect(web).toContain('backgroundColor: "#60A5FA"');
+    expect(web).toContain('color: "#60A5FA"'); // V45 cot nguon thu phu kien
   });
 });

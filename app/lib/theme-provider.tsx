@@ -15,7 +15,7 @@ export { useThemeContext, useThemeContextOptional } from "@/lib/theme-context";
 export type { GlassDensity, ThemeContextValue } from "@/lib/theme-context";
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  // App chỉ có 1 theme duy nhất (Sáng Coban): luôn dùng scheme "light",
+  // Phone Taper sáng / Windows V45 tối: scheme theo nhánh,
   // không theo chế độ sáng/tối của hệ thống — trước đây máy anh ở chế độ
   // sáng nên ThemeProvider khởi tạo "light", các màn dùng useColors()
   // sáng trong khi Dashboard ép tối riêng (video 19:01 12/12). setColorScheme
@@ -23,17 +23,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // đã giống nhau nên đổi scheme không đổi màu.
   const { width } = useWindowDimensions();
   // Liquid Glass toàn app Android/màn hẹp (23:05 14/12): điện thoại
-  // (native) hoặc web màn hẹp < 700 dùng scheme dark Liquid; Windows rộng Vitrea kính tối (anh chốt 15/12). setColorScheme (theme-lab dev) ghi đè tạm.
+  // (native) hoặc web màn hẹp < 700 dùng scheme dark Liquid; Windows rộng V45 tối (anh chốt 25/12). setColorScheme (theme-lab dev) ghi đè tạm.
   const [override, setColorSchemeState] = useState<ColorScheme | null>(null);
   // Hydration web (checker V2): HTML tĩnh render với width=0 nên scheme
   // theo width làm server dark/backdrop, client 1440 light -> React #418.
   // Render đầu web xác định "light" (khớp HTML tĩnh), sau mount mới theo
-  // width: màn hẹp Liquid, Windows rộng Coban. Native không hydration.
+  // width: màn hẹp Liquid, Windows rộng V45. Native không hydration.
   const [hydrated, setHydrated] = useState(Platform.OS !== "web");
   useEffect(() => { setHydrated(true); }, []);
   const phoneScheme: ColorScheme =
     Platform.OS === "web" && !hydrated ? "light" : "dark";
-  // Nền demo Android 5.0 chỉ phone; Windows rộng giữ backdrop Vitrea.
+  // Nền demo Android 5.0 chỉ phone; Windows rộng giữ backdrop V45.
   // Web chưa hydrate: isPhone=false khớp HTML tĩnh, mount xong mới theo width.
   const isPhone = Platform.OS !== "web" || (hydrated && width < 700);
   const colorScheme = override ?? phoneScheme;
@@ -54,7 +54,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setReducedMotionState(v);
     AsyncStorage.setItem("tiemmay-reduced-motion", v ? "1" : "0").catch(() => {});
   }, []);
-  // Windows V45 toi co dinh (25/12 vong 2): Lumelle Toi/Sang + mau
+  // Windows V45 toi co dinh (25/12 vong 2): Tối/Sáng + màu
   // nhan da xoa han — khong doc khoa luu giao dien cu,
   // may cu da luu Sang/mau van ra V45 toi.
   const setGlassDensity = useCallback((density: GlassDensity) => {
@@ -106,7 +106,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
     if (!isPhone) {
       // Windows V45 (anh chot ap 25/12): token toi co dinh theo demo
-      // V45, xoa han Lumelle Toi/Sang + mau nhan + kinh trong/dac o
+      // V45, xoa han Tối/Sáng + màu nhan + kinh trong/dac o
       // Windows. Phone (Android/web hep) khong doc nhanh nay.
       return {
         ...base,

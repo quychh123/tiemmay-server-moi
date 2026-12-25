@@ -114,3 +114,16 @@ html[data-theme="dark"] select:-webkit-autofill, html[data-theme="dark"] textare
     box-shadow: 0 0 0 3px rgba(255,122,144,0.18);
   }
 }
+
+/* Windows V45 (25/12 vong 3): focus vien tim demo #8B5CF6 o man rong,
+   de len vang cua ao toi cu; phone hep giu nguyen khoi max-width tren. */
+@media (min-width: 700px) {
+  html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
+    caret-color: #8B5CF6;
+  }
+  html[data-theme="dark"] input:focus, html[data-theme="dark"] select:focus, html[data-theme="dark"] textarea:focus {
+    border-color: #8B5CF6 !important;
+    box-shadow: 0 0 0 3px rgba(139,92,246,0.18);
+    outline: none;
+  }
+}

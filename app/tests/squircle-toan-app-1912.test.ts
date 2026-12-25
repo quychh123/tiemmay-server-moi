@@ -26,7 +26,7 @@ describe("squircle toàn app", () => {
       const src = read(f);
       expect(src, f).not.toContain("AndroidNavIcon");
       expect(src, f).not.toContain("LumelleIcon");
-      expect(src, f).toContain("SquircleIcon");
+      expect(src, f).toMatch(/SquircleIcon|V45Icon/); // phone Squircle, Windows V45 icon net
     }
     expect(existsSync("components/android-nav-icon.tsx")).toBe(false);
   });

@@ -10,6 +10,7 @@ export default defineConfig({
     alias: {
       "@": root,
       "@shared": `${root}shared`,
+      "react-native-svg": `${root}tests/mock-react-native-svg.ts`,
     },
   },
   test: {

@@ -15,7 +15,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
 import { ConfirmModal } from "@/components/confirm-modal";
 import { ToastBanner } from "@/components/period-bar";
@@ -24,7 +23,7 @@ import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { SquircleIcon } from "@/components/squircle-icon";
 import { ProductIsoIcon } from "@/components/product-iso-icon";
-import { LumelleChip, LumelleHead } from "@/components/lumelle-ui";
+import { V45, V45Chip, V45Head, V45Icon, V45_PRIMARY_GRADIENT } from "@/components/v45-ui";
 import { VietQrModal } from "@/components/vietqr-modal";
 import {
   buildMobileSalesCatalog,
@@ -153,7 +152,7 @@ const DEMO50 = {
   glass: "#FFFFFF",
 } as const;
 
-// Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
+// Windows V45: áo tối demo chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 
@@ -534,12 +533,16 @@ export default function SalesScreen() {
   // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
   const [staggerActive, setStaggerActive] = useState(false);
   useFocusEffect(useCallback(() => {
-    // Windows rong: stagger tat (enabled=false) — khong setState rerender
-    // ca man moi lan doi tab (sua lag 16/12). Dien thoai giu nguyen.
-    if (Platform.OS === "web" && Dimensions.get("window").width >= 700) return;
+    // Vong 4 A6 (checker vong 3): Windows web >=700 stagger phai chay
+    // that — ban cu early-return nen staggerActive khong bao gio bat,
+    // the lech co dinh translateY(10px). Focus bat, blur tat de replay
+    // moi lan vao panel nhu demo (StaggerRise motion Windows replay
+    // khi active false->true; reduced-motion tu ve dich ngay).
+    // Phone giu nguyen: bat 1 lan, khong tat khi blur (fix lag 18/12).
+    const isWindowsWeb = Platform.OS === "web" && Dimensions.get("window").width >= 700;
     setStaggerActive(true);
-    // Fix lag 18/12: khong tat khi blur — tat = rerender man an +
-    // stagger replay moi lan quay lai tab. Chi bat 1 lan dau.
+    if (!isWindowsWeb) return;
+    return () => setStaggerActive(false);
   }, []));
   const baseColors = useColors();
   const bottomInset = useBottomInset();
@@ -1419,7 +1422,7 @@ export default function SalesScreen() {
   );
 
   // Sắp xếp nhóm theo đúng tần suất bán thực tế trong sao lưu: Phụ kiện · Cường lực · SIM · Máy · Linh kiện
-  // Chip demo Lumelle POS: Tat ca/Phu kien/Dich vu/Dien thoai (+Linh
+  // Chip demo V45 POS: Tat ca/Phu kien/Dich vu/Dien thoai (+Linh
   // kien giu ban linh kien that; Cuong luc/SIM nam trong Dich vu).
   const kindChips = [
     { key: "all", label: "Tất cả" },
@@ -1485,56 +1488,45 @@ export default function SalesScreen() {
 
   const catalogBlock = (
     <View style={{ flex: 1.6, minWidth: 0, gap: 14 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <View style={[styles.searchBox, styles.searchBoxWide, { backgroundColor: V45.inputBg, borderColor: V45.line, width: 380, maxWidth: "100%" }]}>
+          <V45Icon name="search" size={16} color={V45.muted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Tìm phụ kiện, cường lực, SIM, dịch vụ..."
+            placeholderTextColor={V45.muted2}
+            style={[styles.searchInput, { color: V45.text, backgroundColor: "transparent" }]}
+          />
+        </View>
+        <View style={{ backgroundColor: "rgba(46,204,133,0.16)", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}>
+          <Text style={{ color: "#6FE3AE", fontSize: 12, fontWeight: "700" }}>Phụ kiện · cường lực · SIM · dịch vụ: thu đủ 100%, không ghi nợ</Text>
+        </View>
         <Pressable
           onPress={() => { setServiceError(""); setServiceOpen((v) => !v); }}
-          style={[
-            styles.svcToggleBtn,
-            {
-              backgroundColor: serviceOpen ? colors.selectedBg : colors.primarySoft,
-              borderColor: colors.primary,
-            },
-          ]}
+          style={[styles.svcToggleBtn, { backgroundColor: "rgba(255,255,255,0.07)", borderColor: "transparent", borderRadius: 999 }]}
         >
-          <IconSymbol name={serviceOpen ? "xmark" : "plus"} size={13} color={colors.primary} />
-          <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "800" }}>
-            Dịch vụ nhanh
-          </Text>
+          <IconSymbol name={serviceOpen ? "xmark" : "plus"} size={13} color={V45.text} />
+          <Text style={{ color: V45.text, fontSize: 12, fontWeight: "700" }}>Dịch vụ nhanh</Text>
         </Pressable>
-        {canManageCuongLuc && kindFilter === "dich_vu" ? (
+        {canManageCuongLuc ? (
           <Pressable
             testID="windows-add-cuong-luc"
             accessibilityLabel="Thêm cường lực"
             onPress={() => openCuongLucForm()}
-            style={[
-              styles.svcToggleBtn,
-              { backgroundColor: colors.primarySoft, borderColor: colors.primary },
-            ]}
+            style={[styles.svcToggleBtn, { backgroundColor: "rgba(255,255,255,0.07)", borderColor: "transparent", borderRadius: 999 }]}
           >
-            <IconSymbol name="plus" size={13} color={colors.primary} />
-            <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "800" }}>
-              + Thêm cường lực
-            </Text>
+            <IconSymbol name="plus" size={13} color={V45.text} />
+            <Text style={{ color: V45.text, fontSize: 12, fontWeight: "700" }}>+ Thêm cường lực</Text>
           </Pressable>
         ) : null}
       </View>
 
       {serviceOpen ? serviceFormBlock : null}
 
-      <View style={[styles.searchBox, isWide && styles.searchBoxWide, { backgroundColor: colors.background, borderColor: colors.border }]}>
-        <SquircleIcon name="search" size={32} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Tìm tên / SKU / IMEI"
-          placeholderTextColor={colors.muted}
-          style={[styles.searchInput, { color: colors.foreground, backgroundColor: isWide ? "transparent" : undefined }]}
-        />
-      </View>
-
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         {kindChips.map((c) => (
-          <LumelleChip key={c.key} label={c.label} active={kindFilter === c.key} onPress={() => setKindFilter(c.key)} />
+          <V45Chip key={c.key} label={c.label} active={kindFilter === c.key} onPress={() => setKindFilter(c.key)} />
         ))}
       </View>
 
@@ -1564,17 +1556,18 @@ export default function SalesScreen() {
                     flexBasis: "30%",
                     minWidth: 210,
                     borderWidth: 1,
-                    borderRadius: 26,
-                    padding: 16,
-                    gap: 8,
+                    borderRadius: 18,
+                    padding: 14,
+                    gap: 6,
+                    minHeight: 148,
                     backgroundColor: inCartQty > 0 ? colors.primarySoft : colors.surface,
                     borderColor: inCartQty > 0 ? colors.primary : colors.border,
                     opacity: pressed ? 0.78 : 1,
                   },
                 ]}
               >
-                <View style={{ width: 50, height: 50, alignItems: "center", justifyContent: "center" }}>
-                  <ProductIsoIcon product={p} size={50} />
+                <View style={{ width: 42, height: 42, alignItems: "center", justifyContent: "center" }}>
+                  <ProductIsoIcon product={p} size={42} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -1598,22 +1591,23 @@ export default function SalesScreen() {
                       : ""}
                     {p.imei ? ` · IMEI ${p.imei.slice(-6)}` : ""}
                     {p.kind !== "cuong_luc" && p.kind !== "sim" ? ` · Tồn ${p.qty}` : ""}
-                    {showCost ? (
-                      <>
-                        {" · Gốc "}
-                        {formatVnd(p.cost)}
-                      </>
-                    ) : null}
                   </Text>
+                  {showCost && p.price > 0 ? (
+                    <Text style={[styles.prodMeta, { color: colors.muted }]}>
+                      Vốn {formatVnd(p.cost)} · lời {formatVnd(p.price - p.cost)}
+                    </Text>
+                  ) : null}
                 </View>
                 <View style={styles.prodRight}>
                   <Text style={[styles.prodPrice, isWide && styles.prodPriceWide, { color: colors.foreground }]}>
                     {p.price > 0 ? formatVnd(p.price) : "Chưa có giá"}
                   </Text>
                   {p.price > 0 ? (
-                    <View style={[styles.addTag, isWide && styles.addTagWide, { backgroundColor: colors.accent2 }]}>
+                    isWide ? null : (
+                    <View style={[styles.addTag, { backgroundColor: colors.accent2 }]}>
                       <Text style={styles.addTagText}>+ Thêm</Text>
                     </View>
+                    )
                   ) : (
                     <View style={[styles.addTag, isWide && styles.addTagWide, { backgroundColor: colors.warning }]}>
                       <Text style={styles.addTagText}>
@@ -1739,15 +1733,9 @@ export default function SalesScreen() {
 
   const discountBlock = (
     <>
-          {cart.length > 0 && discountBase > 0 ? (
-            <View style={[styles.subBox, demo50 ? { backgroundColor: "transparent", borderWidth: 0, borderTopWidth: 1, borderTopColor: OBSIDIAN.divider, borderRadius: 0, paddingHorizontal: 0, paddingTop: 14, gap: 14 } : { backgroundColor: colors.background, borderColor: colors.border }]}>
-              <Text style={[styles.miniLabel, { color: colors.foreground }]}>
-                Giảm giá (
-                {phoneSubtotal > 0
-                  ? `chỉ tính trên phần máy, Tổng máy: ${formatVnd(phoneSubtotal)}`
-                  : `tính trên toàn giỏ, Tổng giỏ: ${formatVnd(otherSubtotal + ticketNewSubtotal)}`}
-                )
-              </Text>
+          {(cart.length > 0 && discountBase > 0) || isWide ? (
+            <View style={[styles.subBox, demo50 ? { backgroundColor: "transparent", borderWidth: 0, borderTopWidth: 1, borderTopColor: OBSIDIAN.divider, borderRadius: 0, paddingHorizontal: 0, paddingTop: 14, gap: 14 } : isWide ? { backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0 } : { backgroundColor: colors.background, borderColor: colors.border }]}>
+              <Text style={[styles.miniLabel, { color: colors.foreground }]}>Giảm giá</Text>
               <View style={styles.twoCol}>
                 {(
                   [
@@ -1834,7 +1822,7 @@ export default function SalesScreen() {
               POS v1) — mặc định đóng, chỉ hiện tóm tắt tên/SĐT đã nhập. */}
           <Pressable
             onPress={() => setCustomerOpen((v) => !v)}
-            style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.background }]}
+            style={[styles.toggleRow, isWide ? { borderColor: "transparent", backgroundColor: "transparent", paddingHorizontal: 0 } : { borderColor: colors.border, backgroundColor: colors.background }]}
           >
             <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>
               Khách hàng{remainingDebt > 0 ? " (ghi nợ: bắt buộc tên hoặc SĐT)" : ""}
@@ -1846,20 +1834,22 @@ export default function SalesScreen() {
             </Text>
             <Text style={{ color: colors.muted, fontWeight: "800" }}>{customerOpen ? "▲" : "▼"}</Text>
           </Pressable>
-          {customerOpen ? (
+          {customerOpen || isWide ? (
             <View style={{ gap: 8 }}>
               <View style={styles.twoCol}>
                 <TextInput
+                  testID="cart-customer-name"
                   value={customerName}
                   onChangeText={setCustomerName}
                   placeholder={remainingDebt > 0 ? "Tên khách (bắt buộc khi ghi nợ)" : "Tên khách (tùy chọn)"}
                   placeholderTextColor={colors.muted}
                   style={[
                     styles.textInput, demo50 && styles.obsidianInputPhone,
-                    { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+                    { flex: 1, minWidth: 0, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
                   ]}
                 />
                 <TextInput
+                  testID="cart-customer-phone"
                   value={customerPhone}
                   onChangeText={setCustomerPhone}
                   keyboardType="phone-pad"
@@ -1867,7 +1857,7 @@ export default function SalesScreen() {
                   placeholderTextColor={colors.muted}
                   style={[
                     styles.textInput, demo50 && styles.obsidianInputPhone,
-                    { flex: 1, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
+                    { flex: 1, minWidth: 0, color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background },
                   ]}
                 />
               </View>
@@ -1898,12 +1888,12 @@ export default function SalesScreen() {
                   style={[
                     styles.methodBtn, demo50 && styles.obsidianMethodPhone,
                     {
-                      backgroundColor: active ? colors.selectedBg : colors.background,
-                      borderColor: active ? colors.selectedBorder : colors.border,
+                      backgroundColor: isWide ? (active ? "rgba(46,204,133,0.18)" : "rgba(255,255,255,0.06)") : active ? colors.selectedBg : colors.background,
+                      borderColor: isWide ? (active ? "#2ECC85" : "transparent") : active ? colors.selectedBorder : colors.border,
                     },
                   ]}
                 >
-                  <Text style={{ color: active ? colors.primary : colors.foreground, fontWeight: "700", fontSize: 13 }}>
+                  <Text style={{ color: isWide ? (active ? "#6FE3AE" : colors.foreground) : active ? colors.primary : colors.foreground, fontWeight: "700", fontSize: 13 }}>
                     {m === "tien_mat" ? "Tiền mặt" : "Chuyển khoản"}
                   </Text>
                 </Pressable>
@@ -1916,7 +1906,7 @@ export default function SalesScreen() {
   const cashBlock = (
     <>
           {method === "tien_mat" && !partialMode ? (
-            <View style={[styles.subBox, demo50 ? { backgroundColor: "transparent", borderWidth: 0, borderTopWidth: 1, borderTopColor: OBSIDIAN.divider, borderRadius: 0, paddingHorizontal: 0, paddingTop: 14, gap: 14 } : { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <View style={[styles.subBox, demo50 ? { backgroundColor: "transparent", borderWidth: 0, borderTopWidth: 1, borderTopColor: OBSIDIAN.divider, borderRadius: 0, paddingHorizontal: 0, paddingTop: 14, gap: 14 } : isWide ? { backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 0 } : { backgroundColor: colors.background, borderColor: colors.border }]}>
               <MoneyInput
                 label="Tiền khách đưa"
                 value={cashGiven}
@@ -2091,7 +2081,7 @@ export default function SalesScreen() {
                 }}
                 style={[styles.qrBtn, { borderColor: colors.primary, backgroundColor: colors.primary + "16" }]}
               >
-                <SquircleIcon name="qr" size={28} />
+                {isPhoneFrame ? <SquircleIcon name="qr" size={28} /> : <V45Icon name="qr" size={16} />}
                 <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>VietQR</Text>
               </Pressable>
             ) : null}
@@ -2110,7 +2100,7 @@ export default function SalesScreen() {
                 }}
                 style={[styles.qrBtn, { borderColor: colors.primary, backgroundColor: colors.primary, opacity: bankQr.creating ? 0.6 : 1 }]}
               >
-                <SquircleIcon name="qr" size={28} />
+                {isPhoneFrame ? <SquircleIcon name="qr" size={28} /> : <V45Icon name="qr" size={16} />}
                 <Text style={{ color: isPhoneFrame ? "#FFFFFF" : "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
                   {bankQr.creating ? "Đang tạo..." : "Tạo mã QR"}
                 </Text>
@@ -2127,7 +2117,7 @@ export default function SalesScreen() {
               onPress={handleCheckout}
               style={({ pressed }) => [
                 styles.checkoutBtn,
-                { flex: 1, backgroundColor: isWide ? colors.accent2 : colors.primary, opacity: checkoutDisabled ? 0.45 : pressed ? 0.75 : 1 },
+                { flex: 1, backgroundColor: isWide ? "#7C3AED" : colors.primary, opacity: checkoutDisabled ? 0.45 : pressed ? 0.75 : 1 },
               ]}
             >
               <Text style={[styles.checkoutBtnText, isWide && { color: colors.onAccent }, isPhoneFrame && { color: "#FFFFFF" }]}>
@@ -2179,18 +2169,30 @@ export default function SalesScreen() {
         ) : null}
       </View>
 
-      {cart.length === 0 ? (
+      {cart.length === 0 && !isWide ? (
         <Text style={[styles.emptyText, { color: colors.muted }]}>
-          Giỏ trống. Bấm món bên trái để thêm.
+          Giỏ trống
         </Text>
       ) : (
         <View style={{ gap: 10 }}>
-          {cartLinesBlock}
+          {cart.length === 0 ? (
+            <Text style={[styles.emptyText, { color: colors.muted }]}>Giỏ trống</Text>
+          ) : cartLinesBlock}
           {paymentBlocks}
           <View style={styles.twoCol}>
             {qrButtonsBlock}
             {checkoutButtonBlock}
           </View>
+          <Pressable
+            testID="windows-clear-cart"
+            accessibilityRole="button"
+            accessibilityLabel="Xóa sạch giỏ"
+            disabled={cart.length === 0}
+            onPress={() => setClearCartConfirmOpen(true)}
+            style={{ minHeight: 38, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.07)", opacity: cart.length === 0 ? 0.45 : 1 }}
+          >
+            <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "700" }}>Xóa sạch giỏ</Text>
+          </Pressable>
           {bankQrErrorBlock}
           {checkoutError ? (
             <Text testID="checkout-error" style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>
@@ -2635,7 +2637,7 @@ export default function SalesScreen() {
       onRequestClose={() => setCartSheetOpen(false)}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.mobileSheetKeyboard}
       >
         <Pressable
@@ -2747,7 +2749,7 @@ export default function SalesScreen() {
       onRequestClose={() => setPhonePickerOpen(false)}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.mobileSheetKeyboard}
       >
         <Pressable
@@ -2846,7 +2848,7 @@ export default function SalesScreen() {
       onRequestClose={() => setServiceOpen(false)}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.mobileSheetKeyboard}
       >
         <Pressable
@@ -2888,12 +2890,12 @@ export default function SalesScreen() {
       <ToastBanner />
       {isWide ? (
         <ScrollView style={styles.scrollWide} contentContainerStyle={[styles.container, styles.containerWide]}>
-          <LumelleHead
+          <V45Head
             eyebrow="QUẦY BÁN HÀNG"
             title="Bán nhanh"
             sub="Phụ kiện và dịch vụ thu đủ 100%; chỉ máy/phiếu mới được nợ."
             compact={width <= 1500}
-            right={<CounterModeToggle />}
+            right={null}
           />
           <View style={[styles.split, styles.splitWide]}>
             {catalogBlock}
@@ -2942,9 +2944,9 @@ export default function SalesScreen() {
         onConfirm={() => { setClearCartConfirmOpen(false); handleClearCart(); }}
       />
       <Modal statusBarTranslucent navigationBarTranslucent visible={doneOrder !== null} transparent animationType="none" onRequestClose={() => setDoneOrder(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, demo50 && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Đã tạo đơn {doneOrder?.ref}</Text>
+        <View style={[styles.modalBackdrop, isWide && styles.modalBackdropWide]}>
+          <View style={[styles.modalCard, isWide && styles.modalCardWide, demo50 && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, isWide && styles.modalTitleWide, { color: colors.foreground }]}>Đã tạo đơn {doneOrder?.ref}</Text>
             {doneOrder && doneOrder.change > 0 ? (
               <Text style={{ color: colors.success, fontSize: 15, fontWeight: "800" }}>
                 Tiền thối: {formatVnd(doneOrder.change)}
@@ -2960,14 +2962,14 @@ export default function SalesScreen() {
                   setDoneOrder(null);
                   router.navigate("/(tabs)/cashbook");
                 }}
-                style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}
+                style={[styles.mBtn, isWide && styles.mBtnWide, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}
               >
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Xem Sổ quỹ</Text>
               </Pressable>
               ) : null}
               <Pressable
                 onPress={() => setDoneOrder(null)}
-                style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                style={[styles.mBtn, isWide && styles.mBtnWide, demo50 && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }, isWide && ({ backgroundImage: V45_PRIMARY_GRADIENT, borderColor: "transparent", borderRadius: 999 } as never)]}
               >
                 <Text style={{ color: isPhoneFrame ? "#FFFFFF" : "#FFFFFF", fontWeight: "700" }}>+ Tạo đơn mới</Text>
               </Pressable>
@@ -2979,9 +2981,9 @@ export default function SalesScreen() {
       {/* Modal sửa giá món "Chưa có giá" (luật cũ M-8): chỉ đổi giá bán
           khách; server lược mọi trường khác với SALES. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(priceEditTarget)} transparent animationType="none" onRequestClose={() => setPriceEditTarget(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, demo50 && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Sửa giá · {priceEditTarget?.name}</Text>
+        <View style={[styles.modalBackdrop, isWide && styles.modalBackdropWide]}>
+          <View style={[styles.modalCard, isWide && styles.modalCardWide, demo50 && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, isWide && styles.modalTitleWide, { color: colors.foreground }]}>Sửa giá · {priceEditTarget?.name}</Text>
             <Text style={{ color: colors.muted, fontSize: 13 }}>
               Món chưa có giá bán nên chưa thêm vào giỏ được. Nhập giá bán khách rồi lưu.
             </Text>
@@ -2992,7 +2994,7 @@ export default function SalesScreen() {
               </Text>
             ) : null}
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setPriceEditTarget(null)} style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setPriceEditTarget(null)} style={[styles.mBtn, isWide && styles.mBtnWide, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
               </Pressable>
               <Pressable
@@ -3030,7 +3032,7 @@ export default function SalesScreen() {
                   }
                   setPriceEditTarget(null);
                 }}
-                style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                style={[styles.mBtn, isWide && styles.mBtnWide, demo50 && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }, isWide && ({ backgroundImage: V45_PRIMARY_GRADIENT, borderColor: "transparent", borderRadius: 999 } as never)]}
               >
                 <Text style={{ color: isPhoneFrame ? "#FFFFFF" : "#FFFFFF", fontWeight: "700" }}>Lưu giá</Text>
               </Pressable>
@@ -3043,11 +3045,11 @@ export default function SalesScreen() {
           5 trường tên/model/loại/giá gốc/giá khách; SKU tự sinh duy nhất;
           lỗi validate/server hiện trong form, giữ dữ liệu đã nhập. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={cuongFormOpen} transparent animationType="none" onRequestClose={() => setCuongFormOpen(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
-          <View style={styles.modalBackdrop}>
-            <View testID="cuong-luc-form" style={[styles.modalCard, demo50 && styles.obsidianModalPhone, styles.cuongModalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
+          <View style={[styles.modalBackdrop, isWide && styles.modalBackdropWide]}>
+            <View testID="cuong-luc-form" style={[styles.modalCard, isWide && styles.modalCardWide, demo50 && styles.obsidianModalPhone, styles.cuongModalCard, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
               <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 10 }}>
-                <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                <Text style={[styles.modalTitle, isWide && styles.modalTitleWide, { color: colors.foreground }]}>
                   {cuongEditTarget ? "Sửa cường lực" : "+ Thêm cường lực"}
                 </Text>
                 <View style={{ gap: 4 }}>
@@ -3132,21 +3134,21 @@ export default function SalesScreen() {
                 ) : null}
                 <View style={[styles.modalActions, { justifyContent: "space-between" }]}>
                   {cuongEditTarget ? (
-                    <Pressable testID="cuong-luc-delete" disabled={syncing} onPress={() => setClDeleteOpen(true)} style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.error }]}>
+                    <Pressable testID="cuong-luc-delete" disabled={syncing} onPress={() => setClDeleteOpen(true)} style={[styles.mBtn, isWide && styles.mBtnWide, demo50 && styles.obsidianBtnPhone, { borderColor: colors.error }]}>
                       <Text style={{ color: colors.error, fontWeight: "700" }}>Xóa món</Text>
                     </Pressable>
                   ) : (
                     <View />
                   )}
                   <View style={{ flexDirection: "row", gap: 10 }}>
-                    <Pressable onPress={() => setCuongFormOpen(false)} style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
+                    <Pressable onPress={() => setCuongFormOpen(false)} style={[styles.mBtn, isWide && styles.mBtnWide, demo50 && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                       <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
                     </Pressable>
                     <Pressable
                       testID="cuong-luc-save"
                       disabled={syncing}
                       onPress={() => void saveCuongLuc()}
-                      style={[styles.mBtn, demo50 && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary, opacity: syncing ? 0.7 : 1 }]}
+                      style={[styles.mBtn, isWide && styles.mBtnWide, demo50 && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary, opacity: syncing ? 0.7 : 1 }, isWide && ({ backgroundImage: V45_PRIMARY_GRADIENT, borderColor: "transparent", borderRadius: 999 } as never)]}
                     >
                       <Text style={{ color: isPhoneFrame ? "#FFFFFF" : "#FFFFFF", fontWeight: "800" }}>
                         {syncing ? "Đang lưu..." : cuongEditTarget ? "Lưu sửa" : "Lưu cường lực"}
@@ -3176,30 +3178,30 @@ export default function SalesScreen() {
 
 const styles = StyleSheet.create({
   obsidianBtnPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
-  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
+  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap, maxHeight: "92%" },
   obsidianInputPhone: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
   obsidianMethodPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
 
   container: { paddingHorizontal: 18, paddingTop: 8, gap: 12 },
-  containerWide: { width: "100%", alignSelf: "center", paddingHorizontal: 4, paddingTop: 2, gap: 14 },
-  // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
+  containerWide: { width: "100%", alignSelf: "center", paddingHorizontal: 20, paddingTop: 6, paddingBottom: 96, gap: 14 },
+  // Windows V45: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "transparent" },
   pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
   chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
   chipTextWide: { fontSize: 13, fontWeight: "700" },
-  searchBoxWide: { height: 48, borderRadius: 999, paddingHorizontal: 16 },
-  cardWide: { borderRadius: 22, padding: 20 },
+  searchBoxWide: { height: 40, borderRadius: 10, paddingHorizontal: 11 },
+  cardWide: { borderRadius: 18, padding: 16 },
   badgeWide: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   primaryBtnWide: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, flexShrink: 0 },
-  panelWide: { borderRadius: 26, padding: 20, gap: 14 },
-  sectionTitleWide: { fontSize: 17 },
-  productRowWide: { borderRadius: 18, padding: 14 },
-  prodPriceWide: { fontSize: 16 },
+  panelWide: { borderRadius: 18, padding: 16, gap: 12 },
+  sectionTitleWide: { fontSize: 15 },
+  productRowWide: { borderRadius: 14, padding: 11 },
+  prodPriceWide: { fontSize: 15 },
   addTagWide: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  cartCardWide: { borderRadius: 18, padding: 14 },
-  summaryBoxWide: { borderRadius: 20, padding: 18 },
-  summaryTotalWide: { fontSize: 26 },
-  serviceBoxWide: { borderRadius: 18, padding: 16 },
+  cartCardWide: { borderRadius: 14, padding: 12 },
+  summaryBoxWide: { borderRadius: 14, padding: 14 },
+  summaryTotalWide: { fontSize: 22 },
+  serviceBoxWide: { borderRadius: 14, padding: 12 },
   pageTitle: { fontSize: 21, fontWeight: "800" },
   jumpCartBtn: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: 999 },
   split: { gap: 14 },
@@ -3243,7 +3245,7 @@ const styles = StyleSheet.create({
   inCartPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999 },
   prodName: { fontSize: 14, fontWeight: "700" },
   prodMeta: { fontSize: 11, marginTop: 2 },
-  prodRight: { alignItems: "flex-end", gap: 4 },
+  prodRight: { alignItems: "flex-start", gap: 4, marginTop: "auto" },
   prodPrice: { fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] },
   addTag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   addTagText: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
@@ -3262,9 +3264,9 @@ const styles = StyleSheet.create({
   subBox: { borderWidth: 1, borderRadius: 10, padding: 10, gap: 8 },
   twoCol: { flexDirection: "row", gap: 8, alignItems: "center" },
   smallInput: { borderWidth: 1, borderRadius: 10, height: 44, paddingHorizontal: 10, fontSize: 14, fontWeight: "700" },
-  textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },
-  methodBtn: { flex: 1, height: 42, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  toggleRow: { borderWidth: 1, borderRadius: 10, padding: 11 },
+  textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14, minWidth: 0 },
+  methodBtn: { flex: 1, minWidth: 0, height: 42, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  toggleRow: { borderWidth: 1, borderRadius: 10, padding: 11, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   summaryBox: { borderRadius: 12, padding: 14, gap: 6 },
   // N1 (checker NO-GO pha 1): summaryTotal trắng trên thẻ trắng tàng hình —
   // summaryBox đã sang surface trắng, số tổng phải dùng token primary (số chính,
@@ -3286,12 +3288,16 @@ const styles = StyleSheet.create({
   modalCard: { width: "100%", maxWidth: 480, borderWidth: 1, borderRadius: 16, padding: 18, gap: 10 },
   modalTitle: { fontSize: 17, fontWeight: "800" },
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 6 },
+  modalBackdropWide: { backgroundColor: "rgba(5,6,9,0.66)", padding: 26, alignItems: "center" },
+  modalCardWide: { maxWidth: 560, borderRadius: 22, padding: 22, gap: 12, backgroundColor: "#1C1D26", borderColor: "rgba(255,255,255,0.15)", shadowColor: "#000000", shadowOffset: { width: 0, height: 24 }, shadowOpacity: 0.55, shadowRadius: 60 },
+  modalTitleWide: { fontSize: 18, fontWeight: "700", letterSpacing: -0.2 },
   // Đợt 20/12: form cường lực + nút Sửa trên thẻ.
   cuongModalCard: { maxHeight: "92%", alignSelf: "center" },
   cuongTypeChip: { flex: 1, minHeight: OBSIDIAN_FORM.chipHeight, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
   cuongEditBtn50: { borderRadius: 999, borderWidth: 1, borderColor: OBSIDIAN.rim, backgroundColor: OBSIDIAN.chip, paddingHorizontal: 9, paddingVertical: 3, minHeight: 48, justifyContent: "center", flexShrink: 0 },
   cuongEditText50: { color: OBSIDIAN.secondary, fontSize: 11, lineHeight: 13, fontWeight: "600" },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  mBtnWide: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, minHeight: 38, justifyContent: "center" },
   // Đợt v2.0 (Bán nhanh): gợi ý nhanh tiền khách đưa + thanh giỏ cố định.
   cashQuickRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   cashQuickChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1 },

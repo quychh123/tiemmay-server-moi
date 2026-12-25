@@ -109,7 +109,7 @@ describe("màn transactions (luật an toàn PROMPT)", () => {
   });
 
   it("hub Windows demo mới: 2 thẻ số đếm + KPI đơn/Sổ quỹ + bảng đơn", () => {
-    for (const label of ["Mở Đơn hàng", "Đang mở", "Mở Sổ quỹ", "Tổng giá trị đơn", "Đã thu", "Còn nợ", "Chi tiền lẻ", "ĐƠN HÀNG", "THAO TÁC"]) {
+    for (const label of ["Mở Đơn hàng", "Đang mở", "Mở Sổ quỹ", "Tổng giá trị đơn", "Đã thu", "Còn nợ", "Chi tiền lẻ", "Đơn hàng", "Thao tác"]) {
       expect(TRANSACTIONS_SRC).toContain(label);
     }
     expect(TRANSACTIONS_SRC).toContain('testID="transactions-order-count"');

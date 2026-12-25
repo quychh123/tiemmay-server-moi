@@ -12,7 +12,6 @@ import {
 } from "react-native";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { ConfirmModal } from "@/components/confirm-modal";
-import { CounterModeToggle } from "@/components/counter-mode-toggle";
 import { MoneyInput } from "@/components/money-input";
 import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
@@ -20,7 +19,7 @@ import { contentBottomPadding } from "@/lib/floating-nav";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { SquircleIcon } from "@/components/squircle-icon";
 import { VietQrModal } from "@/components/vietqr-modal";
-import { LumelleHead, LumelleKpis } from "@/components/lumelle-ui";
+import { V45, V45Head, V45Icon, V45Kpis, V45_PRIMARY_GRADIENT } from "@/components/v45-ui";
 import { useBankPaymentQr } from "@/hooks/use-bank-payment-qr";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
@@ -297,7 +296,7 @@ export function filterOrderRows<T extends OrderSearchRow>(
 }
 
 // Demo Android 5.0 (15/12, anh chốt): màn phụ của Giao dịch đổi áo cùng
-// tông kính tối + vàng trên điện thoại/màn hẹp; Windows giữ Sáng Coban.
+// tông kính tối + vàng trên điện thoại/màn hẹp; Windows dùng V45.
 const DEMO = {
   gold: "#0A7AFF",
   gold2: OBSIDIAN.secondary,
@@ -311,7 +310,7 @@ const DEMO = {
   red: "#C2493E",
 };
 
-// Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
+// Windows V45: áo tối demo chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const BADGE_TONES = {
@@ -630,10 +629,15 @@ export default function OrdersScreen() {
   // v6: 2 hàng chip tách riêng thanh toán và hoàn/hủy (đúng ảnh mẫu).
   // 11/12 (an-no-phu-kien): đơn Nhóm 1 KHÔNG có khái niệm nợ — chip "Còn nợ"
   // chỉ hiện ở tab Nhóm 2; tab Nhóm 1 chỉ còn Tất cả / Đã thu đủ.
+  // Vong 3: Windows chip "Con no" LUON hien nhu demo (checker vong 2
+  // bat thieu o tab Phu kien); bam khi dang o Nhom 1 thi chuyen sang
+  // Nhom 2 (dien thoai/phieu moi co no — luat phu kien thu du giu nguyen).
+  // Phone giu nguyen: chi Nhom 2 moi co chip Con no.
+  const windowsDebtChip = !isPhone;
   const paymentChips: Array<{ key: "all" | OrderStatus; label: string }> = [
     { key: "all", label: isPhone ? `Tất cả (${counts.all})` : "Tất cả" },
     { key: "paid", label: isPhone ? `Đã thu đủ (${counts.paid})` : "Đã thu đủ" },
-    ...(groupTab === 2
+    ...(groupTab === 2 || windowsDebtChip
       ? [{ key: "partial" as const, label: isPhone ? `Còn nợ (${counts.partial})` : "Còn nợ" }]
       : []),
   ];
@@ -687,7 +691,7 @@ export default function OrdersScreen() {
         ]}
       >
         <View style={styles.sumHead}>
-          <View style={[styles.sumNum, isWide && styles.sumNumWide, { backgroundColor: isPhone ? DEMO.gold : isWide ? colors.accent2 : colors.primary, ...(isPhone ? { width: 46, height: 46, borderRadius: 14 } : null) }]}>
+          <View style={[styles.sumNum, isWide && styles.sumNumWide, { backgroundColor: isPhone ? DEMO.gold : isWide ? "rgba(255,255,255,0.10)" : colors.primary, ...(isPhone ? { width: 46, height: 46, borderRadius: 14 } : null) }]}>
             <Text style={[styles.sumNumText, { color: isPhone ? "#FFFFFF" : DEMO.dark, ...(isPhone ? { fontSize: 17, fontWeight: "600" } : null) }]}>{cfg.num}</Text>
           </View>
           <View style={{ flex: 1 }}>
@@ -848,12 +852,12 @@ export default function OrdersScreen() {
             Giao dịch demo — bỏ tiêu đề cũ + Nhân viên quầy + Cập nhật
             (gom vào Hệ thống), thẻ kỳ dùng thẻ chung. Windows giữ cũ. */}
         {!isPhone ? (
-          <LumelleHead
+          <V45Head
             eyebrow="ĐƠN HÀNG"
             title="Đơn hàng"
             sub="Bấm dòng để xem chi tiết, thu nợ, hủy hoặc hoàn tiền."
             compact={width <= 1500}
-            right={<CounterModeToggle />}
+            right={null}
           />
         ) : (
           <View>
@@ -862,16 +866,17 @@ export default function OrdersScreen() {
           </View>
         )}
 
+        <View testID={!isPhone ? "windows-orders-toolbar" : undefined} style={!isPhone ? { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" } : undefined}>
         <View
           style={[
             styles.searchBox,
             isWide && styles.searchBoxWide,
             isPhone
               ? { backgroundColor: OBSIDIAN.panel, borderColor: OBSIDIAN.rim, borderRadius: 999, height: 48, paddingHorizontal: 14 }
-              : { backgroundColor: colors.surface, borderColor: colors.border },
+              : { backgroundColor: V45.inputBg, borderColor: V45.line, borderRadius: 10, height: 40, paddingHorizontal: 11, width: 340, maxWidth: "100%", minWidth: 220, flexShrink: 1 },
           ]}
         >
-          <SquircleIcon name="search" size={32} />
+          {isPhone ? <SquircleIcon name="search" size={32} /> : <V45Icon name="search" size={16} color={V45.muted} />}
           <TextInput
             value={query}
             onChangeText={setQuery}
@@ -888,7 +893,8 @@ export default function OrdersScreen() {
             return (
               <Pressable
                 key={c.key}
-                onPress={() => setStatusFilter(c.key)}
+                testID={!isPhone ? `windows-orders-chip-${c.key}` : undefined}
+                onPress={() => { if (c.key === "partial" && groupTab !== 2) setGroupTab(2); setStatusFilter(c.key); }}
                 style={[
                   styles.chip,
                   isPhone && styles.demoChip,
@@ -952,6 +958,7 @@ export default function OrdersScreen() {
             );
           })}
         </ScrollView>
+        </View>
 
         {/* Bang tong hop thanh toan 2 nhom (10/12, ap-2-nhom-vao-app-1012):
             tinh tren cung tap `rows` dang hien thi (ky loc + tab/chip/tim
@@ -968,14 +975,18 @@ export default function OrdersScreen() {
           </Text>
         </View>
         ) : (
-          <LumelleKpis
+          <>
+          {searching ? <Text style={{ color: V45.muted, fontSize: 12 }}>Kết quả tìm kiếm · mọi kỳ</Text> : null}
+          <V45Kpis
             items={[
-              { label: "TỔNG ĐƠN", value: String(counts.all), sub: `${groupTab === 1 ? "Phụ kiện & dịch vụ" : "Điện thoại & phiếu"} · ${searching ? "Kết quả tìm kiếm · mọi kỳ" : periodLabel}` },
-              { label: "ĐÃ THU", value: formatVnd(groupSummary.g1.paid + groupSummary.g2.paid), sub: searching ? "Kết quả tìm kiếm · mọi kỳ" : `Theo kỳ và bộ lọc đang hiển thị · ${periodLabel}` },
-              { label: "CÒN NỢ", value: formatVnd(debtTotalAllTime), sub: "Toàn thời gian · khớp Dashboard/Sổ quỹ" },
-              { label: "HOÀN TIỀN", value: formatVnd(rows.reduce((sum, r) => sum + (r.refundAmount || 0), 0)), sub: "Đơn đang hiển thị" },
+              { label: "TỔNG ĐƠN", value: String(counts.all) },
+              { label: "TỔNG GIÁ TRỊ ĐƠN", value: formatVnd(groupSummary.total) },
+              { label: "ĐÃ THU", value: formatVnd(groupSummary.g1.paid + groupSummary.g2.paid) },
+              { label: "CÒN NỢ", value: formatVnd(debtTotalAllTime), tone: debtTotalAllTime > 0 ? "#FFC46B" : undefined },
+              { label: "HOÀN TIỀN", value: formatVnd(rows.reduce((sum, r) => sum + (r.refundAmount || 0), 0)) },
             ]}
           />
+          </>
         )}
 
         {/* Chia 2 tab theo nhóm (10/12 tối): danh sách dưới từng tab chỉ chứa
@@ -983,7 +994,7 @@ export default function OrdersScreen() {
             (video 19:23: dưới section nhóm 2 là thẻ DH0121 Dây X89 nhóm 1).
             Số (N) là số "Tất cả" của từng nhóm; 2 nút chia đều chiều rộng,
             dùng lại style chip (primary khi active). */}
-        <View style={styles.groupTabRow}>
+        <View style={[styles.groupTabRow, !isPhone && { alignSelf: "flex-start" }]}>
           {([1, 2] as const).map((g) => {
             const active = groupTab === g;
             const n = g === 1 ? groupPillCounts.g1All : groupPillCounts.g2All;
@@ -1000,17 +1011,18 @@ export default function OrdersScreen() {
                       ? { backgroundColor: OBSIDIAN.fchipOn, borderColor: "transparent", borderRadius: 999, minHeight: 48, justifyContent: "center" }
                       : { backgroundColor: "transparent", borderColor: DEMO.line, borderRadius: 999 }
                     : {
-                        backgroundColor: active ? "#FFFFFF" : colors.surface2,
-                        borderColor: active ? "#FFFFFF" : colors.border,
+                        backgroundColor: active ? "rgba(255,255,255,0.15)" : "rgba(255,255,255,0.06)",
+                        borderColor: "transparent",
+                        flex: 0, minWidth: 230, paddingHorizontal: 16, borderRadius: 999,
                       },
                 ]}
               >
                 <Text
-                  numberOfLines={isPhone ? 1 : undefined}
+                  numberOfLines={1}
                   adjustsFontSizeToFit={isPhone}
                   style={[
                     styles.groupTabText,
-                    { color: isPhone ? (active ? OBSIDIAN.ink : DEMO.muted) : active ? "#17181E" : colors.foreground },
+                    { color: isPhone ? (active ? OBSIDIAN.ink : DEMO.muted) : active ? "#FFFFFF" : V45.muted },
                   ]}
                 >
                   {g === 1 ? `Phụ kiện & dịch vụ (${n})` : `Điện thoại & phiếu (${n})`}
@@ -1082,6 +1094,84 @@ export default function OrdersScreen() {
             <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 14 }}>
               {searching ? "Không tìm thấy đơn hàng nào khớp tìm kiếm trong nhóm này." : "Không có đơn hàng nào trong nhóm này khớp bộ lọc."}
             </Text>
+          </View>
+        ) : !isPhone ? (
+          <View testID="windows-orders-table" style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 18, overflow: "hidden", backgroundColor: colors.surface }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: "rgba(255,255,255,0.035)" }}>
+              <Text style={{ width: 84, color: V45.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Mã đơn</Text>
+              <Text style={{ width: 160, color: V45.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Khách</Text>
+              <Text style={{ flex: 1, minWidth: 120, color: V45.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Nội dung</Text>
+              <Text style={{ width: 112, textAlign: "right", color: V45.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Tổng</Text>
+              <Text style={{ width: 112, textAlign: "right", color: V45.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Đã thu</Text>
+              <Text style={{ width: 104, textAlign: "right", color: V45.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Còn nợ</Text>
+              <Text style={{ width: 124, color: V45.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Trạng thái</Text>
+              <Text style={{ width: 252, color: V45.muted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>Thao tác</Text>
+            </View>
+            {rows.map((row) => {
+              const order = row.order;
+              const cash = dataset?.cash ?? [];
+              const products = dataset?.products ?? [];
+              const maxRefund = order ? orderRefundableAmount(order, cash) : 0;
+              const unrefundCheck = order && order.status === "refunded" ? validateOrderUnrefund(order, products, cash) : null;
+              const badgeColor = statusColor(row.status);
+              const lifecycleTag = order ? orderLifecycleTag(order, cash) : (row.ticketRow?.lifecycleTag ?? null);
+              const btn = (label: string, onPress: () => void, fg = colors.foreground, bg = "rgba(255,255,255,0.07)") => (
+                <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+                  style={{ borderRadius: 999, paddingHorizontal: 11, paddingVertical: 6, backgroundColor: bg }}>
+                  <Text style={{ color: fg, fontSize: 11.5, fontWeight: "700" }}>{label}</Text>
+                </Pressable>
+              );
+              return (
+                <View key={row.key} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
+                  <Text style={{ width: 84, color: colors.foreground, fontSize: 12.5, fontWeight: "800" }} numberOfLines={1}>{formatShortOrderCode(row.ref)}</Text>
+                  <View style={{ width: 160, minWidth: 0 }}>
+                    <Text style={{ color: colors.foreground, fontSize: 12.5, fontWeight: "600" }} numberOfLines={1}>{row.customerName || "Khách lẻ"}</Text>
+                    <Text style={{ color: V45.muted, fontSize: 11 }} numberOfLines={1}>{formatDisplayDate(row.originYmd)}{row.customerPhone ? ` · ${row.customerPhone}` : ""}</Text>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 120 }}>
+                    <Text style={{ color: V45.muted, fontSize: 12.5 }} numberOfLines={1}>{row.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}</Text>
+                    {shouldShowProfitLine(showCost, row.profitTimeline) ? (
+                      <Text style={{ color: V45.muted, fontSize: 11 }} numberOfLines={1}>
+                        Lãi lần thu này {formatVnd(row.profitTimeline.latestProfitThisPayment)} · {row.balanceDue > 0 ? "Lãi lũy kế tới giờ" : "Lãi lũy kế"} {formatVnd(row.profitTimeline.cumulativeProfit)}
+                        {expectedProfitWhenPaidInFull(row.profitTimeline, row.balanceDue) !== null ? ` · Lời dự kiến khi thu đủ ${formatVnd(expectedProfitWhenPaidInFull(row.profitTimeline, row.balanceDue) ?? 0)}` : ""}
+                      </Text>
+                    ) : null}
+                    {row.group === 2 && row.dueDate && row.balanceDue > 0 ? (
+                      <Text style={{ color: row.daysOverdue > 0 ? colors.warning : V45.muted, fontSize: 11, fontWeight: "700" }} numberOfLines={1}>
+                        Hẹn trả: {formatDisplayDate(row.dueDate)}{row.daysOverdue > 0 ? ` · Quá hạn ${row.daysOverdue} ngày` : ""}
+                      </Text>
+                    ) : null}
+                    {(row.refundAmount ?? 0) > 0 ? <Text style={{ color: V45.muted, fontSize: 11 }} numberOfLines={1}>Đã hoàn {formatVnd(row.refundAmount ?? 0)}</Text> : null}
+                    {row.overpaymentAmount > 0 ? <Text style={{ color: colors.error, fontSize: 11, fontWeight: "700" }} numberOfLines={1}>Thu vượt {formatVnd(row.overpaymentAmount)}</Text> : null}
+                  </View>
+                  <Text style={{ width: 112, textAlign: "right", color: colors.foreground, fontSize: 12.5, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{formatVnd(row.total)}</Text>
+                  <Text style={{ width: 112, textAlign: "right", color: V45.muted, fontSize: 12.5, fontVariant: ["tabular-nums"] }}>{formatVnd(row.paidTotal)}</Text>
+                  <Text style={{ width: 104, textAlign: "right", color: row.group === 2 && row.balanceDue > 0 ? "#FFC46B" : V45.muted, fontSize: 12.5, fontWeight: row.balanceDue > 0 ? "800" : "400", fontVariant: ["tabular-nums"] }}>
+                    {row.group === 2 ? formatVnd(row.balanceDue) : "0đ"}
+                  </Text>
+                  <View style={{ width: 124, gap: 4, alignItems: "flex-start" }}>
+                    <View style={[styles.badge, styles.badgeWide, { backgroundColor: badgeColor + "20", borderColor: badgeColor }]}>
+                      <Text style={[styles.badgeText, { color: badgeColor }]}>{ORDER_STATUS_LABELS[row.status]}</Text>
+                    </View>
+                    {lifecycleTag ? (
+                      <View style={[styles.badge, styles.badgeWide, { backgroundColor: statusColor(lifecycleTag) + "20", borderColor: statusColor(lifecycleTag) }]}>
+                        <Text style={[styles.badgeText, { color: statusColor(lifecycleTag) }]}>{ORDER_STATUS_LABELS[lifecycleTag]}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <View style={{ width: 252, flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                    {btn("Chi tiết", () => setInvoiceRow(row))}
+                    {row.status === "partial" && order ? btn("+ Thu thêm", () => { setPayOrder(order); setPayIdemKey(newIdemKey()); setPayAmt(row.balanceDue); setPayMethod(null); setPayError(""); setPayAdjustmentNote(""); }, "#FFFFFF", "#164C39") : null}
+                    {row.status === "partial" && row.ticketRow ? btn("+ Thu thêm", () => { setPayTicketRow(row.ticketRow ?? null); setPayIdemKey(newIdemKey()); setPayAmt(row.balanceDue); setPayMethod(null); setPayError(""); setPayAdjustmentNote(""); }, "#FFFFFF", "#164C39") : null}
+                    {order && isAdmin && !isOrderVoided(order) && (row.status === "paid" || row.status === "partial") ? btn("Trả hàng", () => { setReturnTarget(order); setReturnIdemKey(newIdemKey()); setReturnAmount(0); setReturnRefund(0); setReturnReason(""); setReturnItems({}); setReturnMethod(null); setReturnError(""); }, colors.warning) : null}
+                    {order && isAdmin && !isOrderVoided(order) && (row.status === "paid" || row.status === "partial") ? btn("Hủy đơn", () => { setCancelTarget(order); setCancelReason(""); }, "#FF8FB4", "rgba(255,92,92,0.14)") : null}
+                    {order && !hasOrderMoneyTransaction(order, dataset?.cash ?? []) ? btn("Xóa hẳn", () => setDeleteTarget(order), "#FF8FB4", "rgba(255,92,92,0.14)") : null}
+                    {order && isAdmin && order.status === "cancelled" && maxRefund > 0 ? btn(`Hoàn tiền ${formatVnd(maxRefund)}`, () => { setRefundTarget(order); setRefundIdemKey(newIdemKey()); setRefundAmt(maxRefund); setRefundMethod(null); setRefundError(""); }) : null}
+                    {order && isAdmin && order.status === "refunded" && unrefundCheck?.ok ? btn("Khôi phục", () => setUnrefundTarget(order)) : null}
+                  </View>
+                </View>
+              );
+            })}
           </View>
         ) : (
           <View style={styles.list}>
@@ -1183,7 +1273,7 @@ export default function OrdersScreen() {
                   </View>
 
                   <View>
-                    <Text style={[styles.totalTextBig, { color: isPhone ? DEMO.text : colors.foreground }]}>
+                    <Text style={[styles.totalTextBig, isWide && { fontSize: 17 }, { color: isPhone ? DEMO.text : colors.foreground }]}>
                       {formatVnd(row.total)}
                     </Text>
                     <Text style={[styles.totalLabel, { color: isPhone ? DEMO.muted : colors.muted }]}>
@@ -1194,18 +1284,8 @@ export default function OrdersScreen() {
                     </Text>
                   </View>
 
+                  {isPhone ? <GradientBar pct={row.paidPercent} /> : null}
                   {isPhone ? (
-                    <GradientBar pct={row.paidPercent} />
-                  ) : (
-                    <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-                      <View
-                        style={[
-                          styles.progressFill,
-                          { width: `${row.paidPercent}%`, backgroundColor: colors.primary },
-                        ]}
-                      />
-                    </View>
-                  )}
                   <View style={styles.percentRow}>
                     <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 12 }}>
                       Đã thanh toán{" "}
@@ -1224,6 +1304,7 @@ export default function OrdersScreen() {
                       </Text>
                     ) : null}
                   </View>
+                  ) : null}
 
                   <View style={styles.moneyBoxes}>
                     <View
@@ -1232,7 +1313,7 @@ export default function OrdersScreen() {
                         isWide && styles.moneyBoxWide,
                         isPhone
                           ? { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0, borderRadius: 0, padding: 0 }
-                          : { backgroundColor: colors.background, borderColor: colors.border },
+                          : { backgroundColor: "transparent", borderColor: "transparent" },
                       ]}
                     >
                       <Text style={[styles.moneyBoxLabel, { color: isPhone ? DEMO.muted : colors.muted }]}>Đã thu</Text>
@@ -1363,7 +1444,7 @@ export default function OrdersScreen() {
                       styles.itemsBox,
                       isPhone
                         ? { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0, borderRadius: 0, padding: 0 }
-                        : { backgroundColor: colors.background, borderColor: colors.border },
+                        : { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0, padding: 0 },
                     ]}
                   >
                     {row.items.map((it, idx) => (
@@ -1591,7 +1672,9 @@ export default function OrdersScreen() {
           </View>
         )}
 
-        {/* Hộp quy tắc hiển thị (ảnh mẫu) */}
+        {/* Hộp quy tắc hiển thị (ảnh mẫu) — Windows V45 bỏ chữ phụ */}
+        {isPhone ? (
+        <>
         <View
           style={[
             styles.ruleBox,
@@ -1623,6 +1706,8 @@ export default function OrdersScreen() {
             Hoàn 1 phần = <Text style={{ color: isPhone ? DEMO.muted : colors.muted }}>phát sinh trả hàng hoặc hoàn tiền sau bán.</Text>
           </Text>
         </View>
+        </>
+        ) : null}
       </ScrollView>
 
       {/* Modal Thu thêm tiền */}
@@ -1636,9 +1721,9 @@ export default function OrdersScreen() {
           bankQr.reset();
         }}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+        <View style={[styles.modalBackdrop, !isPhone && styles.modalBackdropWide]}>
+          <View style={[styles.modalCard, !isPhone && styles.modalCardWide, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, !isPhone && styles.modalTitleWide, { color: colors.foreground }]}>
               Thu thêm cho {payOrder ? `đơn ${payOrder.ref}` : payTicketRow?.ref}
             </Text>
             {/* 11/12 (an-no-phu-kien): dòng số nợ chỉ hiện khi đơn là Nhóm 2
@@ -1733,7 +1818,7 @@ export default function OrdersScreen() {
                   setPayTicketRow(null);
                   bankQr.reset();
                 }}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}
+                style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}
               >
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
               </Pressable>
@@ -1767,7 +1852,7 @@ export default function OrdersScreen() {
                   setPayAdjustmentNote("");
                   bankQr.reset();
                 }}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.success, borderColor: colors.success }]}
+                style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.success, borderColor: colors.success }]}
               >
                 <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Xác nhận thu</Text>
               </Pressable>
@@ -1778,9 +1863,9 @@ export default function OrdersScreen() {
 
       {/* Modal Hủy đơn */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(cancelTarget)} transparent animationType="none" onRequestClose={() => setCancelTarget(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+        <View style={[styles.modalBackdrop, !isPhone && styles.modalBackdropWide]}>
+          <View style={[styles.modalCard, !isPhone && styles.modalCardWide, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, !isPhone && styles.modalTitleWide, { color: colors.foreground }]}>
               Hủy đơn {cancelTarget?.ref}
             </Text>
             <Text style={{ color: colors.muted, fontSize: 13 }}>
@@ -1794,7 +1879,7 @@ export default function OrdersScreen() {
               style={[styles.textInput, isPhone && styles.obsidianInputPhone, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
             />
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setCancelTarget(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setCancelTarget(null)} style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Quay lại</Text>
               </Pressable>
               <Pressable
@@ -1804,7 +1889,7 @@ export default function OrdersScreen() {
                   await cancelOrder({ orderId: cancelTarget.id, reason: cancelReason || "Hủy đơn hàng" });
                   setCancelTarget(null);
                 }}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.error, borderColor: colors.error }]}
+                style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.error, borderColor: colors.error }]}
               >
                 <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Xác nhận hủy</Text>
               </Pressable>
@@ -1815,9 +1900,9 @@ export default function OrdersScreen() {
 
       {/* Modal Hoàn tiền */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(refundTarget)} transparent animationType="none" onRequestClose={() => setRefundTarget(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+        <View style={[styles.modalBackdrop, !isPhone && styles.modalBackdropWide]}>
+          <View style={[styles.modalCard, !isPhone && styles.modalCardWide, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, !isPhone && styles.modalTitleWide, { color: colors.foreground }]}>
               Hoàn tiền đơn {refundTarget?.ref}
             </Text>
             <MoneyInput
@@ -1849,7 +1934,7 @@ export default function OrdersScreen() {
               ))}
             </View>
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setRefundTarget(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setRefundTarget(null)} style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
               </Pressable>
               <Pressable
@@ -1865,7 +1950,7 @@ export default function OrdersScreen() {
                   await refundOrder({ orderId: refundTarget.id, amount: refundAmt, method: refundMethod ?? "tien_mat", idempotencyKey: refundIdemKey });
                   setRefundTarget(null);
                 }}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }, !isPhone && ({ backgroundImage: V45_PRIMARY_GRADIENT, borderColor: "transparent" } as never)]}
               >
                 <Text style={{ color: isPhone ? "#FFFFFF" : "#FFFFFF", fontWeight: "700" }}>Ghi nhận hoàn tiền</Text>
               </Pressable>
@@ -1876,9 +1961,9 @@ export default function OrdersScreen() {
 
       {/* Modal Trả hàng 1 phần (v6, ADMIN, chỉ đơn sống) */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={Boolean(returnTarget)} transparent animationType="none" onRequestClose={() => setReturnTarget(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+        <View style={[styles.modalBackdrop, !isPhone && styles.modalBackdropWide]}>
+          <View style={[styles.modalCard, !isPhone && styles.modalCardWide, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, !isPhone && styles.modalTitleWide, { color: colors.foreground }]}>
               Trả hàng đơn {returnTarget?.ref}
             </Text>
             <Text style={{ color: colors.muted, fontSize: 13 }}>
@@ -1979,7 +2064,7 @@ export default function OrdersScreen() {
               style={[styles.textInput, isPhone && styles.obsidianInputPhone, { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.background }]}
             />
             <View style={styles.modalActions}>
-              <Pressable onPress={() => setReturnTarget(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setReturnTarget(null)} style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
               </Pressable>
               <Pressable
@@ -2005,7 +2090,7 @@ export default function OrdersScreen() {
                   });
                   setReturnTarget(null);
                 }}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }, !isPhone && ({ backgroundImage: V45_PRIMARY_GRADIENT, borderColor: "transparent" } as never)]}
               >
                 <Text style={{ color: isPhone ? "#FFFFFF" : "#FFFFFF", fontWeight: "700" }}>Ghi nhận trả hàng</Text>
               </Pressable>
@@ -2046,9 +2131,9 @@ export default function OrdersScreen() {
 
       {/* Modal Hóa đơn chỉ-đọc (đợt v2.0, demo): mã đầy đủ + chép mã đơn. */}
       <Modal statusBarTranslucent navigationBarTranslucent visible={invoiceRow !== null} transparent animationType="none" onRequestClose={() => setInvoiceRow(null)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Hóa đơn</Text>
+        <View style={[styles.modalBackdrop, !isPhone && styles.modalBackdropWide]}>
+          <View style={[styles.modalCard, !isPhone && styles.modalCardWide, isPhone && styles.obsidianModalPhone, { backgroundColor: colors.modalSurface, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, !isPhone && styles.modalTitleWide, { color: colors.foreground }]}>Hóa đơn</Text>
             {invoiceRow ? (
               <>
                 <View style={{ gap: 4 }}>
@@ -2100,11 +2185,11 @@ export default function OrdersScreen() {
                       : `Chưa chép tự động được trên bản này — mã đơn: ${invoiceRow.ref}`,
                   );
                 }}
-                style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }]}
+                style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { backgroundColor: colors.primary, borderColor: colors.primary }, !isPhone && ({ backgroundImage: V45_PRIMARY_GRADIENT, borderColor: "transparent" } as never)]}
               >
                 <Text style={{ color: isPhone ? "#FFFFFF" : "#FFFFFF", fontWeight: "700" }}>Sao chép mã đơn</Text>
               </Pressable>
-              <Pressable onPress={() => setInvoiceRow(null)} style={[styles.mBtn, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
+              <Pressable onPress={() => setInvoiceRow(null)} style={[styles.mBtn, !isPhone && styles.mBtnWide, isPhone && styles.obsidianBtnPhone, { borderColor: colors.border }]}>
                 <Text style={{ color: colors.foreground, fontWeight: "600" }}>Đóng</Text>
               </Pressable>
             </View>
@@ -2136,27 +2221,27 @@ export default function OrdersScreen() {
 
 const styles = StyleSheet.create({
   obsidianBtnPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
-  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
+  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap, maxHeight: "92%" },
   obsidianInputPhone: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
   obsidianMethodPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
 
   container: { paddingHorizontal: 18, paddingTop: 8, gap: 12 },
-  containerWide: { width: "100%", paddingHorizontal: 26, paddingTop: 18, paddingBottom: 48, gap: 16 },
-  // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
+  containerWide: { width: "100%", paddingHorizontal: 20, paddingTop: 6, paddingBottom: 96, gap: 14 },
+  // Windows V45: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "transparent" },
   pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
   chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
   chipTextWide: { fontSize: 13, fontWeight: "700" },
-  searchBoxWide: { height: 48, borderRadius: 999, paddingHorizontal: 16 },
-  cardWide: { borderRadius: 22, padding: 20 },
+  searchBoxWide: { height: 40, borderRadius: 10, paddingHorizontal: 11 },
+  cardWide: { borderRadius: 14, padding: 12, gap: 6 },
   badgeWide: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   primaryBtnWide: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, flexShrink: 0 },
-  groupTabBtnWide: { borderRadius: 999, paddingVertical: 12 },
-  sumSectionWide: { borderRadius: 22, padding: 20 },
+  groupTabBtnWide: { borderRadius: 999, paddingVertical: 8 },
+  sumSectionWide: { borderRadius: 18, padding: 16 },
   sumNumWide: { borderRadius: 999 },
   sumBoxWide: { borderRadius: 18, padding: 16 },
-  emptyCardWide: { borderRadius: 22, padding: 32 },
-  moneyBoxWide: { borderRadius: 18, padding: 16 },
+  emptyCardWide: { borderRadius: 18, padding: 24 },
+  moneyBoxWide: { borderRadius: 0, padding: 0, borderWidth: 0, backgroundColor: "transparent" },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10, minWidth: 0 },
   pageTitle: { fontSize: 22, fontWeight: "800" },
   searchBox: { flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, height: 42, gap: 8 },
@@ -2270,7 +2355,11 @@ const styles = StyleSheet.create({
   methodBtn: { flex: 1, height: 42, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   textInput: { borderWidth: 1, borderRadius: 10, height: 42, paddingHorizontal: 12, fontSize: 14 },
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
+  modalBackdropWide: { backgroundColor: "rgba(5,6,9,0.66)", padding: 26, alignItems: "center" },
+  modalCardWide: { maxWidth: 560, borderRadius: 22, padding: 22, gap: 12, backgroundColor: "#1C1D26", borderColor: "rgba(255,255,255,0.15)", shadowColor: "#000000", shadowOffset: { width: 0, height: 24 }, shadowOpacity: 0.55, shadowRadius: 60 },
+  modalTitleWide: { fontSize: 18, fontWeight: "700", letterSpacing: -0.2 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  mBtnWide: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, minHeight: 38, justifyContent: "center" },
   qtyBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   // Demo Android 5.0 điện thoại (15/12).
   demoEyebrow: { fontSize: 10, fontWeight: "500", letterSpacing: 0.8, textTransform: "uppercase", color: OBSIDIAN.tertiary },

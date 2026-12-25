@@ -259,7 +259,7 @@ describe("Fix cuộn — sticky footer (§6)", () => {
       REPAIRS_SRC.indexOf("Modal Thu nợ"),
     );
     expect(modalBlock).toContain("RepairsFormFooter");
-    expect(modalBlock).toContain("paddingBottom: 10"); // 22/12 gon
+    expect(modalBlock).toContain("paddingBottom: 28"); // 22/12 gon
     const lastScrollClose = modalBlock.lastIndexOf("</ScrollView>");
     const footerAt = modalBlock.indexOf("<RepairsFormFooter");
     expect(lastScrollClose).toBeGreaterThan(0);
@@ -281,7 +281,7 @@ describe("Fix cuộn — sticky footer (§6)", () => {
 
 describe("Phạm vi — form web/Windows không đụng (trừ bỏ ví dụ model)", () => {
   it("web giữ §4 + không có modal kho/accordion/footer của native", () => {
-    expect(WEB_SRC).toContain("4. NÚT THAO TÁC");
+    expect(WEB_SRC).toContain("Thao tác");
     expect(WEB_SRC).not.toContain("RepairsFormFooter");
     expect(WEB_SRC).not.toContain("khoModalOpen");
     expect(WEB_SRC).not.toContain("machineSummaryRow");
@@ -289,8 +289,8 @@ describe("Phạm vi — form web/Windows không đụng (trừ bỏ ví dụ mod
   });
 
   it("web giữ đủ 4 mục + tổng phiếu", () => {
-    expect(WEB_SRC).toContain("1. THÔNG TIN KHÁCH HÀNG");
-    expect(WEB_SRC).toContain("3. TỔNG HỢP TOÀN PHIẾU");
-    expect(WEB_SRC).toContain("TỔNG GIÁ TRỊ PHIẾU");
+    expect(WEB_SRC).toContain("Khách hàng");
+    expect(WEB_SRC).toContain("Tổng hợp toàn phiếu");
+    expect(WEB_SRC).toContain("Tổng giá trị phiếu");
   });
 });

@@ -30,7 +30,7 @@ import { OBSIDIAN } from "@/lib/obsidian";
  * Liquid Glass kiểu SwiftUI giả lập bằng JS/RN sẵn có (anh chốt 15/12):
  * Regular/Clear/Identity/Prominent, interactive press, union segmented
  * lens trượt, materialize modal/sheet, scroll-edge fade. Không blur thật,
- * không native module mới; Windows sáng Coban giữ hành vi Pressable cũ.
+ * không native module mới; Windows V45 giữ hành vi Pressable cũ.
  */
 export type GlassVariant = "regular" | "clear" | "identity" | "prominent";
 
@@ -65,12 +65,12 @@ export function GlassPressable({
   const colors = useColors();
   const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
   const liquid = colors.background === "transparent";
-  // Windows (web rong, khong liquid): demo Lumelle nav/button active
+  // Windows (web rong, khong liquid): demo V45 nav/button active
   // scale(.98); truoc day press scale chi chay o liquid nen Windows
   // bat chuyen dong van dung yen. Giam chuyen dong thi tat.
   const pressAnim = liquid || (RN as any).Platform?.OS === "web";
   // Kinh trong suot: phone foreground #F4F7FA; Windows rong
-  // foreground Lumelle khac -> prominent/shadow giu nguyen ben wide.
+  // foreground V45 khac -> prominent/shadow giu nguyen ben wide.
   const phoneDark = colors.foreground === "#0A0B0F";
   const scale = useRef(new Animated.Value(1)).current;
   // Bat Giam giua luc dang nhan: animate() bi chan nen scale
@@ -238,8 +238,8 @@ export function GlassMaterialize({
   const progress = useRef(new Animated.Value(reducedMotion ? 1 : 0)).current;
   useEffect(() => {
     if (reducedMotion) { progress.setValue(1); return; }
-    // Demo trang sheet: chi truot transform .28s, hien ngay. Fade
-    // trang cu lam sheet/modal nhin nhu mang trang ghost — da xoa.
+    // Phone giữ sheet trượt transform; Windows modal demo modalIn
+    // opacity + scale .96->1 + translateY 10->0 trong .28s.
     const anim = Animated.timing(progress, {
       toValue: 1,
       duration: phoneDark ? DEMO_MOTION.sheetMs : 280,
@@ -254,13 +254,21 @@ export function GlassMaterialize({
       testID={testID}
       style={[
         style,
-        {
-          transform: [
-            {
-              translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [DEMO_MOTION.cartShiftPx, 0] }),
+        phoneDark
+          ? {
+              transform: [
+                {
+                  translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [DEMO_MOTION.cartShiftPx, 0] }),
+                },
+              ],
+            }
+          : {
+              opacity: progress,
+              transform: [
+                { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
+                { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+              ],
             },
-          ],
-        },
       ]}
     >
       {children}
@@ -275,8 +283,8 @@ export function GlassMaterialize({
  * active theo focus (tab lazy:false mount ẩn từ đầu, mount-only sẽ
  * chạy xong trước khi anh nhìn thấy; liquid-glass không import
  * expo-router vì kéo expo-modules-core vỡ vitest). Một implementation
- * cho Tổng quan + Bán nhanh/Sửa chữa/Giao dịch/Kho; enabled=false
- * (Windows rộng) chỉ giữ wrapper layout, không animate.
+ * cho Tổng quan + Bán nhanh/Sửa chữa/Giao dịch/Kho. Windows bật
+ * stagger và replay khi active false->true; phone giữ chạy lần đầu.
  * Transform không chiếm chỗ Yoga nên không phá layout.
  */
 export function StaggerRise({
@@ -295,7 +303,7 @@ export function StaggerRise({
   active?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
-  /** Thong so rise rieng (Windows Lumelle .42s/45ms/12px); mac dinh demo Android. */
+  /** Thong so rise rieng (Windows V45); mac dinh demo Android. */
   motion?: { ms: number; stepMs: number; shiftPx: number };
   children: React.ReactNode;
 }) {
@@ -307,12 +315,17 @@ export function StaggerRise({
   const motionMs = motion?.ms;
   const motionStepMs = motion?.stepMs;
   const v = useRef(new Animated.Value(reduced || !enabled ? 1 : 0)).current;
-  // Fix lag 18/12: rise chi chay LAN DAU man hien. Truoc day moi lan
-  // quay lai tab la replay transform hang loat the + rerender (do
-  // Chrome throttle 4x: longtask ~0,8-1,4s moi lan chuyen tab).
+  // Phone: rise chỉ chạy lần đầu để tránh lag quay tab. Windows V45:
+  // demo replay stagger mỗi lần panel active; caller Windows truyền
+  // motion riêng nên dùng motionMs làm dấu phân biệt, không đổi phone.
   const playedRef = useRef(false);
+  const wasActiveRef = useRef(false);
   useEffect(() => {
-    if (!active || playedRef.current) return;
+    const becameActive = active && !wasActiveRef.current;
+    wasActiveRef.current = active;
+    if (!active) return;
+    if (motionMs === undefined && playedRef.current) return;
+    if (motionMs !== undefined && !becameActive && playedRef.current) return;
     playedRef.current = true;
     if (reduced || !enabled) {
       v.setValue(1);
@@ -466,12 +479,12 @@ export function GlassSegmented({
             ? phoneDark
               ? "rgba(255,255,255,0.62)"
               : colors.glassClear
-            : colors.surface2,
+            : "rgba(255,255,255,0.06)",
           // Blur DUY NHAT cua ban moi (Obsidian 10%): 1 lop nho o thanh
           // ky/segmented phone, web backdrop-filter; native bo qua.
           ...(phoneDark && blur ? ({ backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" } as any) : null),
-          borderColor: liquid ? (phoneDark ? OBSIDIAN.rim : "rgba(255,255,255,0.34)") : colors.border,
-          borderRadius: phoneDark ? 999 : 999,
+          borderColor: liquid ? (phoneDark ? OBSIDIAN.rim : "rgba(255,255,255,0.34)") : "transparent",
+          borderRadius: liquid ? 999 : 14,
           minHeight: phoneDark ? 48 : compact ? 30 : 40,
           ...((RN as any).Platform?.OS === "android" && liquid ? { elevation: 0 } : null),
         },
@@ -484,10 +497,10 @@ export function GlassSegmented({
           style={[
             styles.segmentLens,
             {
-              borderRadius: phoneDark ? 999 : 999,
+              borderRadius: liquid ? 999 : 11,
               width: segmentWidth,
-              backgroundColor: liquid ? (phoneDark ? "#FFFFFF" : glassLens ? "rgba(255,255,255,0.24)" : colors.glassProminent) : colors.selectedBg,
-              borderColor: liquid ? (phoneDark ? "transparent" : "rgba(255,255,255,0.55)") : colors.selectedBorder,
+              backgroundColor: liquid ? (phoneDark ? "#FFFFFF" : glassLens ? "rgba(255,255,255,0.24)" : colors.glassProminent) : "rgba(255,255,255,0.15)",
+              borderColor: liquid ? (phoneDark ? "transparent" : "rgba(255,255,255,0.55)") : "transparent",
               transform: [{ translateX: lensX }],
             },
           ]}
@@ -512,7 +525,7 @@ export function GlassSegmented({
                   color: active
                     ? liquid
                       ? (phoneDark ? OBSIDIAN.ink : glassLens ? "#FFFFFF" : "#1C1917")
-                      : colors.primary
+                      : "#FFFFFF"
                     : liquid
                       ? (phoneDark ? "#3E5A7A" : "#FFFFFF")
                       : colors.muted,

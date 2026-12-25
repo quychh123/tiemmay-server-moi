@@ -10,6 +10,7 @@ import { RefreshLatestButton } from "@/components/refresh-latest-button";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
+import { V45, V45Icon, v45Card, v45Input } from "@/components/v45-ui";
 import { useColors } from "@/hooks/use-colors";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useStore, useStoreData } from "@/lib/store-provider";
@@ -25,7 +26,7 @@ import {
 } from "@/shared/money-engine";
 
 // Demo Android 5.0 (15/12, anh chốt): tông kính tối + vàng cho điện thoại/
-// màn hẹp; Windows màn rộng giữ Sáng Coban qua useColors() như cũ.
+// màn hẹp; Windows màn rộng dùng V45 qua useColors().
 const DEMO = {
   gold: "#0A7AFF",
   gold2: OBSIDIAN.secondary,
@@ -38,7 +39,7 @@ const DEMO = {
   red: "#C2493E",
 };
 
-// Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
+// Windows V45: áo tối demo chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 const AVATAR_TONES = {
@@ -132,12 +133,16 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
   // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
   const [staggerActive, setStaggerActive] = useState(false);
   useFocusEffect(useCallback(() => {
-    // Windows rong: stagger tat (enabled=false) — khong setState rerender
-    // ca man moi lan doi tab (sua lag 16/12). Dien thoai giu nguyen.
-    if (Platform.OS === "web" && Dimensions.get("window").width >= 700) return;
+    // Vong 4 A6 (checker vong 3): Windows web >=700 stagger phai chay
+    // that — ban cu early-return nen staggerActive khong bao gio bat,
+    // the lech co dinh translateY(10px). Focus bat, blur tat de replay
+    // moi lan vao panel nhu demo (StaggerRise motion Windows replay
+    // khi active false->true; reduced-motion tu ve dich ngay).
+    // Phone giu nguyen: bat 1 lan, khong tat khi blur (fix lag 18/12).
+    const isWindowsWeb = Platform.OS === "web" && Dimensions.get("window").width >= 700;
     setStaggerActive(true);
-    // Fix lag 18/12: khong tat khi blur — tat = rerender man an +
-    // stagger replay moi lan quay lai tab. Chi bat 1 lan dau.
+    if (!isWindowsWeb) return;
+    return () => setStaggerActive(false);
   }, []));
   const baseColors = useColors();
   const { width } = useWindowDimensions();
@@ -202,10 +207,10 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
         isWide && styles.kpiCardWide,
         phone
           ? { backgroundColor: DEMO.card, borderColor: DEMO.line, borderRadius: 21 }
-          : { backgroundColor: colors.surface, borderColor: colors.border },
+          : { ...v45Card(colors), borderRadius: 18, padding: 16 },
       ]}
     >
-      <Text style={[styles.kpiLabel, { color: phone ? DEMO.muted : colors.muted }]}>{label}</Text>
+      <Text style={[styles.kpiLabel, { color: phone ? DEMO.muted : V45.muted, fontSize: phone ? 12 : 11.5 }]}>{label}</Text>
       <Text testID={testID} style={[styles.kpiVal, isWide && styles.kpiValWide, { color }]}>
         {value}
       </Text>
@@ -357,90 +362,90 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
         <Pressable
           testID="transactions-open-orders"
           onPress={() => router.navigate("/(tabs)/orders")}
-          style={[styles.hubCard, isWide && styles.hubCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          style={[styles.hubCard, isWide && styles.hubCardWide, { ...v45Card(colors), minHeight: 104 }]}
         >
           <View style={styles.hubTop}>
-            <Text style={[styles.hubTitle, isWide && styles.hubTitleWide, { color: colors.foreground }]}>Mở Đơn hàng</Text>
-            <Text style={[styles.openBadge, { color: colors.primary, backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder }]}>
+            <Text style={[styles.hubTitle, isWide && styles.hubTitleWide, { color: V45.text }]}>Mở Đơn hàng</Text>
+            <Text style={[styles.openBadge, { color: "#6FE3AE", backgroundColor: "rgba(46,204,133,0.16)", borderColor: "transparent" }]}>
               Đang mở
             </Text>
           </View>
-          <Text testID="transactions-order-count" style={[styles.hubCount, isWide && styles.hubCountWide, { color: colors.primary }]}>
+          <Text testID="transactions-order-count" style={[styles.hubCount, isWide && styles.hubCountWide, { color: V45.text }]}>
             {searching ? rows.length : hub?.orderCount ?? 0} đơn
           </Text>
-          <Text style={[styles.hubText, { color: colors.muted }]}>Phụ kiện, dịch vụ, điện thoại và phiếu tiếp nhận</Text>
+          <Text style={[styles.hubText, { color: V45.muted }]}>Phụ kiện, dịch vụ, điện thoại và phiếu tiếp nhận</Text>
         </Pressable>
         {showCashbook ? (
           <Pressable
             testID="transactions-open-cashbook"
             onPress={() => router.navigate("/(tabs)/cashbook")}
-            style={[styles.hubCard, isWide && styles.hubCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            style={[styles.hubCard, isWide && styles.hubCardWide, { ...v45Card(colors), minHeight: 104 }]}
           >
-            <Text style={[styles.hubTitle, isWide && styles.hubTitleWide, { color: colors.foreground }]}>Mở Sổ quỹ</Text>
-            <Text testID="transactions-cash-count" style={[styles.hubCount, isWide && styles.hubCountWide, { color: colors.success }]}>
+            <Text style={[styles.hubTitle, isWide && styles.hubTitleWide, { color: V45.text }]}>Mở Sổ quỹ</Text>
+            <Text testID="transactions-cash-count" style={[styles.hubCount, isWide && styles.hubCountWide, { color: V45.greenL }]}>
               {hub?.cashCount ?? 0} dòng
             </Text>
-            <Text style={[styles.hubText, { color: colors.muted }]}>Thu, chi, hoàn tiền và hai chế độ ngày lọc</Text>
+            <Text style={[styles.hubText, { color: V45.muted }]}>Thu, chi, hoàn tiền và hai chế độ ngày lọc</Text>
           </Pressable>
         ) : null}
       </View>
 
       <View style={styles.kpiRow}>
-        {kpiCard(searching ? "Tổng giá trị đơn (kết quả tìm kiếm · mọi kỳ)" : "Tổng giá trị đơn (kỳ lọc)", formatVnd(kpi.total), colors.foreground, "transactions-kpi-total")}
-        {kpiCard(searching ? "Đã thu (kết quả tìm kiếm · mọi kỳ)" : "Đã thu (kỳ lọc)", formatVnd(kpi.paid), colors.success, "transactions-kpi-paid")}
-        {kpiCard(searching ? "Còn nợ (kết quả tìm kiếm · mọi kỳ)" : "Còn nợ (kỳ lọc)", formatVnd(kpi.debt), colors.error, "transactions-kpi-debt")}
+        {kpiCard(searching ? "Tổng giá trị đơn (kết quả tìm kiếm · mọi kỳ)" : "Tổng giá trị đơn (kỳ lọc)", formatVnd(kpi.total), V45.text, "transactions-kpi-total")}
+        {kpiCard(searching ? "Đã thu (kết quả tìm kiếm · mọi kỳ)" : "Đã thu (kỳ lọc)", formatVnd(kpi.paid), V45.greenL, "transactions-kpi-paid")}
+        {kpiCard(searching ? "Còn nợ (kết quả tìm kiếm · mọi kỳ)" : "Còn nợ (kỳ lọc)", formatVnd(kpi.debt), "#FF8FB4", "transactions-kpi-debt")}
       </View>
 
       {showCashbook && cashSummary ? (
         <View style={styles.kpiRow}>
-          {kpiCard("Thu gộp sổ quỹ (kỳ lọc)", formatVnd(cashSummary.thu), colors.success, "transactions-cash-thu")}
-          {kpiCard("Chi + hoàn sổ quỹ", formatVnd(cashSummary.chiCash), colors.error, "transactions-cash-chi")}
-          {kpiCard("Chi tiền lẻ", formatVnd(cashSummary.chiTienLe), colors.error, "transactions-chi-tien-le")}
-          {kpiCard(cashbookMode === "collect" ? "Cuối kỳ (két thật)" : "Cuối kỳ theo ngày gốc", formatVnd(cashSummary.endBalance), colors.foreground, "transactions-cash-end")}
+          {kpiCard("Thu gộp sổ quỹ (kỳ lọc)", formatVnd(cashSummary.thu), V45.greenL, "transactions-cash-thu")}
+          {kpiCard("Chi + hoàn sổ quỹ", formatVnd(cashSummary.chiCash), "#FF8FB4", "transactions-cash-chi")}
+          {kpiCard("Chi tiền lẻ", formatVnd(cashSummary.chiTienLe), "#FF8FB4", "transactions-chi-tien-le")}
+          {kpiCard(cashbookMode === "collect" ? "Cuối kỳ (két thật)" : "Cuối kỳ theo ngày gốc", formatVnd(cashSummary.endBalance), V45.text, "transactions-cash-end")}
         </View>
       ) : null}
 
-      <View style={[styles.searchCard, isWide && styles.searchCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <View style={[styles.searchCard, isWide && styles.searchCardWide, { backgroundColor: "transparent", borderColor: "transparent", borderWidth: 0, padding: 0 }]}>
         <TextInput
           testID="transactions-search"
           value={search}
           onChangeText={setSearch}
           placeholder="Tìm theo mã đơn, khách hàng, nội dung..."
-          placeholderTextColor={colors.muted}
-          style={[styles.searchInput, isWide && styles.searchInputWide, { color: colors.foreground, borderColor: colors.border, backgroundColor: isWide ? colors.background : colors.surface }]}
+          placeholderTextColor={V45.muted2}
+          style={[styles.searchInput, isWide && styles.searchInputWide, { ...v45Input(false), color: V45.text, height: 40 }]}
         />
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: "100%" }} contentContainerStyle={isWide ? { flexGrow: 1, width: "100%" } : { flexGrow: 1 }}>
-        <View style={[styles.tableCard, isWide && styles.tableCardWide, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={[styles.tableHead, isWide && styles.tableHeadWide, { backgroundColor: colors.surface2 }]}>
-            <Text style={[styles.th, isWide && styles.thWide, styles.colRef, { color: colors.muted }]}>ĐƠN HÀNG</Text>
-            <Text style={[styles.th, isWide && styles.thWide, styles.colCustomer, { color: colors.muted }]}>KHÁCH HÀNG</Text>
-            <Text style={[styles.th, isWide && styles.thWide, styles.colContent, isWide && styles.colContentWide, { color: colors.muted }]}>NỘI DUNG</Text>
-            <Text style={[styles.th, isWide && styles.thWide, styles.colMoney, { color: colors.muted }]}>TỔNG ĐƠN</Text>
-            <Text style={[styles.th, isWide && styles.thWide, styles.colMoney, { color: colors.muted }]}>ĐÃ THU</Text>
-            <Text style={[styles.th, isWide && styles.thWide, styles.colMoney, { color: colors.muted }]}>CÒN NỢ</Text>
-            <Text style={[styles.th, isWide && styles.thWide, styles.colAction, { color: colors.muted }]}>THAO TÁC</Text>
+        <View style={[styles.tableCard, isWide && styles.tableCardWide, { backgroundColor: V45.panel, borderColor: V45.line }]}>
+          <View style={[styles.tableHead, isWide && styles.tableHeadWide, { backgroundColor: "rgba(255,255,255,0.035)" }]}>
+            <Text style={[styles.th, isWide && styles.thWide, styles.colRef, { color: V45.muted }]}>Đơn hàng</Text>
+            <Text style={[styles.th, isWide && styles.thWide, styles.colCustomer, { color: V45.muted }]}>Khách hàng</Text>
+            <Text style={[styles.th, isWide && styles.thWide, styles.colContent, isWide && styles.colContentWide, { color: V45.muted }]}>Nội dung</Text>
+            <Text style={[styles.th, isWide && styles.thWide, styles.colMoney, { color: V45.muted }]}>Tổng đơn</Text>
+            <Text style={[styles.th, isWide && styles.thWide, styles.colMoney, { color: V45.muted }]}>Đã thu</Text>
+            <Text style={[styles.th, isWide && styles.thWide, styles.colMoney, { color: V45.muted }]}>Còn nợ</Text>
+            <Text style={[styles.th, isWide && styles.thWide, styles.colAction, { color: V45.muted }]}>Thao tác</Text>
           </View>
           {rows.length === 0 ? (
-            <Text style={[styles.empty, { color: colors.muted }]}>{searching ? "Không tìm thấy đơn nào khớp tìm kiếm." : "Chưa có đơn nào trong kỳ này."}</Text>
+            <Text style={[styles.empty, { color: V45.muted }]}>{searching ? "Không tìm thấy đơn nào khớp tìm kiếm." : "Chưa có đơn nào trong kỳ này."}</Text>
           ) : (
             rows.map((r) => (
-              <View key={r.key} style={[styles.tableRow, isWide && styles.tableRowWide, { borderTopColor: colors.border }]}>
+              <View key={r.key} style={[styles.tableRow, isWide && styles.tableRowWide, { borderTopColor: V45.line }]}>
                 <View style={styles.colRef}>
-                  <Text style={[styles.cellStrong, { color: colors.foreground }]}>{r.ref}</Text>
-                  <Text style={[styles.cellSub, { color: colors.muted }]}>{formatDisplayDate(r.originYmd)}</Text>
+                  <Text style={[styles.cellStrong, { color: V45.text }]}>{r.ref}</Text>
+                  <Text style={[styles.cellSub, { color: V45.muted }]}>{formatDisplayDate(r.originYmd)}</Text>
                 </View>
                 <View style={styles.colCustomer}>
-                  <Text style={[styles.cellStrong, { color: colors.foreground }]}>{r.customerName || "Khách lẻ"}</Text>
-                  {r.customerPhone ? <Text style={[styles.cellSub, { color: colors.muted }]}>{r.customerPhone}</Text> : null}
+                  <Text style={[styles.cellStrong, { color: V45.text }]}>{r.customerName || "Khách lẻ"}</Text>
+                  {r.customerPhone ? <Text style={[styles.cellSub, { color: V45.muted }]}>{r.customerPhone}</Text> : null}
                 </View>
-                <Text numberOfLines={2} style={[styles.cell, styles.colContent, isWide && styles.colContentWide, { color: colors.foreground }]}>
+                <Text numberOfLines={2} style={[styles.cell, styles.colContent, isWide && styles.colContentWide, { color: V45.text }]}>
                   {r.content}
                 </Text>
-                <Text style={[styles.cellMoney, isWide && styles.cellWide, styles.colMoney, { color: colors.foreground }]}>{formatVnd(r.total)}</Text>
-                <Text style={[styles.cellMoney, isWide && styles.cellWide, styles.colMoney, { color: colors.success }]}>{formatVnd(r.paid)}</Text>
-                <Text style={[styles.cellMoney, isWide && styles.cellWide, styles.colMoney, { color: r.debt > 0 ? colors.error : colors.muted }]}>
+                <Text style={[styles.cellMoney, isWide && styles.cellWide, styles.colMoney, { color: V45.text }]}>{formatVnd(r.total)}</Text>
+                <Text style={[styles.cellMoney, isWide && styles.cellWide, styles.colMoney, { color: V45.greenL }]}>{formatVnd(r.paid)}</Text>
+                <Text style={[styles.cellMoney, isWide && styles.cellWide, styles.colMoney, { color: r.debt > 0 ? "#FF8FB4" : V45.muted }]}>
                   {formatVnd(r.debt)}
                 </Text>
                 <View style={styles.colAction}>
@@ -448,14 +453,14 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
                     <Pressable
                       testID={`transactions-collect-${r.ref}`}
                       onPress={() => router.navigate("/(tabs)/orders")}
-                      style={[styles.smallBtn, isWide && styles.smallBtnWide, { backgroundColor: colors.selectedBg, borderColor: colors.selectedBorder }]}
+                      style={[styles.smallBtn, isWide && styles.smallBtnWide, { backgroundColor: V45.green, borderColor: "transparent", minHeight: 34 }]}
                     >
                       <Text style={[styles.smallBtnText, { color: isWide ? "#FFFFFF" : colors.primary }]}>Thu</Text>
                     </Pressable>
                   ) : (
-                    <Text style={[styles.doneText, { color: colors.success }]}>Hoàn tất</Text>
+                    <Text style={[styles.doneText, { color: V45.greenL }]}>Hoàn tất</Text>
                   )}
-                  <Text style={[styles.cellSub, { color: colors.muted }]}>{STATUS_LABEL[r.status]}</Text>
+                  <Text style={[styles.cellSub, { color: V45.muted }]}>{STATUS_LABEL[r.status]}</Text>
                 </View>
               </View>
             ))
@@ -470,12 +475,16 @@ export default function TransactionsScreen() {
   // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
   const [staggerActive, setStaggerActive] = useState(false);
   useFocusEffect(useCallback(() => {
-    // Windows rong: stagger tat (enabled=false) — khong setState rerender
-    // ca man moi lan doi tab (sua lag 16/12). Dien thoai giu nguyen.
-    if (Platform.OS === "web" && Dimensions.get("window").width >= 700) return;
+    // Vong 4 A6 (checker vong 3): Windows web >=700 stagger phai chay
+    // that — ban cu early-return nen staggerActive khong bao gio bat,
+    // the lech co dinh translateY(10px). Focus bat, blur tat de replay
+    // moi lan vao panel nhu demo (StaggerRise motion Windows replay
+    // khi active false->true; reduced-motion tu ve dich ngay).
+    // Phone giu nguyen: bat 1 lan, khong tat khi blur (fix lag 18/12).
+    const isWindowsWeb = Platform.OS === "web" && Dimensions.get("window").width >= 700;
     setStaggerActive(true);
-    // Fix lag 18/12: khong tat khi blur — tat = rerender man an +
-    // stagger replay moi lan quay lai tab. Chi bat 1 lan dau.
+    if (!isWindowsWeb) return;
+    return () => setStaggerActive(false);
   }, []));
   const baseColors = useColors();
   const bottomInset = useBottomInset();
@@ -510,14 +519,11 @@ export default function TransactionsScreen() {
             Windows giữ hàng cũ. */}
         {isWindows ? (
         <View style={styles.headerRow}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.titleWindows, isWide && styles.pageTitleWide, { color: colors.foreground }]}>Giao dịch</Text>
-            <Text style={[styles.subtitle, isWide && styles.subtitleWide, { color: colors.muted }]}>Đơn hàng và dòng tiền trong cùng một khu vực</Text>
-          </View>
+          <View style={{ flex: 1, minWidth: 0 }} />
           <ErrorBoundary fallback={null}>
             <TransactionsRefreshButton />
           </ErrorBoundary>
-          <Pressable testID="transactions-create-order" onPress={() => router.navigate("/(tabs)/sales")} style={[styles.actionBtn, isWide && styles.actionBtnWide, { backgroundColor: isWide ? colors.accent2 : colors.primary }]}>
+          <Pressable testID="transactions-create-order" onPress={() => router.navigate("/(tabs)/sales")} style={[styles.actionBtn, isWide && styles.actionBtnWide, { backgroundColor: isWide ? "#F2760A" : colors.primary }]}>
             <Text style={[styles.actionBtnText, isWide && { color: colors.onAccent }]}>+ Tạo đơn</Text>
           </Pressable>
           {showCashbook ? (
@@ -550,32 +556,32 @@ export default function TransactionsScreen() {
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 18, paddingTop: 8, gap: 12 },
   containerWindows: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 48, gap: 12 },
-  containerWide: { paddingHorizontal: 4, paddingTop: 2, gap: 16 },
-  // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
+  containerWide: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 96, gap: 14 },
+  // Windows V45: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "transparent" },
   pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
   chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
   chipTextWide: { fontSize: 13, fontWeight: "700" },
-  searchBoxWide: { height: 48, borderRadius: 999, paddingHorizontal: 16 },
-  cardWide: { borderRadius: 22, padding: 20 },
+  searchBoxWide: { height: 40, borderRadius: 10, paddingHorizontal: 11 },
+  cardWide: { borderRadius: 18, padding: 16 },
   badgeWide: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   primaryBtnWide: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, flexShrink: 0 },
   subtitleWide: { fontSize: 13, marginTop: 6 },
   actionBtnWide: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11 },
-  hubCardWide: { borderRadius: 22, paddingHorizontal: 22, paddingVertical: 20, minHeight: 128, justifyContent: "space-between" },
-  hubTitleWide: { fontSize: 16 },
-  hubCountWide: { fontSize: 28 },
-  kpiCardWide: { borderRadius: 22, paddingHorizontal: 18, paddingVertical: 16 },
-  kpiValWide: { fontSize: 22 },
-  searchCardWide: { borderRadius: 22, padding: 14 },
-  searchInputWide: { borderRadius: 999, height: 48, paddingHorizontal: 16 },
-  tableCardWide: { borderRadius: 22, minWidth: 0, width: "100%" },
+  hubCardWide: { borderRadius: 18, padding: 16, minHeight: 104, justifyContent: "space-between" },
+  hubTitleWide: { fontSize: 15 },
+  hubCountWide: { fontSize: 22 },
+  kpiCardWide: { borderRadius: 18, padding: 16 },
+  kpiValWide: { fontSize: 21 },
+  searchCardWide: { borderRadius: 18, padding: 0 },
+  searchInputWide: { borderRadius: 10, height: 40, paddingHorizontal: 11 },
+  tableCardWide: { borderRadius: 18, minWidth: 0, width: "100%" },
   colContentWide: { flex: 1, minWidth: 120, flexBasis: 0 },
-  tableHeadWide: { paddingHorizontal: 20, paddingVertical: 14 },
-  tableRowWide: { paddingHorizontal: 20, paddingVertical: 15 },
+  tableHeadWide: { paddingHorizontal: 16, paddingVertical: 11 },
+  tableRowWide: { paddingHorizontal: 16, paddingVertical: 11 },
   thWide: { letterSpacing: 0.6 },
-  cellWide: { fontSize: 14 },
-  smallBtnWide: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
+  cellWide: { fontSize: 13.5 },
+  smallBtnWide: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, minHeight: 34 },
   headerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 },
   title: { fontSize: 17, fontWeight: "600" },
   titleWindows: { fontSize: 17, fontWeight: "800" },

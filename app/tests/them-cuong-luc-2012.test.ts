@@ -354,8 +354,8 @@ describe("vòng 2 UI nguồn: giỏ ma, chip Windows, type trống, SALES sửa 
     expect(del).toMatch(/l\.product\?\.id !==/);
     expect(del).toMatch(/resetCartExtras\(\)/);
   });
-  it("Nhẹ4: nút Windows chỉ hiện khi chip Dịch vụ (đúng SPEC R1)", () => {
-    expect(sales).toMatch(/canManageCuongLuc && kindFilter === "dich_vu"[\s\S]{0,300}windows-add-cuong-luc/);
+  it("Nhẹ4: nút Windows hiện cho ADMIN quản lý cường lực (V45 toolbar)", () => {
+    expect(sales).toMatch(/canManageCuongLuc \? \([\s\S]{0,300}windows-add-cuong-luc/);
   });
   it("Nhẹ5: sửa món cũ thiếu type giữ trống + bắt chọn rõ, không tự ghi Thường", () => {
     expect(sales).toMatch(/useState<"thuong" \| "cnt" \| "">/);

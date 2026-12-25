@@ -22,9 +22,10 @@ import { AdminOnlyGate } from "@/components/admin-only-gate";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { SquircleIcon } from "@/components/squircle-icon";
 import { ProductIsoIcon } from "@/components/product-iso-icon";
-import { LumelleHead, lumelleCard } from "@/components/lumelle-ui";
+import { V45, V45Head, V45Icon, V45Kpis, V45_PRIMARY_GRADIENT, v45Card } from "@/components/v45-ui";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { useColors } from "@/hooks/use-colors";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { SchemeColors } from "@/constants/theme";
 import { useStoreData } from "@/lib/store-provider";
@@ -58,7 +59,7 @@ const DEMO50 = {
   glass: "#FFFFFF",
 } as const;
 
-// Windows Vitrea redo W2 (15/12): áo kính demo Windows chỉ cho nhánh rộng
+// Windows V45: áo tối demo chỉ cho nhánh rộng
 // (>=860, Bán hàng >=900) — nền gần đen, thẻ kính .055-.09 bo 20-24, viền
 // .14, lens pill, tiền/badge màu, CTA vàng. Phone/màn hẹp giữ nguyên:
 
@@ -84,12 +85,16 @@ export default function InventoryScreen() {
   // Stagger demo chạy khi màn active (tab mount ẩn từ đầu).
   const [staggerActive, setStaggerActive] = useState(false);
   useFocusEffect(useCallback(() => {
-    // Windows rong: stagger tat (enabled=false) — khong setState rerender
-    // ca man moi lan doi tab (sua lag 16/12). Dien thoai giu nguyen.
-    if (Platform.OS === "web" && Dimensions.get("window").width >= 700) return;
+    // Vong 4 A6 (checker vong 3): Windows web >=700 stagger phai chay
+    // that — ban cu early-return nen staggerActive khong bao gio bat,
+    // the lech co dinh translateY(10px). Focus bat, blur tat de replay
+    // moi lan vao panel nhu demo (StaggerRise motion Windows replay
+    // khi active false->true; reduced-motion tu ve dich ngay).
+    // Phone giu nguyen: bat 1 lan, khong tat khi blur (fix lag 18/12).
+    const isWindowsWeb = Platform.OS === "web" && Dimensions.get("window").width >= 700;
     setStaggerActive(true);
-    // Fix lag 18/12: khong tat khi blur — tat = rerender man an +
-    // stagger replay moi lan quay lai tab. Chi bat 1 lan dau.
+    if (!isWindowsWeb) return;
+    return () => setStaggerActive(false);
   }, []));
   const baseColors = useColors();
   const bottomInset = useBottomInset();
@@ -105,10 +110,11 @@ export default function InventoryScreen() {
   const phoneUi = isPhoneFrame && width < 700;
   const colors = baseColors;
   const { dataset, syncing, upsertProduct, deleteProduct, notify } = useStoreData();
+  const { isAdmin } = useIsAdmin();
 
   const [query, setQuery] = useState("");
   const [winView, setWinView] = useState<"list" | "grid">("list");
-  const [kindFilter, setKindFilter] = useState<"all" | ProductKind | "nhom_phu_kien" | "nhom_dich_vu" | "nhom_linh_kien" | "nhom_may">("all");
+  const [kindFilter, setKindFilter] = useState<"all" | ProductKind | "nhom_phu_kien" | "nhom_dich_vu" | "nhom_linh_kien" | "nhom_may" | "nhom_phu_kien_dich_vu">("all");
 
   // Modal thêm/sửa
   const [editorOpen, setEditorOpen] = useState(false);
@@ -186,7 +192,7 @@ export default function InventoryScreen() {
       // 18/12: máy đã bán/tồn 0 ẩn khỏi Kho kể cả khách còn nợ
       // (helper chung isInventoryVisible, gồm cả ẩn cường lực luật cũ).
       .filter(isInventoryVisible)
-      .filter((p) => kindFilter === "all" ? true : kindFilter.startsWith("nhom_") ? inventoryGroupKey(p) === kindFilter.slice(5) : p.kind === kindFilter)
+      .filter((p) => kindFilter === "all" ? true : kindFilter === "nhom_phu_kien_dich_vu" ? ["phu_kien", "dich_vu"].includes(inventoryGroupKey(p)) : kindFilter.startsWith("nhom_") ? inventoryGroupKey(p) === kindFilter.slice(5) : p.kind === kindFilter)
       .filter((p) => matchesSearch(`${p.name} ${p.sku} ${p.imei} ${p.model} ${p.brand}`, query))
       .filter((p) =>
         invQuick === "low"
@@ -404,12 +410,12 @@ export default function InventoryScreen() {
           !isWide && { paddingBottom: 16 },
         ]}
       >
-        <StaggerRise active={staggerActive} index={0} enabled={phoneUi} testID="stagger-inventory-0" style={[styles.headerRow, phoneUi && styles.headerRow50]}>
+        <StaggerRise active={staggerActive} index={0} enabled motion={phoneUi ? undefined : { ms: 420, stepMs: 45, shiftPx: 10 }} testID="stagger-inventory-0" style={[styles.headerRow, phoneUi && styles.headerRow50]}>
           <View style={{ flex: 1, minWidth: 0 }}>
             {phoneUi ? (
               <Text style={styles.h1_50}>Kho hàng</Text>
             ) : isWindows ? (
-              <LumelleHead
+              <V45Head
                 eyebrow="PHỤ KIỆN · DỊCH VỤ · LINH KIỆN · ĐIỆN THOẠI"
                 title="Kho hàng"
                 sub="Hàng ít, nhìn một lượt là biết món nào cần nhập."
@@ -432,7 +438,7 @@ export default function InventoryScreen() {
             style={[
               styles.primaryBtn,
               isWide && styles.primaryBtnWide,
-              { backgroundColor: phoneUi ? DEMO50.gold : isWide ? colors.accent2 : colors.primary },
+              { backgroundColor: phoneUi ? DEMO50.gold : isWide ? "#F2760A" : colors.primary },
             ]}
           >
             <IconSymbol
@@ -446,6 +452,15 @@ export default function InventoryScreen() {
           </Pressable>
           )}
         </StaggerRise>
+
+        {isWindows ? (
+          <V45Kpis items={[
+            { label: "Tổng món", value: String(phoneOverview.items) },
+            { label: "Tổng tồn", value: String(phoneOverview.stock) },
+            { label: "Sắp hết", value: String(phoneOverview.low), tone: phoneOverview.low > 0 ? "#FF8FB4" : undefined },
+            { label: "Vốn tồn", value: formatVnd(phoneOverview.stockCost) },
+          ]} />
+        ) : null}
 
         {phoneUi ? (
           <View testID="inventory-overview" style={styles.overview50}>
@@ -496,21 +511,30 @@ export default function InventoryScreen() {
           </View>
         )}
 
+        <View testID={isWindows ? "windows-inventory-toolbar" : undefined} style={isWindows ? { flexDirection: "row-reverse", alignItems: "center", gap: 10, flexWrap: "wrap" } : undefined}>
+        {isWindows && isAdmin ? (
+          <Pressable testID="inventory-add-cuong-luc" accessibilityRole="button" accessibilityLabel="+ Thêm cường lực"
+            onPress={() => router.navigate("/(tabs)/sales" as never)}
+            style={{ minHeight: 38, borderRadius: 999, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.07)", borderWidth: 1, borderColor: colors.border, flexShrink: 0 }}>
+            <Text style={{ color: colors.foreground, fontSize: 12.5, fontWeight: "700" }}>+ Thêm cường lực</Text>
+          </Pressable>
+        ) : null}
         <StaggerRise active={staggerActive}
           index={3}
-          enabled={phoneUi}
+          enabled motion={phoneUi ? undefined : { ms: 420, stepMs: 45, shiftPx: 10 }}
           testID="stagger-inventory-3"
           style={[
             styles.searchBox,
             phoneUi && styles.searchBox50,
             isWide && styles.searchBoxWide,
+            isWindows && { width: 340, maxWidth: "100%", minWidth: 220, flexShrink: 1 },
             {
               backgroundColor: phoneUi ? OBSIDIAN.panel : colors.surface,
               borderColor: phoneUi ? DEMO50.line : colors.border,
             },
           ]}
         >
-          <SquircleIcon name="search" size={32} />
+          {phoneUi ? <SquircleIcon name="search" size={32} /> : <V45Icon name="search" size={16} color={V45.muted} />}
           <TextInput
             testID="inventory-search"
             value={query}
@@ -525,7 +549,7 @@ export default function InventoryScreen() {
           />
         </StaggerRise>
 
-        <StaggerRise active={staggerActive} index={4} enabled={phoneUi} testID="stagger-inventory-4">
+        <StaggerRise active={staggerActive} index={4} enabled motion={phoneUi ? undefined : { ms: 420, stepMs: 45, shiftPx: 10 }} testID="stagger-inventory-4" style={isWindows ? { flex: 1, minWidth: 0 } : undefined}>
         <View style={{ position: "relative" }}>
         <ScrollView testID="inventory-chip-scroll" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
           <Pressable
@@ -571,8 +595,15 @@ export default function InventoryScreen() {
               Tất cả
             </Text>
           </Pressable>
-          {((phoneUi || isWindows)
+          {(isWindows
             ? ([
+                ["nhom_may", "Điện thoại"],
+                ["nhom_phu_kien_dich_vu", "Phụ kiện · Dịch vụ"],
+                ["cuong_luc", "Cường lực"],
+                ["nhom_linh_kien", "Linh kiện"],
+              ] as const)
+            : phoneUi
+              ? ([
                 ["nhom_phu_kien", "Phụ kiện"],
                 ["nhom_may", "Điện thoại"],
                 ["nhom_dich_vu", "Dịch vụ"],
@@ -655,17 +686,7 @@ export default function InventoryScreen() {
         ) : null}
         </View>
         </StaggerRise>
-
-        {isWindows ? (
-          <View testID="inventory-view-toggle" style={{ flexDirection: "row", gap: 8, alignSelf: "flex-end" }}>
-            {(["list", "grid"] as const).map((v) => (
-              <Pressable key={v} testID={`inventory-view-${v}`} accessibilityRole="button" accessibilityState={{ selected: winView === v }} onPress={() => setWinView(v)}
-                style={{ minHeight: 38, borderRadius: 999, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: winView === v ? "#FFFFFF" : colors.border, backgroundColor: winView === v ? "#FFFFFF" : colors.surface2 }}>
-                <Text style={{ color: winView === v ? "#17181E" : colors.foreground, fontSize: 12.5, fontWeight: "800" }}>{v === "list" ? "Danh sách" : "Lưới"}</Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
+        </View>
 
         {phoneUi ? (
           <View style={styles.list50}>
@@ -887,53 +908,44 @@ export default function InventoryScreen() {
             )}
           </View>
         ) : isWide ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14, alignItems: "flex-start" }}>
-            {phoneGroups.length === 0 ? (
-              <Text style={[styles.empty, { color: colors.muted }]}>Không có mặt hàng nào khớp tìm kiếm / danh mục.</Text>
-            ) : (
-              phoneGroups.map((group) => (
-                <View key={group.key} testID={`inventory-group-${group.key}`} style={[lumelleCard(colors), winView === "grid" ? { flexGrow: 1, flexBasis: "31%", minWidth: 300 } : { flexGrow: 1, flexBasis: "46%", minWidth: 380 }]}>
-                  <Text style={{ color: colors.foreground, fontSize: 17, fontWeight: "800", marginBottom: 4 }}>{group.label}</Text>
-                  {group.items.map((p) => {
-                    const uCost = productUnitCost(p);
-                    return (
-                      <Pressable
-                        key={p.id}
-                        onPress={() => openEdit(p)}
-                        style={winView === "grid" ? { flexDirection: "column", alignItems: "flex-start", gap: 8, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border } : { flexDirection: "row", alignItems: "center", gap: 13, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}
-                      >
-                        <View style={{ width: 50, height: 50, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                          <ProductIsoIcon product={p} size={50} />
-                        </View>
-                        <View style={{ flex: 1, minWidth: 0 }}>
-                          <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "700" }} numberOfLines={2}>{p.name}</Text>
-                          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }} numberOfLines={2}>
-                            {p.sku ? `SKU ${p.sku} · ` : ""}{group.key === "dich_vu" ? "Không quản tồn" : p.status === "da_ban" ? "Đã bán" : `Tồn ${p.qty}`} · Vốn {formatVnd(uCost)}
-                          </Text>
-                        </View>
-                        <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "800" }}>{formatVnd(p.price)}</Text>
-                        <Pressable testID={`restock-${p.id}`} onPress={() => openRestock(p)} style={[styles.restockBtn, styles.restockBtnWide, { borderColor: colors.border, backgroundColor: colors.surface2 }]}>
-                          <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: "700" }}>+ Nhập thêm</Text>
-                        </Pressable>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ))
-            )}
-            <View style={[lumelleCard(colors), { flexGrow: 1, flexBasis: "46%", minWidth: 380 }]}>
-              <Text style={{ color: colors.foreground, fontSize: 17, fontWeight: "800" }}>Vốn tồn kho</Text>
-              <Text testID="inventory-stock-cost" style={{ color: colors.foreground, fontSize: 32, fontWeight: "800", marginTop: 10 }}>{formatVnd(totals.stockCost)}</Text>
-              <Text style={{ color: colors.muted, fontSize: 13, marginTop: 6 }}>
-                Tổng vốn hàng còn trong kho. Giá trị bán dự kiến {formatVnd(totals.stockRetail)} · {products.length} mặt hàng hiển thị.
-              </Text>
-              <Pressable
-                onPress={() => openNew()}
-                accessibilityRole="button"
-                style={{ marginTop: 14, minHeight: 44, borderRadius: 14, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2, alignSelf: "flex-start" }}
-              >
-                <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "800" }}>Nhập thêm tồn</Text>
-              </Pressable>
+          <View style={{ gap: 12 }}>
+            <View style={[v45Card(colors), { padding: 0, overflow: "hidden" }]}>
+              <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, backgroundColor: "rgba(255,255,255,0.035)" }}>
+                <Text style={{ width: 260, color: colors.muted, fontSize: 11, fontWeight: "700" }}>Hàng hóa</Text>
+                <Text style={{ width: 110, color: colors.muted, fontSize: 11, fontWeight: "700" }}>Nhóm</Text>
+                <Text style={{ width: 160, color: colors.muted, fontSize: 11, fontWeight: "700" }}>IMEI / SKU</Text>
+                <Text style={{ width: 122, color: colors.muted, fontSize: 11, fontWeight: "700" }}>Tồn</Text>
+                <Text style={{ width: 110, color: colors.muted, fontSize: 11, fontWeight: "700" }}>Giá gốc</Text>
+                <Text style={{ width: 110, color: colors.muted, fontSize: 11, fontWeight: "700" }}>Giá khách</Text>
+                <Text style={{ flex: 1, color: colors.muted, fontSize: 11, fontWeight: "700" }}>Thao tác</Text>
+              </View>
+              {products.length === 0 ? (
+                <Text style={[styles.empty, { color: colors.muted, padding: 16 }]}>Không có mặt hàng nào khớp tìm kiếm / danh mục.</Text>
+              ) : products.map((p) => {
+                const uCost = productUnitCost(p);
+                const isPhoneItem = p.kind === "may_iphone" || p.kind === "may_android";
+                const noStock = ["sim", "dich_vu", "cuong_luc"].includes(p.kind);
+                return (
+                  <View key={p.id} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
+                    <Text style={{ width: 260, color: colors.foreground, fontSize: 13.5, fontWeight: "700" }} numberOfLines={1}>{p.name}</Text>
+                    <View style={{ width: 110 }}><View style={{ alignSelf: "flex-start", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: "rgba(168,85,247,0.16)" }}><Text style={{ color: "#D0A2FF", fontSize: 11, fontWeight: "700" }}>{PRODUCT_KIND_LABELS[p.kind]}</Text></View></View>
+                    <Text style={{ width: 160, color: colors.muted, fontSize: 12 }} numberOfLines={1}>{p.imei ? `IMEI ${p.imei}` : p.sku ? `SKU ${p.sku}` : "—"}</Text>
+                    <View style={{ width: 122 }}><View style={{ alignSelf: "flex-start", paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: !noStock && p.qty <= 5 ? "rgba(236,44,109,0.16)" : "rgba(255,255,255,0.07)" }}><Text numberOfLines={1} style={{ color: !noStock && p.qty <= 5 ? "#FF8FB4" : colors.foreground, fontSize: 11, fontWeight: "700" }}>{noStock ? "Không quản tồn" : `còn ${p.qty}`}</Text></View></View>
+                    <Text style={{ width: 110, color: colors.muted, fontSize: 12.5 }}>{isAdmin ? formatVnd(uCost) : "—"}</Text>
+                    <Text style={{ width: 110, color: colors.foreground, fontSize: 13, fontWeight: "800" }}>{formatVnd(p.price)}</Text>
+                    <View style={{ flex: 1, flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+                      {isPhoneItem ? (
+                        <Pressable testID={`sell-phone-${p.id}`} onPress={() => router.navigate(`/(tabs)/sales?phoneProductId=${encodeURIComponent(p.id)}&phoneNonce=${Date.now()}` as never)} style={{ minHeight: 32, borderRadius: 999, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#F2760A" }}><Text style={{ color: "#2B1600", fontSize: 11.5, fontWeight: "800" }}>Bán máy</Text></Pressable>
+                      ) : (
+                        <Pressable onPress={() => router.navigate("/(tabs)/sales" as never)} style={{ minHeight: 32, borderRadius: 999, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.07)" }}><Text style={{ color: colors.foreground, fontSize: 11.5, fontWeight: "700" }}>+ Giỏ</Text></Pressable>
+                      )}
+                      <Pressable testID={`restock-${p.id}`} onPress={() => openRestock(p)} style={{ minHeight: 32, borderRadius: 999, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.07)" }}><Text style={{ color: colors.foreground, fontSize: 11.5, fontWeight: "700" }}>Nhập +</Text></Pressable>
+                      {isAdmin ? <Pressable onPress={() => openEdit(p)} style={{ minHeight: 32, borderRadius: 999, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.07)" }}><Text style={{ color: colors.foreground, fontSize: 11.5, fontWeight: "700" }}>Sửa</Text></Pressable> : null}
+                      {isAdmin ? <Pressable onPress={() => setDeleteTarget(p)} style={{ minHeight: 32, borderRadius: 999, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(236,44,109,0.16)" }}><Text style={{ color: "#FF8FB4", fontSize: 11.5, fontWeight: "700" }}>Xóa</Text></Pressable> : null}
+                    </View>
+                  </View>
+                );
+              })}
             </View>
           </View>
         ) : (
@@ -1009,11 +1021,11 @@ export default function InventoryScreen() {
       </ScrollView>
 
       <Modal statusBarTranslucent navigationBarTranslucent visible={editorOpen} transparent animationType="none" onRequestClose={() => setEditorOpen(false)}>
-        <View style={[styles.modalBackdrop, phoneUi && styles.modalBackdrop50]}>
+        <View style={[styles.modalBackdrop, phoneUi && styles.modalBackdrop50, !phoneUi && styles.modalBackdropWide]}>
           <ScrollView contentContainerStyle={styles.modalScroll}>
             <View
               style={[
-                styles.modalCard, phoneUi && styles.obsidianModalPhone,
+                styles.modalCard, !phoneUi && styles.modalCardWide, phoneUi && styles.obsidianModalPhone,
                 phoneUi && styles.modalCard50,
                 {
                   backgroundColor: phoneUi ? "#FFFFFF" : colors.modalSurface,
@@ -1271,7 +1283,7 @@ export default function InventoryScreen() {
                       setDeleteTarget(target);
                     }}
                     style={[
-                      styles.mBtn, phoneUi && styles.obsidianBtnPhone,
+                      styles.mBtn, !phoneUi && styles.mBtnWide, phoneUi && styles.obsidianBtnPhone,
                       phoneUi && styles.mBtn50,
                       { borderColor: phoneUi ? "rgba(251,113,133,0.45)" : colors.error, marginRight: "auto" },
                     ]}
@@ -1284,7 +1296,7 @@ export default function InventoryScreen() {
                 <Pressable
                   onPress={() => setEditorOpen(false)}
                   style={[
-                    styles.mBtn, phoneUi && styles.obsidianBtnPhone,
+                    styles.mBtn, !phoneUi && styles.mBtnWide, phoneUi && styles.obsidianBtnPhone,
                     phoneUi && styles.mBtn50,
                     { borderColor: phoneUi ? DEMO50.line : colors.border },
                   ]}
@@ -1297,11 +1309,12 @@ export default function InventoryScreen() {
                   disabled={syncing}
                   onPress={handleSave}
                   style={[
-                    styles.mBtn, phoneUi && styles.obsidianBtnPhone,
+                    styles.mBtn, !phoneUi && styles.mBtnWide, phoneUi && styles.obsidianBtnPhone,
                     phoneUi && styles.mBtnSave50,
                     {
-                      backgroundColor: phoneUi ? DEMO50.gold : colors.primary,
-                      borderColor: phoneUi ? DEMO50.gold : colors.primary,
+                      backgroundColor: phoneUi ? DEMO50.gold : "#7C3AED",
+                      borderColor: phoneUi ? DEMO50.gold : "transparent",
+                      ...(phoneUi ? null : { backgroundImage: V45_PRIMARY_GRADIENT as any, borderRadius: 999 }),
                     },
                   ]}
                 >
@@ -1336,29 +1349,29 @@ export default function InventoryScreen() {
 
 const styles = StyleSheet.create({
   obsidianBtnPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, paddingHorizontal: 16, justifyContent: "center", alignItems: "center" },
-  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap },
+  obsidianModalPhone: { borderRadius: OBSIDIAN_FORM.sheetRadius, padding: OBSIDIAN_FORM.sheetPadding, gap: OBSIDIAN_FORM.sheetGap, maxHeight: "92%" },
   obsidianInputPhone: { borderRadius: OBSIDIAN_FORM.inputRadius, height: OBSIDIAN_FORM.inputHeight, paddingHorizontal: OBSIDIAN_FORM.inputPaddingH, backgroundColor: OBSIDIAN.inputBg, borderColor: OBSIDIAN.inputRim, color: OBSIDIAN.ink, fontSize: 15 },
   obsidianMethodPhone: { minHeight: OBSIDIAN_FORM.btnHeight, borderRadius: 999, justifyContent: "center" },
 
   container: { paddingHorizontal: 18, paddingTop: 8, gap: 12 },
-  containerWide: { width: "100%", paddingHorizontal: 4, paddingTop: 2, paddingBottom: 48, gap: 16 },
-  // Windows Vitrea W2: chỉ gắn khi isWide (phone không chạm).
+  containerWide: { width: "100%", paddingHorizontal: 20, paddingTop: 6, paddingBottom: 96, gap: 14 },
+  // Windows V45: chỉ gắn khi isWide (phone không chạm).
   scrollWide: { backgroundColor: "transparent" },
   pageTitleWide: { fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontWeight: "800" },
   chipWide: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 999 },
   chipTextWide: { fontSize: 13, fontWeight: "700" },
-  searchBoxWide: { height: 48, borderRadius: 999, paddingHorizontal: 16 },
-  cardWide: { borderRadius: 22, padding: 20 },
+  searchBoxWide: { height: 40, borderRadius: 10, paddingHorizontal: 11 },
+  cardWide: { borderRadius: 18, padding: 16 },
   badgeWide: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   primaryBtnWide: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 11, flexShrink: 0 },
   pageSubWide: { fontSize: 13, marginTop: 6 },
-  kpiCardWide: { borderRadius: 22, paddingHorizontal: 20, paddingVertical: 18 },
-  kpiValWide: { fontSize: 26, marginTop: 6 },
-  tableCardWide: { borderRadius: 22, minWidth: 0, width: "100%" },
-  tableHeadWide: { paddingHorizontal: 20, paddingVertical: 14 },
-  tableRowWide: { paddingHorizontal: 20, paddingVertical: 15 },
+  kpiCardWide: { borderRadius: 18, padding: 16 },
+  kpiValWide: { fontSize: 21, marginTop: 3 },
+  tableCardWide: { borderRadius: 18, minWidth: 0, width: "100%" },
+  tableHeadWide: { paddingHorizontal: 16, paddingVertical: 11 },
+  tableRowWide: { paddingHorizontal: 16, paddingVertical: 11 },
   thWide: { letterSpacing: 0.6 },
-  cellWide: { fontSize: 14 },
+  cellWide: { fontSize: 13.5 },
   restockBtnWide: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   backBtn: { width: 40, height: 40, borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center" },
@@ -1412,7 +1425,11 @@ const styles = StyleSheet.create({
   regenBtn: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, borderWidth: 1 },
   restockBtn: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, borderWidth: 1 },
   modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
+  modalBackdropWide: { backgroundColor: "rgba(5,6,9,0.66)", padding: 26, alignItems: "center" },
+  modalCardWide: { maxWidth: 560, borderRadius: 22, padding: 22, gap: 12, backgroundColor: "#1C1D26", borderColor: "rgba(255,255,255,0.15)", shadowColor: "#000000", shadowOffset: { width: 0, height: 24 }, shadowOpacity: 0.55, shadowRadius: 60 },
+  modalTitleWide: { fontSize: 18, fontWeight: "700", letterSpacing: -0.2 },
   mBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  mBtnWide: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, minHeight: 38, justifyContent: "center" },
   // ===== Demo Android 5.0 Kho hàng (15/12) — chỉ phone/narrow <700 =====
   // Thẻ kính rgba(255,255,255,.07-.10), viền .16, muted #A9B4BE,
   // vàng #f5c518 chữ đen. Row thẻ không flexGrow/width% (luật inner

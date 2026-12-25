@@ -36,7 +36,7 @@ describe("dọn sót cũ Android 14/12", () => {
     const sales = read("app/(tabs)/sales.tsx");
     expect(sales).toContain("{isWide ? (");
     const repairs = read("app/(tabs)/repairs.tsx");
-    expect(repairs).toContain("right={<CounterModeToggle />}");
+    expect(repairs).not.toContain("CounterModeToggle"); // Windows avatar menu + He thong
     const dash = read("components/dashboard-android.tsx");
     expect(dash).not.toContain("CounterModeToggle");
     expect(dash).toContain("<PeriodBar"); // nút kỳ mở PeriodBar trong Tổng quan

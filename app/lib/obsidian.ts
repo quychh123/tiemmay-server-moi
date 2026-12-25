@@ -1,7 +1,7 @@
 /**
  * Taper Latch 90% + Obsidian Mist 10% — token + manh style dung chung
  * RUOT tung tab Android (23/12, anh chot demo Dashboard Taper 90/10
- * roi lenh ap TOAN APP Android; Windows giu Lumelle tuyet doi).
+ * roi lenh ap TOAN APP Android; Windows giu V45 tuyet doi).
  * Ten export giu nguyen (OBSIDIAN/obsidian*) de ID/su kien/logic khong
  * doi — mot luat mot implementation, gia tri la Taper sang.
  * So do demo da soi: nen sky #9EC6F8 -> #D3E4F8 230px -> #F1F2F5
@@ -17,7 +17,7 @@
  * Cam: blur toan man, nhieu backdrop, glow khap noi, the trong suot
  * chong nhieu, animation lien tuc, native module moi qua OTA.
  * Chi gate phone (isPhone/<700); Windows khong import file nay o
- * file Windows (dashboard-web/windows-main/lumelle/repairs-form-web).
+ * file Windows (dashboard-web/windows-main/v45-ui/repairs-form-web).
  */
 export const OBSIDIAN = {
   canvas: "#F1F2F5",
@@ -273,7 +273,7 @@ export const obsidianQtyBtn = {
  * thu no, tao khach, gio/thanh toan): input 44 chu 15, chip/nut them
  * 44, nut Luu/thanh toan 48, card padding 12 radius 18 gap 7, margin
  * ngang 14, sheet padding 16 gap 10 radius 20. Vung cham >=44, nut
- * chinh 48. Chi gate phone; Windows Lumelle khong dung token nay.
+ * chinh 48. Chi gate phone; Windows V45 khong dung token nay.
  * Thanh day form phai cong insets.bottom that (useBottomInset) va
  * tieu de cong insets.top — Modal translucent ve sau thanh he thong.
  */

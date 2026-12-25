@@ -32,7 +32,7 @@ describe("V4 khoa tinh: nhan form + chan sale", () => {
     expect(nativeFormSrc).toContain('label="Giá khách"');
     expect(nativeFormSrc).not.toContain("Để trống = 0đ"); // 21/12 xoa chu phu, luat gia giu o validation
     expect(webFormSrc).toContain("Giá gốc (nhập ngoài, không bắt buộc)");
-    expect(webFormSrc).toContain("Để trống = 0đ, lời tính theo giá thay");
+    expect(webFormSrc).not.toContain("Để trống = 0đ"); // V45 xoa chu phu, nhan da noi khong bat buoc
   });
 
   it("V4-1: handleAddExternalPart chan khi thieu gia thay (sale 0)", () => {

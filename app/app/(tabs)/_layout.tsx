@@ -93,7 +93,7 @@ export default function TabLayout() {
   const windowsSales = Platform.OS === "web" && width >= 700 && roleLoaded && !isAdmin;
   const isPhone = useIsPhoneFrame();
   // Liquid Glass toàn app Android (anh ra lệnh 23:05 14/12): nav pill
-  // nổi lens vàng MỌI tab điện thoại; Windows rộng giữ sidebar Coban.
+  // nổi lens vàng MỌI tab điện thoại; Windows rộng dùng shell V45.
   const liquid = isPhone && !windowsAdmin;
   const navSide = 22;
   const tabBarStyle = windowsAdmin || windowsSales || panelRoute
@@ -209,7 +209,7 @@ export default function TabLayout() {
   // chay sau paint nen man moi hien o 0 roi nhay sang +-26 truot ve
   // (ghost/nhay), tab bar trong Tabs bi keo lech khoi pill/lens dung
   // yen, cay kinh alpha tren aurora raster lai moi frame -> rot frame.
-  // Chi lens nav truot transform native. Windows Lumelle khong doi.
+  // Chi lens nav truot transform native. Windows V45 khong doi.
   return (
       <WindowsShell
         active={shellActive}

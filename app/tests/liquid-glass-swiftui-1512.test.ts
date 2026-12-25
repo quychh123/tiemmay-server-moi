@@ -29,7 +29,7 @@ describe("Liquid Glass SwiftUI toàn app Android", () => {
     expect(PROVIDER).toContain('useState<GlassDensity>("clear")');
     expect(PROVIDER).toContain("AsyncStorage.getItem(GLASS_DENSITY_KEY)");
     expect(PROVIDER).toContain("AsyncStorage.setItem(GLASS_DENSITY_KEY, density)");
-    expect(SYSTEM).toContain("Giao diện V45"); // Windows V45 bo kinh trong, phone giu Kinh dac
+    expect(SYSTEM).toContain("Giảm chuyển động"); // Windows V45 bo kinh trong, phone giu Kinh dac
     expect(SYSTEM).toContain("Kính đặc");
     expect(SYSTEM).toContain('testID="glass-density-segmented"');
   });

@@ -167,6 +167,6 @@ describe("vụ 6tr/vốn 4,5tr/trả trước 3,5tr — lãi tỷ lệ tiền đ
     expect(repairs.match(/Lời dự kiến: \{formatVnd\(expectedProfit\)\}/g)?.length).toBe(2);
     const cashbook = readFileSync("app/(tabs)/cashbook.tsx", "utf8");
     expect(cashbook).not.toContain("isPhone && showCost ? (\n                <Text style={{ color: DEMO.muted");
-    expect(cashbook).toContain("Lời mỗi dòng = lãi theo tỷ lệ tiền đã thu thật");
+    expect(cashbook).not.toContain("Lời mỗi dòng");
   });
 });
