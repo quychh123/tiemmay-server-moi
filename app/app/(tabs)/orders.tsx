@@ -898,15 +898,15 @@ export default function OrdersScreen() {
                       ? { backgroundColor: OBSIDIAN.fchipOn, borderColor: "transparent" }
                       : { backgroundColor: "transparent", borderColor: DEMO.line }
                     : {
-                        backgroundColor: active ? "#FFF1F2" : colors.surface2,
-                        borderColor: active ? "#FFF1F2" : colors.border,
+                        backgroundColor: active ? "#FFFFFF" : colors.surface2,
+                        borderColor: active ? "#FFFFFF" : colors.border,
                       },
                 ]}
               >
                 <Text
                   style={[
                     styles.chipText,
-                    { color: isPhone ? (active ? OBSIDIAN.ink : DEMO.muted) : active ? "#35101F" : colors.foreground },
+                    { color: isPhone ? (active ? OBSIDIAN.ink : DEMO.muted) : active ? "#17181E" : colors.foreground },
                     isPhone && { fontWeight: "700" },
                   ]}
                 >
@@ -934,15 +934,15 @@ export default function OrdersScreen() {
                       ? { backgroundColor: OBSIDIAN.fchipOn, borderColor: "transparent" }
                       : { backgroundColor: "transparent", borderColor: DEMO.line }
                     : {
-                        backgroundColor: active ? "#FFF1F2" : colors.surface2,
-                        borderColor: active ? "#FFF1F2" : colors.border,
+                        backgroundColor: active ? "#FFFFFF" : colors.surface2,
+                        borderColor: active ? "#FFFFFF" : colors.border,
                       },
                 ]}
               >
                 <Text
                   style={[
                     styles.chipText,
-                    { color: isPhone ? (active ? OBSIDIAN.ink : DEMO.muted) : active ? "#35101F" : colors.foreground },
+                    { color: isPhone ? (active ? OBSIDIAN.ink : DEMO.muted) : active ? "#17181E" : colors.foreground },
                     isPhone && { fontWeight: "700" },
                   ]}
                 >
@@ -1000,8 +1000,8 @@ export default function OrdersScreen() {
                       ? { backgroundColor: OBSIDIAN.fchipOn, borderColor: "transparent", borderRadius: 999, minHeight: 48, justifyContent: "center" }
                       : { backgroundColor: "transparent", borderColor: DEMO.line, borderRadius: 999 }
                     : {
-                        backgroundColor: active ? "#FFF1F2" : colors.surface2,
-                        borderColor: active ? "#FFF1F2" : colors.border,
+                        backgroundColor: active ? "#FFFFFF" : colors.surface2,
+                        borderColor: active ? "#FFFFFF" : colors.border,
                       },
                 ]}
               >
@@ -1010,7 +1010,7 @@ export default function OrdersScreen() {
                   adjustsFontSizeToFit={isPhone}
                   style={[
                     styles.groupTabText,
-                    { color: isPhone ? (active ? OBSIDIAN.ink : DEMO.muted) : active ? "#35101F" : colors.foreground },
+                    { color: isPhone ? (active ? OBSIDIAN.ink : DEMO.muted) : active ? "#17181E" : colors.foreground },
                   ]}
                 >
                   {g === 1 ? `Phụ kiện & dịch vụ (${n})` : `Điện thoại & phiếu (${n})`}

@@ -1,9 +1,9 @@
 import { useRouter } from "expo-router";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Easing, Platform, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Animated, Easing, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { WIN_MOTION } from "@/lib/motion";
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
 import { useThemeContextOptional } from "@/lib/theme-context";
 import { GlobalSearchTasks } from "@/components/global-search-tasks";
@@ -82,17 +82,17 @@ function WindowsPeriodFilter() {
       style={[
         styles.pill,
         {
-          backgroundColor: active ? "#FFF1F2" : "rgba(127,127,127,0.12)",
-          borderColor: active ? "#FFF1F2" : colors.border,
+          backgroundColor: active ? "#FFFFFF" : "rgba(255,255,255,0.06)",
+          borderColor: active ? "#FFFFFF" : colors.border,
           opacity: disabled ? 0.45 : 1,
         }]}
     >
-      <Text style={[styles.pillText, { color: active ? "#35101F" : colors.muted }]}>{label}</Text>
+      <Text style={[styles.pillText, { color: active ? "#17181E" : colors.muted }]}>{label}</Text>
     </Pressable>
   );
 
   return (
-    <View testID="windows-period-filter" style={[styles.periodCard, { borderColor: colors.border, backgroundColor: colors.background }]}>
+    <View testID="windows-period-filter" style={[styles.periodCard, { borderColor: colors.border, backgroundColor: "rgba(255,255,255,0.06)" }]}>
       <View style={styles.periodTop}>
         <View style={styles.periodControls}>
           <Text style={[styles.periodLabel, { color: colors.muted }]}>Kỳ dữ liệu</Text>
@@ -171,12 +171,13 @@ function WindowsPeriodFilter() {
   );
 }
 
-// Demo Windows Lumelle day du (anh chot 16/12): sidebar trai 258->78 thu
-// gon, 3 nhom Ban hang/Van hanh/He thong, lens gradient vang->hong truot
-// doc .32s, topbar kinh breadcrumb + ky + Ctrl+K + Tao moi + avatar.
-// Xoa han top pill + rail Vitrea cu. Panel dung san active (Tabs lazy/
-// freeze giu nguyen), khong remount/fade toi/blur nang. Icon SVG net
-// 1.9 dung path demo Lumelle (react-native-svg san co trong APK).
+
+// Windows V45 (anh chot ap 25/12, demo motion v3): rail icon 62px
+// no overlay 210px co chu khi chuyen tab roi thu lai (noi dung
+// margin-left co dinh 62, khong reflow), dock tron day giua nay
+// icon + indicator truot, topbar tieu de + ky + Ctrl+K + phieu moi
+// + chuong viec + avatar. Panel dung san (Tabs lazy/freeze giu
+// nguyen), chi transform/opacity, bam nhanh dung animation cu.
 type NavItem = { key: Exclude<WindowsShellActive, null>; label: string; route: string; icon: SquircleIconName };
 const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   { label: "BÁN HÀNG", items: [
@@ -198,12 +199,8 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   ]},
 ];
 const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
-
-// 17/12: cong tac chuyen dong TRONG APP la chuan duy nhat. Ban cu con
-// chan them theo he dieu hanh nen anh bat "Day du" trong app ma lens
-// van nhay thang (khong thay chuyen dong) neu Windows tat animation.
-const shellLensState = { y: 0, index: 0, has: false };
-const shellLayouts: Record<string, { y: number }> = {};
+const DOCK_KEYS: Array<Exclude<WindowsShellActive, null>> = ["dashboard", "banhang", "suachua", "donhang", "soquy", "kho", "khach"];
+const NAV_ITEM_H = 42;
 
 export function WindowsShell({
   active,
@@ -221,11 +218,8 @@ export function WindowsShell({
   const [avatarOpen, setAvatarOpen] = useState(false);
   const theme = useThemeContextOptional();
   const colors = useColors();
-  const winLight = theme?.winTheme === "light";
   const { dataset } = useStoreData();
-  const [collapsed, setCollapsed] = useState(false);
-  const layouts = useRef(shellLayouts);
-  const lensY = useRef(new Animated.Value(shellLensState.y)).current;
+  const reduced = theme?.reducedMotion ?? false;
   const visibleGroups = isAdmin ? NAV_GROUPS : [
     { label: "BÁN HÀNG", items: NAV_ITEMS.filter((i) => ["banhang", "donhang"].includes(i.key)) },
     { label: "VẬN HÀNH", items: NAV_ITEMS.filter((i) => ["suachua", "hethong"].includes(i.key)) },
@@ -233,65 +227,57 @@ export function WindowsShell({
   const visibleItems = visibleGroups.flatMap((g) => g.items);
   const activeIndex = Math.max(0, visibleItems.findIndex((i) => i.key === active));
   const activeItem = visibleItems[activeIndex] ?? NAV_ITEMS.find((i) => i.key === active);
+  const dockItems = DOCK_KEYS.map((k) => visibleItems.find((i) => i.key === k)).filter(Boolean) as NavItem[];
+  const dockIndex = dockItems.findIndex((i) => i.key === active);
 
-  const moveLensTo = useCallback((index: number) => {
-    const item = visibleItems[index];
-    if (!item) return;
-    // Y tinh tu cau truc nhom (nhan 30 / thu gon 10 + item 48): onLayout
-    // cua cac shell an ghi de nhau lam lens lech man (soi hinh vong 2).
-    let y = 0, seen = 0, found = false;
-    for (const g of visibleGroups) {
-      y += collapsed ? 10 : 30;
-      for (const it of g.items) {
-        if (seen === index) { found = true; break; }
-        y += 48; seen += 1;
-      }
-      if (found) break;
-    }
-    const box = { y };
-    shellLensState.has = true;
-    shellLensState.y = box.y;
-    if (theme?.reducedMotion) { lensY.setValue(box.y); return; }
-    Animated.timing(lensY, { toValue: box.y, useNativeDriver: true, duration: WIN_MOTION.lensMs, easing: Easing.bezier(...WIN_MOTION.easeLens) }).start();
-  }, [lensY, theme?.reducedMotion, visibleGroups, visibleItems, collapsed]);
-  const moveLens = useCallback(() => moveLensTo(activeIndex), [activeIndex, moveLensTo]);
-  useEffect(() => { moveLens(); }, [moveLens, width, collapsed]);
-  useEffect(() => { shellLensState.index = activeIndex; shellLensState.has = true; }, [activeIndex]);
-
-  // Panel demo Lumelle: .panel.active hien ngay, chi truot transform
-  // .26s tu +-14px theo huong tab. Truoc day windows-screen-enter la
-  // View tinh nen bat chuyen dong chi lens chay, panel dung yen.
+  // Rail no/thu + lens doc + panel truot-mo + dock indicator/nay.
+  const railW = useRef(new Animated.Value(62)).current;
+  const labelO = useRef(new Animated.Value(0)).current;
+  const lensY = useRef(new Animated.Value(activeIndex * NAV_ITEM_H)).current;
   const panelX = useRef(new Animated.Value(0)).current;
-  const prevActiveIndex = useRef(activeIndex);
-  useEffect(() => {
-    const prev = prevActiveIndex.current;
-    prevActiveIndex.current = activeIndex;
-    if (prev === activeIndex || theme?.reducedMotion) { panelX.setValue(0); return; }
-    panelX.setValue((activeIndex > prev ? 1 : -1) * WIN_MOTION.panelShiftPx);
-    const anim = Animated.timing(panelX, {
-      toValue: 0,
-      duration: WIN_MOTION.panelMs,
-      easing: Easing.bezier(...WIN_MOTION.easeLens),
-      useNativeDriver: true,
-    });
-    anim.start();
-    return () => anim.stop();
-  }, [activeIndex, panelX, theme?.reducedMotion]);
+  const panelO = useRef(new Animated.Value(1)).current;
+  const dockX = useRef(new Animated.Value(0)).current;
+  const dockBounce = useRef(new Animated.Value(0)).current;
+  const prevIndex = useRef(activeIndex);
+  const railTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Sidebar demo: grid-template-columns .28s khi thu gon/mo rong.
-  const sideAnim = useRef(new Animated.Value(collapsed ? 78 : 258)).current;
+  const setRail = useCallback((open: boolean) => {
+    if (reduced) { railW.setValue(open ? 210 : 62); labelO.setValue(open ? 1 : 0); return; }
+    Animated.parallel([
+      Animated.timing(railW, { toValue: open ? 210 : 62, duration: WIN_MOTION.sidebarMs, easing: Easing.bezier(...WIN_MOTION.easeLens), useNativeDriver: false }),
+      Animated.timing(labelO, { toValue: open ? 1 : 0, duration: 240, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+    ]).start();
+  }, [labelO, railW, reduced]);
+
   useEffect(() => {
-    const target = collapsed ? 78 : 258;
-    if (theme?.reducedMotion) { sideAnim.setValue(target); return; }
-    const anim = Animated.timing(sideAnim, {
-      toValue: target,
-      duration: WIN_MOTION.sidebarMs,
-      easing: Easing.bezier(...WIN_MOTION.easeLens),
-      useNativeDriver: false,
-    });
-    anim.start();
-    return () => anim.stop();
-  }, [collapsed, sideAnim, theme?.reducedMotion]);
+    const prev = prevIndex.current;
+    prevIndex.current = activeIndex;
+    if (reduced) {
+      lensY.setValue(activeIndex * NAV_ITEM_H);
+      panelX.setValue(0); panelO.setValue(1);
+      dockX.setValue(Math.max(0, dockIndex) * 53);
+      return;
+    }
+    Animated.timing(lensY, { toValue: activeIndex * NAV_ITEM_H, duration: WIN_MOTION.lensMs, easing: Easing.bezier(...WIN_MOTION.easeLens), useNativeDriver: true }).start();
+    Animated.timing(dockX, { toValue: Math.max(0, dockIndex) * 53, duration: WIN_MOTION.lensMs, easing: Easing.bezier(...WIN_MOTION.easeLens), useNativeDriver: true }).start();
+    if (prev !== activeIndex) {
+      const dir = activeIndex > prev ? 1 : -1;
+      panelX.setValue(dir * WIN_MOTION.panelShiftPx);
+      panelO.setValue(0);
+      Animated.parallel([
+        Animated.timing(panelX, { toValue: 0, duration: WIN_MOTION.panelMs, easing: Easing.bezier(...WIN_MOTION.easeLens), useNativeDriver: true }),
+        Animated.timing(panelO, { toValue: 1, duration: WIN_MOTION.panelMs, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+      ]).start();
+      dockBounce.setValue(0);
+      Animated.sequence([
+        Animated.timing(dockBounce, { toValue: -7, duration: 180, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+        Animated.timing(dockBounce, { toValue: 0, duration: 320, easing: Easing.bezier(0.34, 1.4, 0.4, 1), useNativeDriver: true }),
+      ]).start();
+      setRail(true);
+      if (railTimer.current) clearTimeout(railTimer.current);
+      railTimer.current = setTimeout(() => setRail(false), WIN_MOTION.sidebarMs + WIN_MOTION.railHoldMs);
+    }
+  }, [activeIndex, dockBounce, dockIndex, dockX, lensY, panelO, panelX, reduced, setRail]);
 
   useEffect(() => {
     if (
@@ -316,197 +302,173 @@ export function WindowsShell({
     return <>{children}</>;
   }
 
-  const go = (route: string, targetKey?: WindowsShellActive) => {
-    const targetIndex = targetKey ? visibleItems.findIndex((i) => i.key === targetKey) : -1;
-    if (targetIndex >= 0 && targetIndex !== activeIndex) moveLensTo(targetIndex);
-    if (targetKey === "dashboard") router.replace(route as never);
+  const go = (route: string) => {
+    if (route === "/(tabs)") router.replace(route as never);
     else router.navigate(route as never);
   };
   const badges: Partial<Record<string, number>> = dataset
     ? {
-        donhang: dataset.orders.length,
-        suachua: dataset.tickets.filter((t: any) => t.status !== "cancelled" && t.status !== "returned").length,
+        suachua: dataset.tickets.filter((t: any) => t.status !== "cancelled" && t.status !== "da_tra").length,
         kho: dataset.products.filter(isInventoryVisible).length,
       }
     : {};
-  const sideW = sideAnim;
 
   return (
-    <View testID="windows-shell" style={[styles.shell, { backgroundColor: winLight ? "#FFF4EC" : "#160D16" }]}>
-      <View pointerEvents="none" testID="windows-shell-bg" style={styles.shellBg}>
-        <Svg width="100%" height="100%" viewBox="0 0 1600 900" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id="lumelle-bg" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={winLight ? "#FFF7ED" : "#21101F"} />
-              <Stop offset="0.58" stopColor={winLight ? "#FFEEF4" : "#120D18"} />
-              <Stop offset="1" stopColor={winLight ? "#E8FBF6" : "#0B1118"} />
-            </LinearGradient>
-            <LinearGradient id="lumelle-rose" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.primary} stopOpacity={winLight ? 0.42 : 0.34} />
-              <Stop offset="1" stopColor={colors.primary} stopOpacity={0} />
-            </LinearGradient>
-            <LinearGradient id="lumelle-orange" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.accent2} stopOpacity={winLight ? 0.38 : 0.26} />
-              <Stop offset="1" stopColor={colors.accent2} stopOpacity={0} />
-            </LinearGradient>
-            <LinearGradient id="lumelle-teal" x1="0" y1="1" x2="0" y2="0">
-              <Stop offset="0" stopColor="#2DD4BF" stopOpacity={0.16} />
-              <Stop offset="1" stopColor="#2DD4BF" stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Rect x={0} y={0} width={1600} height={900} fill="url(#lumelle-bg)" />
-          <Circle cx={128} cy={-90} r={620} fill="url(#lumelle-rose)" />
-          <Circle cx={1536} cy={0} r={640} fill="url(#lumelle-orange)" />
-          <Circle cx={880} cy={1035} r={680} fill="url(#lumelle-teal)" />
-        </Svg>
-      </View>
-      <View style={styles.body}>
-        <Animated.View testID="windows-sidebar" style={[styles.sidebar, { width: sideW, flexBasis: sideW, borderColor: colors.border, backgroundColor: colors.surface }]}>
-          <View style={[styles.brand, collapsed && { justifyContent: "center" }]}>
-            <SquircleIcon name="logo" size={44} />
-            {collapsed ? null : (
-              <View>
-                <Text style={[styles.brandTitle, { color: colors.foreground }]}>Tiệm Máy</Text>
-                <Text style={[styles.brandSub, { color: colors.muted }]}>Quản lý cửa hàng</Text>
-              </View>
-            )}
+    <View testID="windows-shell" style={[styles.shell, { backgroundColor: "#0E0F13" }]}>
+      <View testID="windows-window" style={styles.window}>
+        <View pointerEvents="none" testID="windows-shell-bg" style={styles.shellBg}>
+          <Svg width="100%" height="100%" viewBox="0 0 1600 900" preserveAspectRatio="none">
+            <Defs>
+              <LinearGradient id="v45-bg" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#1A1B22" />
+                <Stop offset="1" stopColor="#15161C" />
+              </LinearGradient>
+              <LinearGradient id="v45-glow-purple" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#2A2138" stopOpacity={0.9} />
+                <Stop offset="1" stopColor="#2A2138" stopOpacity={0} />
+              </LinearGradient>
+              <LinearGradient id="v45-glow-green" x1="0" y1="1" x2="0" y2="0">
+                <Stop offset="0" stopColor="#12352A" stopOpacity={0.8} />
+                <Stop offset="1" stopColor="#12352A" stopOpacity={0} />
+              </LinearGradient>
+            </Defs>
+            <Rect x={0} y={0} width={1600} height={900} fill="url(#v45-bg)" />
+            <Circle cx={1360} cy={-90} r={560} fill="url(#v45-glow-purple)" />
+            <Circle cx={-80} cy={990} r={500} fill="url(#v45-glow-green)" />
+          </Svg>
+        </View>
+
+        <Animated.View
+          testID="windows-sidebar"
+          style={[styles.sidebar, { width: railW }]}
+          {...({ onMouseEnter: () => { if (railTimer.current) clearTimeout(railTimer.current); setRail(true); },
+                onMouseLeave: () => setRail(false) } as any)}
+        >
+          <View style={styles.brand}>
+            <View style={styles.logoBadge}><Text style={styles.logoBadgeText}>TM</Text></View>
+            <Animated.View style={{ opacity: labelO }}>
+              <Text numberOfLines={1} style={styles.brandTitle}>Tiệm Máy</Text>
+              <Text numberOfLines={1} style={styles.brandSub}>Windows · kiểu V45</Text>
+            </Animated.View>
           </View>
           <ScrollView style={{ flex: 1, minHeight: 0 }} showsVerticalScrollIndicator={false}>
             <View style={{ position: "relative" }}>
-              <Animated.View pointerEvents="none" testID="windows-nav-lens" style={[styles.navLens, { transform: [{ translateY: lensY }] }]}>
-                <Svg width="100%" height={44} viewBox="0 0 100 44" preserveAspectRatio="none" style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
-                  <Defs>
-                    <LinearGradient id="lumelle-lens" x1="0" y1="0" x2="1" y2="0">
-                      <Stop offset="0" stopColor={colors.accent2} />
-                      <Stop offset="1" stopColor={colors.primary} />
-                    </LinearGradient>
-                  </Defs>
-                  <Rect x={0} y={0} width={100} height={44} rx={16} fill="url(#lumelle-lens)" />
-                </Svg>
-              </Animated.View>
-              {visibleGroups.map((group) => (
-                <React.Fragment key={group.label}>
-                  {collapsed ? <View style={{ height: 10 }} /> : <Text style={[styles.navLabel, { color: colors.muted }]}>{group.label}</Text>}
-                  {group.items.map((item) => {
-                    const selected = active === item.key;
-                    const badge = badges[item.key];
-                    return (
-                      <Pressable
-                        key={item.key}
-                        testID={`windows-side-${item.key}`}
-                        accessibilityRole="button"
-                        accessibilityLabel={item.label}
-                        accessibilityState={{ selected }}
-                        onLayout={(e) => {
-                          const { y } = e.nativeEvent.layout;
-                          layouts.current[item.key] = { y };
-                          if (selected) moveLens();
-                        }}
-                        onPress={() => go(item.route, item.key)}
-                        style={({ hovered, pressed }: any) => [
-                          styles.navItem,
-                          collapsed && { justifyContent: "center", paddingHorizontal: 0 },
-                          theme?.reducedMotion
-                            ? null
-                            : ({
-                                transform: [{ translateX: hovered ? 2 : 0 }, { scale: pressed ? 0.98 : 1 }],
-                                transitionProperty: "transform",
-                                transitionDuration: "180ms",
-                              } as any),
-                        ]}
-                      >
-                        <SquircleIcon name={item.icon} size={36} />
-                        {collapsed ? null : (
-                          <>
-                            <Text numberOfLines={1} style={[styles.navItemText, { color: selected ? colors.onAccent : colors.foreground }]}>{item.label}</Text>
-                            {badge ? (
-                              <View style={styles.navBadge}><Text style={[styles.navBadgeText, { color: selected ? colors.onAccent : colors.muted }]}>{badge}</Text></View>
-                            ) : null}
-                          </>
-                        )}
-                      </Pressable>
-                    );
-                  })}
-                </React.Fragment>
-              ))}
+              <Animated.View pointerEvents="none" testID="windows-nav-lens"
+                style={[styles.navLens, { transform: [{ translateY: lensY }] }]} />
+              {visibleItems.map((item) => {
+                const selected = active === item.key;
+                const badge = badges[item.key];
+                return (
+                  <Pressable
+                    key={item.key}
+                    testID={`windows-side-${item.key}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.label}
+                    accessibilityState={{ selected }}
+                    onPress={() => go(item.route)}
+                    style={({ hovered, pressed }: any) => [
+                      styles.navItem,
+                      reduced ? null : ({ transform: [{ scale: pressed ? 0.98 : 1 }], transitionProperty: "transform", transitionDuration: "150ms" } as any),
+                      hovered && !selected ? { backgroundColor: "rgba(255,255,255,0.06)" } : null,
+                    ]}
+                  >
+                    <SquircleIcon name={item.icon} size={28} />
+                    <Animated.View style={{ opacity: labelO, flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <Text numberOfLines={1} style={[styles.navItemText, { color: selected ? "#FFFFFF" : "#CFD1DA", fontWeight: selected ? "700" : "500" }]}>{item.label}</Text>
+                      {badge ? (
+                        <View style={[styles.navBadge, item.key === "suachua" && { backgroundColor: "#EC2C6D" }]}>
+                          <Text style={[styles.navBadgeText, { color: item.key === "suachua" ? "#FFFFFF" : "#D7D9E0" }]}>{badge}</Text>
+                        </View>
+                      ) : null}
+                    </Animated.View>
+                  </Pressable>
+                );
+              })}
             </View>
           </ScrollView>
-          {theme ? (
-            <Pressable
-              testID="windows-glass-density"
-              accessibilityRole="button"
-              accessibilityLabel={theme.glassDensity === "clear" ? "Kính trong, bấm để đổi Kính đặc" : "Kính đặc, bấm để đổi Kính trong"}
-              onPress={() => theme.setGlassDensity(theme.glassDensity === "clear" ? "regular" : "clear")}
-              style={[styles.densityBtn, { borderColor: colors.border, backgroundColor: colors.surface2 }]}
-            >
-              <SquircleIcon name="sliders" size={28} />
-              {collapsed ? null : <Text style={[styles.densityText, { color: colors.foreground }]}>{theme.glassDensity === "clear" ? "Kính trong" : "Kính đặc"}</Text>}
-            </Pressable>
-          ) : null}
+          <Animated.View style={[styles.sideFoot, { opacity: labelO }]}>
+            <Text numberOfLines={1} style={styles.sideFootText}><Text style={{ color: "#FFFFFF", fontWeight: "700" }}>{isAdmin ? "ADMIN" : "SALES"}</Text> · {session.user?.displayName ?? ""}</Text>
+            <Text numberOfLines={1} style={styles.sideFootText}>Server: tiemmay-api-2</Text>
+            <Text numberOfLines={1} style={[styles.sideFootText, { color: "#6FE3AE" }]}>● Đang kết nối</Text>
+          </Animated.View>
         </Animated.View>
+
         <View style={styles.main}>
-          <View testID="windows-topbar" style={[styles.topBar, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-            <Pressable
-              testID="windows-collapse"
-              accessibilityRole="button"
-              accessibilityLabel={collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar"}
-              onPress={() => setCollapsed((v) => !v)}
-              style={[styles.iconBtn, { borderColor: colors.border }]}
-            >
-              <SquircleIcon name="more" size={32} />
-            </Pressable>
-            <View style={{ flexShrink: 0 }}>
-              <Text style={[styles.crumbSmall, { color: colors.muted }]}>Tiệm Máy / {isAdmin ? "ADMIN" : "SALES"}</Text>
-              <Text style={[styles.crumbTitle, { color: colors.foreground }]}>{activeItem?.label ?? "Tổng quan"}</Text>
-            </View>
+          <View testID="windows-topbar" style={styles.topBar}>
+            <Text testID="windows-screen-title" numberOfLines={1} style={styles.screenTitle}>{activeItem?.label ?? "Tổng quan"}</Text>
             {showPeriod && isAdmin ? <WindowsPeriodFilter /> : null}
             <View style={{ flex: 1 }} />
             <Pressable testID="windows-search-wide" accessibilityRole="button" accessibilityLabel="Tìm kiếm toàn cục Ctrl K"
               onPress={() => { if (typeof document !== "undefined") document.querySelector<HTMLElement>('[data-testid="global-search-open"]')?.click(); }}
-              style={[styles.searchWide, { borderColor: colors.border, backgroundColor: colors.background }]}>
-              <SquircleIcon name="search" size={28} />
-              <Text style={[styles.searchWideText, { color: colors.muted }]}>Tìm khách, phiếu, SKU, IMEI, đơn…</Text>
-              <Text style={[styles.searchKbd, { color: colors.muted, borderColor: colors.border }]}>Ctrl K</Text>
+              style={styles.searchWide}>
+              <SquircleIcon name="search" size={24} />
+              <Text numberOfLines={1} style={styles.searchWideText}>Tìm khách, phiếu, SKU, IMEI…</Text>
+              <Text style={styles.searchKbd}>Ctrl K</Text>
             </Pressable>
             <GlobalSearchTasks hideSearchButton />
-            <Pressable
-              testID="windows-create-order"
-              accessibilityRole="button"
-              accessibilityLabel="Tạo mới Bán nhanh"
-              onPress={() => go("/(tabs)/sales", "banhang")}
-              style={styles.createBtn}
-            >
-              <Svg width="100%" height={46} viewBox="0 0 120 46" preserveAspectRatio="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
-                <Defs>
-                  <LinearGradient id="lumelle-create" x1="0" y1="0" x2="1" y2="0">
-                    <Stop offset="0" stopColor={colors.accent2} />
-                    <Stop offset="1" stopColor={colors.primary} />
-                  </LinearGradient>
-                </Defs>
-                <Rect x={0} y={0} width={120} height={46} rx={16} fill="url(#lumelle-create)" />
-              </Svg>
-              <Text style={[styles.createText, { color: colors.onAccent }]}>+ Tạo mới</Text>
+            <Pressable testID="windows-create-ticket" accessibilityRole="button" accessibilityLabel="Phiếu mới"
+              onPress={() => go("/(tabs)/repairs?tao=1")} style={styles.createTicketBtn}>
+              <Text style={styles.createTicketText}>+ Phiếu mới</Text>
+            </Pressable>
+            <Pressable testID="windows-create-order" accessibilityRole="button" accessibilityLabel="Tạo mới Bán nhanh"
+              onPress={() => go("/(tabs)/sales")} style={styles.createBtn}>
+              <Text style={styles.createText}>+ Tạo mới</Text>
             </Pressable>
             <View style={{ position: "relative", zIndex: 40, flexShrink: 0 }}>
               <Pressable testID="windows-avatar" accessibilityRole="button" accessibilityLabel="Tài khoản" onPress={() => setAvatarOpen((v) => !v)} style={styles.avatar}>
                 <Text style={styles.avatarText}>{(session.user?.displayName || "A").slice(0, 1).toUpperCase()}</Text>
               </Pressable>
               {avatarOpen ? (
-                <View testID="windows-avatar-menu" style={[styles.avatarMenu, { borderColor: colors.border, backgroundColor: colors.modalSurface }]}>
-                  <Text style={[styles.avatarMenuName, { color: colors.foreground }]} numberOfLines={1}>{session.user?.displayName} · {session.user?.role}</Text>
+                <View testID="windows-avatar-menu" style={styles.avatarMenu}>
+                  <Text style={styles.avatarMenuName} numberOfLines={1}>{session.user?.displayName} · {session.user?.role}</Text>
                   <Pressable testID="windows-switch-account" accessibilityRole="button" onPress={() => { setAvatarOpen(false); session.switchAccount(); }} style={styles.avatarMenuBtn}>
-                    <Text style={[styles.avatarMenuText, { color: colors.foreground }]}>Đổi tài khoản</Text>
+                    <Text style={styles.avatarMenuText}>Đổi tài khoản</Text>
                   </Pressable>
                   <Pressable testID="windows-logout" accessibilityRole="button" onPress={() => { setAvatarOpen(false); session.logout(); }} style={styles.avatarMenuBtn}>
-                    <Text style={[styles.avatarMenuText, { color: colors.error }]}>Đăng xuất</Text>
+                    <Text style={[styles.avatarMenuText, { color: "#FF8FB4" }]}>Đăng xuất</Text>
                   </Pressable>
                 </View>
               ) : null}
             </View>
           </View>
-          <Animated.View testID="windows-screen-enter" style={{ flex: 1, minHeight: 0, transform: [{ translateX: panelX }] }}>
+          <Animated.View testID="windows-screen-enter" style={{ flex: 1, minHeight: 0, opacity: panelO, transform: [{ translateX: panelX }] }}>
             {children}
           </Animated.View>
+        </View>
+
+        <View testID="windows-dock" style={[styles.dock, { marginLeft: -((dockItems.length * 53 + 178) / 2) }]}>
+          {dockIndex >= 0 ? (
+            <Animated.View pointerEvents="none" testID="windows-dock-indicator"
+              style={[styles.dockIndicator, { transform: [{ translateX: dockX }] }]} />
+          ) : null}
+          {dockItems.map((item, i) => {
+            const selected = active === item.key;
+            const badge = item.key === "suachua" ? badges.suachua : undefined;
+            return (
+              <Animated.View key={item.key} style={selected && !reduced ? { transform: [{ translateY: dockBounce }] } : undefined}>
+                <Pressable
+                  testID={`windows-dock-${item.key}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                  accessibilityState={{ selected }}
+                  onPress={() => go(item.route)}
+                  style={({ hovered }: any) => [styles.dockBtn, hovered && !reduced ? ({ transform: [{ translateY: -4 }, { scale: 1.06 }], transitionProperty: "transform", transitionDuration: "150ms" } as any) : null]}
+                >
+                  <SquircleIcon name={item.icon} size={30} />
+                  {badge ? <View style={styles.dockBadge}><Text style={styles.dockBadgeText}>{badge}</Text></View> : null}
+                </Pressable>
+              </Animated.View>
+            );
+          })}
+          <View style={styles.dockSep} />
+          <Pressable testID="windows-dock-ticket" accessibilityRole="button" accessibilityLabel="Phiếu mới"
+            onPress={() => go("/(tabs)/repairs?tao=1")} style={styles.dockCall}>
+            <View style={styles.dockCallPh}><SquircleIcon name="wrench" size={24} /></View>
+            <View>
+              <Text style={styles.dockCallTitle}>Phiếu mới</Text>
+              <Text style={styles.dockCallSub}>Tiếp nhận sửa chữa</Text>
+            </View>
+          </Pressable>
         </View>
       </View>
     </View>
@@ -515,39 +477,48 @@ export function WindowsShell({
 
 const styles = StyleSheet.create({
   shell: { flex: 1, minHeight: 0, padding: 14, overflow: "hidden" },
+  window: { flex: 1, minHeight: 0, position: "relative", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", borderRadius: 26, overflow: "hidden", backgroundColor: "#17181E", shadowColor: "#000000", shadowOffset: { width: 0, height: 30 }, shadowOpacity: 0.55, shadowRadius: 80 },
   shellBg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
-  body: { flex: 1, minHeight: 0, flexDirection: "row", gap: 14 },
-  sidebar: { flexShrink: 0, alignSelf: "stretch", borderWidth: 1, borderRadius: 26, paddingVertical: 18, paddingHorizontal: 14, gap: 6, shadowColor: "#000000", shadowOffset: { width: 0, height: 24 }, shadowOpacity: 0.24, shadowRadius: 60 },
-  brand: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 6, paddingBottom: 14 },
-  brandMark: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 },
-  brandMarkText: { fontSize: 15, fontWeight: "900", color: "#2A1020" },
-  brandTitle: { fontSize: 19, fontWeight: "800" },
-  brandSub: { fontSize: 12, marginTop: 2 },
-  navLabel: { fontSize: 11, letterSpacing: 1.8, paddingHorizontal: 12, paddingTop: 11, paddingBottom: 6, fontWeight: "700" },
-  navLens: { position: "absolute", left: 0, right: 0, top: 0, height: 44, borderRadius: 16, overflow: "hidden", shadowColor: "#000000", shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.35, shadowRadius: 28, zIndex: 0 },
-  navItem: { shadowOpacity: 0, elevation: 0, height: 44, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 13, borderRadius: 16, marginBottom: 4, zIndex: 1 },
-  navItemText: { fontSize: 14.5, fontWeight: "650" } as never,
-  navBadge: { marginLeft: "auto", backgroundColor: "rgba(127,127,127,0.22)", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  navBadgeText: { fontSize: 12, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  densityBtn: { flexDirection: "row", alignItems: "center", gap: 9, borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, height: 42, justifyContent: "center" },
-  densityText: { fontSize: 12.5, fontWeight: "700" },
-  main: { flex: 1, minWidth: 0, minHeight: 0, gap: 14 },
-  topBar: { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderRadius: 26, paddingHorizontal: 14, paddingVertical: 10, minHeight: 68, zIndex: 30, shadowColor: "#000000", shadowOffset: { width: 0, height: 24 }, shadowOpacity: 0.24, shadowRadius: 60 },
-  iconBtn: { width: 44, height: 44, flexShrink: 0, borderRadius: 15, borderWidth: 1, backgroundColor: "rgba(127,127,127,0.12)", alignItems: "center", justifyContent: "center" },
-  crumbSmall: { fontSize: 12 },
-  crumbTitle: { fontSize: 17, fontWeight: "800" },
-  createBtn: { height: 46, width: 124, borderRadius: 16, paddingHorizontal: 0, alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 },
-  createText: { fontSize: 14, fontWeight: "800", color: "#35101F" },
-  searchWide: { flexDirection: "row", alignItems: "center", gap: 10, width: 280, flexShrink: 1, minWidth: 170, minHeight: 44, borderRadius: 15, borderWidth: 1, paddingHorizontal: 14 },
-  searchWideText: { flex: 1, fontSize: 13 },
-  searchKbd: { fontSize: 11, fontWeight: "700", borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, overflow: "hidden" },
-  avatarMenu: { position: "absolute", right: 0, top: 52, width: 220, borderRadius: 18, borderWidth: 1, padding: 10, gap: 4, zIndex: 50, shadowColor: "#000000", shadowOffset: { width: 0, height: 18 }, shadowOpacity: 0.4, shadowRadius: 36 },
-  avatarMenuName: { fontSize: 13, fontWeight: "800", paddingHorizontal: 10, paddingVertical: 8 },
-  avatarMenuBtn: { borderRadius: 12, paddingHorizontal: 10, paddingVertical: 10 },
-  avatarMenuText: { fontSize: 13, fontWeight: "700" },
-  avatar: { width: 44, height: 44, borderRadius: 999, backgroundColor: "#2DD4BF", alignItems: "center", justifyContent: "center", flexShrink: 0 },
-  avatarText: { fontSize: 16, fontWeight: "900", color: "#06251F" },
-  periodCard: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 5, gap: 8, maxWidth: "100%" },
+  sidebar: { position: "absolute", left: 0, top: 0, bottom: 0, zIndex: 30, backgroundColor: "rgba(19,20,25,0.97)", borderRightWidth: 1, borderRightColor: "rgba(255,255,255,0.08)", paddingTop: 16, paddingHorizontal: 12, paddingBottom: 12, overflow: "hidden" },
+  brand: { flexDirection: "row", alignItems: "center", gap: 10, paddingBottom: 14, height: 52 },
+  logoBadge: { width: 38, height: 38, borderRadius: 12, backgroundColor: "#A31D7E", alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  logoBadgeText: { color: "#FFFFFF", fontWeight: "800", fontSize: 15 },
+  brandTitle: { color: "#F5F5F7", fontSize: 16, fontWeight: "700", lineHeight: 18 },
+  brandSub: { color: "#A9ACB8", fontSize: 11 },
+  navLens: { position: "absolute", left: 0, right: 0, top: 0, height: 40, borderRadius: 11, backgroundColor: "rgba(255,255,255,0.13)", zIndex: 0 },
+  navItem: { height: 40, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 5, borderRadius: 11, marginBottom: 2, zIndex: 1, overflow: "hidden" },
+  navItemText: { fontSize: 13.5, flex: 1 },
+  navBadge: { marginLeft: "auto", backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 },
+  navBadgeText: { fontSize: 10.5, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  sideFoot: { marginTop: "auto", paddingTop: 10, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.08)", gap: 2 },
+  sideFootText: { color: "#A9ACB8", fontSize: 11.5 },
+  main: { flex: 1, minWidth: 0, minHeight: 0, marginLeft: 62, paddingBottom: 84 },
+  topBar: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 10, zIndex: 30 },
+  screenTitle: { color: "#F5F5F7", fontSize: 20, fontWeight: "700", flexShrink: 0 },
+  createTicketBtn: { height: 38, borderRadius: 999, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#F2760A", flexShrink: 0 },
+  createTicketText: { fontSize: 13, fontWeight: "700", color: "#2B1600" },
+  createBtn: { height: 38, borderRadius: 999, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#A31D7E", flexShrink: 0 },
+  createText: { fontSize: 13, fontWeight: "700", color: "#FFFFFF" },
+  searchWide: { flexDirection: "row", alignItems: "center", gap: 8, width: 240, flexShrink: 1, minWidth: 150, height: 38, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", backgroundColor: "rgba(255,255,255,0.06)", paddingHorizontal: 14 },
+  searchWideText: { flex: 1, fontSize: 12.5, color: "#A9ACB8" },
+  searchKbd: { fontSize: 10.5, fontWeight: "700", color: "#A9ACB8", backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 5, paddingHorizontal: 6, paddingVertical: 1, overflow: "hidden" },
+  avatarMenu: { position: "absolute", right: 0, top: 46, width: 260, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "#23242E", padding: 8, gap: 4, zIndex: 50, shadowColor: "#000000", shadowOffset: { width: 0, height: 22 }, shadowOpacity: 0.55, shadowRadius: 50 },
+  avatarMenuName: { color: "#F5F5F7", fontSize: 13, fontWeight: "700", paddingHorizontal: 10, paddingVertical: 8 },
+  avatarMenuBtn: { borderRadius: 10, paddingHorizontal: 10, paddingVertical: 10 },
+  avatarMenuText: { color: "#F5F5F7", fontSize: 13, fontWeight: "600" },
+  avatar: { width: 36, height: 36, borderRadius: 999, backgroundColor: "#F2760A", alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  avatarText: { fontSize: 13, fontWeight: "800", color: "#3A1C00" },
+  dock: { position: "absolute", left: "50%", bottom: 24, flexDirection: "row", alignItems: "center", gap: 9, backgroundColor: "rgba(24,25,32,0.88)", borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", borderRadius: 999, paddingVertical: 9, paddingHorizontal: 12, zIndex: 40, shadowColor: "#000000", shadowOffset: { width: 0, height: 18 }, shadowOpacity: 0.55, shadowRadius: 44 },
+  dockIndicator: { position: "absolute", left: 12, top: 9, width: 44, height: 44, borderRadius: 999, borderWidth: 2.5, borderColor: "#FFFFFF", zIndex: 2 },
+  dockBtn: { width: 44, height: 44, borderRadius: 999, alignItems: "center", justifyContent: "center", position: "relative" },
+  dockBadge: { position: "absolute", top: -2, right: -2, backgroundColor: "#EC2C6D", borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, borderWidth: 2, borderColor: "#181920", zIndex: 3 },
+  dockBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800" },
+  dockSep: { width: 1, height: 34, backgroundColor: "rgba(255,255,255,0.16)" },
+  dockCall: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "rgba(255,255,255,0.07)", borderRadius: 999, paddingVertical: 6, paddingLeft: 6, paddingRight: 16 },
+  dockCallPh: { width: 34, height: 34, borderRadius: 999, backgroundColor: "#EC2C6D", alignItems: "center", justifyContent: "center" },
+  dockCallTitle: { color: "#F5F5F7", fontSize: 12.5, fontWeight: "700" },
+  dockCallSub: { color: "#A9ACB8", fontSize: 10.5 },
+  periodCard: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, gap: 8, maxWidth: "100%" },
   periodTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 },
   periodControls: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 7 },
   periodLabel: { fontSize: 12.5, fontWeight: "700" },

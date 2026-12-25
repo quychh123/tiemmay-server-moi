@@ -17,8 +17,8 @@ describe("sua form phieu Obsidian 21/12", () => {
     expect(theme).not.toContain('modalSurface: "rgba(21,24,28,0.90)"');
     expect(theme).toContain('modalSurface: "#FFFFFF"');
     // Windows Lumelle modal giu nguyen
-    expect(theme).toContain('modalSurface: "rgba(32,18,32,0.97)"');
-    expect(theme).toContain('modalSurface: "rgba(255,251,247,0.98)"');
+    expect(theme).toContain('modalSurface: "#1C1D26"');
+    expect(theme).toContain('modalSurface: "#1C1D26"');
   });
 
   it("form: bo so 1 tron + 1 khach nhieu may + thanh May # pill + 2. MAY TIEP NHAN", () => {

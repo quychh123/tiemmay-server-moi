@@ -699,7 +699,7 @@ const webStyles = StyleSheet.create({
   sectionCard: { borderWidth: 1, borderRadius: 22, padding: 20, gap: 14 },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   numBadge: { width: 28, height: 28, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  numBadgeText: { color: "#35101F", fontSize: 13, fontWeight: "800" },
+  numBadgeText: { color: "#17181E", fontSize: 13, fontWeight: "800" },
   sectionTitle: { fontSize: 13, fontWeight: "800", letterSpacing: 0.6 },
   fieldLabel: { fontSize: 12.5, fontWeight: "700", marginBottom: 6 },
   textInput: { borderWidth: 1, borderRadius: 14, height: 48, paddingHorizontal: 14, fontSize: 14 },

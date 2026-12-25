@@ -604,9 +604,9 @@ export default function SalesScreen() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [note, setNote] = useState("");
-  // 23/12 (prompt Manus): Ban nhanh Android sang san Tien mat, doi duoc
-  // Chuyen khoan. Windows giu khong mac dinh (demo50=false).
-  const [method, setMethod] = useState<PaymentMethod | null>(demo50 ? "tien_mat" : null);
+  // 23/12 (prompt Manus) + V45 Windows 25/12: Ban nhanh sang san
+  // Tien mat ca Android lan Windows, doi duoc Chuyen khoan.
+  const [method, setMethod] = useState<PaymentMethod | null>("tien_mat");
   const [discountMode, setDiscountMode] = useState<DiscountMode>(
     INITIAL_CART_DISCOUNT_UI_STATE.discountMode,
   );
@@ -1252,7 +1252,7 @@ export default function SalesScreen() {
     setCustomerName("");
     setCustomerPhone("");
     setNote("");
-    setMethod(demo50 ? "tien_mat" : null);
+    setMethod("tien_mat");
     setPartialMode(false);
     setPaidNow(0);
     setDueDate("");

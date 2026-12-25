@@ -40,9 +40,9 @@ describe("ap ao toi Gemini Android 17/12", () => {
     expect(THEME).not.toContain("#3157d5");
     expect(THEME).not.toContain("#172033");
     // Windows Lumelle nguyen token.
-    expect(THEME).toContain('background: "#FFF4EC"');
-    expect(THEME).toContain('foreground: "#FFF8F3"');
-    expect(THEME).toContain('"#160D16"');
+    expect(THEME).toContain('background: "#0E0F13"');
+    expect(THEME).toContain('foreground: "#F5F5F7"');
+    expect(THEME).toContain('"#0E0F13"');
   });
 
   it("dashboard narrow: hero 30/700 + ring % da thu + pill, stats 2x2 progress, chart pill max24 cao140 active sky", () => {

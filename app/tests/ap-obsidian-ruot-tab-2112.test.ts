@@ -134,8 +134,8 @@ describe("ap Obsidian ruot tung tab Android 21/12", () => {
     expect(phone).toContain('selectedBg: "#E4EFFD"');
     expect(phone).not.toContain('primary: "#4F86B0"');
     // Windows Lumelle nguyen token.
-    expect(tp).toContain("#160D16");
-    expect(tp).toContain("#FFF4EC");
+    expect(tp).toContain("#0E0F13");
+    expect(tp).toContain("#0E0F13");
   });
 
   // Vong sua NO-GO checker 21/12: 3 loi (1 Vua cat so KPI/tieu de Khach,

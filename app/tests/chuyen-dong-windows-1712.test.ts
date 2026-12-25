@@ -11,14 +11,14 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 describe("Chuyển động Windows Lumelle 17/12", () => {
   it("WIN_MOTION đủ thông số demo", () => {
-    expect(WIN_MOTION.lensMs).toBe(320);
-    expect(WIN_MOTION.panelMs).toBe(260);
-    expect(WIN_MOTION.panelShiftPx).toBe(14);
-    expect(WIN_MOTION.riseMs).toBe(420);
-    expect(WIN_MOTION.riseStepMs).toBe(45);
-    expect(WIN_MOTION.riseShiftPx).toBe(12);
-    expect(WIN_MOTION.chartMs).toBe(500);
-    expect(WIN_MOTION.sidebarMs).toBe(280);
+    expect(WIN_MOTION.lensMs).toBe(550);
+    expect(WIN_MOTION.panelMs).toBe(620);
+    expect(WIN_MOTION.panelShiftPx).toBe(38);
+    expect(WIN_MOTION.riseMs).toBe(520);
+    expect(WIN_MOTION.riseStepMs).toBe(55);
+    expect(WIN_MOTION.riseShiftPx).toBe(14);
+    expect(WIN_MOTION.chartMs).toBe(750);
+    expect(WIN_MOTION.sidebarMs).toBe(340);
   });
 
   it("lens/panel/sidebar chạy theo công tắc app, không bị hệ điều hành chặn", () => {
@@ -75,6 +75,6 @@ describe("V-1/V-2 + Nhẹ vòng 3 (checker 17/12)", () => {
     expect(ui).toContain("items.length >= 5");
     expect(ui).toMatch(/flexBasis: items\.length >= 5 \? 180 : 220/);
     // Co ca padding/font de so tien khong bi cat "..." o the hep.
-    expect(ui).toMatch(/fontSize: items\.length >= 5 \? 24 : 30/);
+    expect(ui).toMatch(/fontSize: items\.length >= 5 \? 20 : 24/);
   });
 });

@@ -295,7 +295,7 @@ describe("Nhãn/phạm vi đúng số thật", () => {
     expect(android).toContain("Thu gộp theo ngày gốc · chưa trừ hoàn");
     expect(android).not.toContain("Doanh thu thực hiện theo tháng");
     const web = read("../components/dashboard-web.tsx");
-    expect(web).toContain("Thu gộp theo nguồn · ngày gốc · chưa trừ hoàn");
+    expect(web).toContain("Thu gộp biểu đồ");
   });
   it("Giao dịch: KPI theo kỳ lọc, chi+hoàn và cuối kỳ theo gốc ghi rõ", () => {
     const src = read("../app/(tabs)/transactions.tsx");

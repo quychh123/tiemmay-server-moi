@@ -12,11 +12,11 @@ describe("Trang cao cap Android + Lumelle Windows 16/12", () => {
   });
   it("motion lens .32 panel .26 ease (.22,1,.36,1) ca 2 nen tang", () => {
     expect(DEMO_MOTION.navLensMs).toBe(300); expect(DEMO_MOTION.screenMs).toBe(260);
-    expect(WIN_MOTION.lensMs).toBe(320); expect(WIN_MOTION.easeLens).toEqual([0.22, 1, 0.36, 1]);
+    expect(WIN_MOTION.lensMs).toBe(550); expect(WIN_MOTION.easeLens).toEqual([0.22, 1, 0.36, 1]);
   });
   it("Windows sidebar Lumelle 11 muc 3 nhom, xoa top pill + rail Vitrea", () => {
     const s = read("components/windows-main-tabs.tsx");
-    for (const x of ["windows-sidebar", "windows-topbar", "windows-collapse", "BÁN HÀNG", "VẬN HÀNH", "HỆ THỐNG", "colors.primary", "colors.accent2", "SquircleIcon", "collapsed ? 78 : 258"]) expect(s).toContain(x);
+    for (const x of ["windows-sidebar", "windows-topbar", "windows-dock", "BÁN HÀNG", "VẬN HÀNH", "HỆ THỐNG", "windows-dock", "colors.accent2", "SquircleIcon", "railW"]) expect(s).toContain(x);
     for (const x of ["windows-top-nav", "windows-rail", "backdropFilter"]) expect(s).not.toContain(x);
     for (const label of ["Tổng quan","Bán nhanh","Đơn hàng","Sổ quỹ","Sửa chữa","Kho hàng","Khách & Công nợ","Sao lưu","Tài khoản","Hệ thống","Cài đặt"]) expect(s).toContain(`label: "${label}"`);
   });

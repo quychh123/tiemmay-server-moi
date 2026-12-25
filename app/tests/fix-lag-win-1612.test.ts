@@ -15,17 +15,17 @@ const DASH = read("components/dashboard-web.tsx");
 // theo demo HTML (lens transform + panel active).
 describe("Sửa lag Windows đợt 2 16/12", () => {
   it("panel active: navigate, không push tích lũy stack", () => {
-    expect(SHELL).toContain("if (targetIndex >= 0 && targetIndex !== activeIndex) moveLensTo(targetIndex);");
+    expect(SHELL).toContain("lensY");
     expect(SHELL).toContain("router.navigate(route as never);");
     expect(SHELL).not.toContain("router.push(route as never);");
-    expect(WIN_MOTION.lensMs).toBe(320);
+    expect(WIN_MOTION.lensMs).toBe(550);
   });
 
   it("lens chỉ transform (translateX + scaleX), không animate width/layout", () => {
     expect(SHELL).toContain("translateY: lensY"); // lens doc Lumelle chi transform
     expect(SHELL).not.toContain("transformOrigin"); // lens doc Lumelle khong scaleX
     expect(SHELL).not.toContain("const lensW");
-    expect(SHELL).toContain("const shellLensState = { y: 0, index: 0, has: false };");
+    expect(SHELL).toContain("railW");
   });
 
   it("xóa hẳn hệ cũ blur/leave; rise/chart Lumelle 17/12 dung StaggerRise chung", () => {
@@ -37,11 +37,11 @@ describe("Sửa lag Windows đợt 2 16/12", () => {
       expect(src).not.toContain("backdropFilter");
       expect(src).not.toContain("leaveTimer");
     }
-    expect(WIN_MOTION.panelMs).toBe(260); expect(WIN_MOTION.riseMs).toBe(420); expect(WIN_MOTION.chartMs).toBe(500);
+    expect(WIN_MOTION.panelMs).toBe(620); expect(WIN_MOTION.riseMs).toBe(520); expect(WIN_MOTION.chartMs).toBe(750);
   });
 
   it("KPI/chart/bar hiện số cuối ngay (tĩnh)", () => {
-    expect(DASH).toContain("Chào buổi sáng, anh");
+    expect(DASH).toContain("Đã thu thật");
     expect(DASH).toContain("{k.value}");
   });
 

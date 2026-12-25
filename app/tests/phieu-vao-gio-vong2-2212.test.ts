@@ -352,10 +352,13 @@ describe("Vong2-3/4: phuong thuc tra truoc + chan duong server cu", () => {
   });
 
   it("ho mac dinh phuong thuc: moi modal thu/hoan khong chon san Tien mat", () => {
-    for (const src of [REPAIRS, SALES, ORDERS, CUSTOMERS, CASHBOOK]) {
+    // V45 25/12: gio Ban nhanh sang san Tien mat (luat Manus/demo),
+    // modal thu/hoan ngoai gio van khong chon san.
+    for (const src of [REPAIRS, ORDERS, CUSTOMERS, CASHBOOK]) {
       expect(src).not.toContain('useState<PaymentMethod>("tien_mat")');
       expect(src).not.toMatch(/set[A-Za-z]*Method\("tien_mat"\)/);
     }
+    expect(SALES).toContain('useState<PaymentMethod | null>("tien_mat")');
     // Tra hang khong con hardcode tien_mat khi hoan tien.
     expect(ORDERS).not.toContain('method: "tien_mat",');
     expect(ORDERS).toContain("Hãy chọn Tiền mặt hoặc Chuyển khoản trước khi hoàn tiền.");

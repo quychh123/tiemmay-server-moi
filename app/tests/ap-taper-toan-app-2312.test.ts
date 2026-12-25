@@ -42,7 +42,7 @@ describe("ap Taper toan app Android 23/12", () => {
       expect(read(f), f).not.toContain("@/lib/obsidian");
       expect(read(f), f).not.toContain("taper-sky");
     }
-    expect(read("lib/theme-provider.tsx")).toContain("#160D16");
+    expect(read("lib/theme-provider.tsx")).toContain("#0E0F13");
   });
   it("khong hard-import native module moi", () => {
     for (const f of ["components/dashboard-android.tsx","app/(tabs)/sales.tsx","app/(tabs)/repairs.tsx"]) {

@@ -49,27 +49,25 @@ export function tabDirection(fromIndex: number, toIndex: number): 1 | -1 {
   return toIndex >= fromIndex ? 1 : -1;
 }
 
-/** Windows Lumelle — MOT he chuyen dong duy nhat theo demo HTML
- * demo-windows-lumelle.html (anh chot 16/12, ra lai 17/12 vi bat
- * chuyen dong khong thay chay): lens .32s, panel .26s tu +-14px
- * (opacity hien ngay, khong fade/blur), the rise .42s delay i*45ms
- * tu 12px, chart stack .5s, sidebar thu gon .28s, nav hover
- * translateX(2px)/active scale(.98) .18s. Cong tac trong app la
- * chuan: reducedMotion=true tat het (nhu body.reduced cua demo),
- * false thi chay du — khong de prefers-reduced-motion cua he dieu
- * hanh chan khi anh da bat "Day du" trong app. */
+/** Windows V45 (anh chot ap 25/12, demo motion v3 GO): chuyen tab
+ * ~0,75-0,82s — rail icon no overlay .34s, panel truot theo huong
+ * + mo, the stagger, dock indicator truot .55s + icon nay, so dem,
+ * bieu do ve dan. Chi transform/opacity. Cong tac trong app la
+ * chuan: reducedMotion=true tat het. */
 export const WIN_MOTION = {
   easeLens: [0.22, 1, 0.36, 1] as const,
-  lensMs: 320,
-  panelMs: 260,
-  panelShiftPx: 14,
-  riseMs: 420,
-  riseStepMs: 45,
-  riseShiftPx: 12,
-  chartMs: 500,
-  sidebarMs: 280,
-  hoverLiftPx: -3,
-  hoverMs: 250,
+  lensMs: 550,
+  panelMs: 620,
+  panelShiftPx: 38,
+  riseMs: 520,
+  riseStepMs: 55,
+  riseShiftPx: 14,
+  chartMs: 750,
+  sidebarMs: 340,
+  hoverLiftPx: -4,
+  hoverMs: 150,
+  railHoldMs: 460,
+  countMs: 750,
 } as const;
 
 /** Rise the Dashboard Windows: hang so module-level (V-1 17/12).

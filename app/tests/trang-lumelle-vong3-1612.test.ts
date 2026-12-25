@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { customAccent, LUMELLE_ACCENTS, parseStoredAccent, serializeAccent } from "@/lib/theme-context";
 import { computeDashboardSummary, type CashEntry, type Order, type RepairTicket } from "../shared/money-engine";
 
 const root = join(__dirname, "..");
@@ -38,29 +37,20 @@ describe("Trang Lumelle vong 3 (checker NO-GO W1)", () => {
       expect(read(f), f).not.toContain("VITREA");
     }
     const provider = read("lib/theme-provider.tsx");
-    for (const x of ['background: "#FFF4EC"', 'foreground: "#2B1720"', 'muted: "#76545E"', 'foreground: "#FFF8F3"', 'muted: "#E3C3CA"', "primary: accent.accent", "accent2: accent.accent2"])
+    for (const x of ['background: "#0E0F13"', 'foreground: "#F5F5F7"', 'muted: "#A9ACB8"', 'foreground: "#F5F5F7"', 'muted: "#A9ACB8"', 'primary: "#A31D7E"', 'accent2: "#F2760A"'])
       expect(provider).toContain(x);
     expect(read("app/_layout.tsx")).toContain("NavigationThemeBridge");
     expect(read("app/_layout.tsx")).toContain("colors.modalSurface");
   });
 
-  it("accent: 6 preset demo + custom hex luu/doc lai, hex sai bi chan", () => {
-    expect(LUMELLE_ACCENTS).toEqual([
-      { name: "Rose", accent: "#FF7A90", accent2: "#FFD166" },
-      { name: "Coral", accent: "#FB7185", accent2: "#FDBA74" },
-      { name: "Green", accent: "#34D399", accent2: "#A3E635" },
-      { name: "Teal", accent: "#2DD4BF", accent2: "#67E8F9" },
-      { name: "Ocean", accent: "#60A5FA", accent2: "#A78BFA" },
-      { name: "Grape", accent: "#A78BFA", accent2: "#F0ABFC" },
-    ]);
-    const custom = customAccent("#123abc", "#fed321");
-    expect(custom).toEqual({ name: "Custom", accent: "#123ABC", accent2: "#FED321" });
-    expect(parseStoredAccent(serializeAccent(custom!))).toEqual(custom);
-    expect(parseStoredAccent("Ocean")).toEqual(LUMELLE_ACCENTS[4]);
-    expect(customAccent("red", "#FED321")).toBeNull();
-    expect(parseStoredAccent('{"accent":"x","accent2":"#FED321"}')).toBeNull();
+  it("accent Lumelle da xoa han o V45 (25/12 vong 2): khong preset/custom/winTheme", () => {
+    for (const f of ["lib/theme-context.ts", "lib/theme-provider.tsx", "app/_layout.tsx"]) {
+      const src = read(f);
+      for (const x of ["LUMELLE_ACCENTS", "customAccent", "parseStoredAccent", "winTheme", "tiemmay-win-accent"])
+        expect(src, f).not.toContain(x);
+    }
     const system = read("app/(tabs)/system.tsx");
-    for (const x of ["win-theme-light", "win-theme-dark", "win-accent-custom-a", "win-accent-custom-b", "win-accent-custom-selected"])
+    for (const x of ["system-appearance", "system-motion-toggle", "Giao diện V45"])
       expect(system).toContain(x);
   });
 
@@ -136,9 +126,9 @@ describe("Trang Lumelle vong 3 (checker NO-GO W1)", () => {
     // phan bo theo gia tri dong (may 350k / sua chua 510k / phu kien 140k).
     expect(day).toEqual({ label: "10", revenue: 1_000_000, counter: 350_000, repair: 510_000, accessory: 140_000 });
     const web = read("components/dashboard-web.tsx");
-    expect(web).toContain("Thu theo nguồn");
-    expect(web).toContain("backgroundColor: colors.accent2");
-    expect(web).toContain("backgroundColor: colors.primary");
-    expect(web).toContain('backgroundColor: "#0D9488"');
+    expect(web).toContain("Báo cáo kỳ này");
+    expect(web).toContain('"#EC2C6D"');
+    expect(web).toContain('#EC2C6D');
+    expect(web).toContain('backgroundColor: "#60A5FA"');
   });
 });

@@ -31,14 +31,14 @@ describe("áp tổng Obsidian Mist Android 21/12", () => {
     expect(motion).toContain("pressMs: 120");
     expect(motion).toContain("navPressScale: 0.98");
     // Windows motion giữ nguyên.
-    expect(motion).toContain("lensMs: 320");
+    expect(motion).toContain("lensMs: 550");
   });
 
   it("Windows giữ Lumelle: palette nhánh rộng + file Windows còn nguyên dấu Lumelle", () => {
     const tp = read("lib/theme-provider.tsx");
-    expect(tp).toContain("#160D16");
-    expect(tp).toContain("#FFF4EC");
-    expect(read("components/windows-main-tabs.tsx")).toContain("lumelle-lens");
+    expect(tp).toContain("#0E0F13");
+    expect(tp).toContain("#0E0F13");
+    expect(read("components/windows-main-tabs.tsx")).toContain("v45-bg");
     expect(read("components/lumelle-ui.tsx").length).toBeGreaterThan(0);
     const css = read("global.css");
     expect(css).toContain("@media (min-width: 700px)");

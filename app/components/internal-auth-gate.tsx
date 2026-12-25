@@ -495,6 +495,56 @@ export function InternalAuthGate({ children }: { children: React.ReactNode }) {
   const pinTargetUser = pinTarget ?? (user ? { username: user.username, displayName: user.displayName, role: user.role } : null);
   if (pinTargetUser) {
     const lockLeft = pinLockedUntil ? Math.max(0, pinLockedUntil - Date.now()) : 0;
+    // PIN Windows V45 (25/12 vong 2, demo pin-overlay/pin-box): chi
+    // nhanh web rong; phone giu nguyen JSX duoi (diff/render 0).
+    // Thong so demo: box 340 padding 34/30 bo 28 nen trang .045,
+    // dots 15 vien 2, pad 3 cot gap 11 nut cao 58 bo tron, msg 12.5.
+    // PIN kiem tra qua server nhu cu, tu gui khi du 4 so; o nhap an
+    // giu ban phim vat ly Windows.
+    if (!isPhone) {
+      return (
+        <View testID="windows-pin-overlay" style={{ flex: 1, backgroundColor: "#0C0D11", alignItems: "center", justifyContent: "center", padding: 24, overflow: "hidden", ...({ backgroundImage: "radial-gradient(800px 500px at 80% -10%, #3B1D52 0%, transparent 55%), radial-gradient(700px 500px at 0% 110%, #123C2D 0%, transparent 50%)" } as any) }}>
+          <View testID="windows-pin-box" style={{ width: 340, maxWidth: "100%", alignItems: "center", paddingVertical: 34, paddingHorizontal: 30, backgroundColor: "rgba(255,255,255,0.045)", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", borderRadius: 28 }}>
+            <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: "#A31D7E", alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 20 }}>TM</Text>
+            </View>
+            <Text style={{ marginTop: 14, fontSize: 20, fontWeight: "800", color: "#F5F5F7" }}>Tiệm Máy</Text>
+            <Text style={{ marginTop: 4, fontSize: 12.5, color: "#A9ACB8", textAlign: "center" }}>
+              Nhập mã PIN để mở · {pinTargetUser.displayName} ({pinTargetUser.username} · {pinTargetUser.role})
+            </Text>
+            <View style={{ flexDirection: "row", gap: 14, justifyContent: "center", marginTop: 20, marginBottom: 6 }}>
+              {[0, 1, 2, 3].map((i) => (
+                <View key={i} style={{ width: 15, height: 15, borderRadius: 999, borderWidth: 2, borderColor: i < pinDigits.length ? "#FFFFFF" : "rgba(255,255,255,0.4)", backgroundColor: i < pinDigits.length ? "#FFFFFF" : "transparent" }} />
+              ))}
+            </View>
+            <Text style={{ minHeight: 20, fontSize: 12.5, color: "#FF9A9A", marginTop: 8, textAlign: "center" }}>
+              {pinBusy ? "Đang kiểm tra..." : lockLeft > 0 ? `Nhập sai nhiều lần. Thử lại sau ${Math.ceil(lockLeft / 1000)} giây` : pinError}
+            </Text>
+            <TextInput value={pinDigits} onChangeText={onPinInput} placeholder="••••" placeholderTextColor="transparent" secureTextEntry keyboardType="number-pad" maxLength={4} autoFocus autoCapitalize="none" editable={!pinBusy && lockLeft <= 0} accessibilityLabel="Nhập mã PIN" style={{ position: "absolute", width: 1, height: 1, opacity: 0 }} />
+            <View testID="windows-pin-pad" style={{ flexDirection: "row", flexWrap: "wrap", gap: 11, marginTop: 18, width: "100%" }}>
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"].map((k, i) =>
+                k === "" ? (
+                  <View key={i} style={{ width: "30%", height: 58 }} />
+                ) : (
+                  <Pressable key={i} testID={`pin-key-${k === "⌫" ? "del" : k}`} disabled={pinBusy || lockLeft > 0} onPress={() => onPinInput(k === "⌫" ? pinDigits.slice(0, -1) : pinDigits + k)} style={({ pressed }: any) => ({ width: "30%", height: 58, borderRadius: 999, backgroundColor: pressed ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.07)", alignItems: "center", justifyContent: "center", opacity: pinBusy || lockLeft > 0 ? 0.5 : 1 })}>
+                    <Text style={{ color: "#F5F5F7", fontSize: 21, fontWeight: "600" }}>{k}</Text>
+                  </Pressable>
+                ),
+              )}
+            </View>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", width: "100%", marginTop: 18 }}>
+              <Pressable onPress={() => void logoutCurrent()}><Text style={{ color: "#A9ACB8", fontSize: 12.5 }}>Quên PIN?</Text></Pressable>
+              <Pressable onPress={() => { setPinTarget(null); setPinDigits(""); setPinError(""); setView("switcher"); }}><Text style={{ color: "#A9ACB8", fontSize: 12.5 }}>Đổi tài khoản ›</Text></Pressable>
+            </View>
+            {pinTarget ? (
+              <Pressable onPress={() => { setPinTarget(null); setPinDigits(""); setPinError(""); }}>
+                <Text style={{ textAlign: "center", marginTop: 14, color: "#A9ACB8", fontSize: 12.5 }}>‹ Quay lại</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      );
+    }
     return <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", paddingVertical: 24, paddingHorizontal: isPhone ? 20 : 24, maxWidth: 520, width: "100%", alignSelf: "center" }}>{isPhone ? <View style={{ width: 72, height: 72, borderRadius: 18, backgroundColor: OBSIDIAN.tile, borderWidth: 1, borderColor: OBSIDIAN.rim, alignItems: "center", justifyContent: "center", marginBottom: 14 }}><Text style={{ color: OBSIDIAN.ink, fontWeight: "800", fontSize: 24 }}>TM</Text></View> : null}<Text style={{ fontSize: isPhone ? 25 : 28, fontWeight: isPhone ? "600" : "800", color: colors.foreground, ...(isPhone ? { letterSpacing: -0.3 } : null) }}>Nhập mã PIN</Text><Text style={{ marginTop: 6, color: isPhone ? "#5F646E" : colors.muted }}>Mở khóa: {pinTargetUser.displayName} ({pinTargetUser.username} · {pinTargetUser.role})</Text><View style={{ marginTop: 20, padding: 16, borderWidth: 1, borderRadius: isPhone ? 24 : 14, borderColor: isPhone ? OBSIDIAN.rim : colors.border, backgroundColor: isPhone ? OBSIDIAN.panel : colors.surface }}><View style={{ flexDirection: "row", gap: 10, justifyContent: "center", marginTop: 6 }}>{[0, 1, 2, 3].map((i) => <View key={i} style={{ width: isPhone ? 15 : 16, height: isPhone ? 15 : 16, borderRadius: 99, borderWidth: isPhone ? 2 : 0, borderColor: i < pinDigits.length ? "#0A7AFF" : "rgba(255,255,255,0.45)", backgroundColor: i < pinDigits.length ? (isPhone ? "#0A7AFF" : colors.primary) : isPhone ? "transparent" : colors.border }} />)}</View><TextInput value={pinDigits} onChangeText={onPinInput} placeholder="••••" placeholderTextColor={isPhone ? "#8A919C" : colors.muted} secureTextEntry keyboardType="number-pad" maxLength={4} autoFocus={!isPhone} autoCapitalize="none" editable={!pinBusy && lockLeft <= 0} style={{ borderWidth: 1, borderColor: isPhone ? OBSIDIAN.inputRim : colors.border, borderRadius: isPhone ? 14 : 10, padding: isPhone ? 12 : 12, height: isPhone ? 50 : undefined, marginTop: 14, backgroundColor: isPhone ? OBSIDIAN.inputBg : colors.surface, color: colors.foreground, textAlign: "center", fontSize: 18, letterSpacing: 8 }} />{isPhone ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, maxWidth: 280, alignSelf: "center", marginTop: 16 }}>{["1","2","3","4","5","6","7","8","9","","0","⌫"].map((k, i) => k === "" ? <View key={i} style={{ width: "30%", height: 58 }} /> : <Pressable key={i} testID={`pin-key-${k === "⌫" ? "del" : k}`} disabled={pinBusy || lockLeft > 0} onPress={() => onPinInput(k === "⌫" ? pinDigits.slice(0, -1) : pinDigits + k)} style={({ pressed }: any) => ({ width: "30%", height: 64, borderWidth: 1, borderColor: OBSIDIAN.rim, borderRadius: 14, backgroundColor: pressed ? OBSIDIAN.fchipOn : OBSIDIAN.tile, alignItems: "center", justifyContent: "center", opacity: pinBusy || lockLeft > 0 ? 0.5 : 1 })}><Text style={{ color: colors.foreground, fontSize: 20, fontWeight: "600" }}>{k}</Text></Pressable>)}</View> : null}<Text style={{ color: colors.error, marginTop: 10 }}>{pinError}</Text>{lockLeft > 0 ? <Text style={{ color: colors.error, marginTop: 4 }}>Nhập sai nhiều lần. Thử lại sau {Math.ceil(lockLeft / 1000)} giây</Text> : null}<Pressable disabled={pinBusy || lockLeft > 0} onPress={() => void submitPin(pinDigits)} style={{ marginTop: 14, padding: 14, minHeight: isPhone ? 48 : undefined, justifyContent: "center", borderRadius: isPhone ? 999 : 10, backgroundColor: isPhone ? OBSIDIAN.cta : colors.primary, opacity: pinBusy || lockLeft > 0 ? 0.65 : 1 }}><Text style={{ color: isPhone ? OBSIDIAN.onCta : "#fff", textAlign: "center", fontSize: isPhone ? 15 : undefined, fontWeight: isPhone ? "700" : "800" }}>{pinBusy ? "Đang kiểm tra..." : "Mở khóa"}</Text></Pressable><View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 14 }}><Pressable onPress={() => void logoutCurrent()}><Text style={{ color: isPhone ? OBSIDIAN.secondary : colors.primary }}>Quên PIN?</Text></Pressable><Pressable onPress={() => { setPinTarget(null); setPinDigits(""); setPinError(""); setView("switcher"); }}><Text style={{ color: isPhone ? OBSIDIAN.secondary : colors.primary }}>Đổi tài khoản ›</Text></Pressable></View>{pinTarget ? <Pressable onPress={() => { setPinTarget(null); setPinDigits(""); setPinError(""); }}><Text style={{ textAlign: "center", marginTop: 14, color: isPhone ? OBSIDIAN.secondary : colors.primary }}>‹ Quay lại</Text></Pressable> : null}</View></ScrollView>;
   }
 

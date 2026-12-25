@@ -540,14 +540,14 @@ export default function InventoryScreen() {
                     ? OBSIDIAN.fchipOn
                     : "transparent"
                   : kindFilter === "all"
-                    ? "#FFF1F2"
+                    ? "#FFFFFF"
                     : colors.surface2,
                 borderColor: phoneUi
                   ? kindFilter === "all"
                     ? OBSIDIAN.fchipOn
                     : DEMO50.line
                   : kindFilter === "all"
-                    ? "#FFF1F2"
+                    ? "#FFFFFF"
                     : colors.border,
               },
             ]}
@@ -563,7 +563,7 @@ export default function InventoryScreen() {
                       ? OBSIDIAN.ink
                       : DEMO50.muted
                     : kindFilter === "all"
-                      ? "#35101F"
+                      ? "#17181E"
                       : colors.foreground,
                 },
               ]}
@@ -619,7 +619,7 @@ export default function InventoryScreen() {
                           ? OBSIDIAN.ink
                           : DEMO50.muted
                         : active
-                          ? "#35101F"
+                          ? "#17181E"
                           : colors.foreground,
                     },
                   ]}
@@ -660,8 +660,8 @@ export default function InventoryScreen() {
           <View testID="inventory-view-toggle" style={{ flexDirection: "row", gap: 8, alignSelf: "flex-end" }}>
             {(["list", "grid"] as const).map((v) => (
               <Pressable key={v} testID={`inventory-view-${v}`} accessibilityRole="button" accessibilityState={{ selected: winView === v }} onPress={() => setWinView(v)}
-                style={{ minHeight: 38, borderRadius: 999, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: winView === v ? "#FFF1F2" : colors.border, backgroundColor: winView === v ? "#FFF1F2" : colors.surface2 }}>
-                <Text style={{ color: winView === v ? "#35101F" : colors.foreground, fontSize: 12.5, fontWeight: "800" }}>{v === "list" ? "Danh sách" : "Lưới"}</Text>
+                style={{ minHeight: 38, borderRadius: 999, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: winView === v ? "#FFFFFF" : colors.border, backgroundColor: winView === v ? "#FFFFFF" : colors.surface2 }}>
+                <Text style={{ color: winView === v ? "#17181E" : colors.foreground, fontSize: 12.5, fontWeight: "800" }}>{v === "list" ? "Danh sách" : "Lưới"}</Text>
               </Pressable>
             ))}
           </View>

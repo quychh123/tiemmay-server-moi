@@ -41,11 +41,10 @@ export const unstable_settings = {
 function NavigationThemeBridge({ phoneNav, hydrated }: { phoneNav: boolean; hydrated: boolean }) {
   const theme = useThemeContextOptional();
   const colors = theme?.colors;
-  const winLight = theme?.winTheme === "light";
   const navTheme = phoneNav
     ? { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: "transparent", card: "#FFFFFF", text: "#0A0B0F", border: "rgba(110,155,200,0.45)", primary: "#0A7AFF" } }
     : hydrated && colors
-      ? { ...(winLight ? DefaultTheme : DarkTheme), colors: { ...(winLight ? DefaultTheme.colors : DarkTheme.colors), background: "transparent", card: colors.modalSurface, text: colors.foreground, border: colors.border, primary: colors.primary } }
+      ? { ...DarkTheme, colors: { ...DarkTheme.colors, background: "transparent", card: colors.modalSurface, text: colors.foreground, border: colors.border, primary: colors.primary } }
       : DefaultTheme;
   return (
     <NavigationThemeProvider value={navTheme}>

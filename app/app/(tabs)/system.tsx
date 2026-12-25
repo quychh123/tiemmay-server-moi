@@ -15,8 +15,8 @@ import { ScreenContainer } from "@/components/screen-container";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
 import { useColors } from "@/hooks/use-colors";
-import { GlassSegmented } from "@/components/liquid-glass";
-import { customAccent, isHexColor, LUMELLE_ACCENTS, useThemeContext } from "@/lib/theme-context";
+
+import { useThemeContext } from "@/lib/theme-context";
 import { LumelleHead } from "@/components/lumelle-ui";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 
@@ -95,16 +95,49 @@ function GlassSwitch({
 
 export default function SystemScreen() {
   const colors = useColors();
-  const { glassDensity, setGlassDensity, reducedMotion, setReducedMotion, winTheme, setWinTheme, accent, setAccent } = useThemeContext();
+  const { glassDensity, setGlassDensity, reducedMotion, setReducedMotion } = useThemeContext();
   const isPhone = useIsPhoneFrame();
   const router = useRouter();
   const { isAdmin, roleLoaded } = useIsAdmin();
   const session = useAuthSession();
-  const [customA, setCustomA] = useState(accent.accent);
-  const [customB, setCustomB] = useState(accent.accent2);
-  useEffect(() => { setCustomA(accent.accent); setCustomB(accent.accent2); }, [accent.accent, accent.accent2]);
-  const applyCustom = (a: string, b: string) => { const next = customAccent(a, b); if (next) setAccent(next); };
   const { syncing, refreshState } = useStoreData();
+  // Stamp Windows rieng (25/12, vong 2): zip OTA co version.json stamp
+  // moi, APP_CODE_VERSION Android giu nguyen. Vo Electron nap zip co the
+  // o file://.../index.html, custom protocol hoac SPA route long nhau
+  // (/(tabs)/system) nen thu nhieu duong dan tuong doi tu thu muc trang
+  // len goc; chi nhan jsVersion dung dinh dang stamp (SPA fallback tra
+  // HTML thi bo qua). Tat ca loi -> fallback APP_CODE_VERSION nhu cu.
+  const [winStamp, setWinStamp] = useState<string | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof fetch !== "function") return;
+    let live = true;
+    const versionJsonCandidates = (): string[] => {
+      const out = ["version.json"];
+      try {
+        const { pathname, origin, protocol } = window.location;
+        const dirs = pathname.split("/").filter(Boolean);
+        for (let up = 1; up <= dirs.length; up++)
+          out.push(`${"../".repeat(up)}version.json`);
+        if (protocol === "http:" || protocol === "https:")
+          out.push(`${origin}/version.json`);
+      } catch { /* giu duong tuong doi co ban */ }
+      return [...new Set(out)];
+    };
+    (async () => {
+      for (const url of versionJsonCandidates()) {
+        try {
+          const r = await fetch(url, { cache: "no-store" });
+          if (!r.ok) continue;
+          const j = await r.json().catch(() => null);
+          if (j && typeof j.jsVersion === "string" && /^\d{4}\.\d{2}\.\d{2}\.\d{4}$/.test(j.jsVersion)) {
+            if (live) setWinStamp(j.jsVersion);
+            return;
+          }
+        } catch { /* thu duong tiep theo */ }
+      }
+    })();
+    return () => { live = false; };
+  }, []);
 
   const items: Array<{
     key: string;
@@ -193,7 +226,7 @@ export default function SystemScreen() {
               <View style={{ minWidth: 0 }}>
                 <Text style={[styles.cardTitle, { color: colors.foreground, ...(!isPhone ? { fontSize: 16, letterSpacing: -0.2 } : null) }]}>{isPhone ? "Phiên bản ứng dụng" : "Cập nhật"}</Text>
                 <Text style={[styles.cardSub, { color: isPhone ? "#5F646E" : colors.muted, ...(!isPhone ? { fontSize: 12.5, marginTop: 4 } : null) }]}>
-                  Bản đang chạy {APP_CODE_VERSION} · Nhận bản mới nhất từ máy chủ
+                  Bản đang chạy {!isPhone && winStamp ? winStamp : APP_CODE_VERSION} · Nhận bản mới nhất từ máy chủ
                 </Text>
               </View>
               <RefreshLatestButton
@@ -207,69 +240,14 @@ export default function SystemScreen() {
 
             {!isPhone ? (
               <View testID="system-appearance" style={[styles.card, styles.cardWide, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: "column", alignItems: "stretch" }]}>
-                <Text style={[styles.cardTitle, { color: colors.foreground, fontSize: 16, letterSpacing: -0.2 }]}>Giao diện</Text>
-                <GlassSegmented
-                  testID="win-theme-segmented"
-                  value={winTheme}
-                  onChange={(key) => setWinTheme(key as "dark" | "light")}
-                  options={[
-                    { key: "dark", label: "Tối", testID: "win-theme-dark" },
-                    { key: "light", label: "Sáng", testID: "win-theme-light" },
-                  ]}
-                />
-                <Text style={[styles.cardSub, { color: colors.muted, fontSize: 12.5, marginTop: 4 }]}>Màu nhấn</Text>
-                <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
-                  {LUMELLE_ACCENTS.map((a) => (
-                    <Pressable
-                      key={a.name}
-                      testID={`win-accent-${a.name.toLowerCase()}`}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Màu nhấn ${a.name}`}
-                      accessibilityState={{ selected: accent.name === a.name }}
-                      onPress={() => setAccent(a)}
-                      style={{
-                        width: 42,
-                        height: 42,
-                        borderRadius: 999,
-                        backgroundColor: a.accent,
-                        borderWidth: 3,
-                        borderColor: accent.name === a.name ? colors.foreground : "transparent",
-                      }}
-                    />
-                  ))}
-                </View>
-                <Text style={[styles.cardSub, { color: colors.muted, fontSize: 12.5, marginTop: 8 }]}>Màu tự chọn</Text>
-                <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 6 }}>
-                  {Platform.OS === "web" ? React.createElement("input", {
-                    "data-testid": "win-accent-custom-a", type: "color", value: isHexColor(customA) ? customA : "#FF7A90",
-                    onChange: (e: any) => { setCustomA(e.target.value); applyCustom(e.target.value, customB); },
-                    style: { width: 52, height: 42, border: "none", background: "transparent", cursor: "pointer" },
-                  }) : null}
-                  <TextInput testID="win-accent-custom-a-text" value={customA} onChangeText={(v) => { setCustomA(v); applyCustom(v, customB); }} autoCapitalize="characters" style={{ width: 96, height: 42, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2, color: colors.foreground, paddingHorizontal: 10 }} />
-                  {Platform.OS === "web" ? React.createElement("input", {
-                    "data-testid": "win-accent-custom-b", type: "color", value: isHexColor(customB) ? customB : "#FFD166",
-                    onChange: (e: any) => { setCustomB(e.target.value); applyCustom(customA, e.target.value); },
-                    style: { width: 52, height: 42, border: "none", background: "transparent", cursor: "pointer" },
-                  }) : null}
-                  <TextInput testID="win-accent-custom-b-text" value={customB} onChangeText={(v) => { setCustomB(v); applyCustom(customA, v); }} autoCapitalize="characters" style={{ width: 96, height: 42, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2, color: colors.foreground, paddingHorizontal: 10 }} />
-                  {accent.name === "Custom" ? <Text testID="win-accent-custom-selected" style={{ color: colors.muted, fontSize: 12.5, fontWeight: "700" }}>Đang dùng màu tự chọn</Text> : null}
-                </View>
+                <Text style={[styles.cardTitle, { color: colors.foreground, fontSize: 16, letterSpacing: -0.2 }]}>Giao diện V45</Text>
+                <Text style={[styles.cardSub, { color: colors.muted, fontSize: 12.5, marginTop: 4 }]}>Windows tối cố định theo demo V45 (rail icon, dock, thẻ tối). Android giữ nguyên Taper.</Text>
                 <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
-                  <Pressable
-                    testID="system-glass-toggle"
-                    accessibilityRole="button"
-                    onPress={() => setGlassDensity(glassDensity === "clear" ? "regular" : "clear")}
-                    style={{ minHeight: 44, borderRadius: 14, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2 }}
-                  >
-                    <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "800" }}>
-                      {glassDensity === "clear" ? "Kính trong" : "Kính đặc"}
-                    </Text>
-                  </Pressable>
                   <Pressable
                     testID="system-motion-toggle"
                     accessibilityRole="button"
                     onPress={() => setReducedMotion(!reducedMotion)}
-                    style={{ minHeight: 44, borderRadius: 14, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2 }}
+                    style={{ minHeight: 44, borderRadius: 999, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2 }}
                   >
                     <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "800" }}>
                       {reducedMotion ? "Giảm chuyển động" : "Chuyển động đầy đủ"}

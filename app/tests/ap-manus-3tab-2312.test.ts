@@ -79,8 +79,8 @@ describe("1 Ban nhanh tach dien thoai/linh kien/phieu", () => {
 
 describe("2 Phuong thuc mac dinh + khoa thanh toan", () => {
   it("Ban nhanh sang san Tien mat, doi duoc Chuyen khoan", () => {
-    expect(SALES).toContain('useState<PaymentMethod | null>(demo50 ? "tien_mat" : null)');
-    expect(SALES).toContain('setMethod(demo50 ? "tien_mat" : null)');
+    expect(SALES).toContain('useState<PaymentMethod | null>("tien_mat")');
+    expect(SALES).toContain('setMethod("tien_mat")');
   });
   it("khoa gio trong/tong 0 phu kien/dua thieu", () => {
     expect(SALES).toContain("checkoutDisabled");

@@ -6,23 +6,22 @@ import { useColors } from "@/hooks/use-colors";
 import { SquircleIcon, type SquircleIconName } from "@/components/squircle-icon";
 
 /**
- * Lumelle Windows dùng chung (vòng 3, demo đầy đủ 16/12): head
- * eyebrow + H1 42/36 + sub, thẻ kính bo 26 padding 20, KPI 4 thẻ,
- * chip lọc pill. Màu chỉ đọc token colors (light/accent lái thật),
- * không hardcode tông tối. Chỉ gắn ở nhánh Windows rộng từng màn;
- * điện thoại giữ áo trắng riêng.
+ * V45 Windows dùng chung (anh chốt áp 25/12, thay Lumelle): thẻ tối
+ * bo 18 padding 16, head gọn (tiêu đề màn ở topbar shell), KPI thẻ
+ * tối, chip pill trắng khi active. Tên export giữ nguyên để không
+ * vỡ caller/testID; chỉ gắn nhánh Windows rộng, phone không chạm.
  */
 export function lumelleCard(colors: ReturnType<typeof useColors>): ViewStyle {
   return {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 26,
+    borderRadius: 18,
     backgroundColor: colors.surface,
-    padding: 20,
+    padding: 16,
     shadowColor: "#000000",
     shadowOffset: { width: 0, height: 24 },
-    shadowOpacity: 0.18,
-    shadowRadius: 48,
+    shadowOpacity: 0.28,
+    shadowRadius: 26,
   };
 }
 
@@ -48,7 +47,7 @@ export function LumelleHead(props: {
       }}
     >
       <View style={{ flex: 1, minWidth: 280 }}>
-        <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "800", letterSpacing: 1.9 }}>
+        <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1.4 }}>
           {props.eyebrow}
         </Text>
         <Text
@@ -57,12 +56,12 @@ export function LumelleHead(props: {
           minimumFontScale={0.72}
           style={{
             color: colors.foreground,
-            fontSize: props.compact ? 36 : 42,
-            lineHeight: props.compact ? 38 : 44,
+            fontSize: props.compact ? 20 : 22,
+            lineHeight: props.compact ? 24 : 26,
             fontWeight: "800",
-            letterSpacing: -1.2,
-            marginTop: 7,
-            marginBottom: 8,
+            letterSpacing: -0.4,
+            marginTop: 4,
+            marginBottom: 4,
           }}
         >
           {props.title}
@@ -117,8 +116,8 @@ export function LumelleKpis({ items }: { items: LumelleKpiItem[] }) {
             minimumFontScale={0.62}
             style={{
               color: colors.foreground,
-              fontSize: items.length >= 5 ? 24 : 30,
-              lineHeight: items.length >= 5 ? 30 : 36,
+              fontSize: items.length >= 5 ? 20 : 24,
+              lineHeight: items.length >= 5 ? 24 : 28,
               fontWeight: "800",
               letterSpacing: -0.8,
               marginTop: 9,
@@ -151,8 +150,8 @@ export function LumelleChip(props: {
       onPress={props.onPress}
       style={{
         borderWidth: 1,
-        borderColor: props.active ? "#FFF1F2" : colors.border,
-        backgroundColor: props.active ? "#FFF1F2" : colors.surface2,
+        borderColor: props.active ? "#FFFFFF" : colors.border,
+        backgroundColor: props.active ? "#FFFFFF" : "rgba(255,255,255,0.07)",
         borderRadius: 999,
         paddingHorizontal: 14,
         paddingVertical: 8,
@@ -160,7 +159,7 @@ export function LumelleChip(props: {
     >
       <Text
         style={{
-          color: props.active ? "#35101F" : colors.foreground,
+          color: props.active ? "#17181E" : "#D7D9E0",
           fontSize: 13,
           fontWeight: "750",
         } as never}
@@ -185,15 +184,15 @@ export function LumellePrimaryButton(props: {
       accessibilityLabel={props.label}
       onPress={props.onPress}
       style={{
-        minHeight: 46,
-        borderRadius: 16,
+        minHeight: 42,
+        borderRadius: 999,
         paddingHorizontal: 18,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: colors.accent2,
+        backgroundColor: colors.primary,
       }}
     >
-      <Text style={{ color: colors.onAccent, fontSize: 14, fontWeight: "800" }}>{props.label}</Text>
+      <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "700" }}>{props.label}</Text>
     </Pressable>
   );
 }

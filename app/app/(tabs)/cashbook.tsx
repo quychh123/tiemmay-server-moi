@@ -364,7 +364,7 @@ export default function CashbookScreen() {
                   cashbookMode === "collect"
                     ? isPhone
                       ? OBSIDIAN.fchipOn
-                      : "#FFF1F2"
+                      : "#FFFFFF"
                     : "transparent",
               },
             ]}
@@ -377,7 +377,7 @@ export default function CashbookScreen() {
                     cashbookMode === "collect"
                       ? isPhone
                         ? OBSIDIAN.ink
-                        : "#35101F"
+                        : "#17181E"
                       : isPhone
                         ? DEMO.muted
                         : colors.foreground,
@@ -397,7 +397,7 @@ export default function CashbookScreen() {
                   cashbookMode === "order"
                     ? isPhone
                       ? OBSIDIAN.fchipOn
-                      : "#FFF1F2"
+                      : "#FFFFFF"
                     : "transparent",
               },
             ]}
@@ -410,7 +410,7 @@ export default function CashbookScreen() {
                     cashbookMode === "order"
                       ? isPhone
                         ? OBSIDIAN.ink
-                        : "#35101F"
+                        : "#17181E"
                       : isPhone
                         ? DEMO.muted
                         : colors.foreground,

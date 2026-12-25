@@ -42,9 +42,9 @@ describe("kinh trong hon 18/12 — he token phone", () => {
   });
 
   it("Windows Lumelle wide giu nguyen token", () => {
-    expect(THEME).toContain('surface: solid ? "rgba(255,255,255,0.11)" : "rgba(255,255,255,0.07)"');
-    expect(THEME).toContain('modalSurface: "rgba(32,18,32,0.97)"');
-    expect(THEME).toContain('modalSurface: "rgba(255,251,247,0.98)"');
+    expect(THEME).toContain('surface: "#1E1F27"');
+    expect(THEME).toContain('modalSurface: "#1C1D26"');
+    expect(THEME).toContain('modalSurface: "#1C1D26"');
   });
 
   it("khong mat phone nao con alpha cu dac (.10/.17/.08 the, .92/.97 modal)", () => {

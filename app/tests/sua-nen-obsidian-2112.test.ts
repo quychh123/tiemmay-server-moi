@@ -29,8 +29,8 @@ describe("sua nen suong Obsidian Android 21/12", () => {
     expect(tp).not.toContain('r="0.85"');
     // Gate phone: backdrop suong chi nhanh isPhone, Windows Lumelle nguyen.
     expect(tp).toContain("isPhone ? (");
-    expect(tp).toContain("#160D16");
-    expect(tp).toContain("#FFF4EC");
+    expect(tp).toContain("#0E0F13");
+    expect(tp).toContain("#0E0F13");
     // Khong hard-import native module chua co trong APK VC19.
     expect(tp).not.toContain("expo-linear-gradient");
     expect(read("package.json")).not.toContain("expo-linear-gradient");

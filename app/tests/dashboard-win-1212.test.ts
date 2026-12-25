@@ -23,16 +23,16 @@ describe("Dashboard Windows — demo tổng hợp mới 14/12", () => {
     expect(INDEX_SRC).not.toContain("yearFlow");
   });
 
-  it("đúng bố cục Lumelle gọn: 4 KPI + chart cột + Đang diễn ra + Đi nhanh", () => {
+  it("đúng bố cục Lumelle gọn: 4 KPI + chart cột + Việc cần làm + Đi nhanh", () => {
     for (const label of [
-      "Chào buổi sáng, anh",
+      "Đã thu thật",
       "Mở đối soát kỳ",
-      "DOANH THU THỰC HIỆN",
-      "ĐÃ THU GIỮ RÒNG",
-      "LỜI RÒNG",
-      "CÒN NỢ TOÀN THỜI GIAN",
-      "Thu theo nguồn",
-      "Đang diễn ra",
+      "Lợi nhuận thực hiện",
+      "Đã thu thật",
+      "Còn nợ",
+      "Tồn kho sắp hết",
+      "Báo cáo kỳ này",
+      "Việc cần làm",
       "Đi nhanh",
       "Món bán chạy",
       "Số dư quỹ",
@@ -78,7 +78,7 @@ describe("Dashboard Windows — demo tổng hợp mới 14/12", () => {
       'label: "Sửa chữa"',
       'label: "Sao lưu"',
       'label: "Tài khoản"',
-      "Quản lý cửa hàng",
+      "Windows · kiểu V45",
     ]) {
       expect(SHELL_SRC).toContain(label);
     }

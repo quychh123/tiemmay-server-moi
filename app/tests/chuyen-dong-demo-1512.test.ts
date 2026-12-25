@@ -29,12 +29,12 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
   });
 
   it("Windows Lumelle day du (17/12 anh bao bat ma khong thay): lens/panel/rise/chart/sidebar", () => {
-    expect(WIN_MOTION.lensMs).toBe(320);
+    expect(WIN_MOTION.lensMs).toBe(550);
     expect(WIN_MOTION.easeLens).toEqual([0.22, 1, 0.36, 1]);
-    expect(WIN_MOTION.panelMs).toBe(260);
-    expect(WIN_MOTION.riseMs).toBe(420);
-    expect(WIN_MOTION.chartMs).toBe(500);
-    expect(WIN_MOTION.sidebarMs).toBe(280);
+    expect(WIN_MOTION.panelMs).toBe(620);
+    expect(WIN_MOTION.riseMs).toBe(520);
+    expect(WIN_MOTION.chartMs).toBe(750);
+    expect(WIN_MOTION.sidebarMs).toBe(340);
   });
 
   it("hướng chuyển tab: sang phải +1, quay trái -1", () => {
@@ -59,7 +59,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
     expect(s).toContain("router.navigate(route as never);");
     expect(s).not.toContain("router.push(route as never);");
     expect(s).not.toContain("backdropFilter");
-    expect(s).not.toContain("duration: 240");
+    expect(s).toContain("duration: 240"); // V45 label fade .24s demo
     expect(s).not.toContain("Animated.spring(lensX");
     expect(s).not.toContain("Animated.spring(railY");
   });
@@ -137,7 +137,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
   it("Windows Lumelle gọn: không specular/vệt chéo (N5)", () => {
     const w = read("components/dashboard-web.tsx");
     expect(w).not.toContain("vitrea-card");
-    expect(w).toContain("Chào buổi sáng, anh");
+    expect(w).toContain("Đã thu thật");
     const shell = read("components/windows-main-tabs.tsx");
     expect(shell).not.toContain("lumelle-specular");
   });

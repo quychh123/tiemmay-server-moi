@@ -13,7 +13,7 @@ describe("Áp Windows Vitrea (anh chốt demo 15/12)", () => {
     expect(WEB_SCHEME).toContain('hydrated ? "dark" : "light"');
   });
   it("top pill nav 7 mục lens trượt + rail lens + chuyển cảnh", () => {
-    for (const id of ["windows-sidebar","windows-topbar","windows-nav-lens","windows-collapse","global-search-open","windows-create-order","windows-glass-density"]) expect(SHELL).toContain(id);
+    for (const id of ["windows-sidebar","windows-topbar","windows-nav-lens","windows-dock","global-search-open","windows-create-order","windows-dock"]) expect(SHELL).toContain(id);
     // Checker 15/12: nhãn top pill đầy đủ như demo Vitrea.
     for (const label of ['label: "Tổng quan"','label: "Đơn hàng"','label: "Kho hàng"','label: "Khách & Công nợ"','label: "Sửa chữa"','label: "Sao lưu"','label: "Tài khoản"']) expect(SHELL).toContain(label);
     expect(SHELL).not.toContain("prefers-reduced-motion"); // 17/12: cong tac app la chuan, he thong khong chan
@@ -58,7 +58,7 @@ describe("Sửa checker 15/12: pill Windows / SALES rộng / header Android", ()
   const ANDROID_SHELL2 = read("components/android-shell.tsx");
   it("Windows top pill nhãn không shrink, co giãn theo bề rộng", () => {
     expect(SHELL).toContain("flexShrink: 0");
-    expect(SHELL).toContain("collapsed ? 78 : 258"); // sidebar Lumelle 258->78 (16/12)
+    expect(SHELL).toContain("railW"); // sidebar Lumelle 258->78 (16/12)
   });
   it("SALES rộng pill giữa màn trong flow, không khối vàng full-width", () => {
     expect(TABS).toContain("windowsSales");

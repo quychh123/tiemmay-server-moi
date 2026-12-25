@@ -141,7 +141,7 @@ export default function SettingsScreen() {
               />
             ) : null}
             <Text style={{ color: colors.muted, fontSize: 13, marginTop: 10 }}>
-              Kỳ dữ liệu đổi ở thanh trên cùng; giao diện Tối/Sáng và màu nhấn ở Hệ thống.
+              Kỳ dữ liệu đổi ở thanh trên cùng; giao diện V45 tối cố định, chuyển động ở Hệ thống.
             </Text>
           </View>
         ) : null}
