@@ -1,6 +1,7 @@
 {
-  "jsVersion": "2026.12.24.1249",
-  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.24.1249.zip",
-  "sha256": "1a9adf0a849969a3665320e483da90b11d87cd288ea54d11574617fc7c1c6899",
-  "size": 1378549
+  "jsVersion": "2026.12.25.1114",
+  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.25.1114.zip",
+  "sha256": "173be6a417e5d85d9068f946d404148333c0b587a8d450fefdb66aa4e6928cec",
+  "size": 1398601,
+  "notes": "Ban 2026.12.25.1114 - Ap demo V45 vao Windows that (shell rail/dock, Dashboard luoi demo, bo Toi/Sang/mau nhan/kinh Lumelle), Android giu 2026.12.24.1249."
 }
