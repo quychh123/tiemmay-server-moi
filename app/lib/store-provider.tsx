@@ -83,7 +83,13 @@ interface StoreContextValue {
     dueDate?: string | null;
     /** L1 (13/12, N1): khóa chống checkout trùng — provider tự sinh mỗi lần bấm nếu không có. */
     idempotencyKey?: string;
+    botDraftId?: string;
   }) => Promise<{ ref: string; id: string }>;
+  saveBotCartDraft: (input: {
+    draftId?: string;
+    idempotencyKey: string;
+    items: Array<{ productId: string; sku?: string; qty: number }>;
+  }) => Promise<{ id: string; total: number; duplicate: boolean }>;
   addOrderPayment: (input: {
     orderId: string;
     amount: number;
@@ -149,6 +155,7 @@ interface StoreContextValue {
     parts?: TicketPart[];
     laborFee?: number;
     price?: number;
+    discount?: number;
     warrantyMonths?: number;
     warrantyTest7?: boolean;
     expectedReturnDate?: string | null;
@@ -170,6 +177,7 @@ interface StoreContextValue {
     parts?: TicketPart[];
     laborFee?: number;
     price?: number;
+    discount?: number;
     warrantyMonths?: number;
     warrantyTest7?: boolean;
     /** 12/12 phiếu nhiều máy. */
@@ -278,6 +286,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const utils = trpc.useUtils();
   const checkoutMut = trpc.tiemmay.checkout.useMutation();
+  const saveBotCartDraftMut = trpc.tiemmay.saveBotCartDraft.useMutation();
   const addOrderPayMut = trpc.tiemmay.addOrderPayment.useMutation();
   const cancelOrderMut = trpc.tiemmay.cancelOrder.useMutation();
   const deleteOrderMut = trpc.tiemmay.deleteOrder.useMutation();
@@ -394,6 +403,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return { ref: res.order.ref, id: res.order.id };
       }, "Đã tạo đơn hàng thành công."),
     [checkoutMut, runAction, utils.tiemmay.getState],
+  );
+
+  const saveBotCartDraft: StoreContextValue["saveBotCartDraft"] = useCallback(
+    (input) =>
+      runAction(async () => {
+        const res = await saveBotCartDraftMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
+        return { id: res.draft.id, total: res.draft.total, duplicate: res.duplicate };
+      }, "Đã ghi nháp giỏ Bot vào app chính."),
+    [saveBotCartDraftMut, runAction, utils.tiemmay.getState],
   );
 
   const addOrderPayment: StoreContextValue["addOrderPayment"] = useCallback(
@@ -584,6 +603,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       clearState,
       showCachedDataset,
       checkout,
+      saveBotCartDraft,
       addOrderPayment,
       cancelOrder,
       deleteOrder,
@@ -613,6 +633,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteOrder,
       cashbookMode,
       checkout,
+      saveBotCartDraft,
       createTicket,
       dataset,
       deleteManualCash,

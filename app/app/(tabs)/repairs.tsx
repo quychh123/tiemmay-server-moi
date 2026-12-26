@@ -18,6 +18,8 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { ConfirmModal } from "@/components/confirm-modal";
+import { BotRepairPanel } from "@/features/ai-bot/BotPanel";
+import type { BotRepairTemplate } from "@/features/ai-bot/bot.types";
 import { MoneyInput } from "@/components/money-input";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
@@ -373,6 +375,10 @@ export default function RepairsScreen() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [note, setNote] = useState("");
   const [draftMachines, setDraftMachines] = useState<DraftMachine[]>([newDraftMachine(0)]);
+  // 26/12 checker: giảm giá phiếu hiện rõ trong form (Bot điền hoặc anh
+  // tự sửa/xóa), không còn state ẩn. Tạo mới mặc định 0, sửa phiếu nạp
+  // discount đã lưu, lưu luôn gửi discount để server tính tổng sau giảm.
+  const [ticketDiscount, setTicketDiscount] = useState(0);
   // Tab máy đang chọn ở form native (demo Android: tab ngang + 1 máy hiện).
   const [activeMachineIdx, setActiveMachineIdx] = useState(0);
   // Cuộn tới máy mới khi bấm "Thêm máy thứ N" (theo demo).
@@ -528,6 +534,7 @@ export default function RepairsScreen() {
     setCustomerName("");
     setCustomerPhone("");
     setNote("");
+    setTicketDiscount(0);
     // 22/12: model trống, không mặc định mẫu (anh tự nhập tên/mã máy).
     setDraftMachines([newDraftMachine(0)]);
   }
@@ -535,6 +542,43 @@ export default function RepairsScreen() {
   function openCreateModal() {
     resetForm();
     setFormOpen(true);
+  }
+
+  // Bot Android (26/12): chỉ ĐIỀN form phiếu sẵn có; lưu vẫn nút app chính.
+  function fillTicketFromBot(template: BotRepairTemplate, discount: number) {
+    resetForm();
+    setTicketDiscount(discount);
+    setNote(template.note);
+    const machine = newDraftMachine(0);
+    machine.model = template.model;
+    machine.intake = template.intake;
+    machine.laborFee = template.laborFee;
+    machine.warrantyMonths = template.warrantyMonths;
+    machine.warrantyTest7 = template.warrantyTest7;
+    if (template.warehouseProduct) {
+      machine.parts.push({
+        localKey: `bot_kho_${template.warehouseProduct.id}`,
+        src: "kho",
+        productId: template.warehouseProduct.id,
+        productKind: template.warehouseProduct.kind,
+        name: template.warehouseProduct.name,
+        cost: template.warehouseProduct.cost,
+        sale: template.warehouseProduct.price,
+      });
+    }
+    if (template.externalPart) {
+      machine.parts.push({
+        localKey: "bot_ngoai_ron",
+        src: "ngoai",
+        productId: null,
+        name: template.externalPart.name,
+        cost: template.externalPart.cost,
+        sale: template.externalPart.sale,
+      });
+    }
+    setDraftMachines([machine]);
+    setFormOpen(true);
+    notify("success", "Bot đã điền nội dung vào phiếu. Anh kiểm tra/sửa trước khi lưu.");
   }
   const searchParams = useLocalSearchParams<{ tao?: string }>();
   const taoHandled = React.useRef<string | null>(null);
@@ -593,6 +637,7 @@ export default function RepairsScreen() {
     setCustomerName(t.customerName || "");
     setCustomerPhone(t.customerPhone || "");
     setNote(t.note || "");
+    setTicketDiscount(Math.max(0, Math.trunc(t.discount || 0)));
     // 12/12 phiếu nhiều máy: nạp từng máy từ ticketMachines() — phiếu cũ
     // không có machines thì suy ra đúng 1 máy từ trường legacy.
     setDraftMachines(
@@ -821,10 +866,21 @@ export default function RepairsScreen() {
       });
     }
 
+    // Giảm giá không vượt tạm tính hiện tại của form (server chặn lại lần nữa).
+    const formSubtotal = machines.reduce(
+      (sum, m) => sum + m.parts.reduce((a, part) => a + Math.max(0, Math.trunc(part.sale || 0)), 0) + Math.max(0, Math.trunc(m.laborFee || 0)),
+      0,
+    );
+    if (ticketDiscount < 0 || ticketDiscount > formSubtotal) {
+      setFormError("Giảm giá lớn hơn tổng phiếu, không lưu được. Hãy sửa lại giảm giá trong form phiếu.");
+      return false;
+    }
+
     try {
       if (editingTicketId) {
         await updateTicket({
           ticketId: editingTicketId,
+          discount: ticketDiscount,
           color: color.trim(),
           customerName: customerName.trim(),
           customerPhone: customerPhone.trim(),
@@ -834,6 +890,7 @@ export default function RepairsScreen() {
         });
       } else {
         await createTicket({
+          discount: ticketDiscount || undefined,
           color: color.trim(),
           customerName: customerName.trim(),
           customerPhone: customerPhone.trim(),
@@ -1499,6 +1556,10 @@ export default function RepairsScreen() {
         ) : null}
 
 
+        {isPhone ? (
+          <BotRepairPanel products={dataset?.products ?? []} onFillTicket={fillTicketFromBot} />
+        ) : null}
+
         {/* Đợt v2.0 (lọc Tháng/Tuần): phiếu lọc theo kỳ (ngày tiếp nhận). */}
 
         <View testID={!isPhone ? "windows-repairs-toolbar" : undefined} style={!isPhone ? { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" } : undefined}>
@@ -1740,6 +1801,8 @@ export default function RepairsScreen() {
                   handleSaveTicket={handleSaveTicket}
                   handleSaveAndAddAnother={handleSaveAndAddAnother}
                   onClose={closeForm}
+                  discount={ticketDiscount}
+                  onDiscountChange={(v) => { setFormError(null); setTicketDiscount(v); }}
                 />
               </View>
             </ScrollView>
@@ -1793,6 +1856,8 @@ export default function RepairsScreen() {
                   editingTicketId={editingTicketId}
                   syncing={syncing}
                   handleSaveAndAddAnother={handleSaveAndAddAnother}
+                  discount={ticketDiscount}
+                  onDiscountChange={(v) => { setFormError(null); setTicketDiscount(v); }}
                 />
               </ScrollView>
               <RepairsFormFooter
@@ -1801,6 +1866,7 @@ export default function RepairsScreen() {
                 editingTicketId={editingTicketId}
                 formError={formError}
                 draftMachines={draftMachines}
+                discount={ticketDiscount}
                 handleSaveTicket={handleSaveTicket}
                 handleSaveAndAddAnother={handleSaveAndAddAnother}
                 onClose={closeForm}

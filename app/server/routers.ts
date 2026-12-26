@@ -12,6 +12,7 @@ import {
   cancelTicket,
   checkoutOrder,
   createRepairTicket,
+  saveBotCartDraft,
   deleteOrder,
   deleteProduct,
   deleteRepairTicket,
@@ -267,6 +268,7 @@ export const appRouter = router({
           dueDate: z.string().nullable().optional(),
           // L1 (13/12, N1): khóa chống checkout trùng do client sinh mỗi lần bấm.
           idempotencyKey: z.string().max(128).optional(),
+          botDraftId: z.string().max(128).optional(),
         }),
       )
       .mutation(async ({ ctx, input }) => {
@@ -419,6 +421,7 @@ export const appRouter = router({
           parts: z.array(ticketPartSchema).optional(),
           laborFee: z.number().optional(),
           price: z.number().optional(),
+          discount: z.number().int().nonnegative().optional(),
           warrantyMonths: z.number().int().optional(),
           warrantyTest7: z.boolean().optional(),
           expectedReturnDate: z.string().nullable().optional(),
@@ -430,6 +433,23 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         const res = await createRepairTicket({ ...input, actorRole: ctx.internalUser?.role });
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
+      }),
+
+    // Nháp giỏ Bot Android (26/12): chỉ Android gọi; server kiểm giá/tồn,
+    // ghi dataset chung để Windows/APK nhận diện. Chưa trừ kho/ghi quỹ.
+    saveBotCartDraft: internalProcedure
+      .input(z.object({
+        draftId: z.string().max(128).optional(),
+        idempotencyKey: z.string().min(1).max(128),
+        items: z.array(z.object({
+          productId: z.string().min(1),
+          sku: z.string().max(64).optional(),
+          qty: z.number().int().positive(),
+        })).min(1),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const res = await saveBotCartDraft(input);
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role) };
       }),
 
     // Quyền cũ PATCH /api/tickets/:id (server.js:3362): cả 2 scope đều
@@ -449,6 +469,7 @@ export const appRouter = router({
           parts: z.array(ticketPartSchema).optional(),
           laborFee: z.number().optional(),
           price: z.number().optional(),
+          discount: z.number().int().nonnegative().optional(),
           warrantyMonths: z.number().int().optional(),
           warrantyTest7: z.boolean().optional(),
           date: z.string().optional(),

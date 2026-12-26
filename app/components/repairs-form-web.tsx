@@ -72,6 +72,9 @@ export interface RepairsFormWebProps {
   // 13/12 fix lưu phiếu: lỗi validation hiện NGAY TRONG §4 (kề nút Lưu) vì
   // ToastBanner bị Modal form che.
   formError: string | null;
+  /** Giảm giá phiếu hiện rõ, sửa/xóa được (26/12 checker). */
+  discount?: number;
+  onDiscountChange?: (v: number) => void;
   handleSaveTicket: () => Promise<boolean>;
   handleSaveAndAddAnother: () => Promise<boolean>;
   onClose: () => void;
@@ -122,7 +125,8 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
       }
     }
     const costTotal = grand.partsCost;
-    const customerTotal = grand.total;
+    const discount = Math.max(0, Math.trunc(props.discount || 0));
+    const customerTotal = Math.max(0, grand.total - discount);
     return {
       perMachine,
       grand,
@@ -130,10 +134,12 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
       ngoaiCostTotal,
       costTotal,
       partsSaleTotal: grand.partsSale,
+      discount,
+      subtotal: grand.total,
       customerTotal,
       expectedProfit: customerTotal - costTotal,
     };
-  }, [draftMachines]);
+  }, [draftMachines, props.discount]);
 
   const [focusedField, setFocusedField] = useState("");
   // Áo V45 Windows: thẻ panel, viền line, input tối.
@@ -607,11 +613,23 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                 {formatVnd(summary.grand.laborFee)}
               </Text>
             </View>
+            <View style={webStyles.sumRow}>
+              <Text style={{ color: muted, fontSize: 12 }}>Tạm tính:</Text>
+              <Text style={{ color: V45.text, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
+                {formatVnd(summary.subtotal)}
+              </Text>
+            </View>
+            <MoneyInput label="Giảm giá hợp lệ" value={summary.discount} onChangeValue={(v) => props.onDiscountChange?.(v)} />
+            {summary.discount > summary.subtotal ? (
+              <Text style={{ color: colors.error, fontSize: 12, fontWeight: "700" }}>
+                Giảm giá lớn hơn tổng phiếu, không lưu được.
+              </Text>
+            ) : null}
           </View>
         </View>
         <View style={isWide ? webStyles.row2 : webStyles.col}>
           <View style={[webStyles.grandCard, { backgroundColor: "rgba(168,85,247,0.16)", borderColor: "rgba(168,85,247,0.45)" }]}>
-            <Text style={{ color: "#D0A2FF", fontSize: 12, fontWeight: "800" }}>Tổng giá trị phiếu</Text>
+            <Text style={{ color: "#D0A2FF", fontSize: 12, fontWeight: "800" }}>{summary.discount > 0 ? "Tổng sau giảm" : "Tổng giá trị phiếu"}</Text>
             <Text style={{ color: V45.text, fontSize: 22, fontWeight: "900", fontVariant: ["tabular-nums"] }}>
               {formatVnd(summary.customerTotal)}
             </Text>

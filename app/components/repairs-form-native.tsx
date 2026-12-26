@@ -80,6 +80,9 @@ export interface RepairsFormNativeProps {
   editingTicketId?: string | null;
   syncing?: boolean;
   handleSaveAndAddAnother?: () => Promise<boolean>;
+  /** Giảm giá phiếu hiện rõ, sửa/xóa được (26/12 checker). */
+  discount?: number;
+  onDiscountChange?: (v: number) => void;
 }
 
 export interface RepairsFormFooterProps {
@@ -88,6 +91,7 @@ export interface RepairsFormFooterProps {
   editingTicketId: string | null;
   formError: string | null;
   draftMachines: DraftMachine[];
+  discount?: number;
   handleSaveTicket: () => Promise<boolean>;
   handleSaveAndAddAnother: () => Promise<boolean>;
   onClose: () => void;
@@ -202,6 +206,7 @@ function MachineCard(props: {
   index: number;
   total: number;
   machineCount: number;
+  discount?: number;
   warrantyPresets: WarrantyPreset[];
   warehousePartsFor: (search: string) => Product[];
   selectedWarehouseProductFor: (m: DraftMachine) => Product | null;
@@ -224,7 +229,9 @@ function MachineCard(props: {
   const addedKhoParts = m.parts.filter((p) => p.src === "kho");
   const addedNgoaiParts = m.parts.filter((p) => p.src === "ngoai");
   const totals = ticketMachineTotals(m);
-  const profit = totals.total - totals.partsCost;
+  // Phiếu 1 máy: lời dự kiến trừ luôn giảm giá phiếu; nhiều máy giảm giá
+  // ở cấp phiếu nên không phân bổ đoán vào từng máy.
+  const profit = totals.total - totals.partsCost - (machineCount === 1 ? Math.max(0, Math.trunc(props.discount || 0)) : 0);
   const upd = (patch: Partial<DraftMachine>) => props.updateMachine(m.localKey, patch);
 
   return (
@@ -544,6 +551,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           index={i}
           total={perMachine.find((p) => p.localKey === m.localKey)?.total ?? 0}
           machineCount={draftMachines.length}
+          discount={props.discount}
           warrantyPresets={warrantyPresets}
           warehousePartsFor={props.warehousePartsFor}
           selectedWarehouseProductFor={props.selectedWarehouseProductFor}
@@ -556,6 +564,36 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           removeDraftPart={props.removeDraftPart}
         />
       ))}
+
+      {/* 26/12 checker: tiền phiếu tách rõ Tạm tính/Giảm giá/Tổng sau
+          giảm ngay trong form; giảm giá Bot điền sửa/xóa được tại đây,
+          tổng tính lại theo linh kiện/tiền công hiện tại. */}
+      {(() => {
+        const subtotal = draftMachines.reduce((sum, m) => sum + ticketMachineTotals(m).total, 0);
+        const discount = Math.max(0, Math.trunc(props.discount || 0));
+        const total = Math.max(0, subtotal - discount);
+        return (
+          <View style={nativeStyles.card}>
+            <View style={nativeStyles.sectionHead}>
+              <Text style={nativeStyles.sectionTitle}>TIỀN PHIẾU</Text>
+            </View>
+            <View style={nativeStyles.totRow}>
+              <Text style={{ color: OBSIDIAN.ink, fontSize: 13, fontWeight: "700" }}>Tạm tính</Text>
+              <Text style={{ color: OBSIDIAN.ink, fontSize: 14, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{formatVnd(subtotal)}</Text>
+            </View>
+            <MoneyInput label="Giảm giá hợp lệ" value={discount} onChangeValue={(v) => props.onDiscountChange?.(v)} />
+            {discount > subtotal ? (
+              <Text style={{ color: OBSIDIAN.negative, fontSize: 12, fontWeight: "700" }}>
+                Giảm giá lớn hơn tổng phiếu, không lưu được.
+              </Text>
+            ) : null}
+            <View style={nativeStyles.totRow}>
+              <Text style={{ color: OBSIDIAN.ink, fontSize: 13, fontWeight: "700" }}>Tổng sau giảm</Text>
+              <Text style={{ color: OBSIDIAN.ink, fontSize: 17, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{formatVnd(total)}</Text>
+            </View>
+          </View>
+        );
+      })()}
 
       {/* 23/12 de xuat 2: 2 nut cuoi ngang 2 cot tren nen, bo card boc ngoai. */}
       <View style={nativeStyles.row2}>
@@ -588,6 +626,8 @@ export function RepairsFormFooter(props: RepairsFormFooterProps) {
   const grand = ticketMachinesGrandTotals(
     draftMachines.map((dm) => ({ ...dm, id: dm.id ?? dm.localKey, date: dm.intakeDate })),
   );
+  const discount = Math.max(0, Math.trunc(props.discount || 0));
+  const totalAfterDiscount = Math.max(0, grand.total - discount);
   return (
     <View style={[nativeStyles.footerBar, { paddingBottom: OBSIDIAN_FORM.footerPaddingBottom + bottomInset }]}>
       {formError ? (
@@ -600,9 +640,9 @@ export function RepairsFormFooter(props: RepairsFormFooterProps) {
       ) : null}
       <View style={nativeStyles.footerRow}>
         <View style={{ minWidth: 0 }}>
-          <Text style={nativeStyles.footerLabel} numberOfLines={1}>Tổng phiếu</Text>
+          <Text style={nativeStyles.footerLabel} numberOfLines={1}>{discount > 0 ? "Tổng sau giảm" : "Tổng phiếu"}</Text>
           <Text style={nativeStyles.footerGrand} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-            {formatVnd(grand.total)}
+            {formatVnd(totalAfterDiscount)}
           </Text>
         </View>
         <Pressable disabled={syncing} onPress={handleSaveTicket} style={nativeStyles.footerSave}>

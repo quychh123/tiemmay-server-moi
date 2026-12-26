@@ -30,13 +30,13 @@ export const TIEMMAY_APP_MANIFEST = {
   // bundle web mới đã lên Render) — trước lúc đó web vẫn báo đúng "mới
   // nhất" vì bundle đang chạy cũng là bản cũ. Thiếu jsVersion thì app web
   // KHÔNG được báo "mới nhất" giả mà phải throw (xem checkWebJsVersion).
-  jsVersion: "2026.12.25.1730",
+  jsVersion: "2026.12.26.1204",
   display: "1.0.0 (VC19)",
   versionCode: 19,
   url: "https://expo.dev/artifacts/eas/qUDbuboln3D23sETmWyAdC4Kmcl-zOFrbaPcIvWBESE.apk",
   size: 55029110,
   sha256: "968ee4aee13dbaa086b027d1f41b314ee2667c167f89728cd8e9c73041c03c33",
-  notes: "Ban 2026.12.25.1730 - Sot cai cu Windows V45 + Android form phieu 25/12, qua OTA (APK VC19), Windows OTA cung stamp.",
+  notes: "Ban 2026.12.26.1204 - Chat Bot AI noi bo chi Android (ban nhanh + phieu tiep nhan), Windows giu nguyen nhan dien don/phieu, qua OTA (APK VC19).",
   // Bản Windows (Setup.exe) — dãy versionCode RIÊNG với Android ở trên
   // (VC16 Android vs VC24 Windows là 2 dãy số khác nhau; app Windows so
   // windowsVersionCode với VC vỏ đã cài, Android không dùng 4 trường này).

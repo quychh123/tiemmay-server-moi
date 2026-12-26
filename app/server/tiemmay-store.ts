@@ -56,6 +56,7 @@ import {
   type RefundEvent,
   type RepairTicket,
   type StoreBankInfo,
+  type BotCartDraft,
   type StoreDataset,
   type TicketMachine,
   type TicketPart,
@@ -739,6 +740,81 @@ async function saveStoreState(next: StoreDataset, storeKey = DEFAULT_STORE_KEY):
   return bumped;
 }
 
+/** Nháp giỏ Bot Android (26/12, staging): Bot chỉ gửi productId/SKU/số lượng;
+ * server tra lại tên/giá/tồn từ kho, tính tổng, ghi vào dataset chung để
+ * Windows/APK nhận diện. Chưa trừ kho, chưa ghi quỹ, chưa tạo nợ/đơn.
+ * Idempotent theo idempotencyKey; cùng key khác nội dung bị chặn. */
+export async function saveBotCartDraft(input: {
+  draftId?: string;
+  idempotencyKey: string;
+  items: Array<{ productId: string; sku?: string; qty: number }>;
+}): Promise<{ state: StoreDataset; draft: BotCartDraft; duplicate: boolean }> {
+  return withStoreLock(async () => {
+    const key = String(input.idempotencyKey || "").trim();
+    if (!key) throw new Error("Thiếu khóa chống trùng của nháp giỏ Bot.");
+    if (!input.items.length) throw new Error("Nháp giỏ Bot đang trống.");
+    const state = structuredClone(await loadStoreState());
+    state.botDrafts = state.botDrafts ?? [];
+    const sig = input.items.map((i) => `${i.productId}x${toIntVnd(i.qty)}`).sort().join("|");
+    // 26/12 checker Vừa 2: cập nhật nháp không được ghi đè idempotencyKey.
+    // Mọi khóa từng gửi nằm trong keyHistory kèm vân tay nội dung lúc gửi;
+    // retry khóa cũ (kể cả sau khi nháp đã cập nhật bằng khóa mới) trả đúng
+    // nháp cũ duplicate=true, không tạo nháp open thứ hai. Cùng khóa mà
+    // nội dung khác vân tay đã ghi thì vẫn chặn.
+    const keyHistoryOf = (d: BotCartDraft) =>
+      d.keyHistory?.length
+        ? d.keyHistory
+        : [{ key: d.idempotencyKey, sig: d.items.map((i) => `${i.productId}x${i.qty}`).sort().join("|") }];
+    for (const d of state.botDrafts) {
+      const hit = keyHistoryOf(d).find((h) => h.key === key);
+      if (!hit) continue;
+      if (hit.sig !== sig) throw new Error("Khóa chống trùng đã dùng cho nháp giỏ khác. Hãy tạo nháp mới.");
+      if (input.draftId && input.draftId !== d.id) {
+        throw new Error("Khóa chống trùng đã dùng cho nháp giỏ khác. Hãy tạo nháp mới.");
+      }
+      return { state, draft: d, duplicate: true };
+    }
+    const merged = new Map<string, number>();
+    for (const it of input.items) {
+      const qty = toIntVnd(it.qty);
+      if (qty <= 0) throw new Error("Số lượng trong nháp giỏ Bot phải lớn hơn 0.");
+      merged.set(it.productId, (merged.get(it.productId) ?? 0) + qty);
+    }
+    const items: BotCartDraft["items"] = [];
+    for (const [productId, qty] of merged) {
+      const prod = state.products.find((x) => x.id === productId);
+      if (!prod) throw new Error("Không tìm thấy SKU trong danh mục app chính. Bot không tự đoán sản phẩm.");
+      const req = input.items.find((i) => i.productId === productId);
+      if (req?.sku && prod.sku && req.sku.trim().toUpperCase() !== prod.sku.trim().toUpperCase()) {
+        throw new Error("SKU Bot gửi không khớp sản phẩm trong app chính.");
+      }
+      if (!["phu_kien", "cuong_luc", "sim", "dich_vu"].includes(prod.kind)) {
+        throw new Error(`"${prod.name}" không thuộc nhóm bán nhanh của Bot. Hãy bán qua luồng app chính.`);
+      }
+      if (!isProductSellable(prod) || prod.price <= 0) throw new Error(`"${prod.name}" chưa bán được trong Bán nhanh.`);
+      if (isStockTracked(prod.kind) && qty > toIntVnd(prod.qty)) {
+        throw new Error(`"${prod.name}" chỉ còn ${prod.qty} trong kho.`);
+      }
+      items.push({ productId: prod.id, sku: prod.sku || "", name: prod.name, kind: prod.kind, qty, price: toIntVnd(prod.price) });
+    }
+    const now = Date.now();
+    const existing = input.draftId ? state.botDrafts.find((d) => d.id === input.draftId && d.status === "open") : undefined;
+    const draft: BotCartDraft = existing ?? {
+      id: makeId("botdraft"), idempotencyKey: key, keyHistory: [], source: "android-bot", status: "open",
+      items: [], total: 0, orderId: null, createdAt: now, updatedAt: now,
+    };
+    // Giữ nguyên idempotencyKey gốc; khóa lần cập nhật này chỉ ghi thêm
+    // vào keyHistory để retry khóa cũ/mới đều nhận diện đúng một nháp.
+    draft.keyHistory = [...keyHistoryOf(draft).filter((h) => h.key !== key), { key, sig }];
+    draft.items = items;
+    draft.total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+    draft.updatedAt = now;
+    if (!existing) state.botDrafts.push(draft);
+    const saved = await saveStoreState(state);
+    return { state: saved, draft: (saved.botDrafts ?? []).find((d) => d.id === draft.id) ?? draft, duplicate: false };
+  });
+}
+
 export async function createPreRestoreSnapshot(
   current: StoreDataset,
   reason: string,
@@ -1073,6 +1149,8 @@ export async function checkoutOrder(input: {
   dueDate?: string | null;
   /** L1 (13/12, N1): khóa chống checkout trùng — retry cùng key trong 10 phút trả lại đơn cũ. */
   idempotencyKey?: string;
+  /** Nháp giỏ Bot Android đi kèm giỏ này — checkout xong đánh dấu consumed cùng transaction. */
+  botDraftId?: string;
   /** Người thao tác (router lấy từ tài khoản đăng nhập, không nhận từ client). */
   operator?: string;
 }): Promise<{ state: StoreDataset; order: Order }> {
@@ -1555,8 +1633,47 @@ export async function checkoutOrder(input: {
   for (const entry of returnOnlyTickets) applyLiveTicketCheckout(entry);
 
   state.orders.push(order);
+  if (input.botDraftId) {
+    const draft = (state.botDrafts ?? []).find((d) => d.id === input.botDraftId);
+    if (draft && draft.status === "open") {
+      draft.status = "consumed";
+      draft.orderId = order.id;
+      draft.updatedAt = Date.now();
+    }
+  }
   const saved = await saveStoreState(state);
   return { state: saved, order };
+  });
+}
+
+/** Đồng bộ Google Sheets (25/12): sửa ghi chú/hẹn trả đơn qua staging ADMIN. */
+export async function updateOrderNoteDue(input: {
+  orderId: string; note?: string; dueDate?: string | null;
+}): Promise<{ state: StoreDataset; order: Order }> {
+  return withStoreLock(async () => {
+    const state = structuredClone(await loadStoreState());
+    const order = state.orders.find((o) => o.id === input.orderId);
+    if (!order) throw new Error("Không tìm thấy đơn hàng.");
+    if (input.note !== undefined) order.note = input.note;
+    if (input.dueDate !== undefined) order.dueDate = input.dueDate;
+    order.rev += 1;
+    const saved = await saveStoreState(state);
+    return { state: saved, order };
+  });
+}
+
+/** Đồng bộ Google Sheets (25/12): sửa ghi chú phiếu qua staging ADMIN. */
+export async function updateTicketNote(input: {
+  ticketId: string; note: string;
+}): Promise<{ state: StoreDataset; ticket: RepairTicket }> {
+  return withStoreLock(async () => {
+    const state = structuredClone(await loadStoreState());
+    const ticket = state.tickets.find((t) => t.id === input.ticketId);
+    if (!ticket) throw new Error("Không tìm thấy phiếu sửa.");
+    ticket.note = input.note;
+    ticket.rev = (ticket.rev ?? 1) + 1;
+    const saved = await saveStoreState(state);
+    return { state: saved, ticket };
   });
 }
 
@@ -2494,6 +2611,8 @@ export async function createRepairTicket(input: {
   parts?: TicketPart[];
   laborFee?: number;
   price?: number;
+  /** Giảm giá hợp lệ (Bot Android): 0 <= discount <= tạm tính, server chặn vượt. */
+  discount?: number;
   warrantyMonths?: number;
   warrantyTest7?: boolean;
   expectedReturnDate?: string | null;
@@ -2575,11 +2694,17 @@ export async function createRepairTicket(input: {
     const partsSale = parts.reduce((s, p) => s + p.sale, 0);
     // Đường machines: giá phiếu luôn = tổng từng máy (bỏ qua input.price);
     // đường legacy giữ nguyên hành vi cũ.
-    const computedPrice = machines
-      ? partsSale + laborFee
+    const subtotal = partsSale + laborFee;
+    const discount = toIntVnd(input.discount);
+    if (discount < 0) throw new Error("Giảm giá không được âm.");
+    if (discount > subtotal) throw new Error("Giảm giá lớn hơn tổng phiếu, không lưu được.");
+    // Có discount thì công thức tạm tính − giảm thắng cả đường legacy
+    // input.price, không để giá gửi kèm ghi đè làm mất giảm.
+    const computedPrice = machines || discount > 0
+      ? subtotal - discount
       : input.price !== undefined && input.price >= 0
         ? toIntVnd(input.price)
-        : partsSale + laborFee;
+        : subtotal - discount;
     const ymd = machines ? machines[0].date : isYmd(input.date) ? input.date : todayYmd();
 
     const ticket: RepairTicket = {
@@ -2601,6 +2726,7 @@ export async function createRepairTicket(input: {
       repairDirection: input.repairDirection || "Sửa chữa",
       parts,
       laborFee,
+      discount: discount || undefined,
       costTotal: ticketPartsCost(parts),
       price: computedPrice,
       costBasisTotal: computedPrice,
@@ -2786,6 +2912,9 @@ export async function updateRepairTicket(input: {
   parts?: TicketPart[];
   laborFee?: number;
   price?: number;
+  /** Giảm giá hợp lệ: gửi số mới (kể cả 0 để xóa giảm); không gửi thì
+   * giữ discount hiện tại của phiếu, tổng luôn trừ discount. */
+  discount?: number;
   warrantyMonths?: number;
   warrantyTest7?: boolean;
   date?: string;
@@ -2990,8 +3119,23 @@ export async function updateRepairTicket(input: {
     }
 
     const partsSale = ticket.parts.reduce((s, p) => s + Math.max(0, toIntVnd(p.sale)), 0);
+    // 26/12 checker Vừa 1: sửa phiếu phải giữ discount trong tổng.
+    // Công thức duy nhất: giá khách linh kiện + tiền công − giảm giá.
+    // Không gửi discount = giữ giảm hiện tại; gửi 0 = xóa giảm rõ ràng.
+    const subtotal = partsSale + toIntVnd(ticket.laborFee);
+    const nextDiscount = input.discount !== undefined ? toIntVnd(input.discount) : Math.max(0, toIntVnd(ticket.discount));
+    if (nextDiscount < 0) throw new Error("Giảm giá không được âm.");
+    if (nextDiscount > subtotal) {
+      throw new Error("Giảm giá lớn hơn tổng phiếu, không lưu được. Hãy sửa lại giảm giá trong form phiếu.");
+    }
+    // input.price chỉ còn là đường legacy khi phiếu không có giảm giá và
+    // client không gửi discount; có discount thì công thức trên thắng,
+    // không để giá cũ ghi đè làm mất giảm.
     const nextPrice =
-      input.price !== undefined && input.price >= 0 ? toIntVnd(input.price) : partsSale + toIntVnd(ticket.laborFee);
+      input.discount === undefined && nextDiscount === 0 && input.price !== undefined && input.price >= 0
+        ? toIntVnd(input.price)
+        : subtotal - nextDiscount;
+    ticket.discount = nextDiscount || undefined;
     const paymentBeforeChange = summarizeTicketPayment(ticket, state.orders, state.cash);
     if (nextPrice < paymentBeforeChange.paidTotal) {
       throw new Error(
