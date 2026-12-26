@@ -435,7 +435,7 @@ export const appRouter = router({
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
       }),
 
-    // Nháp giỏ Bot Android (26/12): chỉ Android gọi; server kiểm giá/tồn,
+    // Nháp giỏ Bot riêng (26/12): Bot riêng gọi qua API; server kiểm giá/tồn,
     // ghi dataset chung để Windows/APK nhận diện. Chưa trừ kho/ghi quỹ.
     saveBotCartDraft: internalProcedure
       .input(z.object({

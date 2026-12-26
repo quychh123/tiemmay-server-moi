@@ -25,7 +25,6 @@ import { SquircleIcon } from "@/components/squircle-icon";
 import { ProductIsoIcon } from "@/components/product-iso-icon";
 import { V45, V45Chip, V45Head, V45Icon, V45_PRIMARY_GRADIENT } from "@/components/v45-ui";
 import { VietQrModal } from "@/components/vietqr-modal";
-import { BotSalesPanel } from "@/features/ai-bot/BotPanel";
 import {
   buildMobileSalesCatalog,
   MOBILE_SALES_PILLS,
@@ -561,7 +560,7 @@ export default function SalesScreen() {
   // Demo Android 5.0 chỉ áp phone/narrow (<700); Windows rộng POS giữ nguyên.
   const isPhoneFrame = useIsPhoneFrame();
   const demo50 = isPhoneFrame && width < 700;
-  const { dataset, checkout, saveBotCartDraft, upsertProduct, deleteProduct, syncing, notify, refreshState } = useStoreData();
+  const { dataset, checkout, upsertProduct, deleteProduct, syncing, notify, refreshState } = useStoreData();
   const { isAdmin, roleLoaded } = useIsAdmin();
   const params = useLocalSearchParams<{ customerName?: string; customerPhone?: string; returnTicketId?: string; returnNonce?: string; phoneProductId?: string; phoneNonce?: string }>();
   // Đợt 3 tab Windows 14/12: "+ Thêm khách" ở màn Khách dẫn tới đây kèm
@@ -598,10 +597,6 @@ export default function SalesScreen() {
   const [query, setQuery] = useState("");
   const [kindFilter, setKindFilter] = useState<string>("all");
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [botDraftId, setBotDraftId] = useState<string | undefined>(undefined);
-  // 26/12 checker: khóa nháp Bot giữ theo đúng nội dung giỏ — mất mạng
-  // bấm lại cùng nội dung dùng lại khóa cũ, server trả nháp cũ không trùng.
-  const botDraftKeyRef = useRef<{ sig: string; key: string } | null>(null);
 
   // Form thêm nhanh Dịch vụ / món ngoài kho (khớp các đơn dich_vu trong sao lưu)
   const [serviceOpen, setServiceOpen] = useState(false);
@@ -1392,7 +1387,6 @@ export default function SalesScreen() {
         paidAmount: partialMode ? effectivePaid : grandTotal,
         dueDate: partialMode && dueDate.trim() ? dueDate.trim() : null,
         idempotencyKey: checkoutKeyRef.current.key,
-        botDraftId,
       });
     } catch (e) {
       // Toast provider vẫn hiện; sheet cũng giữ câu tiếng Việt tại chỗ để
@@ -1404,7 +1398,6 @@ export default function SalesScreen() {
       return;
     }
     checkoutKeyRef.current = null;
-    setBotDraftId(undefined);
     setCart([]);
     resetCartExtras();
     bankQr.reset();
@@ -2370,25 +2363,6 @@ export default function SalesScreen() {
           { paddingBottom: demo50 ? 188 : bottomInset + 176 },
         ]}
       >
-        <BotSalesPanel
-          products={dataset?.products ?? []}
-          onAddToCart={async (product, qty) => {
-            const nextItems = [
-              ...cartRef.current.filter((l) => l.product).map((l) => ({ productId: l.product!.id, sku: l.product!.sku, qty: l.qty })),
-            ];
-            const found = nextItems.find((i) => i.productId === product.id);
-            if (found) found.qty += qty; else nextItems.push({ productId: product.id, sku: product.sku, qty });
-            const draftSig = `${botDraftId ?? ""}|${nextItems.map((i) => `${i.productId}x${i.qty}`).sort().join("|")}`;
-            if (!botDraftKeyRef.current || botDraftKeyRef.current.sig !== draftSig) {
-              botDraftKeyRef.current = { sig: draftSig, key: newIdemKey() };
-            }
-            const draft = await saveBotCartDraft({ draftId: botDraftId, idempotencyKey: botDraftKeyRef.current.key, items: nextItems });
-            botDraftKeyRef.current = null;
-            setBotDraftId(draft.id);
-            addProductToCart(product, qty);
-          }}
-          onGoCheckout={() => { setCheckoutError(""); setCartSheetOpen(true); }}
-        />
         {mobileCatalog.groups.length === 0 ? (
           <View style={[styles.mobileEmptyCard, demo50 && styles.mobileEmptyCard50]}>
             <Text style={styles.mobileEmptyIcon}>⌕</Text>

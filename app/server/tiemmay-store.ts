@@ -740,7 +740,7 @@ async function saveStoreState(next: StoreDataset, storeKey = DEFAULT_STORE_KEY):
   return bumped;
 }
 
-/** Nháp giỏ Bot Android (26/12, staging): Bot chỉ gửi productId/SKU/số lượng;
+/** Nháp giỏ Bot riêng (26/12, staging): Bot chỉ gửi productId/SKU/số lượng;
  * server tra lại tên/giá/tồn từ kho, tính tổng, ghi vào dataset chung để
  * Windows/APK nhận diện. Chưa trừ kho, chưa ghi quỹ, chưa tạo nợ/đơn.
  * Idempotent theo idempotencyKey; cùng key khác nội dung bị chặn. */
@@ -800,7 +800,7 @@ export async function saveBotCartDraft(input: {
     const now = Date.now();
     const existing = input.draftId ? state.botDrafts.find((d) => d.id === input.draftId && d.status === "open") : undefined;
     const draft: BotCartDraft = existing ?? {
-      id: makeId("botdraft"), idempotencyKey: key, keyHistory: [], source: "android-bot", status: "open",
+      id: makeId("botdraft"), idempotencyKey: key, keyHistory: [], source: "bot-rieng", status: "open",
       items: [], total: 0, orderId: null, createdAt: now, updatedAt: now,
     };
     // Giữ nguyên idempotencyKey gốc; khóa lần cập nhật này chỉ ghi thêm
@@ -1149,7 +1149,7 @@ export async function checkoutOrder(input: {
   dueDate?: string | null;
   /** L1 (13/12, N1): khóa chống checkout trùng — retry cùng key trong 10 phút trả lại đơn cũ. */
   idempotencyKey?: string;
-  /** Nháp giỏ Bot Android đi kèm giỏ này — checkout xong đánh dấu consumed cùng transaction. */
+  /** Nháp giỏ Bot riêng đi kèm giỏ này — checkout xong đánh dấu consumed cùng transaction. */
   botDraftId?: string;
   /** Người thao tác (router lấy từ tài khoản đăng nhập, không nhận từ client). */
   operator?: string;
@@ -2611,7 +2611,7 @@ export async function createRepairTicket(input: {
   parts?: TicketPart[];
   laborFee?: number;
   price?: number;
-  /** Giảm giá hợp lệ (Bot Android): 0 <= discount <= tạm tính, server chặn vượt. */
+  /** Giảm giá hợp lệ (Bot riêng): 0 <= discount <= tạm tính, server chặn vượt. */
   discount?: number;
   warrantyMonths?: number;
   warrantyTest7?: boolean;

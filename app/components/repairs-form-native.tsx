@@ -566,7 +566,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
       ))}
 
       {/* 26/12 checker: tiền phiếu tách rõ Tạm tính/Giảm giá/Tổng sau
-          giảm ngay trong form; giảm giá Bot điền sửa/xóa được tại đây,
+          giảm ngay trong form; giảm giá đã ghi sửa/xóa được tại đây,
           tổng tính lại theo linh kiện/tiền công hiện tại. */}
       {(() => {
         const subtotal = draftMachines.reduce((sum, m) => sum + ticketMachineTotals(m).total, 0);

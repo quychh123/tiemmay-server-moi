@@ -293,7 +293,7 @@ export interface RepairTicket {
   /** Lịch sử đổi trạng thái [{at: ms, status}] — giữ nguyên khi nhập sao lưu. */
   history?: Array<{ at: number; status: string }>;
   laborFee: number;
-  /** Giảm giá hợp lệ trên phiếu (Bot Android 26/12): price = giá khách linh kiện + tiền công − discount. Phiếu cũ không có = 0. */
+  /** Giảm giá hợp lệ trên phiếu (Bot riêng 26/12): price = giá khách linh kiện + tiền công − discount. Phiếu cũ không có = 0. */
   discount?: number;
   costTotal: number;
   price: number;
@@ -506,7 +506,7 @@ export function isConfiguredStoreBank(
   return true;
 }
 
-/** Nháp giỏ Bot Android (26/12): nằm trong dataset chung để Windows/APK
+/** Nháp giỏ Bot riêng (26/12): nằm trong dataset chung để Windows/APK
  * nhận diện; chỉ là nháp — chưa trừ kho, chưa ghi quỹ, chưa tạo nợ.
  * Giá/tổng do server tính lại từ kho, Bot không gửi giá. */
 export interface BotCartDraft {
@@ -516,7 +516,7 @@ export interface BotCartDraft {
   /** Mọi khóa từng gửi cho nháp này kèm vân tay nội dung lúc gửi:
    * retry khóa cũ (mất mạng) trả đúng nháp cũ, không tạo nháp open trùng. */
   keyHistory?: Array<{ key: string; sig: string }>;
-  source: "android-bot";
+  source: "android-bot" | "bot-rieng";
   status: "open" | "consumed" | "cancelled";
   items: Array<{ productId: string; sku: string; name: string; kind: string; qty: number; price: number }>;
   total: number;

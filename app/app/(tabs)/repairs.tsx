@@ -18,8 +18,6 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { ConfirmModal } from "@/components/confirm-modal";
-import { BotRepairPanel } from "@/features/ai-bot/BotPanel";
-import type { BotRepairTemplate } from "@/features/ai-bot/bot.types";
 import { MoneyInput } from "@/components/money-input";
 import { PeriodBar, ToastBanner } from "@/components/period-bar";
 import { RefreshLatestButton } from "@/components/refresh-latest-button";
@@ -375,8 +373,8 @@ export default function RepairsScreen() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [note, setNote] = useState("");
   const [draftMachines, setDraftMachines] = useState<DraftMachine[]>([newDraftMachine(0)]);
-  // 26/12 checker: giảm giá phiếu hiện rõ trong form (Bot điền hoặc anh
-  // tự sửa/xóa), không còn state ẩn. Tạo mới mặc định 0, sửa phiếu nạp
+  // 26/12: giảm giá phiếu hiện rõ trong form để anh tự sửa/xóa,
+  // không còn state ẩn. Tạo mới mặc định 0, sửa phiếu nạp
   // discount đã lưu, lưu luôn gửi discount để server tính tổng sau giảm.
   const [ticketDiscount, setTicketDiscount] = useState(0);
   // Tab máy đang chọn ở form native (demo Android: tab ngang + 1 máy hiện).
@@ -544,42 +542,6 @@ export default function RepairsScreen() {
     setFormOpen(true);
   }
 
-  // Bot Android (26/12): chỉ ĐIỀN form phiếu sẵn có; lưu vẫn nút app chính.
-  function fillTicketFromBot(template: BotRepairTemplate, discount: number) {
-    resetForm();
-    setTicketDiscount(discount);
-    setNote(template.note);
-    const machine = newDraftMachine(0);
-    machine.model = template.model;
-    machine.intake = template.intake;
-    machine.laborFee = template.laborFee;
-    machine.warrantyMonths = template.warrantyMonths;
-    machine.warrantyTest7 = template.warrantyTest7;
-    if (template.warehouseProduct) {
-      machine.parts.push({
-        localKey: `bot_kho_${template.warehouseProduct.id}`,
-        src: "kho",
-        productId: template.warehouseProduct.id,
-        productKind: template.warehouseProduct.kind,
-        name: template.warehouseProduct.name,
-        cost: template.warehouseProduct.cost,
-        sale: template.warehouseProduct.price,
-      });
-    }
-    if (template.externalPart) {
-      machine.parts.push({
-        localKey: "bot_ngoai_ron",
-        src: "ngoai",
-        productId: null,
-        name: template.externalPart.name,
-        cost: template.externalPart.cost,
-        sale: template.externalPart.sale,
-      });
-    }
-    setDraftMachines([machine]);
-    setFormOpen(true);
-    notify("success", "Bot đã điền nội dung vào phiếu. Anh kiểm tra/sửa trước khi lưu.");
-  }
   const searchParams = useLocalSearchParams<{ tao?: string }>();
   const taoHandled = React.useRef<string | null>(null);
   React.useEffect(() => {
@@ -1556,9 +1518,6 @@ export default function RepairsScreen() {
         ) : null}
 
 
-        {isPhone ? (
-          <BotRepairPanel products={dataset?.products ?? []} onFillTicket={fillTicketFromBot} />
-        ) : null}
 
         {/* Đợt v2.0 (lọc Tháng/Tuần): phiếu lọc theo kỳ (ngày tiếp nhận). */}
 
