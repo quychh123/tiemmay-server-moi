@@ -140,7 +140,7 @@ export function CustomerRequests({ wide = false }: { wide?: boolean }) {
         return (
           <View key={d.id} testID={`customer-order-draft-${d.id}`} style={[s.card, { borderColor: colors.border }]}>
             <Text style={[s.bold, { color: colors.foreground }]}>
-              Mua hàng · {d.customerName || "Khách"} · {d.customerPhone || ""}
+              Mua hàng · {d.customerName || "Khách"}{d.customerPhone ? ` · ${d.customerPhone}` : ""}
             </Text>
             {d.items.map((i) => {
               const prod = dataset?.products.find((p) => p.id === i.productId);
@@ -191,7 +191,7 @@ export function CustomerRequests({ wide = false }: { wide?: boolean }) {
         return (
           <View key={d.id} testID={`customer-ticket-draft-${d.id}`} style={[s.card, { borderColor: colors.border }]}>
             <Text style={[s.bold, { color: colors.foreground }]}>
-              Sửa chữa · {d.customerName} · {d.customerPhone}
+              Sửa chữa · {d.customerName || "Khách"}{d.customerPhone ? ` · ${d.customerPhone}` : ""}
             </Text>
             <Text style={{ color: colors.foreground }}>
               {d.model}{d.imei ? ` · IMEI ${d.imei}` : ""}

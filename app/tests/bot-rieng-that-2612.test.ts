@@ -6,6 +6,7 @@ import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
   botCatalogFromState,
+  botPhoneError,
   botRepairTemplatesFromState,
   checkoutOrder,
   cleanBotText,
@@ -85,7 +86,7 @@ describe("Bot riêng thật 26/12", () => {
     if (pin) expect(pin.parts[0].price).toBeGreaterThan(0);
   });
 
-  it("nháp mua khách: bắt tên/SĐT ở endpoint, paid=0, kho/quỹ/đơn không đổi, checkout consumed một lần", async () => {
+  it("nháp mua khách: tên/SĐT tùy chọn, paid=0, kho/quỹ/đơn không đổi, checkout consumed một lần", async () => {
     const sku = `BOTMUA-${uniq}`.toUpperCase();
     const { product } = await upsertProduct({
       name: `Dây Bot mua ${uniq}`, kind: "phu_kien", sku, model: "", brand: "", color: "",
@@ -162,7 +163,7 @@ describe("Bot riêng thật 26/12", () => {
     expect((await createBotTicketDraft(input)).duplicate).toBe(true);
     await expect(createBotTicketDraft({ ...input, fault: "Loa nhỏ" })).rejects.toThrow(/Khóa chống trùng/);
     await expect(createBotTicketDraft({ ...input, idempotencyKey: `x-${uniq}`, customerPhone: "123" }))
-      .rejects.toThrow(/số điện thoại/);
+      .rejects.toThrow(/Số điện thoại chưa đúng/);
     await expect(createBotTicketDraft({ ...input, idempotencyKey: `y-${uniq}`, templateId: "khong-co" }))
       .rejects.toThrow(/Hạng mục sửa không còn/);
     const confirmed = await confirmBotTicketDraft({ draftId: first.draft.id });
@@ -175,6 +176,49 @@ describe("Bot riêng thật 26/12", () => {
     const after = await loadStoreState();
     expect(after.tickets.filter((t) => t.id === confirmed.ticket.id)).toHaveLength(1);
     expect((after.botTicketDrafts ?? []).find((d) => d.id === first.draft.id)?.status).toBe("consumed");
+  });
+
+  it("tên/SĐT trống vẫn gửi mua + phiếu, retry không trùng, SĐT ghi sai bị chặn", async () => {
+    expect(botPhoneError("")).toBeNull();
+    expect(botPhoneError("0900000000")).toBeNull();
+    expect(botPhoneError("123")).toContain("để trống");
+    const sku = `BOTTRONG-${uniq}`.toUpperCase();
+    const { product } = await upsertProduct({
+      name: `Dây Bot trống liên hệ ${uniq}`, kind: "phu_kien", sku, model: "", brand: "", color: "",
+      imei: "", cost: 50000, price: 100000, qty: 2,
+    } as never);
+    const orderInput = {
+      idempotencyKey: `bot-trong-mua-${uniq}`, customerName: "", customerPhone: "",
+      cartSessionId: `cart-trong-${uniq}`, items: [{ productId: product.id, sku, qty: 1 }],
+    };
+    const orderDraft = await saveBotCartDraft(orderInput);
+    expect(orderDraft.draft.customerName ?? "").toBe("");
+    expect(orderDraft.draft.customerPhone ?? "").toBe("");
+    expect((await saveBotCartDraft(orderInput)).duplicate).toBe(true);
+    const paid = await checkoutOrder({
+      items: [{ productId: product.id, qty: 1 }], method: "tien_mat", paidAmount: 100000,
+      customerName: "", customerPhone: "",
+      idempotencyKey: `pay-trong-${uniq}`, botDraftId: orderDraft.draft.id,
+    });
+    expect(paid.order.customerName ?? "").toBe("");
+    const ticketInput = {
+      idempotencyKey: `bot-trong-phieu-${uniq}`, customerName: "", customerPhone: "",
+      model: "iPhone 11", imei: "", fault: "Loa nhỏ", condition: "", templateId: "kiem-tra",
+    };
+    const ticketDraft = await createBotTicketDraft(ticketInput);
+    expect(ticketDraft.draft.customerName).toBe("");
+    expect(ticketDraft.draft.customerPhone).toBe("");
+    expect((await createBotTicketDraft(ticketInput)).duplicate).toBe(true);
+    await expect(createBotTicketDraft({ ...ticketInput, idempotencyKey: `bot-sai-sdt-${uniq}`, customerPhone: "123" }))
+      .rejects.toThrow(/Số điện thoại chưa đúng/);
+    const confirmed = await confirmBotTicketDraft({ draftId: ticketDraft.draft.id });
+    expect(confirmed.ticket.customerName).toBe("");
+    expect(confirmed.ticket.customerPhone).toBe("");
+    const pub = read("server/bot-public.ts");
+    const store = read("server/tiemmay-store.ts");
+    expect(pub).not.toContain("ghi tên để tiệm liên hệ");
+    expect(store).not.toContain("ghi tên để tiệm liên hệ");
+    expect(read("components/customer-requests.tsx")).toContain('d.customerName || "Khách"');
   });
 
   it("ảnh sản phẩm: magic bytes/mime/kích thước/dung lượng, audit, catalog đúng SKU", async () => {

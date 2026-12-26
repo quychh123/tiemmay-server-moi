@@ -896,8 +896,10 @@ export function cleanBotText(value: unknown, maxLen: number): string {
 }
 
 export function botPhoneError(phone: string): string | null {
+  // SĐT tùy chọn: để trống là hợp lệ; đã ghi thì phải đúng 9-11 số.
+  if (!phone.trim()) return null;
   const digits = phone.replace(/\D/g, "");
-  if (digits.length < 9 || digits.length > 11) return "Anh/chị ghi số điện thoại đúng để tiệm liên hệ xác nhận.";
+  if (digits.length < 9 || digits.length > 11) return "Số điện thoại chưa đúng. Anh/chị sửa lại hoặc để trống.";
   return null;
 }
 
@@ -979,7 +981,7 @@ export async function createBotTicketDraft(input: {
     const fault = cleanBotText(input.fault, 1000);
     const condition = cleanBotText(input.condition, 1000);
     const templateId = cleanBotText(input.templateId, 128);
-    if (!customerName) throw new Error("Anh/chị ghi tên để tiệm liên hệ xác nhận.");
+    // Tên/SĐT phiếu tùy chọn; đời máy + lỗi mới là nội dung bắt buộc.
     const phoneErr = botPhoneError(customerPhone);
     if (phoneErr) throw new Error(phoneErr);
     if (!model) throw new Error("Anh/chị ghi tên/mã máy cần sửa.");

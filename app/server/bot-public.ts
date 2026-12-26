@@ -136,7 +136,8 @@ export function registerBotPublicRoutes(app: Express): void {
       const body = (req.body ?? {}) as Record<string, unknown>;
       const customerName = cleanBotText(body.customerName, 120);
       const customerPhone = cleanBotText(body.customerPhone, 32);
-      if (!customerName) throw new Error("Anh/chị ghi tên để tiệm liên hệ xác nhận.");
+      // Tên/SĐT tùy chọn (anh chốt 26/12): trống vẫn nhận yêu cầu; khách
+      // tự ghi SĐT thì kiểm định dạng, ghi đúng mới lưu để liên hệ.
       const phoneErr = botPhoneError(customerPhone);
       if (phoneErr) throw new Error(phoneErr);
       const items = Array.isArray(body.items) ? body.items : [];

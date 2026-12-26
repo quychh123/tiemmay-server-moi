@@ -105,6 +105,6 @@ describe("Áp V45 Windows 25/12, Android giữ nguyên", () => {
   });
   it("Bán nhanh Tiền mặt sáng sẵn cả Windows, stamp Android giữ 1249", () => {
     expect(SALES).toContain('useState<PaymentMethod | null>("tien_mat")');
-    expect(UPDATES).toContain('APP_CODE_VERSION = "2026.12.26.1319"');
+    expect(UPDATES).toContain('APP_CODE_VERSION = "2026.12.26.1759"');
   });
 });
