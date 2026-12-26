@@ -1,7 +1,7 @@
 {
-  "jsVersion": "2026.12.26.1319",
-  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.26.1319.zip",
-  "sha256": "593e8eeb88a42cec03bb10aa65921e09b14735c08813551fb494654f68730092",
-  "size": 1418465,
-  "notes": "Ban 2026.12.26.1319 - App khach rieng noi app chinh: Windows V45 nhan dien yeu cau mua/phieu nhap + anh san pham ADMIN, qua OTA."
+  "jsVersion": "2026.12.26.1759",
+  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.26.1759.zip",
+  "sha256": "b637f96ff24bd71a681f0bff7902d1cd2e28f109f4d12b76a988ecb681abf4fa",
+  "size": 1418476,
+  "notes": "Ban 2026.12.26.1759 - Bot VC3 bo bat ten/SDT, Windows V45 nhan dien yeu cau Khach trong lien he, qua OTA."
 }
