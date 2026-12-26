@@ -171,15 +171,15 @@ describe("router auth.*Users — cổng quyền (không DB)", () => {
 
   it("SALES gọi cả 4 endpoint -> 403 FORBIDDEN", async () => {
     const caller = callerWith(SALES_CTX);
-    await expect(caller.auth.listUsers()).rejects.toThrow(/ADMIN role required/);
-    await expect(caller.auth.createUser({ username: "nv1", displayName: "X", password: "matkhau9", pin: "4444", role: "SALES" })).rejects.toThrow(/ADMIN role required/);
-    await expect(caller.auth.changeRole({ userId: 1, role: "SALES" })).rejects.toThrow(/ADMIN role required/);
-    await expect(caller.auth.deleteUser({ userId: 1 })).rejects.toThrow(/ADMIN role required/);
+    await expect(caller.auth.listUsers()).rejects.toThrow(/Chỉ tài khoản ADMIN/);
+    await expect(caller.auth.createUser({ username: "nv1", displayName: "X", password: "matkhau9", pin: "4444", role: "SALES" })).rejects.toThrow(/Chỉ tài khoản ADMIN/);
+    await expect(caller.auth.changeRole({ userId: 1, role: "SALES" })).rejects.toThrow(/Chỉ tài khoản ADMIN/);
+    await expect(caller.auth.deleteUser({ userId: 1 })).rejects.toThrow(/Chỉ tài khoản ADMIN/);
   });
 
   it("chưa đăng nhập -> UNAUTHORIZED", async () => {
     const caller = callerWith({});
-    await expect(caller.auth.listUsers()).rejects.toThrow(/Internal Tiệm Máy login required/);
+    await expect(caller.auth.listUsers()).rejects.toThrow(/đăng nhập lại/);
   });
 
   it("ADMIN nhập PIN sai định dạng -> lỗi validate, không tới DB", async () => {

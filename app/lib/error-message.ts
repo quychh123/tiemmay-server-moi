@@ -50,7 +50,7 @@ export function toVietnameseErrorMessage(e: unknown, fallback: string): string {
   ) {
     return fallback;
   }
-  if (/login required/i.test(trimmed)) return fallback;
+  if (/login required|đăng nhập lại/i.test(trimmed)) return fallback;
   // Câu tiếng Việt server đã trả thì giữ nguyên; còn lại dùng fallback.
   return VIETNAMESE_DIACRITICS.test(trimmed) ? trimmed : fallback;
 }

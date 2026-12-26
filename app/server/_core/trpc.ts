@@ -29,7 +29,7 @@ export const protectedProcedure = t.procedure.use(requireUser);
 
 const requireInternal = t.middleware(async ({ ctx, next }) => {
   if (!ctx.internalUser) {
-    throw new TRPCError({ code: "UNAUTHORIZED", message: "Internal Tiệm Máy login required" });
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "Anh/chị đăng nhập lại để tiếp tục." });
   }
   return next({ ctx: { ...ctx, internalUser: ctx.internalUser } });
 });
@@ -39,7 +39,7 @@ export const internalProcedure = t.procedure.use(requireInternal);
 export const internalAdminProcedure = internalProcedure.use(
   t.middleware(async ({ ctx, next }) => {
     if (ctx.internalUser?.role !== "ADMIN") {
-      throw new TRPCError({ code: "FORBIDDEN", message: "ADMIN role required" });
+      throw new TRPCError({ code: "FORBIDDEN", message: "Chỉ tài khoản ADMIN mới làm được việc này." });
     }
     return next({ ctx: { ...ctx, internalUser: ctx.internalUser } });
   }),

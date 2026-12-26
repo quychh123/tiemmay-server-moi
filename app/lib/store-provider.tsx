@@ -213,6 +213,14 @@ interface StoreContextValue {
     expectedRev?: number;
   }) => Promise<void>;
 
+  /** Yêu cầu khách app riêng: xác nhận phiếu nháp / bỏ qua nháp / ảnh ADMIN. */
+  confirmBotTicketDraft: (draftId: string) => Promise<void>;
+  cancelBotDraft: (draftId: string, kind: "order" | "ticket") => Promise<void>;
+  setProductImage: (input: {
+    productId: string;
+    image: { mimeType: "image/jpeg" | "image/png" | "image/webp"; dataBase64: string } | null;
+  }) => Promise<void>;
+
   addManualCash: (input: {
     kind: "thu" | "chi";
     amount: number;
@@ -297,6 +305,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const deleteProductMut = trpc.tiemmay.deleteProduct.useMutation();
   const addManualCashMut = trpc.tiemmay.addManualCash.useMutation();
   const deleteManualCashMut = trpc.tiemmay.deleteManualCash.useMutation();
+  const confirmBotTicketMut = trpc.tiemmay.confirmBotTicketDraft.useMutation();
+  const cancelBotDraftMut = trpc.tiemmay.cancelBotDraft.useMutation();
+  const setProductImageMut = trpc.tiemmay.setProductImage.useMutation();
 
   const refreshState = useCallback(async () => {
     setSyncing(true);
@@ -570,6 +581,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [deleteManualCashMut, runAction, utils.tiemmay.getState],
   );
 
+  const confirmBotTicketDraft: StoreContextValue["confirmBotTicketDraft"] = useCallback(
+    (draftId) =>
+      runAction(async () => {
+        const res = await confirmBotTicketMut.mutateAsync({ draftId });
+        utils.tiemmay.getState.setData(undefined, res.state);
+      }, "Đã lưu phiếu sửa từ yêu cầu khách."),
+    [confirmBotTicketMut, runAction, utils.tiemmay.getState],
+  );
+
+  const cancelBotDraft: StoreContextValue["cancelBotDraft"] = useCallback(
+    (draftId, kind) =>
+      runAction(async () => {
+        const res = await cancelBotDraftMut.mutateAsync({ draftId, kind });
+        utils.tiemmay.getState.setData(undefined, res.state);
+      }, "Đã bỏ qua yêu cầu khách."),
+    [cancelBotDraftMut, runAction, utils.tiemmay.getState],
+  );
+
+  const setProductImage: StoreContextValue["setProductImage"] = useCallback(
+    (input) =>
+      runAction(async () => {
+        const res = await setProductImageMut.mutateAsync(input);
+        utils.tiemmay.getState.setData(undefined, res.state);
+      }, input.image ? "Đã lưu ảnh sản phẩm." : "Đã xóa ảnh sản phẩm."),
+    [runAction, setProductImageMut, utils.tiemmay.getState],
+  );
+
   const dataset = stateQuery.data ?? null;
   const loading = stateQuery.isLoading;
   const error = stateQuery.error?.message ?? null;
@@ -601,6 +639,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addTicketPayment,
       upsertProduct,
       deleteProduct,
+      confirmBotTicketDraft,
+      cancelBotDraft,
+      setProductImage,
       addManualCash,
       deleteManualCash,
       manualCashAddRequested,
@@ -616,6 +657,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deleteOrder,
       cashbookMode,
       checkout,
+      confirmBotTicketDraft,
+      cancelBotDraft,
+      setProductImage,
       createTicket,
       dataset,
       deleteManualCash,

@@ -90,7 +90,7 @@ describe("auth.switchByPin ở router — phải đăng nhập rồi mới đư�
 
   it("chưa đăng nhập -> UNAUTHORIZED (không cho đổi token tự do không cần phiên)", async () => {
     const caller = callerWith({});
-    await expect(caller.auth.switchByPin({ username: "demo", pin: "1111" })).rejects.toThrow(/Internal Tiệm Máy login required/);
+    await expect(caller.auth.switchByPin({ username: "demo", pin: "1111" })).rejects.toThrow(/đăng nhập lại/);
   });
 
   it("PIN sai định dạng (không đủ 4 số) -> lỗi validate, không tới server", async () => {

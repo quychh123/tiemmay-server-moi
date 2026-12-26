@@ -25,6 +25,7 @@ import { SquircleIcon } from "@/components/squircle-icon";
 import { ProductIsoIcon } from "@/components/product-iso-icon";
 import { V45, V45Chip, V45Head, V45Icon, V45_PRIMARY_GRADIENT } from "@/components/v45-ui";
 import { VietQrModal } from "@/components/vietqr-modal";
+import { CustomerRequests } from "@/components/customer-requests";
 import {
   buildMobileSalesCatalog,
   MOBILE_SALES_PILLS,
@@ -2363,6 +2364,7 @@ export default function SalesScreen() {
           { paddingBottom: demo50 ? 188 : bottomInset + 176 },
         ]}
       >
+        <CustomerRequests />
         {mobileCatalog.groups.length === 0 ? (
           <View style={[styles.mobileEmptyCard, demo50 && styles.mobileEmptyCard50]}>
             <Text style={styles.mobileEmptyIcon}>⌕</Text>
@@ -2897,6 +2899,7 @@ export default function SalesScreen() {
             compact={width <= 1500}
             right={null}
           />
+          <CustomerRequests wide />
           <View style={[styles.split, styles.splitWide]}>
             {catalogBlock}
             {cartBlock}

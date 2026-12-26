@@ -87,9 +87,24 @@ export interface Product {
   costIncludesParts?: boolean;
   parts?: MachinePart[];
   note?: string;
+  /** Ảnh sản phẩm thật anh tự chụp/chọn ở app chính (26/12 Bot riêng):
+   * bytes nằm trong dataset chung, Bot chỉ đọc qua endpoint ảnh công khai
+   * theo productId; không chứa vốn/lời. Server kiểm magic bytes khi lưu. */
+  image?: ProductImageData | null;
   rev: number;
   createdAt: number;
   updatedAt?: number;
+}
+
+export interface ProductImageData {
+  mimeType: "image/jpeg" | "image/png" | "image/webp";
+  width: number;
+  height: number;
+  byteSize: number;
+  /** Base64 bytes ảnh đã nén/resize ≤1200px, ≤1.500.000 bytes. */
+  dataBase64: string;
+  updatedAt: number;
+  updatedBy?: string;
 }
 
 export interface WarrantyInfo {
@@ -509,6 +524,10 @@ export function isConfiguredStoreBank(
 /** Nháp giỏ Bot riêng (26/12): nằm trong dataset chung để Windows/APK
  * nhận diện; chỉ là nháp — chưa trừ kho, chưa ghi quỹ, chưa tạo nợ.
  * Giá/tổng do server tính lại từ kho, Bot không gửi giá. */
+/** Nháp khách chờ quá 7 ngày tự hết hạn (không xóa lịch sử) — một luật
+ * dùng chung server + hộp yêu cầu app chính (checker N1 26/12). */
+export const BOT_DRAFT_EXPIRE_MS = 7 * 24 * 60 * 60 * 1000;
+
 export interface BotCartDraft {
   id: string;
   /** Khóa của lần tạo nháp — cập nhật nháp KHÔNG ghi đè khóa này. */
@@ -517,10 +536,49 @@ export interface BotCartDraft {
    * retry khóa cũ (mất mạng) trả đúng nháp cũ, không tạo nháp open trùng. */
   keyHistory?: Array<{ key: string; sig: string }>;
   source: "android-bot" | "bot-rieng";
-  status: "open" | "consumed" | "cancelled";
+  status: "open" | "consumed" | "cancelled" | "expired";
   items: Array<{ productId: string; sku: string; name: string; kind: string; qty: number; price: number }>;
   total: number;
+  /** Khách Bot riêng ghi để tiệm liên hệ xác nhận (nháp cũ không có). */
+  customerName?: string;
+  customerPhone?: string;
+  cartSessionId?: string;
+  /** Nháp chưa thu đồng nào; app chính xác nhận checkout mới thu tiền. */
+  paid?: number;
   orderId?: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Phiếu nháp khách gửi từ app Bot riêng (26/12): nằm dataset chung để
+ * Android + Windows nhận diện; chưa phải phiếu thật, chưa xuất kho/ghi
+ * tiền/tạo nợ. Giá dự kiến do server tính lại từ kho tại lúc gửi. */
+export interface BotTicketDraft {
+  id: string;
+  idempotencyKey: string;
+  keyHistory?: Array<{ key: string; sig: string }>;
+  source: "bot-rieng";
+  status: "open" | "consumed" | "cancelled" | "expired";
+  customerName: string;
+  customerPhone: string;
+  model: string;
+  imei: string;
+  fault: string;
+  condition: string;
+  templateId: string;
+  template: {
+    id: string;
+    label: string;
+    parts: Array<{ sku: string; name: string; where: string; price: number; productId?: string | null }>;
+    labor: number;
+    discount: number;
+    warranty: string;
+    test: string;
+  };
+  subtotal: number;
+  total: number;
+  paid: number;
+  ticketId?: string | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -535,6 +593,7 @@ export interface StoreDataset {
   tickets: RepairTicket[];
   cash: CashEntry[];
   botDrafts?: BotCartDraft[];
+  botTicketDrafts?: BotTicketDraft[];
   tomb?: Record<string, number | string>;
 }
 

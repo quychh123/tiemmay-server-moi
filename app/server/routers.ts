@@ -13,6 +13,9 @@ import {
   checkoutOrder,
   createRepairTicket,
   saveBotCartDraft,
+  cancelBotDraft,
+  confirmBotTicketDraft,
+  setProductImage,
   deleteOrder,
   deleteProduct,
   deleteRepairTicket,
@@ -450,6 +453,38 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         const res = await saveBotCartDraft(input);
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role) };
+      }),
+
+    // Yêu cầu khách từ app Bot riêng (26/12): nhân viên xác nhận phiếu
+    // nháp mới lưu phiếu thật (một lần, bấm đúp trả phiếu cũ); bỏ qua
+    // nháp chỉ đổi trạng thái, không xóa lịch sử/dữ liệu cũ.
+    confirmBotTicketDraft: internalProcedure
+      .input(z.object({ draftId: z.string().min(1).max(128) }))
+      .mutation(async ({ ctx, input }) => {
+        const res = await confirmBotTicketDraft(input);
+        return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
+      }),
+
+    cancelBotDraft: internalProcedure
+      .input(z.object({ draftId: z.string().min(1).max(128), kind: z.enum(["order", "ticket"]) }))
+      .mutation(async ({ ctx, input }) => {
+        const res = await cancelBotDraft(input);
+        return { state: filterStateForRole(res.state, ctx.internalUser?.role) };
+      }),
+
+    // Ảnh sản phẩm anh tự chụp/chọn (26/12): chỉ ADMIN gắn/thay/xóa đúng
+    // SKU; server kiểm magic bytes/mime/kích thước/dung lượng + audit.
+    setProductImage: internalAdminProcedure
+      .input(z.object({
+        productId: z.string().min(1).max(128),
+        image: z.object({
+          mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+          dataBase64: z.string().min(1).max(2_100_000),
+        }).nullable(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const res = await setProductImage({ ...input, actor: ctx.internalUser?.username ?? "admin" });
+        return { state: filterStateForRole(res.state, ctx.internalUser?.role), product: stripCostsFromProduct(res.product, ctx.internalUser?.role) };
       }),
 
     // Quyền cũ PATCH /api/tickets/:id (server.js:3362): cả 2 scope đều

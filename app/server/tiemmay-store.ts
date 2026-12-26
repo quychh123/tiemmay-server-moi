@@ -1,10 +1,12 @@
 import crypto from "node:crypto";
+import { inflateSync } from "node:zlib";
 import { TRPCError } from "@trpc/server";
 import { desc, eq, and } from "drizzle-orm";
 import { tmRestoreSnapshots, tmStoreState } from "../drizzle/schema";
 import { getDb } from "./db";
 import {
   addDaysYmd,
+  BOT_DRAFT_EXPIRE_MS,
   allocateCheckoutPaidAmount,
   addMonthsYmd,
   buildOrderDisplayPaymentStates,
@@ -57,6 +59,7 @@ import {
   type RepairTicket,
   type StoreBankInfo,
   type BotCartDraft,
+  type BotTicketDraft,
   type StoreDataset,
   type TicketMachine,
   type TicketPart,
@@ -740,6 +743,46 @@ async function saveStoreState(next: StoreDataset, storeKey = DEFAULT_STORE_KEY):
   return bumped;
 }
 
+// --- Chống spam nháp khách (checker NO-GO 26/12, N1) ---
+// Ngưỡng chọn rộng hơn nhu cầu tiệm thật nhiều lần để không chặn oan khách
+// dùng chung mạng tiệm: 1 SĐT tối đa 3 yêu cầu đang chờ (mua + sửa cộng
+// chung), toàn tiệm tối đa 100 yêu cầu đang chờ, nháp chờ quá 7 ngày tự
+// hết hạn (đổi trạng thái expired, KHÔNG xóa lịch sử). Khách thật gửi 1-2
+// yêu cầu rồi tiệm xác nhận/bỏ qua là hết chờ nên không chạm trần.
+export const BOT_DRAFT_MAX_OPEN_PER_PHONE = 3;
+export const BOT_DRAFT_MAX_OPEN_TOTAL = 100;
+export { BOT_DRAFT_EXPIRE_MS };
+/** Trần số lượng 1 dòng nhóm không quản tồn (cường lực/SIM/dịch vụ). */
+export const BOT_DRAFT_MAX_QTY_NON_TRACKED = 20;
+
+const botPhoneDigits = (phone: string | undefined) => String(phone ?? "").replace(/\D/g, "");
+
+export function isBotDraftExpired(draft: { status: string; createdAt: number }, now = Date.now()): boolean {
+  return draft.status === "expired" || (draft.status === "open" && now - draft.createdAt > BOT_DRAFT_EXPIRE_MS);
+}
+
+/** Quét hết hạn nháp chờ quá 7 ngày + kiểm trần trước khi tạo nháp MỚI.
+ * Retry duplicate không qua đây (đã trả nháp cũ trước), cập nhật nháp open
+ * sẵn có cũng không tính thêm. Ném lỗi tiếng Việt khi chạm trần. */
+function assertBotDraftCapacity(state: StoreDataset, customerPhone: string, now: number): void {
+  state.botDrafts = state.botDrafts ?? [];
+  state.botTicketDrafts = state.botTicketDrafts ?? [];
+  for (const d of [...state.botDrafts, ...state.botTicketDrafts]) {
+    if (d.status === "open" && now - d.createdAt > BOT_DRAFT_EXPIRE_MS) {
+      d.status = "expired";
+      d.updatedAt = now;
+    }
+  }
+  const open = [...state.botDrafts, ...state.botTicketDrafts].filter((d) => d.status === "open");
+  const digits = botPhoneDigits(customerPhone);
+  if (digits && open.filter((d) => botPhoneDigits(d.customerPhone) === digits).length >= BOT_DRAFT_MAX_OPEN_PER_PHONE) {
+    throw new Error("Số điện thoại này đang có 3 yêu cầu chờ tiệm xác nhận. Anh/chị chờ tiệm liên hệ, hoặc gọi trực tiếp cho tiệm.");
+  }
+  if (open.length >= BOT_DRAFT_MAX_OPEN_TOTAL) {
+    throw new Error("Tiệm đang có quá nhiều yêu cầu chờ xác nhận. Anh/chị gọi trực tiếp cho tiệm hoặc thử lại sau.");
+  }
+}
+
 /** Nháp giỏ Bot riêng (26/12, staging): Bot chỉ gửi productId/SKU/số lượng;
  * server tra lại tên/giá/tồn từ kho, tính tổng, ghi vào dataset chung để
  * Windows/APK nhận diện. Chưa trừ kho, chưa ghi quỹ, chưa tạo nợ/đơn.
@@ -748,6 +791,9 @@ export async function saveBotCartDraft(input: {
   draftId?: string;
   idempotencyKey: string;
   items: Array<{ productId: string; sku?: string; qty: number }>;
+  customerName?: string;
+  customerPhone?: string;
+  cartSessionId?: string;
 }): Promise<{ state: StoreDataset; draft: BotCartDraft; duplicate: boolean }> {
   return withStoreLock(async () => {
     const key = String(input.idempotencyKey || "").trim();
@@ -755,7 +801,11 @@ export async function saveBotCartDraft(input: {
     if (!input.items.length) throw new Error("Nháp giỏ Bot đang trống.");
     const state = structuredClone(await loadStoreState());
     state.botDrafts = state.botDrafts ?? [];
-    const sig = input.items.map((i) => `${i.productId}x${toIntVnd(i.qty)}`).sort().join("|");
+    const customerName = cleanBotText(input.customerName, 120);
+    const customerPhone = cleanBotText(input.customerPhone, 32);
+    const cartSessionId = cleanBotText(input.cartSessionId, 128);
+    const oldSig = input.items.map((i) => `${i.productId}x${toIntVnd(i.qty)}`).sort().join("|");
+    const sig = JSON.stringify({ items: oldSig, customerName, customerPhone, cartSessionId });
     // 26/12 checker Vừa 2: cập nhật nháp không được ghi đè idempotencyKey.
     // Mọi khóa từng gửi nằm trong keyHistory kèm vân tay nội dung lúc gửi;
     // retry khóa cũ (kể cả sau khi nháp đã cập nhật bằng khóa mới) trả đúng
@@ -768,12 +818,18 @@ export async function saveBotCartDraft(input: {
     for (const d of state.botDrafts) {
       const hit = keyHistoryOf(d).find((h) => h.key === key);
       if (!hit) continue;
-      if (hit.sig !== sig) throw new Error("Khóa chống trùng đã dùng cho nháp giỏ khác. Hãy tạo nháp mới.");
+      if (hit.sig !== sig && hit.sig !== oldSig) throw new Error("Khóa chống trùng đã dùng cho nháp giỏ khác. Hãy tạo nháp mới.");
       if (input.draftId && input.draftId !== d.id) {
         throw new Error("Khóa chống trùng đã dùng cho nháp giỏ khác. Hãy tạo nháp mới.");
       }
       return { state, draft: d, duplicate: true };
     }
+    // Trần chống spam chỉ áp khi tạo nháp mới; cập nhật nháp open sẵn có
+    // (draftId) không tính thêm. Quét hết hạn chạy kèm tại đây.
+    const updatingOpen = input.draftId
+      ? state.botDrafts.some((d) => d.id === input.draftId && d.status === "open")
+      : false;
+    if (!updatingOpen) assertBotDraftCapacity(state, customerPhone, Date.now());
     const merged = new Map<string, number>();
     for (const it of input.items) {
       const qty = toIntVnd(it.qty);
@@ -795,6 +851,9 @@ export async function saveBotCartDraft(input: {
       if (isStockTracked(prod.kind) && qty > toIntVnd(prod.qty)) {
         throw new Error(`"${prod.name}" chỉ còn ${prod.qty} trong kho.`);
       }
+      if (!isStockTracked(prod.kind) && qty > BOT_DRAFT_MAX_QTY_NON_TRACKED) {
+        throw new Error(`"${prod.name}" mỗi yêu cầu tối đa ${BOT_DRAFT_MAX_QTY_NON_TRACKED} món. Anh/chị cần nhiều hơn thì gọi trực tiếp cho tiệm.`);
+      }
       items.push({ productId: prod.id, sku: prod.sku || "", name: prod.name, kind: prod.kind, qty, price: toIntVnd(prod.price) });
     }
     const now = Date.now();
@@ -807,11 +866,454 @@ export async function saveBotCartDraft(input: {
     // vào keyHistory để retry khóa cũ/mới đều nhận diện đúng một nháp.
     draft.keyHistory = [...keyHistoryOf(draft).filter((h) => h.key !== key), { key, sig }];
     draft.items = items;
+    if (customerName) draft.customerName = customerName;
+    if (customerPhone) draft.customerPhone = customerPhone;
+    if (cartSessionId) draft.cartSessionId = cartSessionId;
+    draft.paid = 0;
     draft.total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
     draft.updatedAt = now;
     if (!existing) state.botDrafts.push(draft);
     const saved = await saveStoreState(state);
     return { state: saved, draft: (saved.botDrafts ?? []).find((d) => d.id === draft.id) ?? draft, duplicate: false };
+  });
+}
+
+
+// ============================================================================
+// APP KHÁCH RIÊNG (26/12): catalog/templates/nháp phiếu/ảnh sản phẩm.
+// Khách không dùng token nhân viên, không thấy vốn/lời/dữ liệu khách khác.
+// Mọi giá/tồn server tra lại từ kho; nháp chưa trừ kho/ghi quỹ/tạo nợ.
+// ============================================================================
+
+/** Làm sạch chữ khách gửi: bỏ ký tự điều khiển, cắt độ dài. Render phía
+ * app chính bằng <Text>/escapeHtml nên injection chỉ còn là chữ thường. */
+export function cleanBotText(value: unknown, maxLen: number): string {
+  return String(value ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function botPhoneError(phone: string): string | null {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 9 || digits.length > 11) return "Anh/chị ghi số điện thoại đúng để tiệm liên hệ xác nhận.";
+  return null;
+}
+
+const BOT_CATALOG_KINDS = ["phu_kien", "cuong_luc", "sim", "dich_vu"];
+const IMAGE_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+export interface BotCatalogItem {
+  productId: string; sku: string; name: string; price: number;
+  /** Tồn thật của nhóm quản tồn; null = không quản tồn (cường lực/SIM/dịch
+   * vụ) — Bot hiện "Còn hàng", tuyệt đối không bịa số tồn. */
+  stock: number | null;
+  kind: string; desc: string;
+  image: { uri: string; width: number; height: number; mimeType: string; byteSize: number; updatedAt: string } | null;
+}
+
+/** Danh mục khách: chỉ nhóm bán nhanh thu đủ 100%, giá khách + tồn + ảnh.
+ * Tuyệt đối không vốn/lời/IMEI/ghi chú nội bộ. Hết tồn vẫn hiện để khách
+ * biết, Bot chặn thêm giỏ. */
+export function botCatalogFromState(state: StoreDataset): BotCatalogItem[] {
+  return state.products
+    .filter((p) => BOT_CATALOG_KINDS.includes(p.kind) && toIntVnd(p.price) > 0 && p.status !== "da_ban" && p.sku?.trim())
+    .map((p) => ({
+      productId: p.id,
+      sku: p.sku,
+      name: p.name,
+      price: toIntVnd(p.price),
+      stock: isStockTracked(p.kind) ? Math.max(0, toIntVnd(p.qty)) : null,
+      kind: p.kind,
+      desc: "Thu đủ 100% khi tiệm xác nhận.",
+      image: p.image
+        ? {
+            uri: `/api/bot/product-images/${encodeURIComponent(p.id)}.${IMAGE_EXT[p.image.mimeType] ?? "jpg"}?v=${p.image.updatedAt}`,
+            width: p.image.width, height: p.image.height,
+            mimeType: p.image.mimeType, byteSize: p.image.byteSize,
+            updatedAt: new Date(p.image.updatedAt).toISOString(),
+          }
+        : null,
+    }));
+}
+
+export type BotRepairTemplate = BotTicketDraft["template"];
+
+/** Hạng mục sửa + giá dự kiến từ kho thật: pin/linh kiện còn tồn, giá
+ * khách hiện tại; tiền công/BH tiệm xác nhận khi tiếp nhận (không bịa
+ * giá công, không mặc định bảo hành). */
+export function botRepairTemplatesFromState(state: StoreDataset): BotRepairTemplate[] {
+  const templates: BotRepairTemplate[] = [{
+    id: "kiem-tra",
+    label: "Kiểm tra máy — tiệm báo giá sau khi kiểm tra",
+    parts: [], labor: 0, discount: 0,
+    warranty: "Tiệm xác nhận khi tiếp nhận", test: "Tiệm xác nhận khi tiếp nhận",
+  }];
+  for (const p of state.products) {
+    if ((p.kind !== "pin" && p.kind !== "linh_kien") || toIntVnd(p.price) <= 0) continue;
+    if (toIntVnd(p.qty) <= 0 || p.status === "da_ban") continue;
+    templates.push({
+      id: `${p.kind === "pin" ? "pin" : "lk"}:${p.id}`,
+      label: p.kind === "pin" ? `Thay pin ${p.model || p.name}` : p.name,
+      parts: [{ sku: p.sku || "", name: p.name, where: "trong kho", price: toIntVnd(p.price), productId: p.id }],
+      labor: 0, discount: 0,
+      warranty: "Tiệm xác nhận khi tiếp nhận", test: "Tiệm xác nhận khi tiếp nhận",
+    });
+  }
+  return templates;
+}
+
+export async function createBotTicketDraft(input: {
+  idempotencyKey: string;
+  customerName: string; customerPhone: string; model: string; imei?: string;
+  fault: string; condition?: string; templateId: string;
+}): Promise<{ draft: BotTicketDraft; duplicate: boolean }> {
+  return withStoreLock(async () => {
+    const key = cleanBotText(input.idempotencyKey, 128);
+    if (!key) throw new Error("Thiếu khóa chống trùng của phiếu nháp.");
+    const customerName = cleanBotText(input.customerName, 120);
+    const customerPhone = cleanBotText(input.customerPhone, 32);
+    const model = cleanBotText(input.model, 120);
+    const imei = cleanBotText(input.imei, 64);
+    const fault = cleanBotText(input.fault, 1000);
+    const condition = cleanBotText(input.condition, 1000);
+    const templateId = cleanBotText(input.templateId, 128);
+    if (!customerName) throw new Error("Anh/chị ghi tên để tiệm liên hệ xác nhận.");
+    const phoneErr = botPhoneError(customerPhone);
+    if (phoneErr) throw new Error(phoneErr);
+    if (!model) throw new Error("Anh/chị ghi tên/mã máy cần sửa.");
+    if (!fault) throw new Error("Anh/chị mô tả lỗi của máy.");
+    const sig = JSON.stringify({ customerName, customerPhone, model, imei, fault, condition, templateId });
+    const state = structuredClone(await loadStoreState());
+    state.botTicketDrafts = state.botTicketDrafts ?? [];
+    for (const d of state.botTicketDrafts) {
+      const hit = (d.keyHistory?.length ? d.keyHistory : [{ key: d.idempotencyKey, sig }]).find((h) => h.key === key);
+      if (!hit) continue;
+      if (hit.sig !== sig) throw new Error("Khóa chống trùng đã dùng cho phiếu nháp khác. Hãy tạo phiếu mới.");
+      return { draft: d, duplicate: true };
+    }
+    assertBotDraftCapacity(state, customerPhone, Date.now());
+    const template = botRepairTemplatesFromState(state).find((t) => t.id === templateId);
+    if (!template) throw new Error("Hạng mục sửa không còn trong danh mục app chính. Anh/chị chọn lại hạng mục.");
+    const subtotal = template.parts.reduce((s, x) => s + toIntVnd(x.price), 0) + toIntVnd(template.labor);
+    const now = Date.now();
+    const draft: BotTicketDraft = {
+      id: makeId("botticket"), idempotencyKey: key, keyHistory: [{ key, sig }],
+      source: "bot-rieng", status: "open",
+      customerName, customerPhone, model, imei, fault, condition, templateId,
+      template, subtotal, total: Math.max(0, subtotal - toIntVnd(template.discount)), paid: 0,
+      ticketId: null, createdAt: now, updatedAt: now,
+    };
+    state.botTicketDrafts.push(draft);
+    const saved = await saveStoreState(state);
+    return { draft: (saved.botTicketDrafts ?? []).find((d) => d.id === draft.id) ?? draft, duplicate: false };
+  });
+}
+
+/** Anh/nhân viên xác nhận phiếu nháp khách → lưu phiếu thật một lần.
+ * Bấm đúp/retry trả lại đúng phiếu đã tạo. Chưa thu tiền/trừ kho ở bước
+ * này (kho trừ khi trả máy qua giỏ như phiếu thường). */
+export async function confirmBotTicketDraft(input: { draftId: string }): Promise<{ state: StoreDataset; ticket: RepairTicket; duplicate: boolean }> {
+  return withStoreLock(async () => {
+    const state = structuredClone(await loadStoreState());
+    const draft = (state.botTicketDrafts ?? []).find((d) => d.id === input.draftId);
+    if (!draft) throw new Error("Không tìm thấy phiếu nháp của khách.");
+    if (draft.status === "consumed" && draft.ticketId) {
+      const done = state.tickets.find((t) => t.id === draft.ticketId);
+      if (done) return { state, ticket: done, duplicate: true };
+    }
+    if (draft.status !== "open") throw new Error("Phiếu nháp này đã được xử lý, không lưu lại.");
+    if (isBotDraftExpired(draft)) throw new Error("Phiếu nháp này đã hết hạn chờ quá 7 ngày. Hãy bỏ qua và nhờ khách gửi lại yêu cầu mới.");
+    const parts: TicketPart[] = draft.template.parts.map((part) => {
+      const prod = part.productId ? state.products.find((x) => x.id === part.productId) : undefined;
+      if (part.productId && !prod) throw new Error(`Linh kiện "${part.name}" không còn trong kho. Hãy kiểm tra lại trước khi lưu phiếu.`);
+      if (prod && isStockTracked(prod.kind) && toIntVnd(prod.qty) <= 0) {
+        throw new Error(`Linh kiện "${prod.name}" đã hết tồn. Hãy kiểm tra lại trước khi lưu phiếu.`);
+      }
+      return {
+        id: makeId("tp"), name: prod?.name ?? part.name,
+        cost: prod ? Math.max(0, toIntVnd(prod.cost)) : 0,
+        // Pin/linh kiện kho: giá khách lấy từ kho hiện tại; ngoài kho giữ giá dự kiến đã báo.
+        sale: prod ? Math.max(0, toIntVnd(prod.price)) : Math.max(0, toIntVnd(part.price)),
+        productId: prod?.id ?? null, src: prod ? "kho" : "ngoai",
+      };
+    });
+    const laborFee = Math.max(0, toIntVnd(draft.template.labor));
+    const discount = Math.max(0, toIntVnd(draft.template.discount));
+    const subtotal = parts.reduce((s, x) => s + x.sale, 0) + laborFee;
+    if (discount > subtotal) throw new Error("Giảm giá lớn hơn tổng phiếu, không lưu được.");
+    const ticket: RepairTicket = {
+      id: makeId("tkt"), date: todayYmd(), createdAt: Date.now(), status: "nhan_may",
+      model: draft.model, imei: draft.imei, color: "",
+      customerName: draft.customerName, customerPhone: draft.customerPhone,
+      intake: draft.fault,
+      note: `Yêu cầu từ app khách${draft.condition ? ` · Tình trạng: ${draft.condition}` : ""} · Hạng mục: ${draft.template.label} · Bảo hành/bao test: tiệm xác nhận khi tiếp nhận`,
+      partsNote: parts.map((x) => `${x.src === "kho" ? "[Kho]" : "[Ngoài]"} ${x.name}`).join(", "),
+      unlockPassword: "", conditionTags: [], accessories: [],
+      repairDirection: draft.template.label, parts, laborFee,
+      discount: discount || undefined, costTotal: ticketPartsCost(parts),
+      price: subtotal - discount, costBasisTotal: subtotal - discount,
+      warrantyMonths: 0, warrantyTest7: false, warrantyUntil: null,
+      returnDate: null, paidAt: null, expectedReturnDate: null,
+      method: "tien_mat", rev: 1,
+    };
+    state.tickets.push(ticket);
+    draft.status = "consumed";
+    draft.ticketId = ticket.id;
+    draft.updatedAt = Date.now();
+    const saved = await saveStoreState(state);
+    return { state: saved, ticket: saved.tickets.find((t) => t.id === ticket.id) ?? ticket, duplicate: false };
+  });
+}
+
+export async function cancelBotDraft(input: { draftId: string; kind: "order" | "ticket" }): Promise<{ state: StoreDataset }> {
+  return withStoreLock(async () => {
+    const state = structuredClone(await loadStoreState());
+    const list = input.kind === "order" ? (state.botDrafts ?? []) : (state.botTicketDrafts ?? []);
+    const draft = list.find((d) => d.id === input.draftId);
+    if (!draft) throw new Error("Không tìm thấy yêu cầu của khách.");
+    if (draft.status === "open") {
+      draft.status = "cancelled";
+      draft.updatedAt = Date.now();
+      return { state: await saveStoreState(state) };
+    }
+    return { state };
+  });
+}
+
+// --- Ảnh sản phẩm: server kiểm cấu trúc ảnh thật sâu (V3 26/12), không tin mime khai ---
+export const PRODUCT_IMAGE_MAX_BYTES = 1_500_000;
+export const PRODUCT_IMAGE_MAX_EDGE = 1200;
+
+const PNG_CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function pngCrc32(buf: Buffer): number {
+  let c = 0xffffffff;
+  for (const b of buf) c = PNG_CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+const IMAGE_NOT_REAL = "Chỉ nhận ảnh JPG, PNG hoặc WebP thật. File SVG/HTML/script/ảnh hỏng bị chặn.";
+
+/** PNG thật: duyệt hết chunk, CRC từng chunk, bắt buộc IHDR đầu + IDAT +
+ * IEND đúng cuối file (không đuôi script), giải nén IDAT kiểm đúng số
+ * byte scanline + filter byte. Header giả/polyglot bị chặn (V3 26/12). */
+function parsePngDeep(bytes: Buffer): { width: number; height: number } {
+  let off = 8;
+  let width = 0; let height = 0; let bitDepth = 0; let colorType = -1; let interlace = 0;
+  let seenIhdr = false; let seenPlte = false; let seenIend = false;
+  const idat: Buffer[] = [];
+  while (off < bytes.length) {
+    if (off + 12 > bytes.length) throw new Error(IMAGE_NOT_REAL);
+    const len = bytes.readUInt32BE(off);
+    const type = bytes.subarray(off + 4, off + 8).toString("ascii");
+    if (!/^[A-Za-z]{4}$/.test(type) || off + 12 + len > bytes.length) throw new Error(IMAGE_NOT_REAL);
+    const data = bytes.subarray(off + 8, off + 8 + len);
+    if (bytes.readUInt32BE(off + 8 + len) !== pngCrc32(bytes.subarray(off + 4, off + 8 + len))) {
+      throw new Error(IMAGE_NOT_REAL);
+    }
+    if (!seenIhdr && type !== "IHDR") throw new Error(IMAGE_NOT_REAL);
+    if (type === "IHDR") {
+      if (seenIhdr || len !== 13) throw new Error(IMAGE_NOT_REAL);
+      seenIhdr = true;
+      width = data.readUInt32BE(0); height = data.readUInt32BE(4);
+      bitDepth = data[8]; colorType = data[9]; interlace = data[12];
+      const channels: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+      const depths: Record<number, number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
+      if (!width || !height || !(colorType in channels) || !depths[colorType].includes(bitDepth)
+        || data[10] !== 0 || data[11] !== 0 || interlace > 1) throw new Error(IMAGE_NOT_REAL);
+    } else if (type === "PLTE") {
+      seenPlte = true;
+    } else if (type === "IDAT") {
+      idat.push(Buffer.from(data));
+    } else if (type === "IEND") {
+      if (len !== 0 || off + 12 !== bytes.length) throw new Error(IMAGE_NOT_REAL);
+      seenIend = true;
+    }
+    off += 12 + len;
+  }
+  if (!seenIhdr || !seenIend || !idat.length || (colorType === 3 && !seenPlte)) throw new Error(IMAGE_NOT_REAL);
+  const channels = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number>)[colorType];
+  const rowBytes = Math.ceil((width * channels * bitDepth) / 8);
+  const expected = (rowBytes + 1) * height;
+  let raw: Buffer;
+  try {
+    raw = inflateSync(Buffer.concat(idat), { maxOutputLength: expected + height * 8 + 4096 });
+  } catch {
+    throw new Error(IMAGE_NOT_REAL);
+  }
+  if (interlace === 0) {
+    if (raw.length !== expected) throw new Error(IMAGE_NOT_REAL);
+    for (let y = 0; y < height; y++) if (raw[y * (rowBytes + 1)] > 4) throw new Error(IMAGE_NOT_REAL);
+  } else if (!raw.length) {
+    throw new Error(IMAGE_NOT_REAL);
+  }
+  return { width, height };
+}
+
+/** JPEG thật: duyệt marker/segment đúng độ dài, bắt buộc SOF + DQT + DHT +
+ * SOS có dữ liệu scan, EOI đúng cuối file. Header-only/file cụt/đuôi
+ * script bị chặn (V3 26/12). */
+function parseJpegDeep(bytes: Buffer): { width: number; height: number } {
+  let off = 2;
+  let width = 0; let height = 0;
+  let seenSof = false; let seenDqt = false; let seenDht = false; let scanBytes = 0;
+  while (off < bytes.length) {
+    if (bytes[off] !== 0xff) throw new Error(IMAGE_NOT_REAL);
+    let markerAt = off + 1;
+    while (markerAt < bytes.length && bytes[markerAt] === 0xff) markerAt += 1;
+    if (markerAt >= bytes.length) throw new Error(IMAGE_NOT_REAL);
+    const marker = bytes[markerAt];
+    off = markerAt + 1;
+    if (marker === 0xd9) { // EOI phải là 2 byte cuối file
+      if (off !== bytes.length || !seenSof || !seenDqt || !seenDht || scanBytes <= 0) {
+        throw new Error(IMAGE_NOT_REAL);
+      }
+      return { width, height };
+    }
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      throw new Error(IMAGE_NOT_REAL);
+    }
+    if (off + 2 > bytes.length) throw new Error(IMAGE_NOT_REAL);
+    const len = bytes.readUInt16BE(off);
+    if (len < 2 || off + len > bytes.length) throw new Error(IMAGE_NOT_REAL);
+    const seg = bytes.subarray(off + 2, off + len);
+    if (marker >= 0xc0 && marker <= 0xc2) { // SOF0/1/2
+      if (seg.length < 6) throw new Error(IMAGE_NOT_REAL);
+      height = seg.readUInt16BE(1); width = seg.readUInt16BE(3);
+      if (!width || !height) throw new Error(IMAGE_NOT_REAL);
+      seenSof = true;
+    } else if (marker === 0xdb) seenDqt = true;
+    else if (marker === 0xc4) seenDht = true;
+    off += len;
+    if (marker === 0xda) { // SOS: quét entropy tới marker kế tiếp/EOI
+      if (!seenSof) throw new Error(IMAGE_NOT_REAL);
+      let i = off;
+      let ended = false;
+      while (i < bytes.length) {
+        if (bytes[i] !== 0xff) { scanBytes += 1; i += 1; continue; }
+        if (i + 1 >= bytes.length) throw new Error(IMAGE_NOT_REAL);
+        const next = bytes[i + 1];
+        if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) { scanBytes += 2; i += 2; continue; }
+        if (next === 0xff) { i += 1; continue; }
+        off = i;
+        ended = true;
+        break;
+      }
+      if (!ended) throw new Error(IMAGE_NOT_REAL);
+    }
+  }
+  throw new Error(IMAGE_NOT_REAL);
+}
+
+/** WebP thật: RIFF size khớp đúng độ dài file, duyệt chunk đúng biên +
+ * padding, bắt buộc chunk ảnh VP8/VP8L (VP8X một mình chưa đủ), kích
+ * thước canvas khớp chunk ảnh, không đuôi thừa (V3 26/12). */
+function parseWebpDeep(bytes: Buffer): { width: number; height: number } {
+  if (bytes.readUInt32LE(4) !== bytes.length - 8) throw new Error(IMAGE_NOT_REAL);
+  let off = 12;
+  let canvasW = 0; let canvasH = 0; let width = 0; let height = 0; let seenImage = false;
+  let first = true;
+  while (off < bytes.length) {
+    if (off + 8 > bytes.length) throw new Error(IMAGE_NOT_REAL);
+    const type = bytes.subarray(off, off + 4).toString("ascii");
+    const size = bytes.readUInt32LE(off + 4);
+    const dataAt = off + 8;
+    if (dataAt + size > bytes.length) throw new Error(IMAGE_NOT_REAL);
+    const data = bytes.subarray(dataAt, dataAt + size);
+    if (first && !["VP8X", "VP8 ", "VP8L"].includes(type)) throw new Error(IMAGE_NOT_REAL);
+    first = false;
+    if (type === "VP8X") {
+      if (size < 10) throw new Error(IMAGE_NOT_REAL);
+      canvasW = 1 + (data[4] | (data[5] << 8) | (data[6] << 16));
+      canvasH = 1 + (data[7] | (data[8] << 8) | (data[9] << 16));
+    } else if (type === "VP8 ") {
+      if (size < 10 || (data[0] & 1) !== 0 || data[3] !== 0x9d || data[4] !== 0x01 || data[5] !== 0x2a) {
+        throw new Error(IMAGE_NOT_REAL);
+      }
+      width = data.readUInt16LE(6) & 0x3fff;
+      height = data.readUInt16LE(8) & 0x3fff;
+      seenImage = true;
+    } else if (type === "VP8L") {
+      if (size < 5 || data[0] !== 0x2f) throw new Error(IMAGE_NOT_REAL);
+      const b = data.readUInt32LE(1);
+      width = 1 + (b & 0x3fff);
+      height = 1 + ((b >> 14) & 0x3fff);
+      seenImage = true;
+    }
+    off = dataAt + size + (size % 2);
+  }
+  if (off !== bytes.length || !seenImage || !width || !height) throw new Error(IMAGE_NOT_REAL);
+  if (canvasW && (canvasW !== width || canvasH !== height)) throw new Error(IMAGE_NOT_REAL);
+  return { width, height };
+}
+
+export function parseProductImage(bytes: Buffer, declaredMime: string): { mimeType: "image/jpeg" | "image/png" | "image/webp"; width: number; height: number } {
+  if (bytes.length < 12 || bytes.length > PRODUCT_IMAGE_MAX_BYTES) {
+    throw new Error("Ảnh phải từ 1 byte đến 1,5MB sau khi nén.");
+  }
+  let mimeType: "image/jpeg" | "image/png" | "image/webp" | null = null;
+  let width = 0; let height = 0;
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    mimeType = "image/jpeg";
+    ({ width, height } = parseJpegDeep(bytes));
+  } else if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    mimeType = "image/png";
+    ({ width, height } = parsePngDeep(bytes));
+  } else if (bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP") {
+    mimeType = "image/webp";
+    ({ width, height } = parseWebpDeep(bytes));
+  }
+  if (!mimeType) throw new Error(IMAGE_NOT_REAL);
+  if (declaredMime && declaredMime.toLowerCase() !== mimeType) {
+    throw new Error("Định dạng ảnh khai báo không khớp nội dung file.");
+  }
+  if (!width || !height || width > PRODUCT_IMAGE_MAX_EDGE || height > PRODUCT_IMAGE_MAX_EDGE) {
+    throw new Error("Ảnh phải nén/resize tối đa 1200px trước khi lưu.");
+  }
+  return { mimeType, width, height };
+}
+
+export async function setProductImage(input: {
+  productId: string;
+  image: { mimeType: string; dataBase64: string } | null;
+  actor: string;
+}): Promise<{ state: StoreDataset; product: Product }> {
+  return withStoreLock(async () => {
+    const state = structuredClone(await loadStoreState());
+    const product = state.products.find((p) => p.id === input.productId);
+    if (!product) throw new Error("Không tìm thấy sản phẩm để gắn ảnh.");
+    const now = Date.now();
+    if (input.image === null) {
+      product.image = null;
+    } else {
+      const base64 = String(input.image.dataBase64 || "").replace(/\s/g, "");
+      if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length % 4 !== 0) {
+        throw new Error("Dữ liệu ảnh không hợp lệ.");
+      }
+      const bytes = Buffer.from(base64, "base64");
+      const parsed = parseProductImage(bytes, input.image.mimeType);
+      product.image = {
+        mimeType: parsed.mimeType, width: parsed.width, height: parsed.height,
+        byteSize: bytes.length, dataBase64: base64, updatedAt: now, updatedBy: input.actor,
+      };
+    }
+    product.rev += 1;
+    product.updatedAt = now;
+    state.tomb = {
+      ...(state.tomb ?? {}),
+      [`audit_product_image:${product.id}:${now}`]: JSON.stringify({
+        actor: input.actor, action: input.image === null ? "delete" : "set",
+        sku: product.sku, byteSize: product.image?.byteSize ?? 0,
+        mimeType: product.image?.mimeType ?? null, at: now,
+      }),
+    };
+    const saved = await saveStoreState(state);
+    return { state: saved, product: saved.products.find((p) => p.id === product.id) ?? product };
   });
 }
 
@@ -1196,6 +1698,41 @@ export async function checkoutOrder(input: {
         const liveOrder = state.orders.find((o) => o.id === liveId);
         if (liveOrder) return { state, order: liveOrder };
       }
+    }
+  }
+  // Nháp khách Bot riêng: chỉ checkout đúng giỏ của nháp, consumed một lần.
+  // Bấm đúp bằng khóa khác sau khi đã consumed trả lại đúng đơn cũ.
+  if (input.botDraftId) {
+    const botDraft = (state.botDrafts ?? []).find((d) => d.id === input.botDraftId);
+    if (!botDraft) throw new Error("Không tìm thấy yêu cầu mua của khách.");
+    if (botDraft.status === "consumed" && botDraft.orderId) {
+      const doneOrder = state.orders.find((o) => o.id === botDraft.orderId);
+      if (doneOrder) return { state, order: doneOrder };
+    }
+    if (botDraft.status !== "open") throw new Error("Yêu cầu mua này đã được xử lý, không thanh toán lại.");
+    if (isBotDraftExpired(botDraft)) throw new Error("Yêu cầu mua này đã hết hạn chờ quá 7 ngày. Hãy bỏ qua và nhờ khách gửi lại yêu cầu mới.");
+    const want = botDraft.items.map((i) => `${i.productId}x${i.qty}`).sort().join("|");
+    const got = input.items.filter((i) => i.productId).map((i) => `${i.productId}x${toIntVnd(i.qty, 1)}`).sort().join("|");
+    if (want !== got || input.items.some((i) => !i.productId)) {
+      throw new Error("Giỏ thanh toán không khớp yêu cầu mua của khách. Hãy mở lại yêu cầu rồi xác nhận.");
+    }
+    // V1 (checker 26/12): giá kho đổi sau khi khách gửi nháp thì xác nhận
+    // theo GIÁ HIỆN TẠI (thẻ yêu cầu hiện giá nháp vs giá hiện tại, anh bấm
+    // xác nhận là đồng ý giá hiện tại). Server chốt cuối: tiền thu gửi kèm
+    // phải đúng tổng hiện tại, lệch là báo rõ để làm mới — không thu sai
+    // giá lặng lẽ, không kẹt câu lỗi chung.
+    const currentTotal = botDraft.items.reduce((sum, i) => {
+      const prod = state.products.find((x) => x.id === i.productId);
+      return prod ? sum + toIntVnd(prod.price) * i.qty : sum;
+    }, 0);
+    if (
+      input.paidAmount !== undefined && !input.discountInput &&
+      botDraft.items.every((i) => state.products.some((x) => x.id === i.productId)) &&
+      toIntVnd(input.paidAmount) !== currentTotal
+    ) {
+      throw new Error(
+        `Giá đã thay đổi từ lúc khách gửi yêu cầu: giá lúc gửi ${botDraft.total.toLocaleString("vi-VN")}đ, giá hiện tại ${currentTotal.toLocaleString("vi-VN")}đ. Bấm Làm mới, kiểm tra giá hiện tại trên thẻ yêu cầu rồi xác nhận thu đủ theo giá hiện tại, hoặc Bỏ qua yêu cầu.`,
+      );
     }
   }
   const orderItems: OrderItem[] = [];

@@ -217,7 +217,7 @@ describeDb("hành trình đầy đủ trên DB thật (local) — tạo -> đăn
     if (l1.ok) {
       await expect(
         asUser(l1.user).auth.createUser({ username: "tloginx", displayName: "X", password: "MatkhauTest9", pin: "5555", role: "SALES" }),
-      ).rejects.toThrow(/ADMIN role required/);
+      ).rejects.toThrow(/Chỉ tài khoản ADMIN/);
       // switchByPin 2 chiều (chính <-> TEST) + sai PIN phải chặn.
       const s1 = await asUser(l1.user).auth.switchByPin({ username: "demolocal", pin: "1111" });
       expect(s1.user.username).toBe("demolocal");

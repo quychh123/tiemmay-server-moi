@@ -9,6 +9,7 @@ import { TIEMMAY_APP_MANIFEST } from "../update-manifest";
 import { createContext } from "./context";
 import { createCorsMiddleware } from "./cors";
 import { clearLegacySessionCookie } from "./cookies";
+import { registerBotPublicRoutes } from "../bot-public";
 
 async function startServer() {
   const app = express();
@@ -16,6 +17,11 @@ async function startServer() {
 
   app.use(createCorsMiddleware());
   app.use(clearLegacySessionCookie());
+
+  // Endpoint khách Bot riêng đăng ký TRƯỚC parser 50MB toàn cục: route Bot
+  // tự rate-limit rồi mới parse body tối đa 32KB (checker N1 26/12), body
+  // khách công khai không bao giờ đi qua parser 50MB của app chính.
+  registerBotPublicRoutes(app);
 
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));

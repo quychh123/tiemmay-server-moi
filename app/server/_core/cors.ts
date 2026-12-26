@@ -95,6 +95,16 @@ export function createCorsMiddleware(
   return (req, res, next) => {
     const origin = req.headers.origin;
     res.vary("Origin");
+    // Endpoint khách Bot riêng: dữ liệu công khai (giá khách/ảnh), không
+    // cookie/token nhân viên nên mở CORS không credentials cho app khách.
+    if ((req.path ?? req.url ?? "").startsWith("/api/bot/")) {
+      res.header("Access-Control-Allow-Origin", "*");
+      res.header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      res.header("Access-Control-Allow-Headers", "Content-Type, Accept");
+      if (req.method === "OPTIONS") { res.sendStatus(204); return; }
+      next();
+      return;
+    }
 
     // Native Expo requests do not carry Origin and authenticate with a Bearer token.
     if (!origin) {

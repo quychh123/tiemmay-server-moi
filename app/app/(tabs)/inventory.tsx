@@ -19,6 +19,7 @@ import { ToastBanner } from "@/components/period-bar";
 import { ScreenContainer, useBottomInset } from "@/components/screen-container";
 import { contentBottomPadding } from "@/lib/floating-nav";
 import { AdminOnlyGate } from "@/components/admin-only-gate";
+import { ProductImageAdmin } from "@/components/product-image-admin";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { SquircleIcon } from "@/components/squircle-icon";
 import { ProductIsoIcon } from "@/components/product-iso-icon";
@@ -493,6 +494,8 @@ export default function InventoryScreen() {
             </View>
           </View>
         ) : null}
+
+        <ProductImageAdmin />
 
         {isWindows ? null : phoneUi ? null : (
           <View style={[styles.summaryBar, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}>
