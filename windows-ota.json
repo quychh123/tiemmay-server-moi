@@ -1,7 +1,7 @@
 {
-  "jsVersion": "2026.12.28.1913",
-  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.28.1913.zip",
-  "sha256": "ccb0b3aa9ba1b1de3e7bedb41a549a03200e4bca0e2c5b46520a595ff9ec87c2",
-  "size": 1444252,
-  "notes": "Ban 2026.12.28.1913 - Robot ma tran lenh trong app chinh Windows V45 + Android, dong mo phien moi khong tab cu, ma tran lenh toan app, anh kiem moi thuc hien, qua OTA."
+  "jsVersion": "2026.12.28.1956",
+  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.28.1956.zip",
+  "sha256": "493adb9b16b2b81f6403b9c4380f51ab6c4b5f34a6418abe37e87c51e3eb363d",
+  "size": 1452382,
+  "notes": "Ban 2026.12.28.1956 - Robot mau phieu tab rieng trong app chinh Windows V45 + Android, tab Phieu tiep nhan bat/tat linh kien them/bot khoi, khop pin kho moi bien the ten, anh kiem moi luu phieu, qua OTA."
 }
