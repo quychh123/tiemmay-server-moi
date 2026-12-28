@@ -1,7 +1,7 @@
 {
-  "jsVersion": "2026.12.28.1956",
-  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.28.1956.zip",
-  "sha256": "493adb9b16b2b81f6403b9c4380f51ab6c4b5f34a6418abe37e87c51e3eb363d",
-  "size": 1452382,
-  "notes": "Ban 2026.12.28.1956 - Robot mau phieu tab rieng trong app chinh Windows V45 + Android, tab Phieu tiep nhan bat/tat linh kien them/bot khoi, khop pin kho moi bien the ten, anh kiem moi luu phieu, qua OTA."
+  "jsVersion": "2026.12.28.2024",
+  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.28.2024.zip",
+  "sha256": "60d64c1b712bf6f6f739d2fc002f5904754a4158f3fa7e42007fc79d8e03cda8",
+  "size": 1454873,
+  "notes": "Ban 2026.12.28.2024 - Robot tab Phieu tiep nhan tu nhan dien kho ngay khi go trong app chinh Windows V45 + Android (ma may/model/SKU/gia/trang thai moi linh kien, ca Pin iPhone XS), nhan o ro, anh kiem moi luu phieu, qua OTA."
 }
