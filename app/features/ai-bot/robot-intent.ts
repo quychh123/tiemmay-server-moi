@@ -438,8 +438,33 @@ const modelTokenTitle = (t: string) =>
     : t === "fe" ? "FE" : t === "rog" ? "ROG"
     : t[0].toUpperCase() + t.slice(1).toLowerCase();
 
+// Mã máy Apple (Axxxx) của họ X/XS/XR/11: anh gõ mã máy trong ô
+// Thiết bị ("A1920") Robot vẫn ra đúng model để khớp linh kiện kho.
+const APPLE_MODEL_CODES: Record<string, string> = {
+  a1865: "iPhone X", a1901: "iPhone X", a1902: "iPhone X",
+  a1920: "iPhone XS", a2097: "iPhone XS", a2098: "iPhone XS", a2100: "iPhone XS",
+  a1921: "iPhone XS Max", a2101: "iPhone XS Max", a2102: "iPhone XS Max", a2104: "iPhone XS Max",
+  a1984: "iPhone XR", a2105: "iPhone XR", a2106: "iPhone XR", a2107: "iPhone XR", a2108: "iPhone XR",
+  a2111: "iPhone 11", a2221: "iPhone 11", a2223: "iPhone 11",
+  a2160: "iPhone 11 Pro", a2215: "iPhone 11 Pro", a2217: "iPhone 11 Pro",
+  a2161: "iPhone 11 Pro Max", a2218: "iPhone 11 Pro Max", a2220: "iPhone 11 Pro Max",
+};
+
 export function detectModel(text: string): string {
   const p = plain(stripRobotInvisibles(text));
+  const codeHit = p.match(/\b(a\d{4})\b/);
+  if (codeHit && APPLE_MODEL_CODES[codeHit[1]]) return APPLE_MODEL_CODES[codeHit[1]];
+  // Biến thể dính/tách: ipxs, ip xs, iphone x s, xsmax, 13prm, ip13prm.
+  const xsVar = p.match(/\biphone\s+x\s+s\s*(max)?\b/)
+    || p.match(/\b(?:iphone|ip)\s*(xs\s*max|xsm|xr|xs|x)\b/)
+    || p.match(/\bip(xsmax|xsm|xr|xs|x)\b/);
+  if (xsVar) {
+    const v = xsVar[1] === "max" ? "xs max"
+      : xsVar[1] ? xsVar[1].replace(/\s+/g, " ") : "xs";
+    return `iPhone ${v.replace("xsm", "xs max").replace("xsmax", "xs max").toUpperCase().replace("XS MAX", "XS Max")}`;
+  }
+  const prm = p.match(/\b(?:iphone|ip)\s*(1[0-9])\s*(?:prm|pm)\b/) || p.match(/\b(1[0-9])\s*prm\b/);
+  if (prm) return `iPhone ${prm[1]} Pro Max`;
   let m = p.match(/\biphone\s*(1[0-9]|[5-9])[\s-]*(pro[-\s]*max|promax|pro|plus|mini|pm|\+)?(?![a-z0-9])/);
   if (m) return `iPhone ${m[1]}${m[2] ? ` ${/pm|promax|pro.max/.test(m[2]) ? "Pro Max" : m[2] === "+" ? "Plus" : titleName(m[2])}` : ""}`;
   m = p.match(/\bip\s*(1[0-9]|[5-9])[\s-]*(pro\s*max|promax|pro|plus|mini|pm|\+)?(?![a-z0-9])/);
@@ -580,13 +605,27 @@ function searchProducts(dataset: StoreDataset, words: string[], kinds?: ProductK
 const PART_TYPES: Array<{ re: RegExp; name: string; keywords: string[]; pin?: boolean }> = [
   { re: /\bpin\b/, name: "Pin", keywords: ["pin"], pin: true },
   { re: /\b(man hinh|mh|man)\b/, name: "Màn hình", keywords: ["man hinh", "man"] },
-  { re: /\bron\b/, name: "Ron khung viền", keywords: ["ron"] },
-  { re: /\b(chan sac|cum sac|cong sac)\b/, name: "Chân sạc", keywords: ["chan sac", "cum sac", "cong sac"] },
+  { re: /\b(face id|faceid)\b/, name: "Face ID", keywords: ["face id", "faceid"] },
+  { re: /\bcamera (truoc|selfie)\b/, name: "Camera trước", keywords: ["camera truoc", "camera selfie"] },
+  { re: /\bcamera sau\b/, name: "Camera sau", keywords: ["camera sau"] },
   { re: /\bcamera\b/, name: "Camera", keywords: ["camera"] },
-  { re: /\bmic\b/, name: "Mic", keywords: ["mic"] },
+  { re: /\bloa trong\b/, name: "Loa trong", keywords: ["loa trong"] },
+  { re: /\bloa ngoai\b/, name: "Loa ngoài", keywords: ["loa ngoai"] },
   { re: /\bloa\b/, name: "Loa", keywords: ["loa"] },
+  { re: /\bmic\b/, name: "Mic", keywords: ["mic"] },
+  { re: /\b(chan sac|cum sac|cong sac|duoi sac)\b/, name: "Chân sạc", keywords: ["chan sac", "cum sac", "cong sac", "duoi sac"] },
+  { re: /\bron\b/, name: "Ron khung viền", keywords: ["ron"] },
   { re: /\b(kinh lung|nap lung|lung)\b/, name: "Kính lưng", keywords: ["kinh lung", "nap lung", "lung"] },
   { re: /\b(vo may|vo)\b/, name: "Vỏ máy", keywords: ["vo"] },
+  { re: /\brung\b/, name: "Rung", keywords: ["rung"] },
+  { re: /\b(nut nguon|phim nguon)\b/, name: "Nút nguồn", keywords: ["nut nguon", "phim nguon"] },
+  { re: /\b(nut am luong|phim am luong)\b/, name: "Nút âm lượng", keywords: ["nut am luong", "phim am luong"] },
+  { re: /\bkhay sim\b/, name: "Khay SIM", keywords: ["khay sim"] },
+  { re: /\b(wifi|wi fi|ang ten|anten)\b/, name: "Wifi/Ăng ten", keywords: ["wifi", "wi fi", "ang ten", "anten"] },
+  { re: /\bcam bien\b/, name: "Cảm biến", keywords: ["cam bien"] },
+  { re: /\b(main|bo mach|ic nguon|ic sac)\b/, name: "Main/IC", keywords: ["main", "bo mach", "ic nguon", "ic sac"] },
+  { re: /\b(cap man|cap man hinh)\b/, name: "Cáp màn hình", keywords: ["cap man"] },
+  { re: /\b(cap nguon|cap sac trong)\b/, name: "Cáp nguồn", keywords: ["cap nguon", "cap sac trong"] },
 ];
 
 const FAULTS: Array<[string, string]> = [
@@ -611,17 +650,24 @@ const CONDITIONS: Array<[string, string]> = [
 // khóa model rồi so chính xác: 8 ≠ 8 Plus, 13 ≠ 13 Pro ≠ 13 Pro Max.
 function normalizeVariantText(text: string): string {
   let t = plain(text).replace(/\+/g, " plus ");
+  const code = t.match(/\b(a\d{4})\b/);
+  if (code && APPLE_MODEL_CODES[code[1]]) t = `${t} ${plain(APPLE_MODEL_CODES[code[1]])}`;
+  t = t.replace(/\bip(xsmax|xsm|xr|xs|x)\b/g, "iphone $1")
+    .replace(/\biphone\s+x\s+s\s+max\b/g, "iphone xs max")
+    .replace(/\biphone\s+x\s+s\b/g, "iphone xs")
+    .replace(/\bxsmax\b/g, "xs max").replace(/\bxsm\b/g, "xs max");
+  t = t.replace(/(\d)(?:prm|pm)\b/g, "$1 pro max").replace(/\bprm\b/g, "pro max");
   t = t.replace(/(\d)promax\b/g, "$1 pro max").replace(/\bpromax\b/g, "pro max");
   t = t.replace(/(\d)(plus|pro|max|mini)\b/g, "$1 $2");
   t = t.replace(/\biphone(\d)/g, "iphone $1").replace(/\bip(\d)/g, "iphone $1")
-    .replace(/\bip\s+(?=\d)/g, "iphone ");
+    .replace(/\bip\s+(?=\d|xs|xr|x\b)/g, "iphone ");
   return t.replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function iphoneVariantKeys(text: string): string[] {
   const keys = new Set<string>();
   // Sản phẩm dùng chung nhiều model "Pin iPhone 8/8 Plus": tách từng vế.
-  for (const segment of String(text || "").split(/[/,;]/)) {
+  for (const segment of String(text || "").split(/[/,;]|\s+-\s+/)) {
     const t = normalizeVariantText(segment);
     const tokens = t.split(" ").filter(Boolean);
     const suffixOf = (gen: string, skuSuffix: string): string => {
@@ -667,7 +713,7 @@ function productMatchesModel(product: Product, model: string): boolean {
   if (!model) return false;
   const wanted = modelVariantKeys(model);
   if (!wanted.length) return false;
-  for (const source of [product.model, product.name, product.sku]) {
+  for (const source of [product.model, product.name, product.sku, `${product.brand} ${product.model}`]) {
     if (!source) continue;
     const keys = modelVariantKeys(source);
     if (keys.some((k) => wanted.includes(k))) return true;
@@ -716,26 +762,119 @@ function matchWarehousePart(dataset: StoreDataset, type: (typeof PART_TYPES)[num
   return generic ?? null;
 }
 
-/** Mẫu phiếu: mã kho trống thì khớp theo tên linh kiện + thiết bị
- * (pin 8 Plus trong kho không chờ khớp); mã đã ghi mà sai thì giữ
- * Chờ khớp, không tự sửa mã anh ghi. Trả kèm số món khớp để cảnh
- * báo khi kho có nhiều món đúng model khác giá. */
+/** Mã kho gõ tay chỉ tính là SKU khi giống mã (không khoảng trắng,
+ * chữ/số/gạch). Gõ chữ mô tả vào ô Mã kho ("linh kiện pin" — ca ảnh
+ * Pin iPhone XS BẢN1956) không phải mã: Robot dùng nó làm gợi ý tên
+ * linh kiện rồi khớp theo tên/thiết bị, không kẹt Chờ khớp oan. */
+export function isRobotSkuLike(raw: string): boolean {
+  const t = String(raw || "").trim();
+  return /^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/.test(t) && /[A-Za-z]/.test(t) && t.length >= 3;
+}
+
+export interface RobotTemplateResolution {
+  product: Product;
+  /** Số món kho cùng khớp ( >1 = anh kiểm lại mã/giá). */
+  count: number;
+  model: string;
+  /** Trạng thái tự nhận diện: Còn hàng · tồn N / Hết hàng / chưa giá. */
+  statusText: string;
+  inStock: boolean;
+}
+
+/** Khớp linh kiện mẫu phiếu với kho thật — MỘT implementation dùng
+ * chung cho parser (lúc Thực hiện) và tab Phiếu tiếp nhận (tự điền
+ * Mã kho/Giá gốc/Giá khách/Trạng thái ngay khi gõ). Nhận mọi biến
+ * thể: SKU gõ ở ô Mã kho hay ô Tên, tên đúng kho, tên chung
+ * "linh kiện pin" + thiết bị/mã máy, yêu cầu thay, model trong tên.
+ * Nguồn Ngoài kho rõ ràng thì không khớp. Mã giống SKU mà sai thì
+ * giữ Chờ khớp (không tự sửa mã anh ghi); chữ mô tả trong ô Mã kho
+ * thì khớp theo tên/thiết bị. Hết tồn vẫn trả món kèm trạng thái
+ * Hết hàng để hiện rõ, parser không gắn vào phiếu. */
+export function resolveRobotTicketTemplatePart(
+  dataset: StoreDataset,
+  input: { device?: string; name?: string; request?: string; source?: string; sku?: string },
+): RobotTemplateResolution | null {
+  if (plain(input.source || "") === "ngoai kho") return null;
+  const pool = dataset.products.filter((x) => x.kind === "pin" || x.kind === "linh_kien");
+  const skuRaw = clean(input.sku || "");
+  const nameRaw = clean(input.name || "");
+  const requestRaw = clean(input.request || "");
+  const deviceRaw = clean(input.device || "");
+  const model = detectModel(deviceRaw) || detectModel(nameRaw)
+    || detectModel(requestRaw) || detectModel(skuRaw) || deviceRaw;
+  const finish = (product: Product, count: number): RobotTemplateResolution => {
+    const inStock = product.qty > 0 && product.status !== "da_ban";
+    const statusText = !inStock
+      ? `Hết hàng · tồn ${Math.max(0, product.qty)}`
+      : product.kind === "pin" && product.price <= 0
+        ? `Còn hàng · tồn ${product.qty} · chưa có giá bán`
+        : `Còn hàng · tồn ${product.qty}`;
+    return { product, count, model, statusText, inStock };
+  };
+  // 1) SKU thật gõ ở ô Mã kho hoặc ô Tên.
+  const skuCandidate = isRobotSkuLike(skuRaw) ? skuRaw
+    : isRobotSkuLike(nameRaw) ? nameRaw : "";
+  if (skuCandidate) {
+    const bySku = pool.find((x) => skuKey(x.sku) === skuKey(skuCandidate));
+    if (bySku) return finish(bySku, 1);
+    if (skuCandidate === skuRaw && skuRaw) return null; // mã sai: chờ khớp, không tự sửa
+  }
+  const inStockPool = pool.filter((x) => x.qty > 0 && x.status !== "da_ban");
+  // 2) Tên đúng món kho (chuẩn hóa biến thể: dấu/thứ tự/dính chữ).
+  const nameKey = normalizeVariantText(nameRaw);
+  if (nameKey) {
+    const byName = inStockPool.filter((x) => normalizeVariantText(x.name) === nameKey);
+    if (byName.length) return finish(byName[0], byName.length);
+  }
+  // 3) Loại linh kiện (tên/yêu cầu/chữ mô tả ở ô Mã kho) + model
+  // thiết bị/mã máy/tên. Tên chung "linh kiện pin" vẫn ra pin đúng model.
+  const hint = plain(`${nameRaw} ${requestRaw} ${isRobotSkuLike(skuRaw) ? "" : skuRaw}`);
+  const type = PART_TYPES.find((t) => t.re.test(hint));
+  if (type && model) {
+    const exact = exactWarehouseParts(dataset, type, model);
+    if (exact.length) {
+      // Ưu tiên món có giá bán + tên/model khớp chữ anh gõ nhất.
+      const qualifiers = ["truoc", "sau", "trong", "ngoai", "selfie"];
+      const score = (x: Product) => {
+        const t = normalizeVariantText(x.name);
+        let v = Number(x.price > 0) * 4;
+        if (nameKey && t.includes(nameKey)) v += 2;
+        // "camera" chung không lấy "camera trước"; "loa" không lấy loa trong.
+        for (const q of qualifiers) if (t.split(" ").includes(q) && !hint.split(" ").includes(q)) v -= 3;
+        return v;
+      };
+      const ranked = [...exact].sort((a, b) => score(b) - score(a));
+      return finish(ranked[0], exact.length);
+    }
+    // Khớp model nhưng hết tồn: trả để hiện Hết hàng + mã/giá rõ.
+    const outPool = pool.filter((x) => !(x.qty > 0 && x.status !== "da_ban"));
+    const out = outPool.filter((x) => {
+      const t = productText(x);
+      if (type.pin && x.kind !== "pin" && !/\bpin\b/.test(t)) return false;
+      return type.keywords.some((k) => t.includes(k)) && productMatchesModel(x, model);
+    });
+    if (out.length) return finish(out[0], out.length);
+  }
+  // 4) Tên chứa đủ token món kho (gõ tắt/thiếu hãng) + đúng model.
+  if (nameKey && model) {
+    const nameTokens = nameKey.split(" ").filter((x) => x.length > 1);
+    const byTokens = inStockPool.filter((x) => {
+      const t = new Set(normalizeVariantText(`${x.name} ${x.model} ${x.sku}`).split(" "));
+      return nameTokens.length >= 2 && nameTokens.every((tok) => t.has(tok))
+        && productMatchesModel(x, model);
+    });
+    if (byTokens.length) return finish(byTokens[0], byTokens.length);
+  }
+  return null;
+}
+
 function matchTemplateWarehousePart(
   dataset: StoreDataset,
   filledName: string,
   deviceModel: string,
 ): { product: Product; count: number } | null {
-  const pool = dataset.products.filter(
-    (p) => (p.kind === "pin" || p.kind === "linh_kien") && p.qty > 0 && p.status !== "da_ban",
-  );
-  const byExactName = pool.filter((p) => filledName && plain(p.name) === plain(filledName));
-  if (byExactName.length) return { product: byExactName[0], count: byExactName.length };
-  const type = PART_TYPES.find((t) => t.re.test(plain(filledName)));
-  if (!type) return null;
-  const model = deviceModel || detectModel(filledName);
-  if (!model) return null;
-  const exact = exactWarehouseParts(dataset, type, model);
-  return exact.length ? { product: exact[0], count: exact.length } : null;
+  const r = resolveRobotTicketTemplatePart(dataset, { device: deviceModel, name: filledName });
+  return r && r.inStock ? { product: r.product, count: r.count } : null;
 }
 
 function parseTicketDraft(text: string, ctx: RobotContext): { draft: RobotTicketDraft; total: number; remaining: number; warnings: string[] } {
@@ -1072,7 +1211,11 @@ function parseTicketTemplateDraft(
   const imei = (header.imei || "").replace(/[\s.-]/g, "");
   if (imei && !/^\d{15}$/.test(imei)) warnings.push("IMEI trong mẫu không đủ 15 số — anh kiểm lại.");
   const deviceRaw = clean(header.device || "").slice(0, 80);
-  const model = detectModel(deviceRaw) || deviceRaw;
+  // Thiết bị trống mà tên linh kiện ghi model ("Pin iPhone X S"):
+  // Robot tự nhận model từ linh kiện, không để phiếu thiếu thiết bị.
+  const model = detectModel(deviceRaw)
+    || detectModel(blocks.map((b) => `${b.fields.name || ""} ${b.fields.request || ""}`).join(" "))
+    || deviceRaw;
   const laborFee = templateMoney(header.labor || "") ?? 0;
   let discount = templateMoney(header.discount || "") ?? 0;
   const paidBefore = templateMoney(header.paidBefore || "") ?? 0;
@@ -1100,21 +1243,27 @@ function parseTicketTemplateDraft(
       salesCostWarned = true;
       warnings.push("Giá gốc chỉ ADMIN nhập — Robot bỏ qua giá gốc trong mẫu.");
     }
-    const bySku = skuRaw ? findBySku(ctx.dataset, skuRaw) : null;
-    const byName = !skuRaw && source !== "ngoài kho"
-      ? matchTemplateWarehousePart(ctx.dataset, clean(f.name || ""), model)
-      : null;
-    if (byName && byName.count > 1) {
-      warnings.push(`Linh kiện ${block.n}: kho có ${byName.count} món đúng model — Robot lấy ${byName.product.name} (${byName.product.sku}), anh kiểm lại mã/giá trong form.`);
-    }
-    const matched = bySku && (bySku.kind === "pin" || bySku.kind === "linh_kien")
-      && bySku.qty > 0 && bySku.status !== "da_ban" ? bySku : byName?.product ?? null;
-    if (bySku && !matched && source !== "ngoài kho") {
-      warnings.push(`Linh kiện ${block.n}: mã kho ${skuRaw} không phải pin/linh kiện còn tồn — Chờ khớp mã kho, chưa xuất kho.`);
-    }
     const request = clean(f.request || "").slice(0, 120);
-    const status = clean(f.status || "").slice(0, 120);
     const filledName = clean(f.name || "").slice(0, 80);
+    // Resolver dùng chung với tab Phiếu: chữ mô tả ở ô Mã kho
+    // ("linh kiện pin") khớp theo tên/thiết bị; mã giống SKU mà sai
+    // giữ Chờ khớp; hết tồn báo rõ Hết hàng, không gắn vào phiếu.
+    const resolved = source === "ngoài kho" ? null
+      : resolveRobotTicketTemplatePart(ctx.dataset, {
+        device: model, name: filledName, request, source, sku: clean(f.sku || ""),
+      });
+    if (resolved && resolved.count > 1 && resolved.inStock) {
+      warnings.push(`Linh kiện ${block.n}: kho có ${resolved.count} món đúng model — Robot lấy ${resolved.product.name} (${resolved.product.sku}), anh kiểm lại mã/giá trong form.`);
+    }
+    if (skuRaw && !isRobotSkuLike(clean(f.sku || "")) && resolved?.inStock) {
+      warnings.push(`Linh kiện ${block.n}: ô Mã kho ghi "${clean(f.sku || "")}" không phải mã — Robot đã khớp kho ${resolved.product.sku} theo tên/thiết bị.`);
+    }
+    const matched = resolved?.inStock ? resolved.product : null;
+    if (resolved && !resolved.inStock && source !== "ngoài kho") {
+      warnings.push(`${resolved.product.name} (${resolved.product.sku}): Hết hàng · tồn ${Math.max(0, resolved.product.qty)} — chưa gắn vào phiếu/chưa xuất kho, nhập thêm ở Kho hoặc chọn Ngoài kho.`);
+    }
+    const status = clean(f.status || "").slice(0, 120)
+      || (resolved ? resolved.statusText : "");
     if (source === "ngoài kho") {
       if (skuRaw) warnings.push(`Linh kiện ${block.n}: nguồn Ngoài kho nên Robot không gắn mã kho ${skuRaw}, không xuất kho.`);
       parts.push({
@@ -1141,7 +1290,8 @@ function parseTicketTemplateDraft(
         ? `${label}: Chờ khớp mã kho — mã kho ${skuRaw || "(trống)"} chưa khớp kho thật, chọn lại mã hoặc xác nhận ngoài kho; chưa xuất kho/ghi tiền.`
         : `${label}: Chờ khớp mã kho — chưa chọn nguồn/mã kho, chọn mã trong kho hoặc xác nhận ngoài kho; chưa xuất kho/ghi tiền.`);
       parts.push({
-        name: label, where: "chờ khớp mã kho", productId: null, sku: skuRaw, qty: 1,
+        name: label, where: "chờ khớp mã kho", productId: null,
+        sku: isRobotSkuLike(clean(f.sku || "")) ? skuRaw : "", qty: 1,
         cost: ctx.isAdmin ? filledCost : null, sale: filledSale, stock: null, request, status,
       });
     }

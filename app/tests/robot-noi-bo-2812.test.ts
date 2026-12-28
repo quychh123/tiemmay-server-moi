@@ -2247,7 +2247,7 @@ describe("Robot mẫu phiếu tiếp nhận — tab riêng + linh kiện bật/t
     expect(reset).toContain("setTplParts(defaultTplParts())");
     expect(reset).toContain('setTplCustomer("")');
     // Giá gốc trong mẫu chỉ ADMIN thấy ô nhập.
-    expect(ui).toContain("isAdmin ? (");
+    expect(ui).toContain('...(isAdmin ? [["cost", "Giá gốc"');
     // Form phiếu nhận yêu cầu/trạng thái từng linh kiện vào ghi chú phiếu.
     const repairs = read("app/(tabs)/repairs.tsx");
     expect(repairs).toContain("Yêu cầu thay:");
@@ -2342,5 +2342,142 @@ describe("Robot khớp pin kho mọi biến thể model/tên/SKU — ca iPhone 8
     if (out.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu");
     expect(out.draft.ticket.parts[0].where).toBe("ngoài kho");
     expect(out.draft.ticket.parts[0].productId).toBeNull();
+  });
+});
+
+describe("Robot tab Phiếu tự nhận diện kho — ca Pin iPhone XS BẢN1956", () => {
+  const xsDataset: StoreDataset = {
+    ...dataset,
+    products: [
+      ...dataset.products,
+      product({ id: "p_pin_xs", sku: "PIN-IPXS", name: "Pin iPhone XS", kind: "pin", model: "iPhone XS", cost: 200000, price: 400000, qty: 3 }),
+      product({ id: "p_pin_xsm", sku: "PIN-IPXSM", name: "Pin iPhone XS Max", kind: "pin", model: "iPhone XS Max", cost: 260000, price: 500000, qty: 2 }),
+      product({ id: "p_pin_x", sku: "PIN-IPX", name: "Pin iPhone X", kind: "pin", model: "iPhone X", cost: 180000, price: 350000, qty: 2 }),
+      product({ id: "p_pin_xr", sku: "PIN-IPXR", name: "Pin iPhone XR", kind: "pin", model: "iPhone XR", cost: 190000, price: 380000, qty: 0 }),
+    ],
+  };
+  const xsAdmin: RobotContext = { dataset: xsDataset, isAdmin: true, period };
+  const xsSales: RobotContext = { dataset: xsDataset, isAdmin: false, period };
+  const tplXs = (device: string, name: string, sku: string, source = "Trong kho") => [
+    "THÔNG TIN PHIẾU", "Khách: Anh X", "SĐT: 0912345678", "IMEI:", `Thiết bị: ${device}`, "",
+    "Linh kiện 1", `Tên linh kiện: ${name}`, "Yêu cầu thay: Thay pin",
+    `Nguồn: ${source}`, `Mã kho: ${sku}`, "Giá gốc:", "Giá khách:", "Trạng thái:", "",
+    "[+ Thêm linh kiện]",
+  ].join("\n");
+
+  it("ảnh lỗi: Mã kho ghi 'linh kiện pin' + thiết bị iPhone XS vẫn khớp PIN-IPXS, đủ giá gốc/khách/trạng thái", () => {
+    for (const text of [
+      tplXs("iPhone XS", "Pin iPhone XS", "linh kiện pin"),
+      tplXs("iPhone XS", "linh kiện pin", ""),
+      tplXs("XS", "Pin", ""),
+      tplXs("A1920", "linh kiện pin", "linh kiện pin"),
+      tplXs("ipxs", "Pin XS", ""),
+      tplXs("", "Pin iPhone X S", ""),
+      tplXs("iPhone XS", "PIN-IPXS", ""),
+    ]) {
+      const r = parseRobotCommand(text, xsAdmin);
+      if (r.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu XS");
+      expect(r.draft.ticket.model).toBe("iPhone XS");
+      expect(r.draft.ticket.parts[0]).toMatchObject({
+        where: "trong kho", sku: "PIN-IPXS", productId: "p_pin_xs",
+        cost: 200000, sale: 400000, status: "Còn hàng · tồn 3",
+      });
+      expect(r.draft.total).toBe(400000);
+      expect(r.warnings.join(" ")).not.toContain("Chờ khớp");
+    }
+    // Mã giống SKU mà sai: giữ Chờ khớp, không tự sửa thành PIN-IPXS.
+    const wrong = parseRobotCommand(tplXs("iPhone XS", "Pin iPhone XS", "PIN-SAI-999"), xsAdmin);
+    if (wrong.draft?.type !== "ticket") throw new Error("không phải nháp phiếu");
+    expect(wrong.draft.ticket.parts[0].where).toBe("chờ khớp mã kho");
+    expect(wrong.draft.ticket.parts[0].productId).toBeNull();
+  });
+
+  it("XS không lấy XS Max/X, XR hết tồn báo Hết hàng không gắn phiếu; SALES không lộ giá gốc", async () => {
+    const mod = await import("../features/ai-bot/robot-intent") as any;
+    expect(mod.detectModel("A1921")).toBe("iPhone XS Max");
+    expect(mod.detectModel("iphone x s")).toBe("iPhone XS");
+    expect(mod.detectModel("ip13prm")).toBe("iPhone 13 Pro Max");
+    const xsm = parseRobotCommand(tplXs("iPhone XS Max", "linh kiện pin", ""), xsAdmin);
+    if (xsm.draft?.type !== "ticket") throw new Error("không phải nháp phiếu");
+    expect(xsm.draft.ticket.parts[0].sku).toBe("PIN-IPXSM");
+    const xr = parseRobotCommand(tplXs("iPhone XR", "linh kiện pin", ""), xsAdmin);
+    if (xr.draft?.type !== "ticket") throw new Error("không phải nháp phiếu");
+    expect(xr.draft.ticket.parts[0].where).toBe("chờ khớp mã kho");
+    expect(xr.draft.ticket.parts[0].productId).toBeNull();
+    expect(xr.warnings.join(" ")).toContain("Hết hàng");
+    expect(xr.warnings.join(" ")).toContain("PIN-IPXR");
+    const sales = parseRobotCommand(tplXs("iPhone XS", "linh kiện pin", "linh kiện pin"), xsSales);
+    if (sales.draft?.type !== "ticket") throw new Error("không phải nháp phiếu");
+    expect(sales.draft.ticket.parts[0].sale).toBe(400000);
+    expect(sales.answer + sales.warnings.join(" ")).not.toContain("200.000");
+    // Resolver SALES/UI: trạng thái + giá khách, giá gốc do UI gate ADMIN.
+    const res = mod.resolveRobotTicketTemplatePart(xsDataset, {
+      device: "XS", name: "linh kiện pin", request: "Thay pin", source: "trong kho", sku: "linh kiện pin",
+    });
+    expect(res.product.sku).toBe("PIN-IPXS");
+    expect(res.statusText).toBe("Còn hàng · tồn 3");
+    expect(res.inStock).toBe(true);
+  });
+
+  it("toàn catalog clone + mọi loại linh kiện: resolver khớp đúng SKU/giá/trạng thái từng món", async () => {
+    const mod = await import("../features/ai-bot/robot-intent") as any;
+    const kinds: Array<[string, string, string]> = [
+      ["pin", "Pin", "linh kiện pin"], ["man", "Màn hình", "màn hình"],
+      ["face", "Face ID", "face id"], ["camtruoc", "Camera trước", "camera trước"],
+      ["camsau", "Camera sau", "camera sau"], ["camera", "Camera", "camera"],
+      ["loatrong", "Loa trong", "loa trong"], ["loangoai", "Loa ngoài", "loa ngoài"],
+      ["loa", "Loa", "loa"], ["mic", "Mic", "mic"], ["chansac", "Chân sạc", "chân sạc"],
+      ["ron", "Ron khung viền", "ron"], ["lung", "Kính lưng", "kính lưng"],
+      ["vo", "Vỏ máy", "vỏ máy"], ["rung", "Rung", "rung"],
+      ["nutnguon", "Nút nguồn", "nút nguồn"], ["nutam", "Nút âm lượng", "nút âm lượng"],
+      ["khaysim", "Khay SIM", "khay sim"], ["wifi", "Wifi", "wifi"],
+      ["cambien", "Cảm biến", "cảm biến"], ["main", "Main", "main"],
+    ];
+    const catalog = kinds.map(([key, label], idx) => product({
+      id: `p_cat_${key}`, sku: `LK-${key.toUpperCase()}-XS`,
+      name: `${label} iPhone XS`, kind: key === "pin" ? "pin" : "linh_kien",
+      model: "iPhone XS", cost: 100000 + idx * 10000, price: 200000 + idx * 10000, qty: 2,
+    }));
+    const catDataset: StoreDataset = { ...dataset, products: [...dataset.products, ...catalog] };
+    for (const [idx, [, , generic]] of kinds.entries()) {
+      const res = mod.resolveRobotTicketTemplatePart(catDataset, {
+        device: "iPhone XS", name: generic, request: `Thay ${generic}`, source: "trong kho", sku: "",
+      });
+      expect(res?.product.sku, generic).toBe(catalog[idx].sku);
+      expect(res?.product.price, generic).toBe(catalog[idx].price);
+      expect(res?.statusText, generic).toBe("Còn hàng · tồn 2");
+    }
+    // Catalog clone sẵn có: từng pin/linh kiện khớp bằng tên chung + thiết bị.
+    for (const prod of dataset.products.filter((x: any) => (x.kind === "pin" || x.kind === "linh_kien") && x.qty > 0)) {
+      const res = mod.resolveRobotTicketTemplatePart(dataset, {
+        device: prod.model || prod.name, name: prod.kind === "pin" ? "linh kiện pin" : "màn hình",
+        request: "", source: "trong kho", sku: "",
+      });
+      expect(res?.product.sku, prod.sku).toBe(prod.sku);
+    }
+  });
+
+  it("UI tab Phiếu: nhãn ô rõ, placeholder chỉ VD, tự điền mã/giá/trạng thái, SALES không giá gốc", () => {
+    const ui = read("components/robot-internal.tsx");
+    for (const label of ["Khách hàng", "SĐT khách", "IMEI máy", "Thiết bị / mã máy",
+      "Tên linh kiện", "Yêu cầu thay", "Nguồn linh kiện", "Mã kho (SKU)",
+      "Trạng thái", "Giá gốc", "Giá khách", "Tiền công (nếu có)", "Giảm giá (nếu có)"]) {
+      expect(ui, label).toContain(label);
+    }
+    // Placeholder không còn là nhãn lẫn giá trị ("Mã kho:"/"Giá gốc:"...).
+    for (const ph of ['placeholder="Mã kho:"', 'placeholder="Giá gốc:"', 'placeholder="Giá khách:"',
+      'placeholder="Khách:"', 'placeholder="Thiết bị:"', 'placeholder="Tên linh kiện:"']) {
+      expect(ui, ph).not.toContain(ph);
+    }
+    expect(ui).toContain("VD: PIN-IPXS — trống Robot tự khớp");
+    expect(ui).toContain("resolveRobotTicketTemplatePart(dataset");
+    expect(ui).toContain("Robot nhận diện model:");
+    expect(ui).toContain("Khớp kho");
+    // Autofill giá gốc chỉ ADMIN, SALES xóa cost khỏi state.
+    expect(ui).toContain('if (isAdmin) apply("cost"');
+    expect(ui).toContain("else if (out.cost)");
+    // Autofill useEffect phải nằm TRƯỚC early return dataset (React #310).
+    expect(ui.indexOf("Tab Phiếu tự nhận diện NGAY KHI GÕ"))
+      .toBeLessThan(ui.indexOf("if (!dataset || !roleLoaded) return null;"));
   });
 });

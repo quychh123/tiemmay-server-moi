@@ -20,7 +20,8 @@ import { useStore } from "@/lib/store-provider";
 import {
   appendRobotMemoryEntry, appendRobotQuickNote, buildRobotLogLine, buildRobotMemoryEntry,
   buildRobotNotifications, buildRobotQuickReport, buildRobotStructuredNote, buildRobotTicketBoard,
-  buildRobotTicketTemplateText, emptyRobotTicketTemplatePart, robotTicketTemplateTotal,
+  buildRobotTicketTemplateText, detectModel, emptyRobotTicketTemplatePart,
+  isRobotSkuLike, resolveRobotTicketTemplatePart, robotTicketTemplateTotal,
   migrateRobotMemoryEntries, migrateRobotQuickNotes, parseRobotCommand, plain, shouldBlockRobotDuplicate,
   type RobotForceIntent, type RobotMemoryEntry, type RobotResult, type RobotTicketTemplatePart,
 } from "@/features/ai-bot/robot-intent";
@@ -150,6 +151,9 @@ export function RobotInternal() {
   const [tplLabor, setTplLabor] = useState("");
   const [tplDiscount, setTplDiscount] = useState("");
   const [tplParts, setTplParts] = useState<RobotTicketTemplatePart[]>(defaultTplParts);
+  // Giá trị Robot tự điền từng khối: chỉ ghi đè ô trống/ô tự điền cũ,
+  // ô anh tự sửa tay giữ nguyên (không bị autofill cướp).
+  const tplAutoRef = useRef<Array<Partial<RobotTicketTemplatePart>>>([]);
   const [mood, setMood] = useState<RobotMood>("");
   const [bubble, setBubble] = useState("");
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -201,6 +205,7 @@ export function RobotInternal() {
     setTplLabor("");
     setTplDiscount("");
     setTplParts(defaultTplParts());
+    tplAutoRef.current = [];
     setQuickNote("");
     setMemoryOpen(false);
     setHistoryVisible(30);
@@ -292,6 +297,59 @@ export function RobotInternal() {
     }, 130);
     return () => clearTimeout(t);
   }, [open, ctx, command, force]);
+
+  // Tab Phiếu tự nhận diện NGAY KHI GÕ (ca Pin iPhone XS BẢN1956:
+  // trước đây Mã kho/Giá gốc/Giá khách trống tới lúc bấm Thực hiện):
+  // khớp kho theo thiết bị/mã máy + tên/yêu cầu/mã kho mọi biến thể
+  // rồi tự điền Mã kho + Giá gốc (ADMIN) + Giá khách + Trạng thái +
+  // Nguồn Trong kho. SALES không bao giờ nhận giá gốc vào state.
+  useEffect(() => {
+    if (!dataset) return;
+    let changed = false;
+    const nextAuto: Array<Partial<RobotTicketTemplatePart>> = [];
+    const next = tplParts.map((part, i) => {
+      const prevAuto = tplAutoRef.current[i] || {};
+      if (!part.enabled || part.source === "ngoài kho") { nextAuto[i] = prevAuto; return part; }
+      const resolved = resolveRobotTicketTemplatePart(dataset, {
+        device: tplDevice, name: part.name, request: part.request,
+        source: part.source, sku: part.sku,
+      });
+      const out = { ...part };
+      const auto: Partial<RobotTicketTemplatePart> = {};
+      const apply = (field: "name" | "sku" | "cost" | "sale" | "status", value: string, force = false) => {
+        if (force || !out[field].trim() || out[field] === prevAuto[field]) {
+          if (out[field] !== value) changed = true;
+          out[field] = value;
+          auto[field] = value;
+        }
+      };
+      if (!resolved) {
+        // Mất khớp: xóa giá trị tự điền cũ, giữ ô anh gõ tay.
+        for (const field of ["sku", "cost", "sale", "status"] as const) {
+          if (prevAuto[field] && out[field] === prevAuto[field]) { out[field] = ""; changed = true; }
+        }
+        if (!isAdmin && out.cost) { out.cost = ""; changed = true; }
+        nextAuto[i] = {};
+        return out;
+      }
+      const prod = resolved.product;
+      const genericName = ["", "pin", "linh kien pin", "linh kien", "man hinh", "loa", "camera", "mic"]
+        .includes(plain(part.name));
+      if (genericName) apply("name", prod.name, true);
+      // Chữ mô tả gõ nhầm ô Mã kho ("linh kiện pin") -> thay bằng mã thật.
+      apply("sku", prod.sku, Boolean(part.sku.trim()) && !isRobotSkuLike(part.sku));
+      if (!out.source) { out.source = "trong kho"; changed = true; }
+      if (isAdmin) apply("cost", prod.cost > 0 ? prod.cost.toLocaleString("vi-VN") : "");
+      else if (out.cost) { out.cost = ""; changed = true; }
+      apply("sale", prod.price > 0 ? prod.price.toLocaleString("vi-VN") : "");
+      apply("status", resolved.statusText);
+      nextAuto[i] = auto;
+      return out;
+    });
+    tplAutoRef.current = nextAuto;
+    if (changed) setTplParts(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataset, tplDevice, tplParts, isAdmin]);
 
   const say = (text: string, m: RobotMood = "", duration = 3600) => {
     setBubble(text);
@@ -767,20 +825,35 @@ export function RobotInternal() {
                 <View testID="robot-ticket-template" style={{ gap: 8 }}>
                   <Text style={[styles.sectionTitle, { color: ink }]}>THÔNG TIN PHIẾU</Text>
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                    <TextInput testID="robot-tpl-customer" value={tplCustomer} onChangeText={setTplCustomer}
-                      placeholder="Khách:" placeholderTextColor={muted}
-                      style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
-                    <TextInput testID="robot-tpl-phone" value={tplPhone} onChangeText={setTplPhone}
-                      placeholder="SĐT:" placeholderTextColor={muted} keyboardType="phone-pad"
-                      style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
-                    <TextInput testID="robot-tpl-imei" value={tplImei} onChangeText={setTplImei}
-                      placeholder="IMEI:" placeholderTextColor={muted} keyboardType="number-pad"
-                      style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
-                    <TextInput testID="robot-tpl-device" value={tplDevice} onChangeText={setTplDevice}
-                      placeholder="Thiết bị:" placeholderTextColor={muted}
-                      style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                    {([
+                      ["robot-tpl-customer", "Khách hàng", tplCustomer, setTplCustomer, "VD: Nguyễn Văn A", undefined],
+                      ["robot-tpl-phone", "SĐT khách", tplPhone, setTplPhone, "VD: 0912345678", "phone-pad"],
+                      ["robot-tpl-imei", "IMEI máy", tplImei, setTplImei, "VD: 353456789012345", "number-pad"],
+                      ["robot-tpl-device", "Thiết bị / mã máy", tplDevice, setTplDevice, "VD: iPhone XS / XS / A1920", undefined],
+                    ] as const).map(([testID, label, value, setter, ph, kb]) => (
+                      <View key={testID} style={{ flexGrow: 1, flexBasis: "47%", gap: 3 }}>
+                        <Text style={{ color: muted, fontSize: 11, fontWeight: "800" }}>{label}</Text>
+                        <TextInput testID={testID} value={value} onChangeText={setter}
+                          placeholder={ph} placeholderTextColor={muted} keyboardType={kb as never}
+                          accessibilityLabel={label}
+                          style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line }]} />
+                      </View>
+                    ))}
                   </View>
-                  {tplParts.map((part, i) => (
+                  {tplDevice.trim() ? (
+                    <Text testID="robot-tpl-device-model" style={{ color: muted, fontSize: 11, fontWeight: "700" }}>
+                      {detectModel(tplDevice)
+                        ? `Robot nhận diện model: ${detectModel(tplDevice)}`
+                        : "Robot chưa nhận diện model — gõ VD: iPhone XS, XS Max, 13 Pro Max, Samsung A54 hoặc mã máy A1920."}
+                    </Text>
+                  ) : null}
+                  {tplParts.map((part, i) => {
+                    const resolved = part.enabled && part.source !== "ngoài kho"
+                      ? resolveRobotTicketTemplatePart(dataset, {
+                        device: tplDevice, name: part.name, request: part.request,
+                        source: part.source, sku: part.sku,
+                      }) : null;
+                    return (
                     <View key={i} testID={`robot-tpl-part-${i + 1}`}
                       style={[styles.tplCard, { backgroundColor: cardSoft, borderColor: line, opacity: part.enabled ? 1 : 0.72 }]}>
                       <View style={styles.rowBetween}>
@@ -803,16 +876,24 @@ export function RobotInternal() {
                       </View>
                       {part.enabled ? (
                         <View style={{ gap: 6 }}>
-                          <TextInput testID={`robot-tpl-part-${i + 1}-name`} value={part.name}
-                            onChangeText={(v) => updateTplPart(i, { name: v })}
-                            placeholder="Tên linh kiện:" placeholderTextColor={muted}
-                            style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line }]} />
-                          <TextInput testID={`robot-tpl-part-${i + 1}-request`} value={part.request}
-                            onChangeText={(v) => updateTplPart(i, { request: v })}
-                            placeholder="Yêu cầu thay:" placeholderTextColor={muted}
-                            style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line }]} />
+                          <View style={{ gap: 3 }}>
+                            <Text style={{ color: muted, fontSize: 11, fontWeight: "800" }}>Tên linh kiện</Text>
+                            <TextInput testID={`robot-tpl-part-${i + 1}-name`} value={part.name}
+                              onChangeText={(v) => updateTplPart(i, { name: v })}
+                              placeholder="VD: Pin iPhone XS / linh kiện pin" placeholderTextColor={muted}
+                              accessibilityLabel={`Linh kiện ${i + 1} tên linh kiện`}
+                              style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line }]} />
+                          </View>
+                          <View style={{ gap: 3 }}>
+                            <Text style={{ color: muted, fontSize: 11, fontWeight: "800" }}>Yêu cầu thay</Text>
+                            <TextInput testID={`robot-tpl-part-${i + 1}-request`} value={part.request}
+                              onChangeText={(v) => updateTplPart(i, { request: v })}
+                              placeholder="VD: Thay pin mới" placeholderTextColor={muted}
+                              accessibilityLabel={`Linh kiện ${i + 1} yêu cầu thay`}
+                              style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line }]} />
+                          </View>
                           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-                            <Text style={{ color: muted, fontSize: 11, fontWeight: "700" }}>Nguồn:</Text>
+                            <Text style={{ color: muted, fontSize: 11, fontWeight: "800" }}>Nguồn linh kiện</Text>
                             <Pressable testID={`robot-tpl-part-${i + 1}-source-in`} accessibilityRole="button"
                               accessibilityLabel={`Linh kiện ${i + 1} nguồn Trong kho`}
                               onPress={() => updateTplPart(i, { source: part.source === "trong kho" ? "" : "trong kho" })}
@@ -827,31 +908,45 @@ export function RobotInternal() {
                             </Pressable>
                           </View>
                           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                            <TextInput testID={`robot-tpl-part-${i + 1}-sku`} value={part.sku}
-                              onChangeText={(v) => updateTplPart(i, { sku: v })}
-                              placeholder="Mã kho:" placeholderTextColor={muted} autoCapitalize="characters"
-                              style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
-                            <TextInput testID={`robot-tpl-part-${i + 1}-status`} value={part.status}
-                              onChangeText={(v) => updateTplPart(i, { status: v })}
-                              placeholder="Trạng thái:" placeholderTextColor={muted}
-                              style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
-                            {isAdmin ? (
-                              <TextInput testID={`robot-tpl-part-${i + 1}-cost`} value={part.cost}
-                                onChangeText={(v) => updateTplPart(i, { cost: v })}
-                                placeholder="Giá gốc:" placeholderTextColor={muted} keyboardType="number-pad"
-                                style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
-                            ) : null}
-                            <TextInput testID={`robot-tpl-part-${i + 1}-sale`} value={part.sale}
-                              onChangeText={(v) => updateTplPart(i, { sale: v })}
-                              placeholder="Giá khách:" placeholderTextColor={muted} keyboardType="number-pad"
-                              style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                            {([
+                              ["sku", "Mã kho (SKU)", part.sku, "VD: PIN-IPXS — trống Robot tự khớp", true],
+                              ["status", "Trạng thái", part.status, "VD: Còn hàng · tồn 3", false],
+                              ...(isAdmin ? [["cost", "Giá gốc", part.cost, "VD: 200.000", false] as const] : []),
+                              ["sale", "Giá khách", part.sale, "VD: 400.000", false],
+                            ] as const).map(([field, label, value, ph, isSku]) => (
+                              <View key={field} style={{ flexGrow: 1, flexBasis: "47%", gap: 3 }}>
+                                <Text style={{ color: muted, fontSize: 11, fontWeight: "800" }}>{label}</Text>
+                                <TextInput testID={`robot-tpl-part-${i + 1}-${field}`} value={value}
+                                  onChangeText={(v) => updateTplPart(i, { [field]: v } as Partial<RobotTicketTemplatePart>)}
+                                  placeholder={ph} placeholderTextColor={muted}
+                                  autoCapitalize={isSku ? "characters" : "none"}
+                                  keyboardType={field === "cost" || field === "sale" ? "number-pad" : "default"}
+                                  accessibilityLabel={`Linh kiện ${i + 1} ${label}`}
+                                  style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line }]} />
+                              </View>
+                            ))}
                           </View>
+                          {resolved ? (
+                            <Text testID={`robot-tpl-part-${i + 1}-match`}
+                              style={{ color: resolved.inStock ? (wide ? "#6EE7B7" : "#047857") : (wide ? "#FDA4AF" : "#C2493E"), fontSize: 11, fontWeight: "700", lineHeight: 15 }}>
+                              {resolved.inStock ? "✓ Khớp kho" : "⚠ Hết hàng"}: {resolved.product.sku} · {resolved.product.name} · {resolved.statusText}
+                              {resolved.product.price > 0 ? ` · Giá khách ${resolved.product.price.toLocaleString("vi-VN")}đ` : " · chưa có giá bán"}
+                              {isAdmin && resolved.product.cost > 0 ? ` · Giá gốc ${resolved.product.cost.toLocaleString("vi-VN")}đ` : ""}
+                              {resolved.count > 1 ? ` · kho có ${resolved.count} món khớp, kiểm lại mã/giá` : ""}
+                            </Text>
+                          ) : (part.name.trim() || part.request.trim() || part.sku.trim()) && part.source !== "ngoài kho" ? (
+                            <Text testID={`robot-tpl-part-${i + 1}-match`}
+                              style={{ color: wide ? "#FCD34D" : "#B45309", fontSize: 11, fontWeight: "700", lineHeight: 15 }}>
+                              Chưa khớp kho — kiểm thiết bị/tên linh kiện, hoặc chọn Ngoài kho nếu mua ngoài. Chưa xuất kho/ghi tiền.
+                            </Text>
+                          ) : null}
                         </View>
                       ) : (
                         <Text style={{ color: muted, fontSize: 11 }}>Đã tắt — không tính tổng, không gửi phiếu. Bật lại giữ nguyên đã điền.</Text>
                       )}
                     </View>
-                  ))}
+                    );
+                  })}
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                     <Pressable testID="robot-tpl-add-part" accessibilityRole="button" accessibilityLabel="Thêm linh kiện"
                       onPress={() => { resetDuplicateGuard(); setTplParts((prev) => [...prev, emptyRobotTicketTemplatePart()]); }}
@@ -865,12 +960,18 @@ export function RobotInternal() {
                     </Pressable>
                   </View>
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                    <TextInput testID="robot-tpl-labor" value={tplLabor} onChangeText={setTplLabor}
-                      placeholder="Tiền công (nếu có):" placeholderTextColor={muted} keyboardType="number-pad"
-                      style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
-                    <TextInput testID="robot-tpl-discount" value={tplDiscount} onChangeText={setTplDiscount}
-                      placeholder="Giảm giá (nếu có):" placeholderTextColor={muted} keyboardType="number-pad"
-                      style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                    {([
+                      ["robot-tpl-labor", "Tiền công (nếu có)", tplLabor, setTplLabor],
+                      ["robot-tpl-discount", "Giảm giá (nếu có)", tplDiscount, setTplDiscount],
+                    ] as const).map(([testID, label, value, setter]) => (
+                      <View key={testID} style={{ flexGrow: 1, flexBasis: "47%", gap: 3 }}>
+                        <Text style={{ color: muted, fontSize: 11, fontWeight: "800" }}>{label}</Text>
+                        <TextInput testID={testID} value={value} onChangeText={setter}
+                          placeholder="VD: 100.000" placeholderTextColor={muted} keyboardType="number-pad"
+                          accessibilityLabel={label}
+                          style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line }]} />
+                      </View>
+                    ))}
                   </View>
                   <Text testID="robot-tpl-total" style={{ color: ink, fontSize: 13, fontWeight: "800" }}>
                     Tổng dự kiến: {tplTotal.toLocaleString("vi-VN")}đ
