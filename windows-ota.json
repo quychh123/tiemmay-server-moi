@@ -1,7 +1,7 @@
 {
-  "jsVersion": "2026.12.26.1759",
-  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.26.1759.zip",
-  "sha256": "b637f96ff24bd71a681f0bff7902d1cd2e28f109f4d12b76a988ecb681abf4fa",
-  "size": 1418476,
-  "notes": "Ban 2026.12.26.1759 - Bot VC3 bo bat ten/SDT, Windows V45 nhan dien yeu cau Khach trong lien he, qua OTA."
+  "jsVersion": "2026.12.28.1757",
+  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.28.1757.zip",
+  "sha256": "ecdd67a6d3506afdabf8511da85b86e05d5b02cdcca0fa68d7199cf21b474cba",
+  "size": 1437141,
+  "notes": "Ban 2026.12.28.1757 - Robot AI noi bo trong app chinh Windows V45 + Android, ghi lenh nhan dien ban hang/phieu/nhap kho/thu-chi, anh kiem moi thuc hien, qua OTA."
 }
