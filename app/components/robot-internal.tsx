@@ -8,9 +8,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { usePathname, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput,
+  Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, ScrollView, StyleSheet, Text, TextInput,
   useWindowDimensions, View,
 } from "react-native";
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import { floatingNavTopOffset } from "@/lib/floating-nav";
@@ -29,16 +30,67 @@ const NOTES_KEY = "tiemmay.robot.quick-notes.v1";
 const ENABLED_KEY = "tiemmay.robot.enabled.v1";
 const VOICE_KEY = "tiemmay.robot.voice.v1";
 
+// Chip nhỏ màu như modal điều phối demo Manus (11px, px-2.5 py-1.5),
+// lệnh thật giữ nguyên đường parser/dữ liệu thật.
 const CHIPS = [
-  "Tạo phiếu thay pin iPhone 13",
-  "Bán cường lực",
-  "Bán dây sạc và cường lực",
-  "Hỏi tồn pin iPhone 13",
-  "Công nợ",
-  "Báo cáo",
-  "Mở Kho hàng",
-  "Chi điện nước",
+  { label: "🛠 Phiếu thay pin", cmd: "Tạo phiếu thay pin iPhone 13", bg: "rgba(59,130,246,0.15)", fg: "#1D4ED8" },
+  { label: "🧾 Hỏi tồn pin", cmd: "Hỏi tồn pin iPhone 13", bg: "rgba(244,63,94,0.15)", fg: "#BE123C" },
+  { label: "🛒 Bán nhanh", cmd: "Bán dây sạc và cường lực", bg: "rgba(99,102,241,0.15)", fg: "#4338CA" },
+  { label: "🛠 Bán cường lực", cmd: "Bán cường lực", bg: "rgba(14,165,233,0.12)", fg: "#0369A1" },
+  { label: "📱 Công nợ", cmd: "Công nợ", bg: "rgba(16,185,129,0.12)", fg: "#047857" },
+  { label: "💸 Chi sổ quỹ", cmd: "Chi điện nước", bg: "rgba(245,158,11,0.15)", fg: "#B45309" },
+  { label: "📦 Mở Kho hàng", cmd: "Mở Kho hàng", bg: "rgba(20,184,166,0.12)", fg: "#0F766E" },
+  { label: "📊 Báo cáo", cmd: "Báo cáo", bg: "rgba(100,116,139,0.15)", fg: "#334155" },
 ];
+const SHAKE_LINES = [
+  "Ối giời ơi, say xe trên màn hình luôn rồi!",
+  "Từ từ thôi, ốc vít của tôi sắp văng ra hết rồi!",
+  "Khoan khoan, đừng lắc nữa nha sếp!",
+  "Lắc nữa là tôi quên hết ai nợ tiền đó nha!",
+];
+const DROP_LINES = [
+  "Góc này phong thủy tốt đó, chúc tiệm chốt đơn mỏi tay!",
+  "Đặt đây ổn rồi, để tôi hóng chuyện cùng tiệm nha!",
+  "Chỗ này nhìn rõ sổ quỹ lắm sếp ơi!",
+];
+type RobotMood = "" | "dizzy" | "happy";
+
+// Mascot nguyên hình demo Manus (viewBox 80x84: ăng-ten LED, tai,
+// vỏ đầu gradient, visor, mắt/miệng, thân nhỏ), thu 52px cho khỏi che
+// tiền. react-native-svg đã có trong APK, không native module mới.
+function RobotMascot({ mood, size = 52 }: { mood: RobotMood; size?: number }) {
+  const led = mood === "dizzy" ? "#F59E0B" : mood === "happy" ? "#38BDF8" : "#10B981";
+  const mouth = mood === "dizzy" ? "M34 48 Q40 44 46 48" : mood === "happy" ? "M31 46 Q40 53 49 46" : "M33 47 Q40 50.5 47 47";
+  return (
+    <Svg viewBox="0 0 80 84" width={size} height={size * 84 / 80}>
+      <Line x1={40} y1={18} x2={40} y2={8} stroke="#2563EB" strokeWidth={3.5} strokeLinecap="round" />
+      <Circle cx={40} cy={7} r={4.5} fill={led} />
+      <Rect x={8} y={34} width={8} height={18} rx={4} fill="#3B82F6" />
+      <Rect x={64} y={34} width={8} height={18} rx={4} fill="#3B82F6" />
+      <Rect x={14} y={18} width={52} height={44} rx={16} fill="url(#robotGrad)" stroke="#2563EB" strokeWidth={2.5} />
+      <Rect x={21} y={27} width={38} height={24} rx={9} fill="#0F172A" />
+      {mood === "dizzy" ? (
+        <Path d="M28 35l8 8M36 35l-8 8M44 35l8 8M52 35l-8 8" stroke="#F59E0B" strokeWidth={2.8} strokeLinecap="round" />
+      ) : (
+        <>
+          <Circle cx={32} cy={39} r={4.2} fill="#38BDF8" />
+          <Circle cx={48} cy={39} r={4.2} fill="#38BDF8" />
+          <Circle cx={33.5} cy={37.5} r={1.4} fill="#FFFFFF" />
+          <Circle cx={49.5} cy={37.5} r={1.4} fill="#FFFFFF" />
+        </>
+      )}
+      <Path d={mouth} stroke="#38BDF8" strokeWidth={2.2} fill="none" strokeLinecap="round" />
+      <Rect x={26} y={64} width={28} height={13} rx={6.5} fill="#2563EB" />
+      <Circle cx={40} cy={70.5} r={2.8} fill="#A7F3D0" />
+      <Defs>
+        <LinearGradient id="robotGrad" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0%" stopColor="#EFF6FF" />
+          <Stop offset="100%" stopColor="#BFDBFE" />
+        </LinearGradient>
+      </Defs>
+    </Svg>
+  );
+}
 const FORCE_CHIPS: Array<{ key: RobotForceIntent; label: string }> = [
   { key: "AUTO", label: "Tự động" },
   { key: "ticket", label: "Phiếu" },
@@ -64,7 +116,7 @@ export function RobotInternal() {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const wide = Platform.OS === "web" && width >= 700;
   const { dataset, period, notify } = useStore();
   const { isAdmin, roleLoaded } = useIsAdmin();
@@ -81,6 +133,18 @@ export function RobotInternal() {
   const [notes, setNotes] = useState<RobotMemoryEntry[]>([]);
   const [quickNote, setQuickNote] = useState("");
   const [ticketQuery, setTicketQuery] = useState("");
+  const [mood, setMood] = useState<RobotMood>("");
+  const [bubble, setBubble] = useState("");
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [side, setSide] = useState<"left" | "right">("right");
+  const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const panOffset = useRef({ x: 0, y: 0 });
+  const floatY = useRef(new Animated.Value(0)).current;
+  const shakeR = useRef(new Animated.Value(0)).current;
+  const bubbleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const moodTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sideRef = useRef<"left" | "right">("right");
+  const panValueRef = useRef({ x: 0, y: 0 });
   // Phân trang HIỂN THỊ lịch sử/ghi nhanh (lưu trữ vẫn không giới hạn).
   const [historyVisible, setHistoryVisible] = useState(30);
   const [notesVisible, setNotesVisible] = useState(30);
@@ -101,6 +165,10 @@ export function RobotInternal() {
     [dataset, isAdmin, period],
   );
   const notifications = useMemo(() => (ctx ? buildRobotNotifications(ctx) : []), [ctx]);
+  // Badge chỉ đếm việc cần xử lý thật: yêu cầu khách từ Bot riêng đang
+  // chờ xác nhận. Nợ/BH sắp hết/tồn sắp hết nằm trong tab Thông báo,
+  // không cộng badge (badge 25 che tiền nợ trên Xiaomi 28/12).
+  const urgentCount = notifications.filter((n) => n.kind === "bot-draft").length;
   const ticketBoard = useMemo(() => (ctx ? buildRobotTicketBoard(ctx) : []), [ctx]);
   const quickReport = useMemo(() => (ctx ? buildRobotQuickReport(ctx) : ""), [ctx]);
 
@@ -162,6 +230,138 @@ export function RobotInternal() {
     return () => clearTimeout(t);
   }, [open, ctx, command, force]);
 
+  const say = (text: string, m: RobotMood = "", duration = 3600) => {
+    setBubble(text);
+    if (m) {
+      setMood(m);
+      if (moodTimer.current) clearTimeout(moodTimer.current);
+      moodTimer.current = setTimeout(() => setMood(""), Math.min(duration, 2400));
+    }
+    if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
+    bubbleTimer.current = setTimeout(() => setBubble(""), duration);
+  };
+
+  // Lơ lửng nhẹ như demo (robotFloat 3s, -6px -> thu -4px cỡ nhỏ).
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(floatY, { toValue: -4, duration: 1500, useNativeDriver: true }),
+      Animated.timing(floatY, { toValue: 0, duration: 1500, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [floatY]);
+
+  // Lắc khi dizzy như demo (robotShake 0.45s, ±10deg).
+  useEffect(() => {
+    if (mood !== "dizzy") { shakeR.setValue(0); return; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(shakeR, { toValue: 1, duration: 112, useNativeDriver: true }),
+      Animated.timing(shakeR, { toValue: -1, duration: 225, useNativeDriver: true }),
+      Animated.timing(shakeR, { toValue: 0, duration: 112, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [mood, shakeR]);
+
+  // Không bong bóng chào tự hiện: bong bóng cũ che số tiền trên
+  // Dashboard (chip Thu 7 ngày 393, nhãn cột Phụ kiện 1820). Bong bóng
+  // chỉ hiện khi anh lắc/thả robot, gọn ngang tầm mascot (dưới đây).
+
+  const onSalesEarly = pathname.includes("sales");
+  // Windows: góc đáy THẬT của viewport (lề đáy 18, lề phải 20, snap
+  // trái x76 né rail) dưới thẻ chart, ngang dock — không đậu trong
+  // chart che nhãn cột Phụ kiện như bottom 96 cũ. Robot absolute
+  // trong main của WindowsShell: containing block lùi phải 15
+  // (shell padding 14 + window border 1) và lùi đáy 99 (14 + 1 +
+  // main paddingBottom 84) so viewport, nên style right/bottom phải
+  // bù trừ hai hằng số shell đó. Android: trên nav nổi (trên thanh
+  // giỏ ở Bán nhanh), containing block trùng viewport.
+  const robotBottomMargin = wide ? 18 : floatingNavTopOffset(insets.bottom) + (onSalesEarly ? 76 : 10);
+  const robotRight = wide ? 5 : 12;
+  const robotLeft = wide ? 76 : 10;
+  const robotBottomEarly = wide ? robotBottomMargin - 99 : robotBottomMargin;
+  const panMinX = -Math.max(0, width - robotLeft - (wide ? 20 : 12) - 54);
+  const panMinY = -Math.max(0, height - robotBottomMargin - 56 - (wide ? 16 : 12));
+
+  // Resize/đổi khổ/đổi màn: kẹp robot trong khung, đang đậu góc thì
+  // đậu lại đúng góc cùng phía của khổ mới (kéo trái 1820 rồi thu về
+  // 393 không mất robot ngoài màn).
+  useEffect(() => {
+    const id = pan.addListener((v) => { panValueRef.current = v; });
+    return () => pan.removeListener(id);
+  }, [pan]);
+  useEffect(() => {
+    const cur = panValueRef.current;
+    const parked = cur.y === 0;
+    const nx = parked
+      ? (sideRef.current === "left" ? panMinX : 0)
+      : Math.max(panMinX, Math.min(0, cur.x));
+    const ny = Math.max(panMinY, Math.min(0, cur.y));
+    if (nx !== cur.x || ny !== cur.y) {
+      pan.setValue({ x: nx, y: ny });
+      panOffset.current = { x: nx, y: ny };
+    }
+  }, [width, height, panMinX, panMinY, pan]);
+  // Kéo robot như demo: kéo tự do, lắc nhanh -> dizzy + bong bóng,
+  // thả ra snap về góc đáy gần nhất trên nav (không đậu giữa màn che
+  // tiền), chạm không kéo -> mở modal điều phối.
+  const dragRef = useRef({ moved: false, lastX: 0, lastY: 0, lastT: 0, shake: 0, lastShakeSay: 0 });
+  const panResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: (_e, g) => {
+      dragRef.current = { moved: false, lastX: g.x0, lastY: g.y0, lastT: Date.now(), shake: 0, lastShakeSay: dragRef.current.lastShakeSay };
+      pan.stopAnimation();
+    },
+    onPanResponderMove: (_e, g) => {
+      const d = dragRef.current;
+      if (Math.hypot(g.dx, g.dy) > 6) d.moved = true;
+      const nx = Math.max(panMinX, Math.min(0, panOffset.current.x + g.dx));
+      const ny = Math.max(panMinY, Math.min(0, panOffset.current.y + g.dy));
+      pan.setValue({ x: nx, y: ny });
+      const now = Date.now();
+      const dt = Math.max(8, now - d.lastT);
+      const speed = Math.hypot(g.moveX - d.lastX, g.moveY - d.lastY) / dt;
+      if (speed > 1.15) d.shake += speed;
+      if (d.shake > 6.5 && now - d.lastShakeSay > 2200) {
+        d.lastShakeSay = now; d.shake = 0;
+        say(SHAKE_LINES[Math.floor(Math.random() * SHAKE_LINES.length)], "dizzy", 2800);
+      }
+      d.lastX = g.moveX; d.lastY = g.moveY; d.lastT = now;
+    },
+    onPanResponderRelease: () => {
+      if (!dragRef.current.moved) {
+        resetDuplicateGuard(); setOpen(true);
+        return;
+      }
+      // Snap góc đáy gần nhất: x đích 0 (phải) hoặc panMinX (trái,
+      // Windows né rail). sideRef cho resize clamp giữ đúng phía.
+      pan.stopAnimation((v) => {
+        const toLeft = v.x < panMinX / 2;
+        const target = { x: toLeft ? panMinX : 0, y: 0 };
+        sideRef.current = toLeft ? "left" : "right";
+        setSide(sideRef.current);
+        Animated.timing(pan, { toValue: target, duration: 260, useNativeDriver: true }).start(() => {
+          panOffset.current = target;
+          if (Date.now() - dragRef.current.lastShakeSay > 1500) {
+            say(DROP_LINES[Math.floor(Math.random() * DROP_LINES.length)], "happy", 3000);
+          }
+        });
+      });
+    },
+    onPanResponderTerminate: () => {
+      pan.stopAnimation((v) => {
+        const toLeft = v.x < panMinX / 2;
+        const target = { x: toLeft ? panMinX : 0, y: 0 };
+        sideRef.current = toLeft ? "left" : "right";
+        setSide(sideRef.current);
+        Animated.timing(pan, { toValue: target, duration: 260, useNativeDriver: true }).start(() => { panOffset.current = target; });
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [panMinX, panMinY]);
+
+
   if (!dataset || !roleLoaded) return null;
 
   const ink = wide ? "#F4F7FA" : "#0A0B0F";
@@ -170,8 +370,7 @@ export function RobotInternal() {
   const cardSoft = wide ? "rgba(255,255,255,0.07)" : "#F2F7FD";
   const line = wide ? "rgba(255,255,255,0.14)" : "rgba(110,155,200,0.45)";
   const accent = "#0A7AFF";
-  const onSales = pathname.includes("sales");
-  const robotBottom = wide ? 96 : floatingNavTopOffset(insets.bottom) + (onSales ? 76 : 10);
+  const robotBottom = robotBottomEarly;
 
   const persist = (key: string, value: unknown) => {
     AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
@@ -265,41 +464,78 @@ export function RobotInternal() {
   const filteredTickets = ticketBoard.filter((t) =>
     !ticketQuery.trim() || plain(`${t.customerName} ${t.model} ${t.status}`).includes(plain(ticketQuery)));
 
+  // Hỏi (nút cạnh ô nhập như demo): chỉ trả lời/preview, không nạp
+  // nháp; Thực hiện mới điền form/đưa giỏ.
+  const ask = () => {
+    if (!ctx || !command.trim()) { notify("info", "Gõ câu hỏi hoặc nội dung trước đã."); return; }
+    try {
+      const result = parseRobotCommand(command, ctx, { forceIntent: force });
+      setPreview(result);
+      speak(result.answer);
+    } catch { notify("error", "Robot gặp lỗi khi đọc câu lệnh — app chính vẫn thao tác thủ công được."); }
+  };
+
   return (
     <>
-      {!sheetOpen ? (
-      <Pressable
-        testID="robot-internal-open"
-        accessibilityRole="button"
-        accessibilityLabel={enabled ? "Mở Robot AI nội bộ" : "Robot AI đang tắt, bấm để mở"}
-        onPress={() => { resetDuplicateGuard(); setOpen(true); }}
-        style={[styles.robotBtn, { bottom: robotBottom, right: wide ? 24 : 14, backgroundColor: enabled ? accent : "#8A93A3" }]}
-      >
-        <Text style={styles.robotGlyph}>🤖</Text>
-        {notifications.length > 0 ? (
-          <View style={styles.robotBadge}><Text style={styles.robotBadgeText}>{notifications.length > 99 ? "99+" : notifications.length}</Text></View>
-        ) : null}
-      </Pressable>
+      {!sheetOpen && !open ? (
+        <>
+          <Animated.View
+            testID="robot-internal-open"
+            accessibilityRole="button"
+            accessibilityLabel={enabled ? "Mở Robot AI nội bộ. Kéo để di chuyển" : "Robot AI đang tắt, bấm để mở"}
+            {...panResponder.panHandlers}
+            style={[styles.robotBtn, {
+              bottom: robotBottom, right: robotRight,
+              opacity: enabled ? 1 : 0.55,
+              transform: pan.getTranslateTransform(),
+            }]}
+          >
+          {bubble ? (
+            <View pointerEvents="none" testID="robot-bubble"
+              style={[styles.bubble, {
+                ...(side === "right" ? { right: 60 } : { left: 60 }),
+                width: Math.min(172, Math.max(120, width - 110)),
+                backgroundColor: wide ? "#1C1D26" : "#FFFFFF",
+                borderColor: "rgba(59,130,246,0.35)",
+              }]}>
+              <Text style={{ color: ink, fontSize: 11, fontWeight: "600", lineHeight: 15 }}>{bubble}</Text>
+            </View>
+          ) : null}
+            <Animated.View style={{ transform: [
+              { translateY: mood === "dizzy" ? 0 : floatY },
+              { rotate: shakeR.interpolate({ inputRange: [-1, 1], outputRange: ["-10deg", "10deg"] }) },
+            ] }}>
+              <RobotMascot mood={mood} size={52} />
+            </Animated.View>
+            {urgentCount > 0 ? (
+              <View style={styles.robotBadge}><Text style={styles.robotBadgeText}>{urgentCount > 99 ? "99+" : urgentCount}</Text></View>
+            ) : null}
+          </Animated.View>
+        </>
       ) : null}
 
       <Modal visible={open} transparent animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent navigationBarTranslucent>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.backdrop, wide && styles.backdropWide]}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={[styles.backdrop, wide && styles.backdropWide, wide ? null : { paddingBottom: floatingNavTopOffset(insets.bottom) + 8 }]}>
           <View
             testID="robot-internal-panel"
             style={[styles.sheet, wide && styles.sheetWide, {
               backgroundColor: card, borderColor: line,
               paddingBottom: Math.max(insets.bottom, 12) + 6,
-              maxHeight: wide ? "88%" : "92%",
+              maxHeight: wide ? "84%" : "80%",
             }]}
           >
             <View style={styles.head}>
+              <View testID="robot-head-icon" style={[styles.headIcon, { backgroundColor: "#EFF6FF", borderColor: line }]}>
+                <RobotMascot mood={mood} size={34} />
+              </View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={[styles.title, { color: ink }]}>Robot AI nội bộ</Text>
-                <Text style={[styles.sub, { color: muted }]}>Bot nội bộ · {enabled ? "Sẵn sàng" : "Đang tắt"} · {dataset.products.length} món kho thật</Text>
+                <Text style={[styles.title, { color: ink }]}>Robot AI — Điều phối toàn app Tiệm Máy</Text>
+                <Text style={[styles.sub, { color: muted }]}>{dataset.products.length} món kho thật · Bot nội bộ {enabled ? "sẵn sàng" : "đang tắt"} · Tự phân loại & chuyển đúng trang</Text>
               </View>
               <Pressable testID="robot-toggle" accessibilityRole="button" accessibilityLabel={enabled ? "Tắt Bot AI" : "Bật Bot AI"}
                 onPress={toggleEnabled} style={[styles.toggle, { backgroundColor: enabled ? accent : cardSoft, borderColor: line }]}>
-                <Text style={{ color: enabled ? "#FFFFFF" : ink, fontWeight: "700", fontSize: 13 }}>{enabled ? "Bot AI: Bật" : "Bot AI: Tắt"}</Text>
+                <Text style={{ color: enabled ? "#FFFFFF" : ink, fontWeight: "700", fontSize: 11 }}>{enabled ? "🤖 Robot: BẬT" : "🤖 Robot: TẮT"}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Đóng Robot" onPress={() => setOpen(false)}
                 style={[styles.close, { backgroundColor: cardSoft, borderColor: line }]}>
@@ -309,82 +545,105 @@ export function RobotInternal() {
 
             <View style={styles.tabs}>
               {([
-                ["command", "Lệnh"], ["notifications", `Thông báo${notifications.length ? ` (${notifications.length})` : ""}`],
+                ["command", "Lệnh"], ["notifications", "Thông báo"],
                 ["tickets", "Bảng phiếu"], ["report", "Báo cáo"],
               ] as Array<[RobotTab, string]>).map(([key, label]) => (
                 <Pressable key={key} testID={`robot-tab-${key}`} accessibilityRole="button" accessibilityLabel={label}
                   onPress={() => setTab(key)}
                   style={[styles.tab, { backgroundColor: tab === key ? accent : cardSoft, borderColor: line }]}>
-                  <Text style={{ color: tab === key ? "#FFFFFF" : ink, fontWeight: "700", fontSize: 13 }}>{label}</Text>
+                  <Text style={{ color: tab === key ? "#FFFFFF" : ink, fontWeight: "700", fontSize: 11 }}>{label}</Text>
                 </Pressable>
               ))}
             </View>
 
             <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
               {tab === "command" ? (
-                <View style={{ gap: 10 }}>
-                  <Text testID="robot-quick-report" style={[styles.reportStrip, { color: ink, backgroundColor: cardSoft, borderColor: line }]}>{quickReport}</Text>
+                <View style={{ gap: 8 }}>
                   <View style={styles.chips}>
                     {CHIPS.map((chip) => (
-                      <Pressable key={chip} accessibilityRole="button" accessibilityLabel={chip} onPress={() => updateCommand(chip)}
-                        style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
-                        <Text style={{ color: ink, fontSize: 12.5 }}>{chip}</Text>
+                      <Pressable key={chip.cmd} accessibilityRole="button" accessibilityLabel={chip.cmd} onPress={() => updateCommand(chip.cmd)}
+                        style={[styles.chip, { backgroundColor: wide ? cardSoft : chip.bg, borderColor: line }]}>
+                        <Text style={{ color: wide ? ink : chip.fg, fontSize: 11, fontWeight: "700" }}>{chip.label}</Text>
                       </Pressable>
                     ))}
                   </View>
-                  <View style={styles.chips}>
+                  <View style={{ flexDirection: "row", gap: 8, alignItems: "stretch" }}>
+                    <TextInput
+                      testID="robot-command-input"
+                      value={command}
+                      onChangeText={updateCommand}
+                      multiline
+                      placeholder="Gõ câu hỏi giá, bán hàng nhanh hoặc ghi chú sửa máy..."
+                      placeholderTextColor={muted}
+                      style={[styles.input, { flex: 1, color: ink, backgroundColor: cardSoft, borderColor: "rgba(59,130,246,0.35)" }]}
+                    />
+                    <Pressable testID="robot-ask" accessibilityRole="button" accessibilityLabel="Hỏi Robot"
+                      onPress={ask} style={[styles.askBtn, { backgroundColor: "#2563EB" }]}>
+                      <Text style={{ fontSize: 13 }}>🔍</Text>
+                      <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 12 }}>Hỏi</Text>
+                    </Pressable>
+                  </View>
+                  {preview ? (
+                    <View testID="robot-preview" style={[styles.preview, { backgroundColor: cardSoft, borderColor: line }]}>
+                      {preview.answer ? <Text style={{ color: ink, fontSize: 12, lineHeight: 17 }}>{preview.answer}</Text> : null}
+                      {preview.warnings.map((w) => (
+                        <Text key={w} style={{ color: wide ? "#FDA4AF" : "#C2493E", fontSize: 12, lineHeight: 16 }}>⚠ {w}</Text>
+                      ))}
+                      <Text style={{ color: muted, fontSize: 11 }}>Preview chưa ghi gì — bấm Thực hiện mới điền form/đưa giỏ.</Text>
+                    </View>
+                  ) : null}
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                    <Pressable testID="robot-voice-toggle" accessibilityRole="button" accessibilityLabel={voiceOn ? "Tắt giọng nói Robot" : "Bật giọng nói Robot"}
+                      onPress={toggleVoice} style={[styles.chip, { backgroundColor: voiceOn ? accent : cardSoft, borderColor: line }]}>
+                      <Text style={{ color: voiceOn ? "#FFFFFF" : ink, fontSize: 11, fontWeight: "700" }}>{voiceOn ? "🔊 Tiếng: BẬT" : "🔇 Tiếng: TẮT"}</Text>
+                    </Pressable>
+                    <Pressable testID="robot-quick-status" accessibilityRole="button" accessibilityLabel="Báo cáo nhanh tiệm"
+                      onPress={() => { setTab("report"); speak(quickReport); }}
+                      style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
+                      <Text style={{ color: ink, fontSize: 11, fontWeight: "700" }}>📊 Báo nhanh</Text>
+                    </Pressable>
+                    <Pressable testID="robot-shake" accessibilityRole="button" accessibilityLabel="Lắc thử robot"
+                      onPress={() => { setOpen(false); say(SHAKE_LINES[Math.floor(Math.random() * SHAKE_LINES.length)], "dizzy", 3200); }}
+                      style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
+                      <Text style={{ color: ink, fontSize: 11, fontWeight: "700" }}>🌀 Lắc</Text>
+                    </Pressable>
                     {FORCE_CHIPS.map((f) => (
                       <Pressable key={f.key} testID={`robot-force-${f.key}`} accessibilityRole="button" accessibilityLabel={`Ép loại lệnh ${f.label}`}
                         onPress={() => setForce(f.key)}
                         style={[styles.chip, { backgroundColor: force === f.key ? accent : cardSoft, borderColor: line }]}>
-                        <Text style={{ color: force === f.key ? "#FFFFFF" : ink, fontSize: 12.5, fontWeight: "700" }}>{f.label}</Text>
+                        <Text style={{ color: force === f.key ? "#FFFFFF" : ink, fontSize: 11, fontWeight: "700" }}>{f.key === "AUTO" ? "Tự nhận diện" : `Ép: ${f.label}`}</Text>
                       </Pressable>
                     ))}
-                    <Pressable testID="robot-voice-toggle" accessibilityRole="button" accessibilityLabel={voiceOn ? "Tắt giọng nói Robot" : "Bật giọng nói Robot"}
-                      onPress={toggleVoice} style={[styles.chip, { backgroundColor: voiceOn ? accent : cardSoft, borderColor: line }]}>
-                      <Text style={{ color: voiceOn ? "#FFFFFF" : ink, fontSize: 12.5, fontWeight: "700" }}>{voiceOn ? "Giọng nói: Bật" : "Giọng nói: Tắt"}</Text>
+                    <Pressable testID="robot-run" accessibilityRole="button" accessibilityLabel="Thực hiện lệnh Robot"
+                      onPress={execute} style={[styles.runBtnSmall, { backgroundColor: enabled ? "#2563EB" : "#8A93A3" }]}>
+                      <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 12 }}>Thực hiện</Text>
                     </Pressable>
                   </View>
-                  <TextInput
-                    testID="robot-command-input"
-                    value={command}
-                    onChangeText={updateCommand}
-                    multiline
-                    placeholder="Ghi 1 đoạn: tạo phiếu / bán / nhập kho / hỏi giá, tồn, nợ, doanh thu / thu chi / mở màn…"
-                    placeholderTextColor={muted}
-                    style={[styles.input, { color: ink, backgroundColor: cardSoft, borderColor: line }]}
-                  />
-                  {preview ? (
-                    <View testID="robot-preview" style={[styles.preview, { backgroundColor: cardSoft, borderColor: line }]}>
-                      {preview.answer ? <Text style={{ color: ink, fontSize: 14, lineHeight: 20 }}>{preview.answer}</Text> : null}
-                      {preview.warnings.map((w) => (
-                        <Text key={w} style={{ color: wide ? "#FDA4AF" : "#C2493E", fontSize: 13, lineHeight: 18 }}>⚠ {w}</Text>
-                      ))}
-                      <Text style={{ color: muted, fontSize: 12 }}>Preview chưa ghi gì — bấm Thực hiện mới điền form/đưa giỏ.</Text>
-                    </View>
-                  ) : null}
-                  <Pressable testID="robot-run" accessibilityRole="button" accessibilityLabel="Thực hiện lệnh Robot"
-                    onPress={execute} style={[styles.runBtn, { backgroundColor: enabled ? accent : "#8A93A3" }]}>
-                    <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 15 }}>Thực hiện</Text>
-                  </Pressable>
                   {log.length ? (
                     <View testID="robot-log" style={{ gap: 6 }}>
                       <Text style={[styles.sectionTitle, { color: ink }]}>Nhật ký trả lời</Text>
-                      {log.map((line, i) => <Text key={`${i}-${line}`} style={{ color: muted, fontSize: 12.5, lineHeight: 17 }}>{line}</Text>)}
+                      {log.map((line, i) => <Text key={`${i}-${line}`} style={{ color: muted, fontSize: 12, lineHeight: 17 }}>{line}</Text>)}
                     </View>
                   ) : null}
                   <View style={{ gap: 6 }}>
                     <View style={styles.rowBetween}>
-                      <Text style={[styles.sectionTitle, { color: ink }]}>Bộ nhớ lệnh ({history.length}, không giới hạn)</Text>
+                      <Pressable testID="robot-memory-toggle" accessibilityRole="button"
+                        accessibilityLabel={memoryOpen ? "Thu gọn bộ nhớ Robot" : "Mở bộ nhớ Robot"}
+                        onPress={() => setMemoryOpen((v) => !v)} style={{ flex: 1 }}>
+                        <Text style={{ color: wide ? "#A5B4FC" : "#4338CA", fontSize: 11, fontWeight: "800" }}>
+                          🧠 Bộ nhớ Robot không giới hạn ({history.length}) {memoryOpen ? "▾" : "▸"}
+                        </Text>
+                      </Pressable>
                       {history.length ? (
                         <Pressable testID="robot-memory-clear" accessibilityRole="button" accessibilityLabel="Xóa bộ nhớ lệnh Robot"
                           onPress={() => { setHistory([]); AsyncStorage.removeItem(MEMORY_KEY).catch(() => {}); }}
                           style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
-                          <Text style={{ color: ink, fontSize: 12.5 }}>Xóa bộ nhớ</Text>
+                          <Text style={{ color: ink, fontSize: 12 }}>Xóa bộ nhớ</Text>
                         </Pressable>
                       ) : null}
                     </View>
-                    <Text style={{ color: muted, fontSize: 12 }}>Chỉ lưu loại lệnh + model/linh kiện để gợi ý, không lưu nguyên văn/passcode/SĐT/IMEI/tiền.</Text>
+                    {memoryOpen ? (<>
+                    <Text style={{ color: muted, fontSize: 11 }}>Chỉ lưu loại lệnh + model/linh kiện để gợi ý, không lưu nguyên văn/passcode/SĐT/IMEI/tiền.</Text>
                     <View testID="robot-history" style={{ gap: 6 }}>
                       {history.slice(0, historyVisible).map((h, i) => (
                         <Pressable key={`${h.at}-${i}`} accessibilityRole="button" accessibilityLabel={`Dùng lại lệnh ${h.text}`}
@@ -397,10 +656,11 @@ export function RobotInternal() {
                           accessibilityLabel={`Xem thêm lịch sử lệnh, đang hiện ${historyVisible} trên ${history.length}`}
                           onPress={() => setHistoryVisible((v) => v + 30)}
                           style={[styles.chip, { backgroundColor: cardSoft, borderColor: line, alignSelf: "center" }]}>
-                          <Text style={{ color: ink, fontSize: 12.5 }}>Xem thêm ({historyVisible}/{history.length})</Text>
+                          <Text style={{ color: ink, fontSize: 12 }}>Xem thêm ({historyVisible}/{history.length})</Text>
                         </Pressable>
                       ) : null}
                     </View>
+                    </>) : null}
                   </View>
                 </View>
               ) : null}
@@ -413,7 +673,7 @@ export function RobotInternal() {
                         onPress={() => { setOpen(false); router.navigate(n.route as never); }}
                         style={[styles.listRow, { backgroundColor: cardSoft, borderColor: line }]}>
                         <Text style={{ color: ink, fontWeight: "700", fontSize: 14 }}>{n.title}</Text>
-                        <Text style={{ color: muted, fontSize: 12.5 }}>{n.sub}</Text>
+                        <Text style={{ color: muted, fontSize: 12 }}>{n.sub}</Text>
                       </Pressable>
                     ))}
                 </View>
@@ -431,7 +691,7 @@ export function RobotInternal() {
                           onPress={() => { setOpen(false); router.navigate("/(tabs)/repairs" as never); }}
                           style={[styles.listRow, { backgroundColor: cardSoft, borderColor: line }]}>
                           <Text style={{ color: ink, fontWeight: "700", fontSize: 14 }}>{t.customerName} · {t.model} · {t.status}</Text>
-                          <Text style={{ color: muted, fontSize: 12.5 }}>
+                          <Text style={{ color: muted, fontSize: 12 }}>
                             Tổng {t.total.toLocaleString("vi-VN")}đ · Đã thu {t.paid.toLocaleString("vi-VN")}đ · {t.remainingLabel} {t.remaining.toLocaleString("vi-VN")}đ
                           </Text>
                         </Pressable>
@@ -449,7 +709,7 @@ export function RobotInternal() {
                     {NOTE_CHIPS.map((chip) => (
                       <Pressable key={chip} accessibilityRole="button" accessibilityLabel={`Mẫu ghi nhanh ${chip}`} onPress={() => setQuickNote(chip)}
                         style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
-                        <Text style={{ color: ink, fontSize: 12.5 }}>{chip}</Text>
+                        <Text style={{ color: ink, fontSize: 12 }}>{chip}</Text>
                       </Pressable>
                     ))}
                   </View>
@@ -457,7 +717,7 @@ export function RobotInternal() {
                     placeholder="Chọn mẫu ở trên hoặc ghi việc: tạo phiếu thay pin iPhone 13, hẹn ngày mai…" placeholderTextColor={muted}
                     style={[styles.input, { color: ink, backgroundColor: cardSoft, borderColor: line, minHeight: 56 }]} />
                   {quickNotePreview ? (
-                    <Text testID="robot-quick-note-preview" style={{ color: muted, fontSize: 12.5 }}>Sẽ lưu: {quickNotePreview}</Text>
+                    <Text testID="robot-quick-note-preview" style={{ color: muted, fontSize: 12 }}>Sẽ lưu: {quickNotePreview}</Text>
                   ) : null}
                   <Pressable testID="robot-quick-note-save" accessibilityRole="button" accessibilityLabel="Lưu ghi nhanh"
                     onPress={saveQuickNote} style={[styles.runBtn, { backgroundColor: accent }]}>
@@ -472,7 +732,7 @@ export function RobotInternal() {
                         </Pressable>
                         <Pressable accessibilityRole="button" accessibilityLabel="Xóa ghi nhanh này"
                           onPress={() => { const next = notes.filter((_, j) => j !== i); setNotes(next); persist(NOTES_KEY, next); }}>
-                          <Text style={{ color: muted, fontSize: 12.5 }}>Xóa</Text>
+                          <Text style={{ color: muted, fontSize: 12 }}>Xóa</Text>
                         </Pressable>
                       </View>
                     ))}
@@ -481,7 +741,7 @@ export function RobotInternal() {
                         accessibilityLabel={`Xem thêm ghi nhanh, đang hiện ${notesVisible} trên ${notes.length}`}
                         onPress={() => setNotesVisible((v) => v + 30)}
                         style={[styles.chip, { backgroundColor: cardSoft, borderColor: line, alignSelf: "center" }]}>
-                        <Text style={{ color: ink, fontSize: 12.5 }}>Xem thêm ({notesVisible}/{notes.length})</Text>
+                        <Text style={{ color: ink, fontSize: 12 }}>Xem thêm ({notesVisible}/{notes.length})</Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -497,34 +757,44 @@ export function RobotInternal() {
 
 const styles = StyleSheet.create({
   robotBtn: {
-    position: "absolute", width: 52, height: 52, borderRadius: 999, zIndex: 40,
+    position: "absolute", width: 54, height: 56, zIndex: 40,
     alignItems: "center", justifyContent: "center",
-    shadowColor: "#000000", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.25, shadowRadius: 12, elevation: 8,
+    shadowColor: "#2563EB", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.28, shadowRadius: 10, elevation: 8,
   },
-  robotGlyph: { fontSize: 24, lineHeight: 28 },
+  // Bong bóng gọn ngang tầm mascot (đáy 4, cao ~2 dòng 11px): không
+  // vươn lên vùng số tiền phía trên như bong bóng 220px/bottom 22 cũ.
+  bubble: {
+    position: "absolute", bottom: 4, borderWidth: 1,
+    borderRadius: 14, paddingHorizontal: 10, paddingVertical: 8, zIndex: 41,
+    shadowColor: "#000000", shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.18, shadowRadius: 16, elevation: 9,
+  },
   robotBadge: {
-    position: "absolute", top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 999,
+    position: "absolute", top: -3, right: -3, minWidth: 17, height: 17, borderRadius: 999,
     backgroundColor: "#E11D48", alignItems: "center", justifyContent: "center", paddingHorizontal: 5,
   },
-  robotBadgeText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end", padding: 12 },
+  robotBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800" },
+  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end", padding: 10 },
   backdropWide: { justifyContent: "center", alignItems: "center", padding: 26 },
-  sheet: { borderWidth: 1, borderRadius: 22, padding: 16, gap: 12, width: "100%", maxWidth: 640, alignSelf: "center" },
-  sheetWide: { maxWidth: 680, borderRadius: 24, padding: 20 },
+  sheet: { borderWidth: 1, borderRadius: 20, padding: 14, gap: 10, width: "100%", maxWidth: 640, alignSelf: "center" },
+  sheetWide: { maxWidth: 620, borderRadius: 22, padding: 18 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { fontSize: 18, fontWeight: "800" },
-  sub: { fontSize: 12.5, marginTop: 2 },
-  toggle: { minHeight: 48, borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
-  close: { width: 48, height: 48, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  tabs: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tab: { minHeight: 48, borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { minHeight: 40, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
-  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, minHeight: 84, fontSize: 15, textAlignVertical: "top" },
+  title: { fontSize: 15, fontWeight: "800", lineHeight: 19 },
+  sub: { fontSize: 11, marginTop: 2 },
+  toggle: { minHeight: 32, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
+  close: { width: 32, height: 32, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  tabs: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  tab: { minHeight: 30, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  chip: { minHeight: 28, borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4, alignItems: "center", justifyContent: "center" },
+  input: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, minHeight: 52, fontSize: 13, lineHeight: 18, textAlignVertical: "top" },
   searchInput: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, minHeight: 50, fontSize: 15 },
   preview: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 6 },
-  reportStrip: { borderWidth: 1, borderRadius: 14, padding: 12, fontSize: 13.5, lineHeight: 19 },
-  runBtn: { minHeight: 52, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  runBtn: { minHeight: 46, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  askBtn: { width: 58, borderRadius: 16, alignItems: "center", justifyContent: "center", gap: 2 },
+  runBtnSmall: { minHeight: 32, borderRadius: 12, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
+  // 44px nền sáng, không overflow hidden: mascot 34px (cao 35,7) hiện
+  // đủ ăng-ten/tai/thân, không bị nền xanh đậm nuốt/cắt như 36px cũ.
+  headIcon: { width: 44, height: 44, borderRadius: 16, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   sectionTitle: { fontSize: 15, fontWeight: "800" },
   rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   historyRow: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, minHeight: 48, justifyContent: "center" },
