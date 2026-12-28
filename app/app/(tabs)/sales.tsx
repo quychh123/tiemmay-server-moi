@@ -26,6 +26,7 @@ import { ProductIsoIcon } from "@/components/product-iso-icon";
 import { V45, V45Chip, V45Head, V45Icon, V45_PRIMARY_GRADIENT } from "@/components/v45-ui";
 import { VietQrModal } from "@/components/vietqr-modal";
 import { CustomerRequests } from "@/components/customer-requests";
+import { subscribeRobotPendingAction, takeRobotPendingAction } from "@/features/ai-bot/robot-draft-store";
 import {
   buildMobileSalesCatalog,
   MOBILE_SALES_PILLS,
@@ -1023,6 +1024,61 @@ export default function SalesScreen() {
       ];
     });
   }, [notify]);
+
+  // Robot nội bộ 28/12: nháp bán phụ kiện/dịch vụ/điện thoại đưa vào
+  // GIỎ sẵn có này; Robot không thanh toán/trừ kho/ghi quỹ. Phụ kiện/
+  // cường lực/SIM/dịch vụ thu đủ 100% không nợ (tắt trả một phần khi
+  // giỏ không có máy/phiếu); điện thoại giữ thu một phần/nợ/hẹn ngày.
+  const robotHandledRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const consume = () => {
+      if (!dataset) return;
+      const action = takeRobotPendingAction("sale-accessory") ?? takeRobotPendingAction("sale-phone");
+      if (!action || robotHandledRef.current.has(action.id)) return;
+      robotHandledRef.current.add(action.id);
+      const draft = action.draft;
+      if (draft.type === "sale-accessory") {
+        for (const item of draft.items) {
+          const product = dataset.products.find((x) => x.id === item.productId);
+          if (product) addProductToCart(product, item.qty);
+        }
+        if (draft.serviceLines.length) {
+          setCart((prev) => [
+            ...prev.filter((l) => !l.key.startsWith(`robot_${action.id}_`)),
+            ...draft.serviceLines.map((line, i) => ({
+              key: `robot_${action.id}_${i}`, product: null, name: line.name, kind: "dich_vu",
+              price: line.price, cost: line.cost, qty: line.qty, warrantyId: "none",
+            })),
+          ]);
+        }
+        if (draft.customerName) setCustomerName(draft.customerName);
+        if (draft.customerPhone) setCustomerPhone(draft.customerPhone);
+        if (draft.discount > 0) { setNoDiscount(false); setDiscountMode("money"); setDiscountMoney(draft.discount); }
+        if (!cartRef.current.some((l) => l.ticketId || (l.product && isPhoneKind(l.product.kind)))) {
+          setPartialMode(false); setPaidNow(0); setDueDate("");
+        }
+        setCheckoutError("");
+        if (!isWide) setCartSheetOpen(true);
+        notify("success", "Robot đã đưa món vào giỏ — thu đủ 100%, không công nợ. Anh xác nhận thanh toán tại giỏ.");
+      } else if (draft.type === "sale-phone") {
+        const product = draft.productId ? dataset.products.find((x) => x.id === draft.productId) : null;
+        if (!product) { notify("error", "Máy Robot chọn không còn trong kho — không nạp giỏ."); return; }
+        if (!cartRef.current.some((l) => l.product?.id === product.id)) addProductToCart(product, 1);
+        if (draft.customerName) setCustomerName(draft.customerName);
+        if (draft.customerPhone) setCustomerPhone(draft.customerPhone);
+        if (draft.discount > 0) { setNoDiscount(false); setDiscountMode("money"); setDiscountMoney(draft.discount); }
+        setPartialMode(draft.debt > 0);
+        setPaidNow(draft.paid);
+        setDueDate(draft.dueDate ?? "");
+        setCheckoutError("");
+        if (!isWide) setCartSheetOpen(true);
+        notify("success", "Robot đã đưa điện thoại vào giỏ — thanh toán hoặc ghi nợ tại giỏ.");
+      }
+    };
+    consume();
+    return subscribeRobotPendingAction(consume);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataset, addProductToCart]);
 
   const openPriceEdit = useCallback((product: Product) => {
     // Vòng 2 (Nhẹ6): cường lực chỉ ADMIN sửa giá — SALES bấm món chưa

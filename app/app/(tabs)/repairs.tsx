@@ -33,6 +33,7 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useShowCost } from "@/lib/counter-mode";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { useStore, newIdemKey } from "@/lib/store-provider";
+import { subscribeRobotPendingAction, takeRobotPendingAction } from "@/features/ai-bot/robot-draft-store";
 import {
   buildTicketOrderLinks,
   formatDisplayDate,
@@ -103,7 +104,7 @@ function GradientBar({ pct, height = 8 }: { pct: number; height?: number }) {
 export interface DraftPart {
   localKey: string;
   id?: string;
-  src: "kho" | "ngoai";
+  src: "kho" | "ngoai" | "cho_khop";
   productId: string | null;
   productKind?: string;
   name: string;
@@ -552,6 +553,62 @@ export default function RepairsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams.tao]);
 
+  // Robot nội bộ 28/12: nháp phiếu điền vào form phiếu sẵn có, anh kiểm
+  // rồi bấm Lưu mới tạo phiếu thật. Mọi linh kiện (kể cả nhiều món Chờ
+  // khớp mã kho) đều điền đủ từng dòng, qty mở thành từng dòng part để
+  // tổng form khớp tổng Robot; dòng chờ khớp mang src "cho_khop", chặn
+  // lưu tới khi anh chọn mã kho (xóa dòng + thêm từ kho) hoặc bấm
+  // "Xác nhận ngoài kho" từng dòng — không tự thành ngoài kho.
+  const robotTicketHandledRef = React.useRef<Set<string>>(new Set());
+  React.useEffect(() => {
+    const consume = () => {
+      const action = takeRobotPendingAction("ticket");
+      if (!action || action.draft.type !== "ticket" || robotTicketHandledRef.current.has(action.id)) return;
+      robotTicketHandledRef.current.add(action.id);
+      const t = action.draft.ticket;
+      resetForm();
+      setCustomerName(t.customerName);
+      setCustomerPhone(t.customerPhone);
+      setColor(t.color);
+      setTicketDiscount(t.discount);
+      const pendingParts = t.parts.filter((x) => x.where === "chờ khớp mã kho");
+      const noteLines = [
+        t.note,
+        t.accessories.length ? `Phụ kiện đi kèm: ${t.accessories.join(", ")}` : "",
+        t.expectedReturnDate ? `Hẹn trả: ${t.expectedReturnDate}` : "",
+        t.paidBefore > 0 ? `Robot ghi trả trước ${t.paidBefore.toLocaleString("vi-VN")}đ — chưa ghi thu, thu trả trước sau khi lưu phiếu.` : "",
+        ...pendingParts.map((x) => `Chờ khớp mã kho: ${x.name} × ${x.qty} — gốc ${(x.cost ?? 0).toLocaleString("vi-VN")}đ, khách ${(x.sale ?? 0).toLocaleString("vi-VN")}đ/món — chọn mã kho hoặc xác nhận ngoài kho trước khi lưu/xuất kho.`),
+      ].filter(Boolean);
+      setNote(noteLines.join("\n"));
+      const machine = newDraftMachine(0);
+      machine.model = t.model;
+      machine.imei = t.imei;
+      machine.unlockPassword = t.passcode;
+      machine.intake = [t.fault, t.condition].filter(Boolean).join(" · ");
+      machine.laborFee = t.laborFee;
+      machine.warrantyMonths = t.warrantyMonths;
+      machine.warrantyTest7 = t.warrantyTest7;
+      machine.parts = t.parts.flatMap((x, i) =>
+        Array.from({ length: Math.max(1, Math.min(99, x.qty || 1)) }, (_unused, q) => ({
+          localKey: `robot_part_${action.id}_${i}_${q}`,
+          src: x.where === "trong kho" ? "kho" as const
+            : x.where === "chờ khớp mã kho" ? "cho_khop" as const : "ngoai" as const,
+          productId: x.where === "trong kho" ? x.productId : null,
+          productKind: x.productId ? (dataset?.products ?? []).find((prod) => prod.id === x.productId)?.kind : undefined,
+          name: x.name, cost: x.cost ?? 0, sale: x.sale ?? 0,
+        })),
+      );
+      setDraftMachines([machine]);
+      setActiveMachineIdx(0);
+      setFormOpen(true);
+      if (action.warnings.length) setFormError(`Robot điền nháp, anh kiểm: ${action.warnings.join(" ")}`);
+      notify("success", "Robot đã điền nháp phiếu — anh kiểm rồi bấm Lưu phiếu.");
+    };
+    consume();
+    return subscribeRobotPendingAction(consume);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataset]);
+
   // 25/12 ghost form phieu (video anh gui): Android adjustResize da co
   // cua so theo ban phim; KAV behavior height tru them lan nua + backdrop
   // justify center day sheet con header/thanh Luu giua man. Nay KAV
@@ -759,6 +816,18 @@ export default function RepairsScreen() {
       prev.map((m) =>
         m.localKey === machineKey
           ? { ...m, parts: m.parts.map((p) => (p.localKey === localKey ? { ...p, [field]: val } : p)) }
+          : m,
+      ),
+    );
+  }
+
+  // Dòng Chờ khớp mã kho: anh chủ động xác nhận mới thành ngoài kho.
+  function confirmPendingPart(machineKey: string, localKey: string) {
+    setFormError(null);
+    setDraftMachines((prev) =>
+      prev.map((m) =>
+        m.localKey === machineKey
+          ? { ...m, parts: m.parts.map((p) => (p.localKey === localKey && p.src === "cho_khop" ? { ...p, src: "ngoai" as const } : p)) }
           : m,
       ),
     );
@@ -1757,6 +1826,7 @@ export default function RepairsScreen() {
                   handleAddExternalPart={handleAddExternalPart}
                   updateDraftPartPrice={updateDraftPartPrice}
                   removeDraftPart={removeDraftPart}
+                  confirmPendingPart={confirmPendingPart}
                   handleSaveTicket={handleSaveTicket}
                   handleSaveAndAddAnother={handleSaveAndAddAnother}
                   onClose={closeForm}
@@ -1812,6 +1882,7 @@ export default function RepairsScreen() {
                   handleAddExternalPart={handleAddExternalPart}
                   updateDraftPartPrice={updateDraftPartPrice}
                   removeDraftPart={removeDraftPart}
+                  confirmPendingPart={confirmPendingPart}
                   editingTicketId={editingTicketId}
                   syncing={syncing}
                   handleSaveAndAddAnother={handleSaveAndAddAnother}

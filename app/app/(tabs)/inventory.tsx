@@ -30,6 +30,7 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useIsPhoneFrame } from "@/components/phone-frame";
 import { SchemeColors } from "@/constants/theme";
 import { useStoreData } from "@/lib/store-provider";
+import { subscribeRobotPendingAction, takeRobotPendingAction } from "@/features/ai-bot/robot-draft-store";
 import {
   formatVnd,
   generateUniqueShortSku,
@@ -294,6 +295,37 @@ export default function InventoryScreen() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.action]);
+
+  // Robot nội bộ 28/12: nháp nhập kho điền form Kho sẵn có (món đã có
+  // thì Nhập thêm cộng dồn), ADMIN bấm Lưu mới tăng tồn.
+  const robotImportHandledRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const consume = () => {
+      if (!dataset) return;
+      const action = takeRobotPendingAction("import");
+      if (!action || action.draft.type !== "import" || robotImportHandledRef.current.has(action.id)) return;
+      robotImportHandledRef.current.add(action.id);
+      const d = action.draft;
+      const existing = d.existingProductId ? dataset.products.find((x) => x.id === d.existingProductId) : undefined;
+      if (existing) openRestock(existing); else openNew(d.kind);
+      setName(d.name);
+      setKind(existing?.kind ?? d.kind);
+      skuAutoRef.current = false;
+      setSku(d.sku);
+      setModel(d.model);
+      setImei(d.imei);
+      setColor(d.color);
+      if (d.cost != null) setCost(d.cost);
+      if (d.price != null) setPrice(d.price);
+      setQtyText(String(Math.max(1, d.qty)));
+      setFormError(action.warnings.length ? `Robot điền nháp, anh kiểm: ${action.warnings.join(" ")}` : "");
+      setEditorOpen(true);
+      notify("success", "Robot đã điền nháp nhập kho — anh kiểm rồi bấm Lưu.");
+    };
+    consume();
+    return subscribeRobotPendingAction(consume);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataset]);
 
   function openEdit(p: Product) {
     setEditorMode("edit");

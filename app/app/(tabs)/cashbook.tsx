@@ -27,6 +27,8 @@ import { SchemeColors } from "@/constants/theme";
 import { copyText } from "@/lib/clipboard";
 import { useShowCost } from "@/lib/counter-mode";
 import { useStore } from "@/lib/store-provider";
+import { subscribeRobotPendingAction, takeRobotPendingAction } from "@/features/ai-bot/robot-draft-store";
+import { buildRobotCashNote } from "@/features/ai-bot/robot-intent";
 import { cachedSummary, periodCacheKey } from "@/lib/summary-cache";
 import {
   CASH_CATEGORY_LABELS,
@@ -182,6 +184,30 @@ export default function CashbookScreen() {
       setAddOpen(true);
     }
   }, [manualCashAddRequested, setManualCashAddRequested]);
+  // Robot nội bộ 28/12: nháp thu/chi điền modal Sổ quỹ sẵn có, ADMIN
+  // xác nhận Lưu mới ghi quỹ. Robot không tự ghi thu/chi.
+  const robotCashHandledRef = React.useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const consume = () => {
+      const action = takeRobotPendingAction("cash");
+      if (!action || action.draft.type !== "cash" || robotCashHandledRef.current.has(action.id)) return;
+      robotCashHandledRef.current.add(action.id);
+      const d = action.draft;
+      setKind(d.kind);
+      setAmount(d.amount);
+      setNote(buildRobotCashNote(d.kind, d.category, d.note, dataset));
+      setCategory(d.category);
+      setMethod(d.method);
+      setCashDate(todayYmd());
+      setAddError(action.warnings.join(" "));
+      setAddOpen(true);
+      notify("success", "Robot đã điền nháp thu/chi — anh kiểm rồi bấm Lưu sổ quỹ.");
+    };
+    consume();
+    return subscribeRobotPendingAction(consume);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataset]);
+
   const [deleteId, setDeleteId] = useState<string | null>(null);
   // Đợt v2.0 (chế độ quầy): ô VỐN HÀNG BÁN / LỜI RÒNG + "Gốc · Lời" mỗi dòng
   // gate bằng showCost (màn này chỉ ADMIN vào được, nút toggle luôn hiện).

@@ -1,5 +1,7 @@
 // 26/12: xóa Chat Bot AI trong app chính; Bot riêng nối liền qua API/dataset chung.
-// App chính bán/phiếu thủ công; server giữ nháp Bot riêng + discount + lịch sử.
+// 28/12 anh đảo hướng: thêm Robot AI NỘI BỘ vào app chính (local rules,
+// chỉ nháp/điền form/đưa giỏ) — Bot riêng Android + nháp server giữ nguyên,
+// bán/phiếu thủ công còn nguyên.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -18,12 +20,13 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 const uniq = Math.random().toString(36).slice(2, 8);
 
 describe("xóa Bot trong app chính 26/12", () => {
-  it("app chính không còn 2 nút/panel/module Bot; bán + phiếu thủ công còn nguyên", () => {
-    expect(existsSync(join(root, "features/ai-bot"))).toBe(false);
-    for (const f of ["app/(tabs)/sales.tsx", "app/(tabs)/repairs.tsx", "lib/store-provider.tsx"]) {
-      const src = read(f);
-      expect(src).not.toMatch(/features\/ai-bot|BotSalesPanel|BotRepairPanel|Chat Bot AI|fillTicketFromBot/);
+  it("Robot nội bộ 28/12 có mặt trong app chính; bán + phiếu thủ công còn nguyên", () => {
+    expect(existsSync(join(root, "features/ai-bot/robot-intent.ts"))).toBe(true);
+    expect(read("app/(tabs)/_layout.tsx")).toContain("<RobotInternal />");
+    for (const f of ["app/(tabs)/sales.tsx", "app/(tabs)/repairs.tsx"]) {
+      expect(read(f)).toContain("takeRobotPendingAction");
     }
+    expect(read("lib/store-provider.tsx")).not.toMatch(/BotSalesPanel|BotRepairPanel|fillTicketFromBot/);
     expect(read("lib/store-provider.tsx")).not.toContain("saveBotCartDraft");
     // Luồng thủ công app chính vẫn còn
     expect(read("app/(tabs)/sales.tsx")).toContain("addProductToCart");

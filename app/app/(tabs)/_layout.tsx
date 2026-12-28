@@ -15,6 +15,7 @@ import { DEMO_MOTION } from "@/lib/motion";
 import { useThemeContextOptional } from "@/lib/theme-context";
 import { useStoreData } from "@/lib/store-provider";
 import { OBSIDIAN } from "@/lib/obsidian";
+import { RobotInternal } from "@/components/robot-internal";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -500,6 +501,7 @@ export default function TabLayout() {
     </Tabs>
       </View>
       </View>
+      <RobotInternal />
       </WindowsShell>
   );
 }

@@ -110,6 +110,10 @@ export function validateTicketDraft(
     // form, kể cả phiếu cũ mở ra sửa): giá tính bắt buộc > 0 và không
     // thấp hơn giá vốn — cùng luật nút "+ LK ngoài" + server.
     for (const p of m.parts ?? []) {
+      if (p.src === "cho_khop") {
+        const partName = String(p.name || "").trim() || "linh kiện";
+        return `Máy số ${i + 1}: Linh kiện "${partName}" đang Chờ khớp mã kho — chọn mã trong kho hoặc bấm Xác nhận ngoài kho trước khi lưu phiếu.`;
+      }
       if (p.src !== "ngoai") continue;
       const partName = String(p.name || "").trim() || "linh kiện ngoài kho";
       if (Math.max(0, toIntVnd(p.sale)) <= 0) {

@@ -69,6 +69,7 @@ export interface RepairsFormWebProps {
   handleAddExternalPart: (machineKey: string) => void;
   updateDraftPartPrice: (machineKey: string, localKey: string, field: "cost" | "sale", val: number) => void;
   removeDraftPart: (machineKey: string, localKey: string) => void;
+  confirmPendingPart?: (machineKey: string, localKey: string) => void;
   // 13/12 fix lưu phiếu: lỗi validation hiện NGAY TRONG §4 (kề nút Lưu) vì
   // ToastBanner bị Modal form che.
   formError: string | null;
@@ -105,6 +106,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
     handleAddExternalPart,
     updateDraftPartPrice,
     removeDraftPart,
+    confirmPendingPart,
     handleSaveTicket,
     handleSaveAndAddAnother,
     onClose,
@@ -425,6 +427,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                     </Text>
                     {m.parts.map((part) => {
                       const kho = part.src === "kho";
+                      const choKhop = part.src === "cho_khop";
                       const pProfit = part.sale - part.cost;
                       return (
                         <View
@@ -449,7 +452,7 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                                 ]}
                               >
                                 <Text style={{ color: kho ? colors.primary : "#34D399", fontSize: 10, fontWeight: "800" }}>
-                                  {kho ? "TRONG KHO" : "NGOÀI KHO"}
+                                  {kho ? "TRONG KHO" : choKhop ? "CHỜ KHỚP MÃ KHO" : "NGOÀI KHO"}
                                 </Text>
                               </View>
                               <Text style={{ color: V45.text, fontSize: 13, fontWeight: "700", flex: 1 }} numberOfLines={1}>
@@ -482,9 +485,16 @@ export function RepairsFormWeb(props: RepairsFormWebProps) {
                           </View>
                           {showCost ? (
                           <Text style={{ color: pProfit >= 0 ? colors.success : colors.error, fontSize: 11, fontWeight: "700" }}>
-                            Lời món này: {formatVnd(pProfit)} · {kho ? "Sẽ trừ tồn kho khi trả máy" : "Không trừ tồn kho"}
+                            Lời món này: {formatVnd(pProfit)} · {kho ? "Sẽ trừ tồn kho khi trả máy" : choKhop ? "Chờ khớp mã kho — chưa trừ kho/ghi tiền" : "Không trừ tồn kho"}
                           </Text>
                           ) : <View />}
+                          {choKhop && confirmPendingPart ? (
+                            <Pressable
+                              onPress={() => confirmPendingPart(m.localKey, part.localKey)}
+                              style={[webStyles.smallAddBtn, { backgroundColor: "#B45309", alignSelf: "flex-start" }]}>
+                              <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700" }}>Xác nhận ngoài kho</Text>
+                            </Pressable>
+                          ) : null}
                         </View>
                       );
                     })}

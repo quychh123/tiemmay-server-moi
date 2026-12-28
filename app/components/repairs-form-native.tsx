@@ -77,6 +77,7 @@ export interface RepairsFormNativeProps {
   handleAddExternalPart: (machineKey: string) => void;
   updateDraftPartPrice: (machineKey: string, localKey: string, field: "cost" | "sale", val: number) => void;
   removeDraftPart: (machineKey: string, localKey: string) => void;
+  confirmPendingPart?: (machineKey: string, localKey: string) => void;
   editingTicketId?: string | null;
   syncing?: boolean;
   handleSaveAndAddAnother?: () => Promise<boolean>;
@@ -169,21 +170,28 @@ function AddedPartRow(props: {
   onToggle: () => void;
   onRemove: () => void;
   onPriceChange: (field: "cost" | "sale", val: number) => void;
+  onConfirmPending?: () => void;
 }) {
-  const { part, expanded, onToggle, onRemove, onPriceChange } = props;
+  const { part, expanded, onToggle, onRemove, onPriceChange, onConfirmPending } = props;
+  const choKhop = part.src === "cho_khop";
   const showCost = useShowCost();
   return (
     <View style={nativeStyles.addedPartRow}>
       <View style={nativeStyles.addedPartRowMain}>
         <Pressable onPress={onToggle} style={{ flex: 1, minWidth: 0, minHeight: OBSIDIAN_FORM.btnHeight, justifyContent: "center" }}>
           <Text style={{ color: OBSIDIAN.ink, fontSize: 14.5, fontWeight: "600" }} numberOfLines={1}>
-            {`${part.name} · ${formatVnd(part.sale)}`}
+            {`${choKhop ? "Chờ khớp mã kho: " : ""}${part.name} · ${formatVnd(part.sale)}`}
           </Text>
         </Pressable>
         <Pressable onPress={onRemove} style={nativeStyles.delBtn} accessibilityLabel={`Xóa ${part.name}`}>
           <Text style={{ color: OBSIDIAN.ink, fontWeight: "700", fontSize: 15 }}>✕</Text>
         </Pressable>
       </View>
+      {choKhop && onConfirmPending ? (
+        <Pressable onPress={onConfirmPending} style={[nativeStyles.smallAddBtn, { alignSelf: "flex-start", minHeight: 48, justifyContent: "center" }]} accessibilityLabel={`Xác nhận ngoài kho ${part.name}`}>
+          <Text style={{ color: OBSIDIAN.ink, fontSize: 13, fontWeight: "700" }}>Xác nhận ngoài kho</Text>
+        </Pressable>
+      ) : null}
       {expanded ? (
         <View style={nativeStyles.row2}>
           {showCost ? (
@@ -217,6 +225,7 @@ function MachineCard(props: {
   handleAddExternalPart: (machineKey: string) => void;
   updateDraftPartPrice: (machineKey: string, localKey: string, field: "cost" | "sale", val: number) => void;
   removeDraftPart: (machineKey: string, localKey: string) => void;
+  confirmPendingPart?: (machineKey: string, localKey: string) => void;
 }) {
   const { colors, m, index, total, machineCount, warrantyPresets } = props;
   const showCost = useShowCost();
@@ -228,6 +237,7 @@ function MachineCard(props: {
   const selected = props.selectedWarehouseProductFor(m);
   const addedKhoParts = m.parts.filter((p) => p.src === "kho");
   const addedNgoaiParts = m.parts.filter((p) => p.src === "ngoai");
+  const pendingParts = m.parts.filter((p) => p.src === "cho_khop");
   const totals = ticketMachineTotals(m);
   // Phiếu 1 máy: lời dự kiến trừ luôn giảm giá phiếu; nhiều máy giảm giá
   // ở cấp phiếu nên không phân bổ đoán vào từng máy.
@@ -338,6 +348,17 @@ function MachineCard(props: {
             onToggle={() => setExpandedPartKey((k) => (k === part.localKey ? null : part.localKey))}
             onRemove={() => props.removeDraftPart(m.localKey, part.localKey)}
             onPriceChange={(field, v) => props.updateDraftPartPrice(m.localKey, part.localKey, field, v)}
+          />
+        ))}
+        {pendingParts.map((part) => (
+          <AddedPartRow
+            key={part.localKey}
+            part={part}
+            expanded={expandedPartKey === part.localKey}
+            onToggle={() => setExpandedPartKey((k) => (k === part.localKey ? null : part.localKey))}
+            onRemove={() => props.removeDraftPart(m.localKey, part.localKey)}
+            onPriceChange={(field, v) => props.updateDraftPartPrice(m.localKey, part.localKey, field, v)}
+            onConfirmPending={props.confirmPendingPart ? () => props.confirmPendingPart?.(m.localKey, part.localKey) : undefined}
           />
         ))}
         {addedNgoaiParts.map((part) => (
@@ -562,6 +583,7 @@ export function RepairsFormNative(props: RepairsFormNativeProps) {
           handleAddExternalPart={props.handleAddExternalPart}
           updateDraftPartPrice={props.updateDraftPartPrice}
           removeDraftPart={props.removeDraftPart}
+          confirmPendingPart={props.confirmPendingPart}
         />
       ))}
 
