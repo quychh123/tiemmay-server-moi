@@ -25,7 +25,7 @@ import {
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // File sao lưu thật 07/12 (60 món / 19 đơn / 13 phiếu / 23 dòng tiền),
 // 25 cường lực đều có `type` (thuong 10 / cnt 15).
-const backupPath = join(root, "..", "..", "sao-luu-moi-2026-12-07.json");
+const backupPath = join(root, "..", "..", "lam-1-den-6-0812", "sao-luu-moi-2026-12-07.json");
 
 // 4 món tên "Loại thường" nhưng type=cnt — không có nhãn loại thì hiển thị
 // y hệt món thường (lỗi thật checker chụp được).

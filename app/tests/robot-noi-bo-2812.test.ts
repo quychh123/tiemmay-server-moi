@@ -2054,3 +2054,293 @@ describe("Robot ma trận lệnh toàn app — lộn xộn/thừa/thiếu (28/12
     expect(parse("trợ giúp").intent).toBe("help");
   });
 });
+
+describe("Robot mẫu phiếu tiếp nhận — tab riêng + linh kiện bật/tắt (28/12 tối)", () => {
+  const filled4 = [
+    "THÔNG TIN PHIẾU",
+    "Khách: Chị Lan Anh",
+    "SĐT: 0912345678",
+    "IMEI: 353456789012345",
+    "Thiết bị: iPhone 13 Pro",
+    "Tiền công: 100.000",
+    "Giảm giá: 50.000",
+    "",
+    "Linh kiện 1",
+    "Tên linh kiện: Pin iPhone 13 Pro",
+    "Yêu cầu thay: Thay pin mới",
+    "Nguồn: Trong kho",
+    "Mã kho: PIN-IP13P-TEST",
+    "Giá gốc: 500.000",
+    "Giá khách: 700.000",
+    "Trạng thái: Còn hàng",
+    "",
+    "Linh kiện 2",
+    "Tên linh kiện: Màn hình zin",
+    "Yêu cầu thay: Thay màn hình",
+    "Nguồn: Ngoài kho",
+    "Mã kho:",
+    "Giá gốc: 1.200.000",
+    "Giá khách: 1.800.000",
+    "Trạng thái: Đã đặt hàng",
+    "",
+    "Linh kiện 3",
+    "Tên linh kiện: Loa trong",
+    "Yêu cầu thay: Thay loa",
+    "Nguồn: Trong kho",
+    "Mã kho: LOA-KHONG-CO",
+    "Giá gốc: 150.000",
+    "Giá khách: 350.000",
+    "Trạng thái: Chờ kiểm kho",
+    "",
+    "Linh kiện 4",
+    "Tên linh kiện: Mic",
+    "Yêu cầu thay: Thay mic",
+    "Nguồn: [Trong kho / Ngoài kho]",
+    "Mã kho:",
+    "Giá gốc: 80.000",
+    "Giá khách: 250.000",
+    "Trạng thái: Chưa chọn nguồn",
+    "",
+    "[+ Thêm linh kiện]",
+  ].join("\n");
+
+  it("mẫu nguyên văn: THÔNG TIN PHIẾU + Linh kiện 1-4 + [+ Thêm linh kiện], ép Phiếu hay Tự động đều ra phiếu", async () => {
+    const mod = await import("../features/ai-bot/robot-intent");
+    const tpl = (mod as any).ROBOT_TICKET_TEMPLATE_TEXT as string;
+    expect(tpl).toContain("THÔNG TIN PHIẾU\nKhách:\nSĐT:\nIMEI:\nThiết bị:");
+    for (const n of [1, 2, 3, 4]) {
+      expect(tpl).toContain(`Linh kiện ${n}\nTên linh kiện:\nYêu cầu thay:\nNguồn: [Trong kho / Ngoài kho]\nMã kho:\nGiá gốc:\nGiá khách:\nTrạng thái:`);
+    }
+    expect(tpl.trimEnd().endsWith("[+ Thêm linh kiện]")).toBe(true);
+    expect(parseRobotCommand(filled4, admin, { forceIntent: "ticket" }).intent).toBe("ticket");
+    expect(parse(filled4).intent).toBe("ticket");
+  });
+
+  it("điền đủ 4 linh kiện: khách/SĐT/IMEI/thiết bị + tên/yêu cầu/nguồn/mã/giá/trạng thái, chờ khớp không xuất kho, tổng = giá khách + công − giảm", () => {
+    const r = parse(filled4);
+    if (r.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu");
+    const t = r.draft.ticket;
+    expect(t.customerName).toBe("Chị Lan Anh");
+    expect(t.customerPhone).toBe("0912345678");
+    expect(t.imei).toBe("353456789012345");
+    expect(t.model).toBe("iPhone 13 Pro");
+    expect(t.parts).toHaveLength(4);
+    // Pin trong kho: giá gốc + giá khách lấy từ kho (luật pin), không giá ghi tay.
+    expect(t.parts[0]).toMatchObject({ where: "trong kho", sku: "PIN-IP13P-TEST", cost: 580000, sale: 850000, request: "Thay pin mới", status: "Còn hàng" });
+    expect(t.parts[0].productId).toBe("p_pin13p");
+    expect(t.parts[1]).toMatchObject({ name: "Màn hình zin", where: "ngoài kho", productId: null, cost: 1200000, sale: 1800000, request: "Thay màn hình", status: "Đã đặt hàng" });
+    // Mã kho không khớp / chưa chọn nguồn: Chờ khớp mã kho, không tự xuất kho, không tự thành ngoài kho.
+    expect(t.parts[2]).toMatchObject({ where: "chờ khớp mã kho", productId: null, sku: "LOA-KHONG-CO", sale: 350000 });
+    expect(t.parts[3]).toMatchObject({ where: "chờ khớp mã kho", productId: null, sale: 250000 });
+    expect(r.warnings.join(" ")).toContain("Chờ khớp mã kho");
+    expect(t.laborFee).toBe(100000);
+    expect(t.discount).toBe(50000);
+    // 850k pin kho + 1.800k + 350k + 250k + công 100k − giảm 50k
+    expect(r.draft.total).toBe(3300000);
+    expect(r.draft.remaining).toBe(3300000);
+  });
+
+  it("thêm Linh kiện 5 + xóa/bớt khối trống: khối trống bỏ qua, khối 5 tính tổng", async () => {
+    const mod = await import("../features/ai-bot/robot-intent") as any;
+    let text = mod.appendRobotTicketTemplatePart(filled4) as string;
+    expect(text).toContain("Linh kiện 5");
+    text = text.replace(/Linh kiện 5[\s\S]*?Trạng thái:/, [
+      "Linh kiện 5",
+      "Tên linh kiện: Camera sau",
+      "Yêu cầu thay: Thay camera",
+      "Nguồn: Ngoài kho",
+      "Mã kho:",
+      "Giá gốc: 900.000",
+      "Giá khách: 1.400.000",
+      "Trạng thái:",
+    ].join("\n"));
+    const r = parse(text);
+    if (r.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu");
+    expect(r.draft.ticket.parts).toHaveLength(5);
+    expect(r.draft.ticket.parts[4]).toMatchObject({ name: "Camera sau", where: "ngoài kho", sale: 1400000 });
+    expect(r.draft.total).toBe(4700000);
+    // Mẫu trống hoàn toàn: không linh kiện nào lọt vào phiếu.
+    const empty = parse(mod.ROBOT_TICKET_TEMPLATE_TEXT);
+    if (empty.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu");
+    expect(empty.draft.ticket.parts).toHaveLength(0);
+    // Bớt khối trống: giữ khối đã điền, bỏ khối trống, đánh số lại.
+    const trimmed = mod.removeEmptyRobotTicketTemplateParts(filled4.replace("Linh kiện 4", "Linh kiện 4")) as string;
+    expect(trimmed).toContain("Linh kiện 4");
+    const onlyTwo = [
+      "THÔNG TIN PHIẾU", "Khách: A", "SĐT:", "IMEI:", "Thiết bị: iPhone 13", "",
+      "Linh kiện 1", "Tên linh kiện: Loa", "Yêu cầu thay:", "Nguồn: Ngoài kho", "Mã kho:", "Giá gốc:", "Giá khách: 200.000", "Trạng thái:", "",
+      "Linh kiện 2", "Tên linh kiện:", "Yêu cầu thay:", "Nguồn: [Trong kho / Ngoài kho]", "Mã kho:", "Giá gốc:", "Giá khách:", "Trạng thái:", "",
+      "[+ Thêm linh kiện]",
+    ].join("\n");
+    const cut = mod.removeEmptyRobotTicketTemplateParts(onlyTwo) as string;
+    expect(cut).toContain("Linh kiện 1");
+    expect(cut).not.toContain("Linh kiện 2");
+    const rr = parse(cut);
+    if (rr.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu");
+    expect(rr.draft.ticket.parts).toHaveLength(1);
+    expect(rr.draft.total).toBe(200000);
+  });
+
+  it("bật/tắt từng linh kiện: khối tắt bị bỏ qua không tính tổng/không gửi, mở lại giữ nguyên nội dung + tổng đúng", async () => {
+    const mod = await import("../features/ai-bot/robot-intent") as any;
+    const off = mod.toggleRobotTicketTemplatePart(filled4, 2) as string;
+    expect(off).toContain("Màn hình zin"); // nội dung vẫn giữ trong mẫu
+    const rOff = parse(off);
+    if (rOff.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu");
+    expect(rOff.draft.ticket.parts.map((x: any) => x.name)).not.toContain("Màn hình zin");
+    expect(rOff.draft.ticket.parts).toHaveLength(3);
+    expect(rOff.draft.total).toBe(3300000 - 1800000);
+    const backOn = mod.toggleRobotTicketTemplatePart(off, 2) as string;
+    const rOn = parse(backOn);
+    if (rOn.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu");
+    expect(rOn.draft.ticket.parts).toHaveLength(4);
+    expect(rOn.draft.ticket.parts[1]).toMatchObject({ name: "Màn hình zin", cost: 1200000, sale: 1800000, status: "Đã đặt hàng" });
+    expect(rOn.draft.total).toBe(3300000);
+    // Serializer + tổng UI: khối tắt không tính, bật lại giữ nguyên.
+    const parts = [
+      { enabled: true, name: "Loa", request: "Thay loa", source: "ngoài kho", sku: "", cost: "100.000", sale: "300.000", status: "" },
+      { enabled: false, name: "Mic", request: "Thay mic", source: "ngoài kho", sku: "", cost: "50.000", sale: "200.000", status: "Chờ" },
+    ];
+    expect(mod.robotTicketTemplateTotal(parts, "100.000", "50.000")).toBe(350000);
+    const text = mod.buildRobotTicketTemplateText(
+      { customer: "Anh B", phone: "", imei: "", device: "iPhone 13" }, parts, "100.000", "50.000") as string;
+    const r = parse(text);
+    if (r.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu");
+    expect(r.draft.ticket.parts).toHaveLength(1);
+    expect(r.draft.total).toBe(350000);
+    parts[1].enabled = true;
+    expect(mod.robotTicketTemplateTotal(parts, "100.000", "50.000")).toBe(550000);
+  });
+
+  it("giá gốc chỉ ADMIN: SALES điền giá gốc bị bỏ qua + cảnh báo, ADMIN giữ; nguồn ngoài kho có mã vẫn ngoài kho không xuất", () => {
+    const rSales = parse(filled4, sales);
+    if (rSales.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu");
+    expect(rSales.draft.ticket.parts[1].cost).toBeNull();
+    expect(rSales.draft.ticket.parts[2].cost).toBeNull();
+    expect(rSales.warnings.join(" ")).toContain("Giá gốc chỉ ADMIN");
+    expect(rSales.warnings.join(" ")).not.toContain("1.200.000");
+    const outsideWithSku = parse(filled4.replace("Nguồn: Ngoài kho\nMã kho:", "Nguồn: Ngoài kho\nMã kho: PIN-IP13P-TEST"));
+    if (outsideWithSku.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu");
+    expect(outsideWithSku.draft.ticket.parts[1].where).toBe("ngoài kho");
+    expect(outsideWithSku.draft.ticket.parts[1].productId).toBeNull();
+  });
+
+  it("UI tab Phiếu tiếp nhận riêng: không trộn tab Lệnh, bật/tắt ẩn khối, đóng mở reset về Lệnh trống", () => {
+    const ui = read("components/robot-internal.tsx");
+    expect(ui).toContain('["ticket", "Phiếu tiếp nhận"]');
+    expect(ui).toContain('testID="robot-tpl-run"');
+    expect(ui).toContain("Robot nhận diện điền phiếu");
+    expect(ui).toContain("[+ Thêm linh kiện]");
+    expect(ui).toContain("robot-tpl-part-${i + 1}-toggle");
+    // Mẫu chỉ render trong tab ticket, không nằm trong tab Lệnh.
+    const cmdStart = ui.indexOf('{tab === "command" ? (');
+    const tplStart = ui.indexOf('{tab === "ticket" ? (');
+    expect(cmdStart).toBeGreaterThan(-1);
+    expect(tplStart).toBeGreaterThan(cmdStart);
+    expect(ui.slice(cmdStart, tplStart)).not.toContain("robot-tpl-");
+    // Tắt = ẩn field (render có điều kiện theo enabled), mở lại state giữ nguyên.
+    expect(ui).toContain("part.enabled ? (");
+    expect(ui).toContain("Đã tắt — không tính tổng, không gửi phiếu");
+    // Reset phiên: về tab Lệnh + xóa mẫu phiếu dở dang.
+    const reset = ui.slice(ui.indexOf("const resetRobotSession"), ui.indexOf("const openRobot"));
+    expect(reset).toContain('setTab("command")');
+    expect(reset).toContain("setTplParts(defaultTplParts())");
+    expect(reset).toContain('setTplCustomer("")');
+    // Giá gốc trong mẫu chỉ ADMIN thấy ô nhập.
+    expect(ui).toContain("isAdmin ? (");
+    // Form phiếu nhận yêu cầu/trạng thái từng linh kiện vào ghi chú phiếu.
+    const repairs = read("app/(tabs)/repairs.tsx");
+    expect(repairs).toContain("Yêu cầu thay:");
+    expect(repairs).toContain("Trạng thái:");
+  });
+});
+
+describe("Robot khớp pin kho mọi biến thể model/tên/SKU — ca iPhone 8 Plus (28/12 tối)", () => {
+  const pinDataset: StoreDataset = {
+    ...dataset,
+    products: [
+      ...dataset.products,
+      // Kho thật hay đặt tên/mã lệch chuẩn: model trống, tên đảo chữ, SKU viết tắt.
+      product({ id: "p_pin8plus", sku: "PIN-IP8P", name: "Pin 8 Plus zin", kind: "pin", model: "", cost: 220000, price: 450000, qty: 3 }),
+      product({ id: "p_pin8", sku: "PIN-IP8", name: "Pin iPhone 8", kind: "pin", model: "iPhone 8", cost: 180000, price: 380000, qty: 2 }),
+      product({ id: "p_pin12pm", sku: "PIN-12PROMAX", name: "Pin Pro Max iPhone 12", kind: "pin", model: "", cost: 650000, price: 990000, qty: 1 }),
+      product({ id: "p_pin_a54", sku: "PIN-A54", name: "Pin A54 Samsung", kind: "pin", model: "", cost: 300000, price: 550000, qty: 4 }),
+      product({ id: "p_pin11_noprice", sku: "PIN-IP11", name: "Pin iPhone 11", kind: "pin", model: "iPhone 11", cost: 350000, price: 0, qty: 2 }),
+      product({ id: "p_man8plus", sku: "MH-8PLUS", name: "Màn hình 8+", kind: "linh_kien", model: "", cost: 700000, price: 1200000, qty: 2 }),
+    ],
+  };
+  const pinAdmin: RobotContext = { dataset: pinDataset, isAdmin: true, period };
+  const parsePin = (cmd: string) => parseRobotCommand(cmd, pinAdmin);
+
+  it("lệnh thường: Tạo phiếu thay pin iPhone 8 plus khớp pin kho, giá khách/vốn thật, không chờ khớp/chưa giá", () => {
+    for (const cmd of [
+      "Tạo phiếu thay pin iPhone 8 plus",
+      "tạo phiếu thay pin iphone 8plus",
+      "tạo phiếu thay pin iPhone 8+",
+      "tao phieu thay pin ip8 plus",
+      "tạo phiếu iPhone 8 Plus thay pin khách 600k",
+    ]) {
+      const r = parsePin(cmd);
+      if (r.draft?.type !== "ticket") throw new Error(`không phải nháp phiếu: ${cmd}`);
+      expect(r.draft.ticket.model, cmd).toBe("iPhone 8 Plus");
+      expect(r.draft.ticket.parts[0], cmd).toMatchObject({
+        where: "trong kho", sku: "PIN-IP8P", productId: "p_pin8plus", cost: 220000, sale: 450000,
+      });
+      expect(r.draft.total, cmd).toBe(450000);
+      expect(r.warnings.join(" "), cmd).not.toContain("Chờ khớp");
+      expect(r.warnings.join(" "), cmd).not.toContain("chưa có giá");
+    }
+    // iPhone 8 thường không lấy pin 8 Plus, và ngược lại.
+    const plain8 = parsePin("tạo phiếu thay pin iPhone 8");
+    if (plain8.draft?.type !== "ticket") throw new Error("không phải nháp phiếu");
+    expect(plain8.draft.ticket.parts[0].sku).toBe("PIN-IP8");
+  });
+
+  it("họ model pin khác: đảo thứ tự chữ, không dấu, SKU viết tắt, Samsung; màn hình 8+ cũng khớp", () => {
+    const pm = parsePin("tạo phiếu thay pin iPhone 12 Pro Max");
+    if (pm.draft?.type !== "ticket") throw new Error("không phải nháp phiếu");
+    expect(pm.draft.ticket.parts[0]).toMatchObject({ where: "trong kho", sku: "PIN-12PROMAX", sale: 990000, cost: 650000 });
+    const a54 = parsePin("tao phieu thay pin samsung galaxy a54");
+    if (a54.draft?.type !== "ticket") throw new Error("không phải nháp phiếu");
+    expect(a54.draft.ticket.parts[0]).toMatchObject({ where: "trong kho", sku: "PIN-A54", sale: 550000 });
+    const man = parsePin("tạo phiếu iPhone 8 Plus thay màn hình");
+    if (man.draft?.type !== "ticket") throw new Error("không phải nháp phiếu");
+    expect(man.draft.ticket.parts[0]).toMatchObject({ where: "trong kho", sku: "MH-8PLUS", sale: 1200000 });
+    // Hỏi giá/tồn pin 8 Plus cũng ra đúng món kho.
+    const q = parsePin("hỏi giá pin iPhone 8 plus");
+    expect(q.answer).toContain("450.000đ");
+    expect(q.answer).toContain("còn 3");
+  });
+
+  it("pin chưa giá bán vẫn chặn: không lấy vốn/giá ghi tay thay giá khách", () => {
+    const r = parsePin("tạo phiếu thay pin iPhone 11 khách 700k");
+    if (r.draft?.type !== "ticket") throw new Error("không phải nháp phiếu");
+    expect(r.draft.ticket.parts[0]).toMatchObject({ where: "trong kho", sku: "PIN-IP11", sale: 0, cost: 350000 });
+    expect(r.ok).toBe(false);
+    expect(r.warnings.join(" ")).toContain("chưa có giá bán");
+    expect(r.draft.total).toBe(0);
+  });
+
+  it("tab Phiếu mẫu: nguồn Trong kho, mã kho trống vẫn khớp pin theo tên/thiết bị; mã viết thường cũng khớp", () => {
+    const tpl = (sku: string, source = "Trong kho") => [
+      "THÔNG TIN PHIẾU", "Khách: Anh Tám", "SĐT: 0912345678", "IMEI:", "Thiết bị: iPhone 8 plus", "",
+      "Linh kiện 1", "Tên linh kiện: Pin iPhone 8 Plus", "Yêu cầu thay: Thay pin",
+      `Nguồn: ${source}`, `Mã kho: ${sku}`, "Giá gốc:", "Giá khách:", "Trạng thái: Còn hàng", "",
+      "[+ Thêm linh kiện]",
+    ].join("\n");
+    for (const text of [tpl(""), tpl("pin-ip8p"), tpl("", "[Trong kho / Ngoài kho]")]) {
+      const r = parsePin(text);
+      if (r.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu");
+      expect(r.draft.ticket.parts[0]).toMatchObject({
+        where: "trong kho", sku: "PIN-IP8P", cost: 220000, sale: 450000, request: "Thay pin", status: "Còn hàng",
+      });
+      expect(r.draft.total).toBe(450000);
+      expect(r.warnings.join(" ")).not.toContain("Chờ khớp");
+    }
+    // Nguồn Ngoài kho rõ ràng: không tự gắn pin kho dù tên khớp.
+    const out = parsePin(tpl("", "Ngoài kho"));
+    if (out.draft?.type !== "ticket") throw new Error("không phải nháp phiếu mẫu");
+    expect(out.draft.ticket.parts[0].where).toBe("ngoài kho");
+    expect(out.draft.ticket.parts[0].productId).toBeNull();
+  });
+});

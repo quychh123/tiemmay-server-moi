@@ -147,12 +147,14 @@ describe("checkRenderAppVersion — gọi manifest máy chủ MỚI", () => {
 });
 
 describe("getInstalledVersionInfo / formatApkSize", () => {
-  it("Android VC15 + OTA 1512 hiện '1.0.0 (VC15) · BẢN 2026.12.11.1512'", () => {
-    expect(APP_CODE_VERSION).toBe("2026.12.11.1512");
+  it("Android VC15 + stamp OTA đang chạy hiện '1.0.0 (VC15) · BẢN <stamp>'", () => {
+    // Không ghim stamp cứng: stamp đổi mỗi lần đăng, test chỉ kiểm dạng
+    // stamp + display ghép đúng APP_CODE_VERSION đang chạy.
+    expect(APP_CODE_VERSION).toMatch(/^\d{4}\.\d{2}\.\d{2}\.\d{4}$/);
     expect(getInstalledVersionInfo()).toEqual({
-      codeVersion: "2026.12.11.1512",
+      codeVersion: APP_CODE_VERSION,
       versionCode: 15,
-      display: "1.0.0 (VC15) · BẢN 2026.12.11.1512",
+      display: `1.0.0 (VC15) · BẢN ${APP_CODE_VERSION}`,
     });
   });
   it("52,6 MB như app cũ", () => {
@@ -229,7 +231,7 @@ describe("performAutomaticUpdate — luồng TỰ ĐỘNG, không còn tải APK
     mockFetchJson(200, MANIFEST_VC14);
     const r = await performAutomaticUpdate();
     expect(r.status).toBe("up-to-date");
-    if (r.status === "up-to-date") expect(r.installed.display).toBe("1.0.0 (VC15) · BẢN 2026.12.11.1512");
+    if (r.status === "up-to-date") expect(r.installed.display).toBe(`1.0.0 (VC15) · BẢN ${APP_CODE_VERSION}`);
     expect(updatesMocks.fetchUpdateAsync).not.toHaveBeenCalled();
     expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
   });
@@ -261,10 +263,10 @@ describe("performAutomaticUpdate — luồng TỰ ĐỘNG, không còn tải APK
   });
   it("web + jsVersion mới hơn stamp đang chạy -> {status:'web-update-available'} (không gọi OTA Android)", async () => {
     platformOS.current = "web";
-    mockFetchJson(200, { ...MANIFEST_VC16, jsVersion: "2026.12.12.1700" });
+    mockFetchJson(200, { ...MANIFEST_VC16, jsVersion: "2099.01.01.0000" });
     const r = await performAutomaticUpdate();
     expect(r.status).toBe("web-update-available");
-    if (r.status === "web-update-available") expect(r.server.jsVersion).toBe("2026.12.12.1700");
+    if (r.status === "web-update-available") expect(r.server.jsVersion).toBe("2099.01.01.0000");
     expect(updatesMocks.checkForUpdateAsync).not.toHaveBeenCalled();
   });
   it("web + jsVersion bằng stamp đang chạy -> 'up-to-date'", async () => {

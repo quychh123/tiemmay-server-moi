@@ -43,6 +43,9 @@ export interface RobotPart {
   cost: number | null;
   sale: number | null;
   stock: number | null;
+  /** Mẫu phiếu tiếp nhận: yêu cầu thay + trạng thái từng linh kiện. */
+  request?: string;
+  status?: string;
 }
 
 export interface RobotTicketDraft {
@@ -437,10 +440,17 @@ const modelTokenTitle = (t: string) =>
 
 export function detectModel(text: string): string {
   const p = plain(stripRobotInvisibles(text));
-  let m = p.match(/\biphone\s*(1[0-9]|[5-9])[\s-]*(pro[-\s]*max|promax|pro|plus|mini|pm)?\b/);
-  if (m) return `iPhone ${m[1]}${m[2] ? ` ${/pm|promax|pro.max/.test(m[2]) ? "Pro Max" : titleName(m[2])}` : ""}`;
-  m = p.match(/\bip\s*(1[0-9])\s*(pro\s*max|pro|plus|mini|pm)?\b/);
-  if (m) return `iPhone ${m[1]}${m[2] ? ` ${m[2] === "pm" ? "Pro Max" : titleName(m[2])}` : ""}`;
+  let m = p.match(/\biphone\s*(1[0-9]|[5-9])[\s-]*(pro[-\s]*max|promax|pro|plus|mini|pm|\+)?(?![a-z0-9])/);
+  if (m) return `iPhone ${m[1]}${m[2] ? ` ${/pm|promax|pro.max/.test(m[2]) ? "Pro Max" : m[2] === "+" ? "Plus" : titleName(m[2])}` : ""}`;
+  m = p.match(/\bip\s*(1[0-9]|[5-9])[\s-]*(pro\s*max|promax|pro|plus|mini|pm|\+)?(?![a-z0-9])/);
+  if (m) return `iPhone ${m[1]}${m[2] ? ` ${/pm|promax|pro.max/.test(m[2]) ? "Pro Max" : m[2] === "+" ? "Plus" : titleName(m[2])}` : ""}`;
+  if (!Object.keys(MODEL_BRANDS).some((b) => new RegExp(`\\b${b}\\b`).test(p))) {
+    // Bắt buộc hậu tố (Plus/Pro/Max/Mini/+) hoặc zin/chuẩn: "pin 12 34"
+    // là passcode cặp, tuyệt đối không thành iPhone 12.
+    m = p.match(/\bpin\s*(1[0-9]|[5-9])[\s-]*(pro\s*max|promax|pro|plus|mini|\+)(?![a-z0-9])/)
+      || p.match(/\bpin\s*(1[0-9]|[5-9])\s+(?:zin|chuan|dung luong|mah)\b/);
+    if (m) return `iPhone ${m[1]}${m[2] ? ` ${/promax|pro.max/.test(m[2]) ? "Pro Max" : m[2] === "+" ? "Plus" : titleName(m[2])}` : ""}`;
+  }
   m = p.match(/\biphone\s+(xs\s*max|xsm|xr|xs)\b/) || p.match(/\b(xs\s*max|xsm|xr|xs)\b/);
   if (m) return `iPhone ${m[1].replace(/\s+/g, "").toUpperCase().replace("XSMAX", "XS Max")}`;
   m = p.match(/\b(?:google\s+pixel|pixel)\s+(\d+(?:\s*(?:pro|xl|a))?)\b/);
@@ -553,7 +563,7 @@ const productTextKey = (p: Product) => modelKey(productText(p));
 
 function findBySku(dataset: StoreDataset, sku: string): Product | null {
   if (!sku) return null;
-  return dataset.products.find((p) => plain(p.sku) === plain(sku)) ?? null;
+  return dataset.products.find((p) => skuKey(p.sku) === skuKey(sku)) ?? null;
 }
 
 function searchProducts(dataset: StoreDataset, words: string[], kinds?: ProductKind[]): Product[] {
@@ -593,32 +603,139 @@ const CONDITIONS: Array<[string, string]> = [
   ["da sua", "Đã sửa trước"], ["vo goc", "Vỡ góc"], ["cong vien", "Cong viền"],
 ];
 
-function matchWarehousePart(dataset: StoreDataset, type: (typeof PART_TYPES)[number], model: string): Product | null {
+// --- Khớp model kho mọi biến thể (ca pin iPhone 8 Plus 28/12 tối) ---
+// Kho thật đặt tên/mã lệch chuẩn: "Pin 8 Plus zin" model trống,
+// "Pin Pro Max iPhone 12" đảo chữ, SKU PIN-IP8P/PIN-12PROMAX,
+// "Màn hình 8+", "Pin A54 Samsung". Chuẩn hóa mọi biến thể
+// (8 Plus/8plus/8+/Plus, dấu/không dấu, thứ tự chữ, SKU tắt) về
+// khóa model rồi so chính xác: 8 ≠ 8 Plus, 13 ≠ 13 Pro ≠ 13 Pro Max.
+function normalizeVariantText(text: string): string {
+  let t = plain(text).replace(/\+/g, " plus ");
+  t = t.replace(/(\d)promax\b/g, "$1 pro max").replace(/\bpromax\b/g, "pro max");
+  t = t.replace(/(\d)(plus|pro|max|mini)\b/g, "$1 $2");
+  t = t.replace(/\biphone(\d)/g, "iphone $1").replace(/\bip(\d)/g, "iphone $1")
+    .replace(/\bip\s+(?=\d)/g, "iphone ");
+  return t.replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function iphoneVariantKeys(text: string): string[] {
+  const keys = new Set<string>();
+  // Sản phẩm dùng chung nhiều model "Pin iPhone 8/8 Plus": tách từng vế.
+  for (const segment of String(text || "").split(/[/,;]/)) {
+    const t = normalizeVariantText(segment);
+    const tokens = t.split(" ").filter(Boolean);
+    const suffixOf = (gen: string, skuSuffix: string): string => {
+      if (skuSuffix === "pm") return " pro max";
+      if (skuSuffix === "p") return Number(gen) <= 8 ? " plus" : " pro";
+      if (tokens.includes("plus")) return " plus";
+      if (tokens.includes("pro") && tokens.includes("max")) return " pro max";
+      if (tokens.includes("pro")) return " pro";
+      if (tokens.includes("mini")) return " mini";
+      return "";
+    };
+    const withBrand = t.match(/\biphone\s*(1[0-9]|[5-9])(pm|p)?\b/);
+    if (withBrand) {
+      keys.add(`iphone ${withBrand[1]}${suffixOf(withBrand[1], withBrand[2] || "")}`);
+      continue;
+    }
+    const xs = t.match(/\biphone\s*(xs\s*max|xsm|xr|xs|x)\b/)
+      || t.match(/\b(xs\s*max|xsm|xr|xs)\b/);
+    if (xs) {
+      keys.add(`iphone ${xs[1].replace(/\s+/g, " ").replace("xsm", "xs max")}`);
+      continue;
+    }
+    // Tên trần không hãng "Pin 8 Plus" / "Pin 13 Pro Max": chỉ nhận khi
+    // không có hãng khác, tránh nuốt model Samsung/Xiaomi.
+    if (!Object.keys(MODEL_BRANDS).some((b) => tokens.includes(b))) {
+      const bare = t.match(/\b(1[0-9]|[5-9])\s+(plus|pro max|pro|mini)\b/)
+        || t.match(/\bpin\s+(1[0-9]|[5-9])\b/);
+      if (bare) keys.add(`iphone ${bare[1]}${suffixOf(bare[1], "")}`);
+    }
+  }
+  return [...keys];
+}
+
+function modelVariantKeys(text: string): string[] {
+  const iphone = iphoneVariantKeys(text);
+  if (iphone.length) return iphone;
+  const model = detectModel(text);
+  return model ? [modelKey(model)] : [];
+}
+
+const VARIANT_SUFFIX_TOKENS = ["plus", "pro", "max", "mini", "ultra", "fe"];
+function productMatchesModel(product: Product, model: string): boolean {
+  if (!model) return false;
+  const wanted = modelVariantKeys(model);
+  if (!wanted.length) return false;
+  for (const source of [product.model, product.name, product.sku]) {
+    if (!source) continue;
+    const keys = modelVariantKeys(source);
+    if (keys.some((k) => wanted.includes(k))) return true;
+  }
+  // Hãng khác đảo thứ tự chữ ("Pin A54 Samsung" ↔ Samsung Galaxy A54):
+  // token model phải nằm đủ trong tên/model/hãng món kho và món kho
+  // không thừa hậu tố phân biệt (Pro/Plus/Ultra...) ngoài model.
+  const modelTokens = normalizeVariantText(model).split(" ").filter((x) => x && x !== "galaxy");
+  const productTokens = new Set(
+    normalizeVariantText(`${product.name} ${product.model} ${product.brand}`).split(" ").filter(Boolean),
+  );
+  if (!modelTokens.length || !modelTokens.every((x) => productTokens.has(x))) return false;
+  return !VARIANT_SUFFIX_TOKENS.some((x) => productTokens.has(x) && !modelTokens.includes(x));
+}
+
+function exactWarehouseParts(
+  dataset: StoreDataset,
+  type: (typeof PART_TYPES)[number],
+  model: string,
+): Product[] {
   const pool = dataset.products.filter(
     (p) => (p.kind === "pin" || p.kind === "linh_kien") && p.qty > 0 && p.status !== "da_ban",
   );
-  const modelP = modelKey(model);
   const candidates = pool.filter((p) => {
     const t = productText(p);
     if (type.pin && p.kind !== "pin" && !/\bpin\b/.test(t)) return false;
     return type.keywords.some((k) => t.includes(k));
   });
-  if (!candidates.length) return null;
-  // Khớp model chính xác thắng; pin sai model tuyệt đối không lấy thay.
-  const exact = candidates.find((p) => {
-    if (!modelP) return false;
-    if (plain(p.model)) return modelKey(p.model) === modelP;
-    const t = productTextKey(p);
-    if (!t.includes(modelP)) return false;
-    // "iPhone 13" không khớp "Pin iPhone 13 Pro" (substring) — model
-    // ngắn hơn không được lấy món của model dài hơn.
-    const after = t.slice(t.indexOf(modelP) + modelP.length).trim();
-    return !/^(pro|plus|mini|max|ultra|fe)\b/.test(after);
-  });
-  if (exact) return exact;
+  return candidates.filter((p) => productMatchesModel(p, model));
+}
+
+function matchWarehousePart(dataset: StoreDataset, type: (typeof PART_TYPES)[number], model: string): Product | null {
+  const exact = exactWarehouseParts(dataset, type, model);
+  if (exact.length) return exact[0];
   if (type.pin) return null;
-  const noModel = candidates.find((p) => !plain(p.model));
-  return noModel ?? null;
+  // Linh kiện generic thật (không ghi model nào) mới dùng chung;
+  // món ghi model khác tuyệt đối không lấy thay.
+  const pool = dataset.products.filter(
+    (p) => (p.kind === "pin" || p.kind === "linh_kien") && p.qty > 0 && p.status !== "da_ban",
+  );
+  const generic = pool.find((p) => {
+    const t = productText(p);
+    return type.keywords.some((k) => t.includes(k))
+      && !plain(p.model) && modelVariantKeys(p.name).length === 0;
+  });
+  return generic ?? null;
+}
+
+/** Mẫu phiếu: mã kho trống thì khớp theo tên linh kiện + thiết bị
+ * (pin 8 Plus trong kho không chờ khớp); mã đã ghi mà sai thì giữ
+ * Chờ khớp, không tự sửa mã anh ghi. Trả kèm số món khớp để cảnh
+ * báo khi kho có nhiều món đúng model khác giá. */
+function matchTemplateWarehousePart(
+  dataset: StoreDataset,
+  filledName: string,
+  deviceModel: string,
+): { product: Product; count: number } | null {
+  const pool = dataset.products.filter(
+    (p) => (p.kind === "pin" || p.kind === "linh_kien") && p.qty > 0 && p.status !== "da_ban",
+  );
+  const byExactName = pool.filter((p) => filledName && plain(p.name) === plain(filledName));
+  if (byExactName.length) return { product: byExactName[0], count: byExactName.length };
+  const type = PART_TYPES.find((t) => t.re.test(plain(filledName)));
+  if (!type) return null;
+  const model = deviceModel || detectModel(filledName);
+  if (!model) return null;
+  const exact = exactWarehouseParts(dataset, type, model);
+  return exact.length ? { product: exact[0], count: exact.length } : null;
 }
 
 function parseTicketDraft(text: string, ctx: RobotContext): { draft: RobotTicketDraft; total: number; remaining: number; warnings: string[] } {
@@ -731,6 +848,350 @@ function parseTicketDraft(text: string, ctx: RobotContext): { draft: RobotTicket
   };
 }
 
+
+// --- Mẫu phiếu tiếp nhận (tab Phiếu tiếp nhận riêng, 28/12 tối) ---
+// Mẫu nguyên văn anh chốt: THÔNG TIN PHIẾU + Linh kiện 1-4 (bật/tắt
+// riêng từng khối, tắt = ẩn/không tính tổng/không gửi phiếu, mở lại
+// giữ nguyên nội dung) + [+ Thêm linh kiện] thêm khối 5,6... Parser
+// đọc đúng mẫu này (tab Phiếu serialize ra mẫu rồi chạy parser; dán
+// mẫu vào ô lệnh cũng nhận). Khối trống bỏ qua; chưa khớp mã kho =
+// Chờ khớp mã kho, không tự xuất kho; giá gốc chỉ ADMIN; tổng =
+// giá khách + tiền công − giảm giá nếu có. Luật pin/kho giữ nguyên.
+export interface RobotTicketTemplatePart {
+  enabled: boolean;
+  name: string;
+  request: string;
+  source: "" | "trong kho" | "ngoài kho";
+  sku: string;
+  cost: string;
+  sale: string;
+  status: string;
+}
+export interface RobotTicketTemplateHeader {
+  customer: string;
+  phone: string;
+  imei: string;
+  device: string;
+}
+export const emptyRobotTicketTemplatePart = (): RobotTicketTemplatePart => ({
+  enabled: true, name: "", request: "", source: "", sku: "", cost: "", sale: "", status: "",
+});
+
+export function buildRobotTicketTemplateText(
+  header: RobotTicketTemplateHeader,
+  parts: RobotTicketTemplatePart[],
+  labor = "",
+  discount = "",
+): string {
+  const lines = [
+    "THÔNG TIN PHIẾU",
+    `Khách: ${header.customer}`.trimEnd(),
+    `SĐT: ${header.phone}`.trimEnd(),
+    `IMEI: ${header.imei}`.trimEnd(),
+    `Thiết bị: ${header.device}`.trimEnd(),
+  ];
+  if (labor.trim()) lines.push(`Tiền công: ${labor.trim()}`);
+  if (discount.trim()) lines.push(`Giảm giá: ${discount.trim()}`);
+  parts.forEach((part, i) => {
+    lines.push(
+      "",
+      `Linh kiện ${i + 1}${part.enabled ? "" : " [TẮT]"}`,
+      `Tên linh kiện: ${part.name}`.trimEnd(),
+      `Yêu cầu thay: ${part.request}`.trimEnd(),
+      `Nguồn: ${part.source === "trong kho" ? "Trong kho" : part.source === "ngoài kho" ? "Ngoài kho" : "[Trong kho / Ngoài kho]"}`,
+      `Mã kho: ${part.sku}`.trimEnd(),
+      `Giá gốc: ${part.cost}`.trimEnd(),
+      `Giá khách: ${part.sale}`.trimEnd(),
+      `Trạng thái: ${part.status}`.trimEnd(),
+    );
+  });
+  lines.push("", "[+ Thêm linh kiện]");
+  return lines.join("\n");
+}
+
+export const ROBOT_TICKET_TEMPLATE_TEXT = buildRobotTicketTemplateText(
+  { customer: "", phone: "", imei: "", device: "" },
+  [1, 2, 3, 4].map(() => emptyRobotTicketTemplatePart()),
+);
+
+/** Tiền trong ô mẫu: 550 = 550.000 (shorthand như nhãn giá), số nhóm
+ * nghìn/hậu tố là số thật; trống/hỏng/âm = null. */
+function templateMoney(raw: string): number | null {
+  const t = String(raw || "").trim().replace(/\s+/g, "");
+  if (!t || t.startsWith("-")) return null;
+  const v = parseMoneyToken(t);
+  if (v == null) return null;
+  return /^\d{1,3}$/.test(t) ? v * 1000 : v;
+}
+
+/** Tổng mẫu hiển thị ở tab Phiếu: chỉ khối BẬT, giá khách + công − giảm. */
+export function robotTicketTemplateTotal(
+  parts: RobotTicketTemplatePart[],
+  labor = "",
+  discount = "",
+): number {
+  const subtotal = parts
+    .filter((x) => x.enabled)
+    .reduce((sum, x) => sum + (templateMoney(x.sale) ?? 0), 0)
+    + (templateMoney(labor) ?? 0);
+  return Math.max(0, subtotal - Math.min(templateMoney(discount) ?? 0, subtotal));
+}
+
+export function isRobotTicketTemplateText(text: string): boolean {
+  const p = plain(stripRobotInvisibles(text));
+  return p.includes("thong tin phieu")
+    || (/\blinh kien\s*1\b/.test(p) && p.includes("ten linh kien") && p.includes("yeu cau thay"));
+}
+
+interface RawTemplateBlock {
+  n: number;
+  enabled: boolean;
+  fields: Record<string, string>;
+}
+const TEMPLATE_HEADER_LABELS: Record<string, string> = {
+  "khach": "customer", "khach hang": "customer", "ten khach": "customer",
+  "sdt": "phone", "so dien thoai": "phone",
+  "imei": "imei",
+  "thiet bi": "device", "model": "device", "may": "device",
+  "tien cong": "labor", "cong sua": "labor", "cong": "labor",
+  "giam gia": "discount", "giam": "discount",
+  "tra truoc": "paidBefore", "da thu": "paidBefore",
+  "ghi chu": "note", "tinh trang": "condition", "loi": "fault",
+};
+const TEMPLATE_PART_LABELS: Record<string, string> = {
+  "ten linh kien": "name", "ten": "name",
+  "yeu cau thay": "request", "yeu cau": "request",
+  "nguon": "source",
+  "ma kho": "sku", "ma sku": "sku", "sku": "sku", "ma": "sku",
+  "gia goc": "cost", "goc": "cost", "von": "cost",
+  "gia khach": "sale", "gia ban": "sale", "gia thay": "sale", "khach": "sale", "gia": "sale",
+  "trang thai": "status",
+};
+
+function parseTemplateRaw(text: string): { header: Record<string, string>; blocks: RawTemplateBlock[] } {
+  const header: Record<string, string> = {};
+  const blocks: RawTemplateBlock[] = [];
+  let current: RawTemplateBlock | null = null;
+  for (const rawLine of String(text || "").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || /^\[\+\s*thêm linh kiện\]$/i.test(line) || plain(line) === "[+ them linh kien]") continue;
+    const blockHead = plain(line).match(/^linh kien\s*(\d+)\b(.*)$/);
+    if (blockHead) {
+      current = {
+        n: Number(blockHead[1]),
+        enabled: !/\b(tat|off)\b/.test(blockHead[2] || ""),
+        fields: {},
+      };
+      blocks.push(current);
+      continue;
+    }
+    const colon = line.indexOf(":");
+    if (colon < 0) continue;
+    const label = plain(line.slice(0, colon));
+    const value = line.slice(colon + 1).trim();
+    if (current) {
+      const key = TEMPLATE_PART_LABELS[label];
+      if (key) current.fields[key] = value;
+    } else {
+      const key = TEMPLATE_HEADER_LABELS[label];
+      if (key) header[key] = value;
+    }
+  }
+  return { header, blocks };
+}
+
+function templateBlockIsEmpty(block: RawTemplateBlock): boolean {
+  const f = block.fields;
+  const source = plain(f.source || "").replace(/[\[\]]/g, "").trim();
+  return !clean(f.name || "") && !clean(f.request || "") && !clean(f.sku || "")
+    && !clean(f.cost || "") && !clean(f.sale || "") && !clean(f.status || "")
+    && (!source || source === "trong kho / ngoai kho");
+}
+
+/** Bật/tắt một khối trong mẫu text: chỉ đổi dấu [TẮT] ở tiêu đề khối,
+ * nội dung đã điền giữ nguyên để mở lại. */
+export function toggleRobotTicketTemplatePart(text: string, partNumber: number): string {
+  return String(text || "").split(/\r?\n/).map((line) => {
+    const m = plain(line).match(/^linh kien\s*(\d+)\b/);
+    if (!m || Number(m[1]) !== partNumber) return line;
+    return /\[\s*TẮT\s*\]/i.test(line) || /\btắt\b/i.test(line)
+      ? line.replace(/\s*\[\s*TẮT\s*\]/i, "").replace(/\s*\(tắt\)/i, "")
+      : `${line.trimEnd()} [TẮT]`;
+  }).join("\n");
+}
+
+/** [+ Thêm linh kiện]: thêm khối trống số tiếp theo trước dòng nút. */
+export function appendRobotTicketTemplatePart(text: string): string {
+  const { blocks } = parseTemplateRaw(text);
+  const next = (blocks.length ? Math.max(...blocks.map((b) => b.n)) : 0) + 1;
+  const block = [
+    `Linh kiện ${next}`,
+    "Tên linh kiện:", "Yêu cầu thay:", "Nguồn: [Trong kho / Ngoài kho]",
+    "Mã kho:", "Giá gốc:", "Giá khách:", "Trạng thái:",
+  ].join("\n");
+  const body = String(text || "").replace(/\n?\[\+\s*Thêm linh kiện\]\s*$/i, "").trimEnd();
+  return `${body}\n\n${block}\n\n[+ Thêm linh kiện]`;
+}
+
+/** Bớt khối trống/thừa: bỏ khối chưa điền gì (giữ tối thiểu 1 khối),
+ * khối đã điền/tắt giữ nguyên nội dung, đánh số lại theo thứ tự. */
+export function removeEmptyRobotTicketTemplateParts(text: string): string {
+  const { header, blocks } = parseTemplateRaw(text);
+  const kept = blocks.filter((b) => !templateBlockIsEmpty(b));
+  const use = kept.length ? kept : blocks.slice(0, 1);
+  const parts: RobotTicketTemplatePart[] = use.map((b) => ({
+    enabled: b.enabled,
+    name: b.fields.name || "",
+    request: b.fields.request || "",
+    source: plain(b.fields.source || "").includes("ngoai kho") && !plain(b.fields.source || "").includes("trong kho")
+      ? "ngoài kho"
+      : plain(b.fields.source || "").trim() === "trong kho" ? "trong kho" : "",
+    sku: b.fields.sku || "",
+    cost: b.fields.cost || "",
+    sale: b.fields.sale || "",
+    status: b.fields.status || "",
+  }));
+  return buildRobotTicketTemplateText(
+    { customer: header.customer || "", phone: header.phone || "", imei: header.imei || "", device: header.device || "" },
+    parts.length ? parts : [emptyRobotTicketTemplatePart()],
+    header.labor || "",
+    header.discount || "",
+  );
+}
+
+function parseTicketTemplateDraft(
+  text: string,
+  ctx: RobotContext,
+): { draft: RobotTicketDraft; total: number; remaining: number; warnings: string[]; skippedDisabled: number } {
+  const warnings: string[] = [];
+  const { header, blocks } = parseTemplateRaw(text);
+  const customerName = clean(header.customer || "").slice(0, 80);
+  const rawPhone = (header.phone || "").replace(/[\s.-]/g, "").replace(/^\+84/, "0");
+  const customerPhone = isValidCustomerPhone(rawPhone) ? rawPhone : "";
+  if (rawPhone && !customerPhone) warnings.push("SĐT trong mẫu không hợp lệ — anh kiểm lại, Robot chưa điền SĐT này.");
+  const imei = (header.imei || "").replace(/[\s.-]/g, "");
+  if (imei && !/^\d{15}$/.test(imei)) warnings.push("IMEI trong mẫu không đủ 15 số — anh kiểm lại.");
+  const deviceRaw = clean(header.device || "").slice(0, 80);
+  const model = detectModel(deviceRaw) || deviceRaw;
+  const laborFee = templateMoney(header.labor || "") ?? 0;
+  let discount = templateMoney(header.discount || "") ?? 0;
+  const paidBefore = templateMoney(header.paidBefore || "") ?? 0;
+
+  const parts: RobotPart[] = [];
+  let skippedDisabled = 0;
+  let salesCostWarned = false;
+  for (const block of blocks) {
+    if (!block.enabled) { skippedDisabled += 1; continue; }
+    if (templateBlockIsEmpty(block)) continue;
+    const f = block.fields;
+    const sourcePlain = plain(f.source || "").replace(/[\[\]]/g, "").trim();
+    const source: "" | "trong kho" | "ngoài kho" =
+      sourcePlain === "trong kho" ? "trong kho"
+      : sourcePlain === "ngoai kho" ? "ngoài kho"
+      : sourcePlain.includes("ngoai") && !sourcePlain.includes("trong") ? "ngoài kho"
+      : sourcePlain.includes("trong") && !sourcePlain.includes("ngoai") ? "trong kho"
+      : "";
+    const skuRaw = clean(f.sku || "").toUpperCase();
+    const filledCost = templateMoney(f.cost || "");
+    const filledSale = templateMoney(f.sale || "");
+    if (clean(f.cost || "") && filledCost == null) warnings.push(`Linh kiện ${block.n}: giá gốc ghi sai — Robot bỏ qua số này.`);
+    if (clean(f.sale || "") && filledSale == null) warnings.push(`Linh kiện ${block.n}: giá khách ghi sai — anh ghi lại số tiền.`);
+    if (!ctx.isAdmin && filledCost != null && !salesCostWarned) {
+      salesCostWarned = true;
+      warnings.push("Giá gốc chỉ ADMIN nhập — Robot bỏ qua giá gốc trong mẫu.");
+    }
+    const bySku = skuRaw ? findBySku(ctx.dataset, skuRaw) : null;
+    const byName = !skuRaw && source !== "ngoài kho"
+      ? matchTemplateWarehousePart(ctx.dataset, clean(f.name || ""), model)
+      : null;
+    if (byName && byName.count > 1) {
+      warnings.push(`Linh kiện ${block.n}: kho có ${byName.count} món đúng model — Robot lấy ${byName.product.name} (${byName.product.sku}), anh kiểm lại mã/giá trong form.`);
+    }
+    const matched = bySku && (bySku.kind === "pin" || bySku.kind === "linh_kien")
+      && bySku.qty > 0 && bySku.status !== "da_ban" ? bySku : byName?.product ?? null;
+    if (bySku && !matched && source !== "ngoài kho") {
+      warnings.push(`Linh kiện ${block.n}: mã kho ${skuRaw} không phải pin/linh kiện còn tồn — Chờ khớp mã kho, chưa xuất kho.`);
+    }
+    const request = clean(f.request || "").slice(0, 120);
+    const status = clean(f.status || "").slice(0, 120);
+    const filledName = clean(f.name || "").slice(0, 80);
+    if (source === "ngoài kho") {
+      if (skuRaw) warnings.push(`Linh kiện ${block.n}: nguồn Ngoài kho nên Robot không gắn mã kho ${skuRaw}, không xuất kho.`);
+      parts.push({
+        name: filledName || `Linh kiện ${block.n}`, where: "ngoài kho", productId: null, sku: "",
+        qty: 1, cost: ctx.isAdmin ? filledCost : null, sale: filledSale, stock: null, request, status,
+      });
+    } else if (matched) {
+      const isPin = matched.kind === "pin";
+      if (isPin && filledSale != null && filledSale !== matched.price) {
+        warnings.push(`${matched.name}: pin lấy giá khách từ kho ${formatVnd(matched.price)}, không dùng giá ghi ${formatVnd(filledSale)}.`);
+      }
+      if (isPin && matched.price <= 0) warnings.push(`${matched.name}: pin chưa có giá bán trong kho — không thêm vào phiếu được, nhập giá bán pin ở Kho trước.`);
+      parts.push({
+        name: matched.name, where: "trong kho", productId: matched.id, sku: matched.sku, qty: 1,
+        cost: isPin ? matched.cost : (ctx.isAdmin && filledCost != null ? filledCost : matched.cost),
+        sale: isPin ? matched.price : (filledSale ?? matched.price),
+        stock: matched.qty, request, status,
+      });
+    } else {
+      // Trong kho mà mã trống/không khớp, hoặc chưa chọn nguồn:
+      // Chờ khớp mã kho — không tự xuất kho, không tự thành ngoài kho.
+      const label = filledName || `Linh kiện ${block.n}`;
+      warnings.push(source === "trong kho"
+        ? `${label}: Chờ khớp mã kho — mã kho ${skuRaw || "(trống)"} chưa khớp kho thật, chọn lại mã hoặc xác nhận ngoài kho; chưa xuất kho/ghi tiền.`
+        : `${label}: Chờ khớp mã kho — chưa chọn nguồn/mã kho, chọn mã trong kho hoặc xác nhận ngoài kho; chưa xuất kho/ghi tiền.`);
+      parts.push({
+        name: label, where: "chờ khớp mã kho", productId: null, sku: skuRaw, qty: 1,
+        cost: ctx.isAdmin ? filledCost : null, sale: filledSale, stock: null, request, status,
+      });
+    }
+    if (!filledName && !matched) warnings.push(`Linh kiện ${block.n}: thiếu tên linh kiện — anh bổ sung trong form phiếu.`);
+  }
+  // Tồn kho theo mã: nhiều khối cùng mã vượt tồn thì cảnh báo.
+  const byProduct = new Map<string, number>();
+  for (const part of parts) {
+    if (part.where !== "trong kho" || !part.productId) continue;
+    byProduct.set(part.productId, (byProduct.get(part.productId) ?? 0) + 1);
+    if ((byProduct.get(part.productId) ?? 0) > (part.stock ?? 0)) {
+      warnings.push(`${part.name}: cần ${byProduct.get(part.productId)} nhưng kho còn ${part.stock}.`);
+    }
+  }
+  const pinKho = parts.filter((x) => x.where === "trong kho"
+    && ctx.dataset.products.find((p) => p.id === x.productId)?.kind === "pin");
+  if (pinKho.length > 1) warnings.push("Mỗi phiếu chỉ gắn tối đa 1 pin trong kho — anh tắt/xóa bớt khối pin thừa.");
+
+  const requests = parts.map((x) => x.request).filter(Boolean) as string[];
+  const fault = clean(header.fault || "")
+    || requests.join("; ")
+    || (parts.length ? `Yêu cầu thay ${parts.map((x) => x.name.toLowerCase()).join(", ")}` : "");
+  const subtotal = parts.reduce((sum, x) => sum + (x.sale ?? 0) * x.qty, 0) + laborFee;
+  discount = Math.max(0, Math.min(discount, subtotal));
+  const total = Math.max(0, subtotal - discount);
+  const remaining = Math.max(0, total - paidBefore);
+
+  if (!customerName) warnings.push("Mẫu thiếu tên khách — anh bổ sung trong form phiếu trước khi lưu.");
+  if (!model) warnings.push("Mẫu thiếu thiết bị — giữ bản nháp, anh bổ sung trong form phiếu.");
+  if (!parts.length && laborFee <= 0) warnings.push("Mẫu chưa có linh kiện nào đang bật đã điền — khối tắt/trống không gửi vào phiếu.");
+  for (const part of parts) {
+    if (part.sale == null || part.sale <= 0) warnings.push(`${part.name}: chưa có giá khách, Robot không tự bịa — anh nhập giá ở dòng này.`);
+    if (part.where === "ngoài kho" && part.cost != null && part.sale != null && part.sale < part.cost) {
+      warnings.push(`${part.name}: giá khách thấp hơn giá gốc — form phiếu sẽ chặn lưu, anh kiểm lại.`);
+    }
+  }
+  if (paidBefore > total && total > 0) warnings.push("Trả trước lớn hơn tổng dự kiến — Robot chặn xác nhận, anh kiểm lại.");
+  if (paidBefore > 0) warnings.push(`Trả trước ${formatVnd(paidBefore)}: Robot chưa ghi thu — lưu phiếu xong anh thu trả trước ở phiếu/giỏ theo luật live.`);
+
+  return {
+    draft: {
+      customerName, customerPhone, model, imei: /^\d{15}$/.test(imei) ? imei : "",
+      color: "", passcode: "", condition: clean(header.condition || ""), fault,
+      accessories: [], note: clean(header.note || ""), parts, laborFee, discount, paidBefore,
+      warrantyMonths: 0, warrantyTest7: false, expectedReturnDate: null, robotSourceText: text,
+    },
+    total, remaining, warnings: [...new Set(warnings)], skippedDisabled,
+  };
+}
+
 const SALE_RULES: Array<{ re: RegExp; kinds: ProductKind[]; words: string[]; serviceName?: string }> = [
   { re: /cuong luc|kinh cuong luc/, kinds: ["cuong_luc"], words: ["cuong luc"] },
   { re: /day sac|cap sac|cap type|\bcap\b/, kinds: ["phu_kien"], words: ["cap", "day sac"] },
@@ -788,6 +1249,24 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
   const p = plain(text);
   const base: RobotResult = { intent: "unknown", ok: false, answer: "", warnings: [], draft: null, navigate: null, robotSourceText: rawText };
   if (!text) return { ...base, warnings: ["Câu lệnh trống."] };
+  // Mẫu phiếu tiếp nhận (tab Phiếu riêng serialize ra mẫu / dán mẫu):
+  // đọc đúng khối bật, khối tắt/trống bỏ qua, không qua route lệnh chung.
+  if (isRobotTicketTemplateText(rawText)) {
+    const { draft, total, remaining, warnings, skippedDisabled } = parseTicketTemplateDraft(rawText, ctx);
+    const pending = draft.parts.filter((x) => x.where === "chờ khớp mã kho");
+    const missingPrice = draft.parts.some((x) => x.sale == null || x.sale <= 0);
+    const canFill = Boolean(draft.model) && Boolean(draft.fault) && !missingPrice
+      && !(draft.paidBefore > total && total > 0);
+    const existingCustomer = draft.customerPhone
+      ? ctx.dataset.tickets.find((t) => t.customerPhone === draft.customerPhone)
+      : undefined;
+    if (existingCustomer) warnings.push(`SĐT đã có phiếu của ${existingCustomer.customerName} — Robot không tạo trùng khách, anh kiểm tên.`);
+    return {
+      ...base, intent: "ticket", ok: canFill, warnings,
+      draft: { type: "ticket", ticket: draft, total, remaining },
+      answer: `Nháp phiếu ${draft.customerName || "khách"} · ${draft.model || "chưa thiết bị"} · ${draft.parts.length} linh kiện · tổng dự kiến ${formatVnd(total)} · còn lại dự kiến ${formatVnd(remaining)}${pending.length ? " · Chờ khớp mã kho" : ""}${skippedDisabled ? ` · đã bỏ qua ${skippedDisabled} linh kiện tắt` : ""}. Chưa lưu phiếu/trừ kho/ghi quỹ.`,
+    };
+  }
   const textNoSku = text.replace(/\b[A-Za-z]{1,12}(?:-[A-Za-z0-9]+)+\b/g, " ");
   if (/-\s*\d/.test(textNoSku) && /\b(gia|von|goc|khach|thu|chi)\b/.test(p)) {
     return { ...base, warnings: ["Giá âm không hợp lệ — Robot chặn, không ghi dữ liệu."] };
@@ -918,12 +1397,24 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
 
   // Hỏi giá / tồn
   if (/(\b(hoi|gia|ton|con bao nhieu|bao nhieu)\b|con (may|hang)? ?khong|con khong)/.test(p) && !/\b(ban|tao|lap|nhap|thay)\b/.test(p)
-    && /\b(cuong luc|pin|day sac|cap|sim|sac|tai nghe|iphone|samsung|xiaomi)\b/.test(p)) {
+    && /\b(cuong luc|pin|day sac|cap|sim|sac|tai nghe|iphone|samsung|xiaomi)\b|[a-z]\d{1,3}\b/.test(p)) {
     const model = detectModel(text);
     const saleHit = findSaleProduct(ctx, p, text);
     let item: Product | null = saleHit;
-    if (!item && /\bpin\b/.test(p)) item = matchWarehousePart(dataset, PART_TYPES[0], model);
-    if (!item && model) item = dataset.products.find((x) => isPhoneKind(x.kind) && x.qty > 0 && productTextKey(x).includes(modelKey(model))) ?? null;
+    const partType = PART_TYPES.find((t) => t.re.test(p));
+    if (!item && partType) item = matchWarehousePart(dataset, partType, model);
+    if (!item && model) item = dataset.products.find((x) => isPhoneKind(x.kind) && x.qty > 0 && productMatchesModel(x, model)) ?? null;
+    if (!item) {
+      // Model trần không hãng trong kho ("S23 Ultra"): token model món
+      // kho nằm đủ trong câu hỏi, không thừa hậu tố phân biệt.
+      const queryTokens = new Set(normalizeVariantText(text).split(" ").filter(Boolean));
+      item = dataset.products.find((x) => {
+        if (x.qty <= 0 && x.kind !== "cuong_luc" && x.kind !== "sim" && x.kind !== "dich_vu") return false;
+        const modelTokens = normalizeVariantText(x.model).split(" ").filter((t) => t && t !== "galaxy");
+        return modelTokens.length >= 2 && modelTokens.every((t) => queryTokens.has(t))
+          && !VARIANT_SUFFIX_TOKENS.some((t) => queryTokens.has(t) && !modelTokens.includes(t));
+      }) ?? null;
+    }
     if (item) {
       const stockText = item.kind === "dich_vu" || item.kind === "cuong_luc" || item.kind === "sim"
         ? "không quản tồn" : `còn ${item.qty}`;
@@ -942,7 +1433,7 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
       answer: low.length ? `Sắp hết/hết: ${low.map((x) => `${x.name} còn ${x.qty}`).join("; ")}. Robot chỉ báo, chưa nhập kho.` : "Không có mặt hàng sắp hết trong kho thật.",
     };
   }
-  if (/bao nhieu may|may dang sua|cho linh kien|phieu.*cho lay|cho lay may|cho khach lay/.test(p)) {
+  if (/bao nhieu may|may dang sua|phieu dang sua|dang sua|cho linh kien|phieu.*cho lay|cho lay may|cho khach lay/.test(p)) {
     const waitingOnly = /cho lay/.test(p);
     const open = dataset.tickets.filter((t) => waitingOnly ? t.status === "sua_xong" : !["da_tra", "cancelled"].includes(t.status));
     return {

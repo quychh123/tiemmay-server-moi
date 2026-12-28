@@ -136,7 +136,7 @@ describe("V2-5 (09/12, sua OTA 2228 khong doi thu tu): sort giu vi tri xac dinh"
 
   it("V2-5b: du lieu that 07/12 + 08/12 (35 mon, phu kien lien tuc o dau) — code moi cho dung thu tu checker da do", () => {
     const backup = JSON.parse(
-      readFileSync(join(root, "..", "..", "..", "lam-1-den-6-0812", "sao-luu-moi-2026-12-07.json"), "utf8"),
+      readFileSync(join(root, "..", "..", "lam-1-den-6-0812", "sao-luu-moi-2026-12-07.json"), "utf8"),
     ) as { data: { products: Product[] } };
     const list = backup.data.products.filter((p) => p.kind !== "cuong_luc");
     const sorted = sortAccessoriesInPlace([...list]);

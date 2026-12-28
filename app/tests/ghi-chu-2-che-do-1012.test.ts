@@ -55,7 +55,14 @@ vi.mock("@/components/confirm-modal", () => ({ ConfirmModal: () => null }));
 vi.mock("@/components/counter-mode-toggle", () => ({ CounterModeToggle: () => null }));
 vi.mock("@/components/money-input", () => ({ MoneyInput: () => null }));
 vi.mock("@/components/period-bar", () => ({ PeriodBar: () => null, ToastBanner: () => null }));
-vi.mock("@/components/screen-container", () => ({ ScreenContainer: () => null }));
+vi.mock("@/components/screen-container", () => ({
+  ScreenContainer: () => null,
+  useBottomInset: () => 0,
+}));
+vi.mock("@/components/liquid-glass", () => ({ GlassPressable: () => null, GlassSegmented: () => null }));
+vi.mock("@/components/phone-frame", () => ({ useIsPhoneFrame: () => true }));
+vi.mock("@/lib/clipboard", () => ({ copyText: vi.fn(async () => true) }));
+vi.mock("@/lib/floating-nav", () => ({ contentBottomPadding: () => 0 }));
 vi.mock("@/components/admin-only-gate", () => ({ AdminOnlyGate: () => null }));
 vi.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
 vi.mock("@/components/squircle-icon", () => ({ SquircleIcon: () => null }));
@@ -63,6 +70,38 @@ vi.mock("@/hooks/use-colors", () => ({ useColors: () => ({}) }));
 vi.mock("@/hooks/use-is-admin", () => ({ useIsAdmin: () => ({ isAdmin: true, roleLoaded: true }) }));
 vi.mock("@/lib/counter-mode", () => ({ useShowCost: () => true }));
 vi.mock("@/lib/store-provider", () => ({ useStore: () => ({}) }));
+// Cashbook thêm import UI mới (expo-router/V45/Robot 25-28/12) — mock hết
+// chuỗi UI để test chỉ nạp helper thuần + money-engine thật; không mock
+// thì chuỗi expo-router thật kéo lỗi cú pháp 'typeof' vào suite.
+vi.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({}),
+  useRouter: () => ({ navigate: vi.fn(), push: vi.fn(), back: vi.fn() }),
+}));
+vi.mock("@/components/v45-ui", () => ({
+  V45: {},
+  V45Head: () => null,
+  V45Icon: () => null,
+  V45Kpis: () => null,
+  V45PrimaryButton: () => null,
+  V45_PRIMARY_GRADIENT: ["#000", "#000"],
+}));
+vi.mock("@/lib/obsidian", () => ({
+  OBSIDIAN: { secondary: "#000000" },
+  OBSIDIAN_FORM: {},
+}));
+vi.mock("@/constants/theme", () => ({ SchemeColors: {} }));
+vi.mock("@/lib/summary-cache", () => ({
+  cachedSummary: (_k: string, fn: () => unknown) => fn(),
+  periodCacheKey: () => "",
+}));
+vi.mock("@/features/ai-bot/robot-draft-store", () => ({
+  subscribeRobotPendingAction: () => () => undefined,
+  takeRobotPendingAction: () => null,
+}));
+vi.mock("@/features/ai-bot/robot-intent", () => ({
+  buildRobotCashNote: () => "",
+}));
+
 
 import {
   cashbookModeSummariesEqual,
@@ -177,8 +216,10 @@ describe("ghi chú 2 chế độ Sổ quỹ giống nhau (10/12)", () => {
       thu: 1_990_000,
       chiCash: 0,
       endBalance: 13_100_000,
-      vonBan: 846_500,
-      profitNet: 1_143_500,
+      // Luật lãi tỷ lệ 17/12: vốn phiếu Nhung 700.000×1.500.000/1.700.000
+      // ≈617.648 + vốn đơn 146.500 = 764.148; lời = thu − vốn.
+      vonBan: 764_148,
+      profitNet: 1_225_852,
     };
     expect(sixNumbers(collect)).toEqual(expected);
     expect(sixNumbers(order)).toEqual(expected);
@@ -225,9 +266,12 @@ describe("ghi chú 2 chế độ Sổ quỹ giống nhau (10/12)", () => {
     expect(shouldShowModesEqualNote(ALL_YEAR, collect, order)).toBe(false);
   });
 
-  it("T5 — Source thật: đúng chữ Y NGUYÊN + testID + vị trí ngay dưới thanh mode, trước hero panel", () => {
+  it("T5 — Source thật: chữ ghi chú phụ đã xoá (MODES_EQUAL_NOTE rỗng) + testID + vị trí ngay dưới thanh mode, trước hero panel", () => {
     const src = fs.readFileSync(path.join(__dirname, "..", "app", "(tabs)", "cashbook.tsx"), "utf8");
-    expect(src).toContain(NOTE);
+    // Dòng chữ phụ giải thích đã bị xoá khỏi UI (luật xoá chữ phụ);
+    // helper/testID giữ nguyên, render chuỗi rỗng.
+    expect(src).not.toContain(NOTE);
+    expect(src).toMatch(/MODES_EQUAL_NOTE =\s*"";/);
     expect(src).toContain('testID="modes-equal-note"');
     // Vị trí render: testID nằm sau nút "Theo ngày đơn / phiếu gốc", trước hero panel.
     // (Chuỗi NOTE chỉ xuất hiện 1 lần ở hằng MODES_EQUAL_NOTE đầu file; JSX

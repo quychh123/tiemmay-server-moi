@@ -65,7 +65,7 @@ vi.mock("expo-application", () => ({
   get nativeBuildVersion() { return buildVersion.current; },
 }));
 
-import { performAutomaticUpdate } from "@/lib/app-updates";
+import { APP_CODE_VERSION, performAutomaticUpdate } from "@/lib/app-updates";
 
 function combinedOrderKeys(orders: readonly Order[], tickets: readonly RepairTicket[], cash: readonly CashEntry[]) {
   const rows = buildTicketOnlyOrderRows(orders, tickets, cash);
@@ -263,7 +263,7 @@ describe("PROBE-E: OTA tu dong (performAutomaticUpdate)", () => {
     })) as unknown as typeof fetch;
     const r = await performAutomaticUpdate();
     expect(r.status).toBe("up-to-date");
-    if (r.status === "up-to-date") expect(r.installed.display).toBe("1.0.0 (VC14) · BẢN 2026.12.11.1512");
+    if (r.status === "up-to-date") expect(r.installed.display).toBe(`1.0.0 (VC14) · BẢN ${APP_CODE_VERSION}`);
     expect(updatesMocks.fetchUpdateAsync).not.toHaveBeenCalled();
     expect(authMocks.removeLocalSessionToken).not.toHaveBeenCalled();
   });

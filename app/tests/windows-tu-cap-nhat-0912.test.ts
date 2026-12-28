@@ -26,6 +26,7 @@ vi.mock("expo-application", () => ({
 }));
 
 import {
+  APP_CODE_VERSION,
   decideWindowsUpdatePath,
   getWindowsUpdateBridge,
   isWindowsElectron,
@@ -173,13 +174,13 @@ describe("performAutomaticUpdate — nhánh web KHÔNG đi qua cầu Windows n�
     expect(bridge.check).not.toHaveBeenCalled();
   });
   it("web thường (không cầu) + jsVersion mới -> 'web-update-available'", async () => {
-    mockFetchJson(200, { ...MANIFEST_WIN24, jsVersion: "2026.12.12.1700" });
+    mockFetchJson(200, { ...MANIFEST_WIN24, jsVersion: "2099.01.01.0000" });
     const r = await performAutomaticUpdate();
     expect(r.status).toBe("web-update-available");
-    if (r.status === "web-update-available") expect(r.server.jsVersion).toBe("2026.12.12.1700");
+    if (r.status === "web-update-available") expect(r.server.jsVersion).toBe("2099.01.01.0000");
   });
-  it("web thường (không cầu) + jsVersion bằng stamp đang chạy (1604) -> 'up-to-date'", async () => {
-    mockFetchJson(200, { ...MANIFEST_WIN24, jsVersion: "2026.12.12.1604" });
+  it("web thường (không cầu) + jsVersion bằng stamp đang chạy -> 'up-to-date'", async () => {
+    mockFetchJson(200, { ...MANIFEST_WIN24, jsVersion: APP_CODE_VERSION });
     const r = await performAutomaticUpdate();
     expect(r.status).toBe("up-to-date");
   });

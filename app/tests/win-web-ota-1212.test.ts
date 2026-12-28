@@ -135,7 +135,7 @@ beforeEach(() => {
 
 describe("isNewerJsVersion — chỉ so stamp JS, không so version APK", () => {
   it("jsVersion mới hơn stamp đang chạy -> true", () => {
-    expect(isNewerJsVersion("2026.12.12.1700", APP_CODE_VERSION)).toBe(true);
+    expect(isNewerJsVersion("2099.01.01.0000", APP_CODE_VERSION)).toBe(true);
   });
   it("jsVersion bằng stamp đang chạy -> false", () => {
     expect(isNewerJsVersion(APP_CODE_VERSION, APP_CODE_VERSION)).toBe(false);
@@ -155,8 +155,8 @@ describe("isNewerJsVersion — chỉ so stamp JS, không so version APK", () => 
 
 describe("normalizeServerVersion — giữ jsVersion", () => {
   it("manifest có jsVersion -> giữ nguyên", () => {
-    const s = normalizeServerVersion({ ...MANIFEST_BASE, jsVersion: "2026.12.12.1700" });
-    expect(s.jsVersion).toBe("2026.12.12.1700");
+    const s = normalizeServerVersion({ ...MANIFEST_BASE, jsVersion: "2099.01.01.0000" });
+    expect(s.jsVersion).toBe("2099.01.01.0000");
   });
   it("manifest không có jsVersion -> null", () => {
     const s = normalizeServerVersion({ ...MANIFEST_BASE });
@@ -166,10 +166,10 @@ describe("normalizeServerVersion — giữ jsVersion", () => {
 
 describe("checkWebJsVersion — kiểm stamp JS từ máy chủ", () => {
   it("jsVersion mới hơn -> {newer:true}", async () => {
-    mockFetchVersion({ ...MANIFEST_BASE, jsVersion: "2026.12.12.1700" });
+    mockFetchVersion({ ...MANIFEST_BASE, jsVersion: "2099.01.01.0000" });
     const r = await checkWebJsVersion();
     expect(r.newer).toBe(true);
-    expect(r.server.jsVersion).toBe("2026.12.12.1700");
+    expect(r.server.jsVersion).toBe("2099.01.01.0000");
   });
   it("jsVersion bằng stamp đang chạy -> {newer:false}", async () => {
     mockFetchVersion({ ...MANIFEST_BASE, jsVersion: APP_CODE_VERSION });
@@ -194,7 +194,7 @@ describe("checkWebJsVersion — kiểm stamp JS từ máy chủ", () => {
 
 describe("performAutomaticUpdate — nhánh web-OTA", () => {
   it("web, không cầu, jsVersion mới -> 'web-update-available'", async () => {
-    mockFetchVersion({ ...MANIFEST_BASE, jsVersion: "2026.12.12.1700" });
+    mockFetchVersion({ ...MANIFEST_BASE, jsVersion: "2099.01.01.0000" });
     const r = await performAutomaticUpdate();
     expect(r.status).toBe("web-update-available");
   });
@@ -232,17 +232,17 @@ describe("applyWebOtaUpdate — tải trước bundle mới rồi reload", () =>
   it("index + asset tải được -> ghi cờ chờ + reload 1 lần", async () => {
     const { storage, reload } = setWindow();
     mockFetchWeb();
-    const server = normalizeServerVersion({ ...MANIFEST_BASE, jsVersion: "2026.12.12.1700" });
+    const server = normalizeServerVersion({ ...MANIFEST_BASE, jsVersion: "2099.01.01.0000" });
     const r = await applyWebOtaUpdate(server);
     expect(r).toBe("reloading");
     expect(reload).toHaveBeenCalledTimes(1);
     const flag = JSON.parse(storage._map.get(PENDING_WEB_UPDATE_KEY) ?? "{}") as { target?: unknown };
-    expect(flag.target).toBe("2026.12.12.1700");
+    expect(flag.target).toBe("2099.01.01.0000");
   });
   it("index tải lỗi -> throw, KHÔNG reload, KHÔNG ghi cờ (giữ nguyên bản đang chạy)", async () => {
     const { storage, reload } = setWindow();
     mockFetchWeb({ indexOk: false });
-    const server = normalizeServerVersion({ ...MANIFEST_BASE, jsVersion: "2026.12.12.1700" });
+    const server = normalizeServerVersion({ ...MANIFEST_BASE, jsVersion: "2099.01.01.0000" });
     await expect(applyWebOtaUpdate(server)).rejects.toThrow(/HTTP 500/);
     expect(reload).not.toHaveBeenCalled();
     expect(storage._map.has(PENDING_WEB_UPDATE_KEY)).toBe(false);
@@ -250,7 +250,7 @@ describe("applyWebOtaUpdate — tải trước bundle mới rồi reload", () =>
   it("1 asset tải lỗi -> throw, KHÔNG reload, KHÔNG ghi cờ", async () => {
     const { storage, reload } = setWindow();
     mockFetchWeb({ assetOk: false });
-    const server = normalizeServerVersion({ ...MANIFEST_BASE, jsVersion: "2026.12.12.1700" });
+    const server = normalizeServerVersion({ ...MANIFEST_BASE, jsVersion: "2099.01.01.0000" });
     await expect(applyWebOtaUpdate(server)).rejects.toThrow(/HTTP 404/);
     expect(reload).not.toHaveBeenCalled();
     expect(storage._map.has(PENDING_WEB_UPDATE_KEY)).toBe(false);
@@ -258,7 +258,7 @@ describe("applyWebOtaUpdate — tải trước bundle mới rồi reload", () =>
   it("index không có asset nào -> throw, KHÔNG reload", async () => {
     const { reload } = setWindow();
     mockFetchWeb({ indexHtml: "<!DOCTYPE html><html><head></head><body></body></html>" });
-    const server = normalizeServerVersion({ ...MANIFEST_BASE, jsVersion: "2026.12.12.1700" });
+    const server = normalizeServerVersion({ ...MANIFEST_BASE, jsVersion: "2099.01.01.0000" });
     await expect(applyWebOtaUpdate(server)).rejects.toThrow(/Không đọc được danh sách file bản mới/);
     expect(reload).not.toHaveBeenCalled();
   });
@@ -285,8 +285,8 @@ describe("checkPendingWebUpdate — kiểm lại sau reload", () => {
   });
   it("cờ chờ + stamp đang chạy cũ hơn đích -> 'not-applied'", async () => {
     const { storage } = setWindow();
-    storage.setItem(PENDING_WEB_UPDATE_KEY, JSON.stringify({ target: "2026.12.12.9999", at: Date.now() }));
-    expect(checkPendingWebUpdate()).toEqual({ status: "not-applied", version: "2026.12.12.9999" });
+    storage.setItem(PENDING_WEB_UPDATE_KEY, JSON.stringify({ target: "2099.01.01.9999", at: Date.now() }));
+    expect(checkPendingWebUpdate()).toEqual({ status: "not-applied", version: "2099.01.01.9999" });
   });
   it("không có cờ -> 'none'", async () => {
     setWindow();

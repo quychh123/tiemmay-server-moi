@@ -13,7 +13,7 @@
  * `tests/hien-lai-lan-thu-1012.test.ts` đã chứng minh probe/test bắt được
  * lỗi thật bằng đối chứng âm dist cũ / filter tắt.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   addOrderPayment,
   cancelOrder,
@@ -258,9 +258,17 @@ describe("PROMPT CUỐI — 12 fixture bắt buộc", () => {
     expect(orderDisplayStatus(o, cash)).toBe("partial");
     // Không có code nào sinh Payment theo ngày: số dòng cash giữ nguyên 1.
     expect(cash.filter((c) => c.kind === "thu")).toHaveLength(1);
-    const flow = computeOperatingFlowSummary([], [o], [], cash, PERIOD);
-    expect(flow.orders[0].daysOverdue).toBe(9);
-    expect(flow.orders[0].balanceDue).toBe(1_800_000);
+    // computeOperatingFlowSummary tính quá hạn theo ngày chạy thật —
+    // ghim đồng hồ 10/12/2026 (mốc fixture) để test không trôi theo ngày.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T03:00:00.000Z")); // 10:00 Sài Gòn
+    try {
+      const flow = computeOperatingFlowSummary([], [o], [], cash, PERIOD);
+      expect(flow.orders[0].daysOverdue).toBe(9);
+      expect(flow.orders[0].balanceDue).toBe(1_800_000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("F5. chặn thu vượt + chặn Payment 0đ", async () => {

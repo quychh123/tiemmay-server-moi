@@ -270,7 +270,9 @@ describe("Q2 — 4 ô phụ mỗi nhóm", () => {
     expect(s.g1.sim).toBe(1);
     expect(s.g1.dichVu).toBe(1);
     expect(s.g2.phoneOrders).toBe(1);
-    expect(s.g2.tickets).toBe(2); // 1 đơn liên kết + 1 dòng phiếu
+    // Ô Phiếu chỉ đếm dòng phiếu; đơn liên kết đếm ở ô linkedOrders,
+    // không đếm đôi (số ô phải khớp số thẻ phiếu đếm được khi cuộn).
+    expect(s.g2.tickets).toBe(1);
     expect(s.g2.linkedOrders).toBe(1); // chỉ đơn (dòng phiếu không đếm vào ô liên kết)
     expect(s.g2.otherOrders).toBe(1); // đơn chỉ pin/linh kiện
   });

@@ -20,8 +20,9 @@ import { useStore } from "@/lib/store-provider";
 import {
   appendRobotMemoryEntry, appendRobotQuickNote, buildRobotLogLine, buildRobotMemoryEntry,
   buildRobotNotifications, buildRobotQuickReport, buildRobotStructuredNote, buildRobotTicketBoard,
+  buildRobotTicketTemplateText, emptyRobotTicketTemplatePart, robotTicketTemplateTotal,
   migrateRobotMemoryEntries, migrateRobotQuickNotes, parseRobotCommand, plain, shouldBlockRobotDuplicate,
-  type RobotForceIntent, type RobotMemoryEntry, type RobotResult,
+  type RobotForceIntent, type RobotMemoryEntry, type RobotResult, type RobotTicketTemplatePart,
 } from "@/features/ai-bot/robot-intent";
 import { setRobotPendingAction } from "@/features/ai-bot/robot-draft-store";
 
@@ -110,7 +111,16 @@ const NOTE_CHIPS = [
   "Hỏi tồn pin iPhone 13",
   "Hẹn ngày mai lấy máy",
 ];
-type RobotTab = "command" | "notifications" | "tickets" | "report";
+type RobotTab = "command" | "ticket" | "notifications" | "tickets" | "report";
+
+// Mẫu phiếu tiếp nhận ở tab riêng: mặc định Linh kiện 1-4 đang bật,
+// mỗi khối bật/tắt riêng (tắt ẩn field, không tính tổng, không gửi
+// phiếu; bật lại giữ nguyên nội dung trong state).
+const defaultTplParts = (): RobotTicketTemplatePart[] =>
+  [1, 2, 3, 4].map(() => emptyRobotTicketTemplatePart());
+const tplPartIsEmpty = (part: RobotTicketTemplatePart) =>
+  !part.name.trim() && !part.request.trim() && !part.source && !part.sku.trim()
+  && !part.cost.trim() && !part.sale.trim() && !part.status.trim();
 
 export function RobotInternal() {
   const router = useRouter();
@@ -133,6 +143,13 @@ export function RobotInternal() {
   const [notes, setNotes] = useState<RobotMemoryEntry[]>([]);
   const [quickNote, setQuickNote] = useState("");
   const [ticketQuery, setTicketQuery] = useState("");
+  const [tplCustomer, setTplCustomer] = useState("");
+  const [tplPhone, setTplPhone] = useState("");
+  const [tplImei, setTplImei] = useState("");
+  const [tplDevice, setTplDevice] = useState("");
+  const [tplLabor, setTplLabor] = useState("");
+  const [tplDiscount, setTplDiscount] = useState("");
+  const [tplParts, setTplParts] = useState<RobotTicketTemplatePart[]>(defaultTplParts);
   const [mood, setMood] = useState<RobotMood>("");
   const [bubble, setBubble] = useState("");
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -177,6 +194,13 @@ export function RobotInternal() {
     setPreview(null);
     setLog([]);
     setTicketQuery("");
+    setTplCustomer("");
+    setTplPhone("");
+    setTplImei("");
+    setTplDevice("");
+    setTplLabor("");
+    setTplDiscount("");
+    setTplParts(defaultTplParts());
     setQuickNote("");
     setMemoryOpen(false);
     setHistoryVisible(30);
@@ -442,27 +466,29 @@ export function RobotInternal() {
     } catch { /* giọng nói lỗi không treo nhập liệu */ }
   };
 
-  const execute = () => {
+  const execute = (commandOverride?: string, forceOverride?: RobotForceIntent) => {
     if (executingRef.current) return; // chống bấm chồng/mở chồng modal
     if (!enabled) { notify("info", "Bot AI đang tắt — bật lại trong panel Robot hoặc thao tác thủ công."); return; }
-    if (!ctx || !command.trim()) return;
+    const runCommand = commandOverride ?? command;
+    const runForce = forceOverride ?? force;
+    if (!ctx || !runCommand.trim()) return;
     executingRef.current = true;
     if (executingTimerRef.current) clearTimeout(executingTimerRef.current);
     executingTimerRef.current = setTimeout(() => { executingRef.current = false; }, 700);
     let result: RobotResult;
-    try { result = parseRobotCommand(command, ctx, { forceIntent: force }); }
+    try { result = parseRobotCommand(runCommand, ctx, { forceIntent: runForce }); }
     catch { notify("error", "Robot gặp lỗi khi đọc câu lệnh — app chính vẫn thao tác thủ công được."); return; }
 
     // Bộ nhớ + nhật ký chỉ lưu cấu trúc intent/thực thể, không nguyên văn.
-    const nextHistory = appendRobotMemoryEntry(history, buildRobotMemoryEntry(result, command, Date.now(), dataset), dataset);
+    const nextHistory = appendRobotMemoryEntry(history, buildRobotMemoryEntry(result, runCommand, Date.now(), dataset), dataset);
     setHistory(nextHistory);
     persist(MEMORY_KEY, nextHistory);
     setPreview(result);
-    const logLine = buildRobotLogLine(result, command, dataset);
+    const logLine = buildRobotLogLine(result, runCommand, dataset);
     setLog((prev) => [logLine, ...prev]);
     speak(result.answer);
 
-    const fingerprint = `${plain(command)}|${force}`;
+    const fingerprint = `${plain(runCommand)}|${runForce}`;
     const actionable = result.draft && (result.ok || result.draft.type === "ticket" || result.draft.type === "import");
     if (result.navigate) {
       closeRobot();
@@ -517,6 +543,24 @@ export function RobotInternal() {
 
   const filteredTickets = ticketBoard.filter((t) =>
     !ticketQuery.trim() || plain(`${t.customerName} ${t.model} ${t.status}`).includes(plain(ticketQuery)));
+
+  // Tab Phiếu tiếp nhận: sửa từng khối, bật/tắt giữ nguyên nội dung,
+  // thêm/bớt khối, tổng chỉ tính khối bật. Thực hiện serialize đúng
+  // mẫu THÔNG TIN PHIẾU rồi chạy parser (ép Phiếu) như lệnh thường.
+  const updateTplPart = (index: number, patch: Partial<RobotTicketTemplatePart>) => {
+    resetDuplicateGuard();
+    setTplParts((prev) => prev.map((part, i) => (i === index ? { ...part, ...patch } : part)));
+  };
+  const tplTotal = robotTicketTemplateTotal(tplParts, tplLabor, tplDiscount);
+  const runTicketTemplate = () => {
+    const text = buildRobotTicketTemplateText(
+      { customer: tplCustomer, phone: tplPhone, imei: tplImei, device: tplDevice },
+      tplParts, tplLabor, tplDiscount,
+    );
+    setCommand(text);
+    setForce("ticket");
+    execute(text, "ticket");
+  };
 
   // Hỏi (nút cạnh ô nhập như demo): chỉ trả lời/preview, không nạp
   // nháp; Thực hiện mới điền form/đưa giỏ.
@@ -599,7 +643,7 @@ export function RobotInternal() {
 
             <View style={styles.tabs}>
               {([
-                ["command", "Lệnh"], ["notifications", "Thông báo"],
+                ["command", "Lệnh"], ["ticket", "Phiếu tiếp nhận"], ["notifications", "Thông báo"],
                 ["tickets", "Bảng phiếu"], ["report", "Báo cáo"],
               ] as Array<[RobotTab, string]>).map(([key, label]) => (
                 <Pressable key={key} testID={`robot-tab-${key}`} accessibilityRole="button" accessibilityLabel={label}
@@ -669,7 +713,7 @@ export function RobotInternal() {
                       </Pressable>
                     ))}
                     <Pressable testID="robot-run" accessibilityRole="button" accessibilityLabel="Thực hiện lệnh Robot"
-                      onPress={execute} style={[styles.runBtnSmall, { backgroundColor: enabled ? "#2563EB" : "#8A93A3" }]}>
+                      onPress={() => execute()} style={[styles.runBtnSmall, { backgroundColor: enabled ? "#2563EB" : "#8A93A3" }]}>
                       <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 12 }}>Thực hiện</Text>
                     </Pressable>
                   </View>
@@ -716,6 +760,125 @@ export function RobotInternal() {
                     </View>
                     </>) : null}
                   </View>
+                </View>
+              ) : null}
+
+              {tab === "ticket" ? (
+                <View testID="robot-ticket-template" style={{ gap: 8 }}>
+                  <Text style={[styles.sectionTitle, { color: ink }]}>THÔNG TIN PHIẾU</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                    <TextInput testID="robot-tpl-customer" value={tplCustomer} onChangeText={setTplCustomer}
+                      placeholder="Khách:" placeholderTextColor={muted}
+                      style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                    <TextInput testID="robot-tpl-phone" value={tplPhone} onChangeText={setTplPhone}
+                      placeholder="SĐT:" placeholderTextColor={muted} keyboardType="phone-pad"
+                      style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                    <TextInput testID="robot-tpl-imei" value={tplImei} onChangeText={setTplImei}
+                      placeholder="IMEI:" placeholderTextColor={muted} keyboardType="number-pad"
+                      style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                    <TextInput testID="robot-tpl-device" value={tplDevice} onChangeText={setTplDevice}
+                      placeholder="Thiết bị:" placeholderTextColor={muted}
+                      style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                  </View>
+                  {tplParts.map((part, i) => (
+                    <View key={i} testID={`robot-tpl-part-${i + 1}`}
+                      style={[styles.tplCard, { backgroundColor: cardSoft, borderColor: line, opacity: part.enabled ? 1 : 0.72 }]}>
+                      <View style={styles.rowBetween}>
+                        <Text style={{ color: ink, fontSize: 13, fontWeight: "800" }}>Linh kiện {i + 1}</Text>
+                        <View style={{ flexDirection: "row", gap: 6 }}>
+                          <Pressable testID={`robot-tpl-part-${i + 1}-toggle`} accessibilityRole="switch"
+                            accessibilityState={{ checked: part.enabled }}
+                            accessibilityLabel={`Bật tắt Linh kiện ${i + 1}, đang ${part.enabled ? "bật" : "tắt"}`}
+                            onPress={() => updateTplPart(i, { enabled: !part.enabled })}
+                            style={[styles.chip, { backgroundColor: part.enabled ? accent : card, borderColor: line }]}>
+                            <Text style={{ color: part.enabled ? "#FFFFFF" : ink, fontSize: 11, fontWeight: "800" }}>{part.enabled ? "BẬT" : "TẮT"}</Text>
+                          </Pressable>
+                          <Pressable testID={`robot-tpl-part-${i + 1}-remove`} accessibilityRole="button"
+                            accessibilityLabel={`Xóa khối Linh kiện ${i + 1}`}
+                            onPress={() => { resetDuplicateGuard(); setTplParts((prev) => prev.length <= 1 ? prev : prev.filter((_, j) => j !== i)); }}
+                            style={[styles.chip, { backgroundColor: card, borderColor: line }]}>
+                            <Text style={{ color: ink, fontSize: 11, fontWeight: "700" }}>Xóa</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                      {part.enabled ? (
+                        <View style={{ gap: 6 }}>
+                          <TextInput testID={`robot-tpl-part-${i + 1}-name`} value={part.name}
+                            onChangeText={(v) => updateTplPart(i, { name: v })}
+                            placeholder="Tên linh kiện:" placeholderTextColor={muted}
+                            style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line }]} />
+                          <TextInput testID={`robot-tpl-part-${i + 1}-request`} value={part.request}
+                            onChangeText={(v) => updateTplPart(i, { request: v })}
+                            placeholder="Yêu cầu thay:" placeholderTextColor={muted}
+                            style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line }]} />
+                          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                            <Text style={{ color: muted, fontSize: 11, fontWeight: "700" }}>Nguồn:</Text>
+                            <Pressable testID={`robot-tpl-part-${i + 1}-source-in`} accessibilityRole="button"
+                              accessibilityLabel={`Linh kiện ${i + 1} nguồn Trong kho`}
+                              onPress={() => updateTplPart(i, { source: part.source === "trong kho" ? "" : "trong kho" })}
+                              style={[styles.chip, { backgroundColor: part.source === "trong kho" ? accent : card, borderColor: line }]}>
+                              <Text style={{ color: part.source === "trong kho" ? "#FFFFFF" : ink, fontSize: 11, fontWeight: "700" }}>Trong kho</Text>
+                            </Pressable>
+                            <Pressable testID={`robot-tpl-part-${i + 1}-source-out`} accessibilityRole="button"
+                              accessibilityLabel={`Linh kiện ${i + 1} nguồn Ngoài kho`}
+                              onPress={() => updateTplPart(i, { source: part.source === "ngoài kho" ? "" : "ngoài kho" })}
+                              style={[styles.chip, { backgroundColor: part.source === "ngoài kho" ? accent : card, borderColor: line }]}>
+                              <Text style={{ color: part.source === "ngoài kho" ? "#FFFFFF" : ink, fontSize: 11, fontWeight: "700" }}>Ngoài kho</Text>
+                            </Pressable>
+                          </View>
+                          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                            <TextInput testID={`robot-tpl-part-${i + 1}-sku`} value={part.sku}
+                              onChangeText={(v) => updateTplPart(i, { sku: v })}
+                              placeholder="Mã kho:" placeholderTextColor={muted} autoCapitalize="characters"
+                              style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                            <TextInput testID={`robot-tpl-part-${i + 1}-status`} value={part.status}
+                              onChangeText={(v) => updateTplPart(i, { status: v })}
+                              placeholder="Trạng thái:" placeholderTextColor={muted}
+                              style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                            {isAdmin ? (
+                              <TextInput testID={`robot-tpl-part-${i + 1}-cost`} value={part.cost}
+                                onChangeText={(v) => updateTplPart(i, { cost: v })}
+                                placeholder="Giá gốc:" placeholderTextColor={muted} keyboardType="number-pad"
+                                style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                            ) : null}
+                            <TextInput testID={`robot-tpl-part-${i + 1}-sale`} value={part.sale}
+                              onChangeText={(v) => updateTplPart(i, { sale: v })}
+                              placeholder="Giá khách:" placeholderTextColor={muted} keyboardType="number-pad"
+                              style={[styles.tplInput, { color: ink, backgroundColor: card, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                          </View>
+                        </View>
+                      ) : (
+                        <Text style={{ color: muted, fontSize: 11 }}>Đã tắt — không tính tổng, không gửi phiếu. Bật lại giữ nguyên đã điền.</Text>
+                      )}
+                    </View>
+                  ))}
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                    <Pressable testID="robot-tpl-add-part" accessibilityRole="button" accessibilityLabel="Thêm linh kiện"
+                      onPress={() => { resetDuplicateGuard(); setTplParts((prev) => [...prev, emptyRobotTicketTemplatePart()]); }}
+                      style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
+                      <Text style={{ color: ink, fontSize: 11, fontWeight: "800" }}>[+ Thêm linh kiện]</Text>
+                    </Pressable>
+                    <Pressable testID="robot-tpl-remove-empty" accessibilityRole="button" accessibilityLabel="Bớt khối linh kiện trống"
+                      onPress={() => { resetDuplicateGuard(); setTplParts((prev) => { const kept = prev.filter((x) => !tplPartIsEmpty(x)); return kept.length ? kept : prev.slice(0, 1); }); }}
+                      style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
+                      <Text style={{ color: ink, fontSize: 11, fontWeight: "700" }}>Bớt khối trống</Text>
+                    </Pressable>
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                    <TextInput testID="robot-tpl-labor" value={tplLabor} onChangeText={setTplLabor}
+                      placeholder="Tiền công (nếu có):" placeholderTextColor={muted} keyboardType="number-pad"
+                      style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                    <TextInput testID="robot-tpl-discount" value={tplDiscount} onChangeText={setTplDiscount}
+                      placeholder="Giảm giá (nếu có):" placeholderTextColor={muted} keyboardType="number-pad"
+                      style={[styles.tplInput, { color: ink, backgroundColor: cardSoft, borderColor: line, flexGrow: 1, flexBasis: "47%" }]} />
+                  </View>
+                  <Text testID="robot-tpl-total" style={{ color: ink, fontSize: 13, fontWeight: "800" }}>
+                    Tổng dự kiến: {tplTotal.toLocaleString("vi-VN")}đ
+                  </Text>
+                  <Pressable testID="robot-tpl-run" accessibilityRole="button" accessibilityLabel="Robot nhận diện điền phiếu"
+                    onPress={runTicketTemplate} style={[styles.runBtn, { backgroundColor: enabled ? "#2563EB" : "#8A93A3" }]}>
+                    <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 14 }}>🤖 Robot nhận diện điền phiếu</Text>
+                  </Pressable>
                 </View>
               ) : null}
 
@@ -841,6 +1004,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: { minHeight: 28, borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4, alignItems: "center", justifyContent: "center" },
   input: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, minHeight: 52, fontSize: 13, lineHeight: 18, textAlignVertical: "top" },
+  tplInput: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7, minHeight: 38, fontSize: 13, minWidth: 0 },
+  tplCard: { borderWidth: 1, borderRadius: 14, padding: 10, gap: 7 },
   searchInput: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, minHeight: 50, fontSize: 15 },
   preview: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 6 },
   runBtn: { minHeight: 46, borderRadius: 999, alignItems: "center", justifyContent: "center" },

@@ -40,7 +40,7 @@ vi.mock("react-native", () => ({
   useWindowDimensions: () => ({ width: 390, height: 844 }),
   View: () => null,
 }));
-vi.mock("@/components/liquid-glass", () => ({ GlassPressable: () => null }));
+vi.mock("@/components/liquid-glass", () => ({ GlassPressable: () => null, GlassSegmented: () => null }));
 vi.mock("@/components/phone-frame", () => ({ useIsPhoneFrame: () => true }));
 vi.mock("@/components/confirm-modal", () => ({ ConfirmModal: () => null }));
 vi.mock("@/components/counter-mode-toggle", () => ({ CounterModeToggle: () => null }));
@@ -58,6 +58,38 @@ vi.mock("@/lib/clipboard", () => ({ copyText: vi.fn(async () => true) }));
 vi.mock("@/lib/counter-mode", () => ({ useShowCost: () => true }));
 vi.mock("@/lib/floating-nav", () => ({ contentBottomPadding: () => 0 }));
 vi.mock("@/lib/store-provider", () => ({ useStore: () => ({}) }));
+// Cashbook thêm import UI mới (expo-router/V45/Robot 25-28/12) — mock hết
+// chuỗi UI để test chỉ nạp helper thuần + money-engine thật; không mock
+// thì chuỗi expo-router thật kéo lỗi cú pháp 'typeof' vào suite.
+vi.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({}),
+  useRouter: () => ({ navigate: vi.fn(), push: vi.fn(), back: vi.fn() }),
+}));
+vi.mock("@/components/v45-ui", () => ({
+  V45: {},
+  V45Head: () => null,
+  V45Icon: () => null,
+  V45Kpis: () => null,
+  V45PrimaryButton: () => null,
+  V45_PRIMARY_GRADIENT: ["#000", "#000"],
+}));
+vi.mock("@/lib/obsidian", () => ({
+  OBSIDIAN: { secondary: "#000000" },
+  OBSIDIAN_FORM: {},
+}));
+vi.mock("@/constants/theme", () => ({ SchemeColors: {} }));
+vi.mock("@/lib/summary-cache", () => ({
+  cachedSummary: (_k: string, fn: () => unknown) => fn(),
+  periodCacheKey: () => "",
+}));
+vi.mock("@/features/ai-bot/robot-draft-store", () => ({
+  subscribeRobotPendingAction: () => () => undefined,
+  takeRobotPendingAction: () => null,
+}));
+vi.mock("@/features/ai-bot/robot-intent", () => ({
+  buildRobotCashNote: () => "",
+}));
+
 
 import { cashbookPeriodLabel, cashbookReconcile } from "../app/(tabs)/cashbook";
 
@@ -178,7 +210,9 @@ describe("Đối soát kỳ Sổ quỹ (mockup Manus 15/12)", () => {
   });
 
   it("thẻ chính gọn 5 số + nút Đối soát kỳ, không còn Đầu kỳ/Cuối kỳ", () => {
-    const start = src.indexOf('testID="cashbook-main-card"');
+    // Thẻ chính nay 2 nhánh: Windows V45Kpis (testID dạng object) + phone
+    // cashbook-main-card — slice từ hero {summary ? ( bao cả hai.
+    const start = src.indexOf("{summary ? (");
     const end = src.indexOf("Chi tiết sổ cái");
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
@@ -194,7 +228,8 @@ describe("Đối soát kỳ Sổ quỹ (mockup Manus 15/12)", () => {
       "cashbook-debt",
       "cashbook-reconcile-open",
     ]) {
-      expect(main).toContain(`testID="${tid}"`);
+      // Phone: testID="..." ; Windows V45Kpis: testID: "..." trong items.
+      expect(main).toContain(`"${tid}"`);
     }
     expect(main).not.toContain("ĐẦU KỲ");
     expect(main).not.toContain("CUỐI KỲ");
@@ -248,7 +283,7 @@ describe("Đối soát kỳ Sổ quỹ (mockup Manus 15/12)", () => {
     expect(src.indexOf("<AdminOnlyGate>")).toBeLessThan(src.indexOf('testID="cashbook-main-card"'));
     expect(src.indexOf('testID="cashbook-reconcile-sheet"')).toBeLessThan(src.lastIndexOf("</AdminOnlyGate>"));
     // Lời vẫn gate showCost (chế độ quầy giấu vốn/lãi như cũ).
-    const main = src.slice(src.indexOf('testID="cashbook-main-card"'), src.indexOf("Chi tiết sổ cái"));
+    const main = src.slice(src.indexOf("{summary ? ("), src.indexOf("Chi tiết sổ cái"));
     expect(main).toContain("showCost");
   });
 });

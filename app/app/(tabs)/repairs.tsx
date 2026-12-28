@@ -577,7 +577,8 @@ export default function RepairsScreen() {
         t.accessories.length ? `Phụ kiện đi kèm: ${t.accessories.join(", ")}` : "",
         t.expectedReturnDate ? `Hẹn trả: ${t.expectedReturnDate}` : "",
         t.paidBefore > 0 ? `Robot ghi trả trước ${t.paidBefore.toLocaleString("vi-VN")}đ — chưa ghi thu, thu trả trước sau khi lưu phiếu.` : "",
-        ...pendingParts.map((x) => `Chờ khớp mã kho: ${x.name} × ${x.qty} — gốc ${(x.cost ?? 0).toLocaleString("vi-VN")}đ, khách ${(x.sale ?? 0).toLocaleString("vi-VN")}đ/món — chọn mã kho hoặc xác nhận ngoài kho trước khi lưu/xuất kho.`),
+        ...t.parts.filter((x) => x.request || x.status).map((x) => `${x.name}${x.request ? ` · Yêu cầu thay: ${x.request}` : ""}${x.status ? ` · Trạng thái: ${x.status}` : ""}`),
+        ...pendingParts.map((x) => `Chờ khớp mã kho: ${x.name} × ${x.qty} — ${isAdmin ? `gốc ${(x.cost ?? 0).toLocaleString("vi-VN")}đ, ` : ""}khách ${(x.sale ?? 0).toLocaleString("vi-VN")}đ/món — chọn mã kho hoặc xác nhận ngoài kho trước khi lưu/xuất kho.`),
       ].filter(Boolean);
       setNote(noteLines.join("\n"));
       const machine = newDraftMachine(0);

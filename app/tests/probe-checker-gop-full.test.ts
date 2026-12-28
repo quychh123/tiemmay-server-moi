@@ -288,9 +288,10 @@ describe("checker CHK-F: dong phieu Nhung (paid du) + Ron (no 1.500.000d)", () =
   });
 });
 
-describe("checker CHK-DATA: doi chieu file sao luu 17:14 (ban sao /tmp)", () => {
+describe("checker CHK-DATA: doi chieu file sao luu 07/12 (build/lam-1-den-6-0812)", () => {
   it("60/19/13/23, tong don 5.740.000d, thu 12.950.000d, 6 dong phieu, UNCOVERED=0", async () => {
-    const raw = JSON.parse(readFileSync("/tmp/checker-backup-copy-0712.json", "utf8")) as {
+    const backupPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "lam-1-den-6-0812", "sao-luu-moi-2026-12-07.json");
+    const raw = JSON.parse(readFileSync(backupPath, "utf8")) as {
       data: { products: unknown[]; orders: Order[]; tickets: RepairTicket[]; cash: CashEntry[] };
     };
     const { products, orders, tickets, cash } = raw.data;
