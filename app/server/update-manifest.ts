@@ -20,7 +20,7 @@
 export const TIEMMAY_APP_MANIFEST = {
   app: "tiemmay",
   // Stamp = APP_CODE_VERSION của bản build mới (xem app/lib/app-updates.ts).
-  version: "2026.12.13.1118",
+  version: "2026.12.28.1757",
   // Stamp JS hiện tại — nguồn duy nhất để bản WEB (Windows web-OTA) so
   // "bản đang chạy" với "bản mới trên server" (12/12, Windows Web/PWA OTA).
   // `version` ở trên là version APK (đóng băng ở VC16 cho đợt JS-only) nên
@@ -30,13 +30,13 @@ export const TIEMMAY_APP_MANIFEST = {
   // bundle web mới đã lên Render) — trước lúc đó web vẫn báo đúng "mới
   // nhất" vì bundle đang chạy cũng là bản cũ. Thiếu jsVersion thì app web
   // KHÔNG được báo "mới nhất" giả mà phải throw (xem checkWebJsVersion).
-  jsVersion: "2026.12.26.1759",
+  jsVersion: "2026.12.28.1757",
   display: "1.0.0 (VC19)",
   versionCode: 19,
   url: "https://expo.dev/artifacts/eas/qUDbuboln3D23sETmWyAdC4Kmcl-zOFrbaPcIvWBESE.apk",
   size: 55029110,
   sha256: "968ee4aee13dbaa086b027d1f41b314ee2667c167f89728cd8e9c73041c03c33",
-  notes: "Ban 2026.12.26.1759 - Bot rieng VC3: bo bat ten/SDT khach mua + phieu (tuy chon, trong van gui), layout Bot gon san pham man dau, app chinh/Windows hien Khach khi trong lien he, ghi no van bat ten/SDT, qua OTA (APK VC19).",
+  notes: "Ban 2026.12.28.1757 - Robot AI noi bo trong app chinh Android+Windows: ghi 1 doan lenh, robot nhan dien ban hang/phieu/nhap kho/ghi thu-chi, anh kiem sua moi thuc hien qua gio Ban nhanh/modal san co, khong tu thanh toan/tru kho/ghi quy, phu kien thu du 100% khong no, ghi no bat ten hoac SDT, qua OTA (APK VC19). Bot rieng Android giu nguyen.",
   // Bản Windows (Setup.exe) — dãy versionCode RIÊNG với Android ở trên
   // (VC16 Android vs VC24 Windows là 2 dãy số khác nhau; app Windows so
   // windowsVersionCode với VC vỏ đã cài, Android không dùng 4 trường này).
