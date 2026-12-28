@@ -1895,3 +1895,162 @@ describe("Robot nội bộ — sửa NO-GO số trần sau model + nhãn ck:/chu
     expect(parse("bán dây sạc đưa: đủ").ok).toBe(true);
   });
 });
+
+describe("Robot BẢN1834 — đóng/mở lại không giữ tab/kết quả cũ (hồi quy anh báo)", () => {
+  it("mọi đường đóng/mở đi qua reset phiên: tab Lệnh, lệnh/preview/log/ép loại/tìm phiếu/ghi nhanh trống", () => {
+    const ui = read("components/robot-internal.tsx");
+    // Một đường reset duy nhất + một đường mở + một đường đóng.
+    expect(ui).toContain("const resetRobotSession = () => {");
+    expect(ui).toContain("const openRobot = () => {");
+    expect(ui).toContain("const closeRobot = () => {");
+    const resetBlock = ui.slice(ui.indexOf("const resetRobotSession"), ui.indexOf("const openRobot"));
+    for (const frag of [
+      'setTab("command")', 'setCommand("")', 'setForce("AUTO")', "setPreview(null)",
+      "setLog([])", 'setTicketQuery("")', 'setQuickNote("")', "setMemoryOpen(false)",
+      "setHistoryVisible(30)", "setNotesVisible(30)", "executingRef.current = false",
+      "resetDuplicateGuard()",
+    ]) expect(resetBlock, frag).toContain(frag);
+    // Reset phiên KHÔNG xóa bộ nhớ không giới hạn / ghi nhanh đã lưu / bật-tắt / giọng nói.
+    for (const frag of ["setHistory(", "setNotes(", "setEnabled(", "setVoiceOn(", "removeItem"])
+      expect(resetBlock, frag).not.toContain(frag);
+    // Không còn setOpen trần ngoài openRobot/closeRobot (đóng X, onRequestClose,
+    // điều hướng, nháp phiếu/bán/nhập/thu-chi, thông báo, bảng phiếu, Lắc đều reset).
+    expect(ui.match(/setOpen\(true\)/g)).toHaveLength(1);
+    expect(ui.match(/setOpen\(false\)/g)).toHaveLength(1);
+    expect(ui).toContain("onRequestClose={closeRobot}");
+    expect((ui.match(/closeRobot\(\)/g) ?? []).length).toBeGreaterThanOrEqual(6);
+    expect(ui).toContain("openRobot();");
+    // Phiên mới remount vùng cuộn (không giữ vị trí cuộn/kết quả cũ).
+    expect(ui).toContain("robotSession");
+    expect(ui).toMatch(/key=\{`robot-session-\$\{robotSession\}`\}/);
+  });
+
+  it("sửa lệnh/ép loại xóa preview cũ ngay, kết quả luôn của lệnh mới", () => {
+    const ui = read("components/robot-internal.tsx");
+    const updateBlock = ui.slice(ui.indexOf("const updateCommand"), ui.indexOf("const speak"));
+    expect(updateBlock).toContain("setPreview(null)");
+    expect(updateBlock).toContain('setTab("command")');
+    expect(ui).toContain("const changeForce = (f: RobotForceIntent) => {");
+    expect(ui).toContain("onPress={() => changeForce(f.key)}");
+    // Hỏi/Thực hiện trả lời tại chỗ hiện preview của đúng lệnh vừa chạy.
+    expect(ui).toContain("setPreview(result);");
+  });
+
+  it("toàn bộ họ câu lệnh nhận diện đúng intent sau reset (không dính lệnh trước)", () => {
+    const cases: Array<[string, string]> = [
+      ["Mở Kho hàng", "navigate"],
+      ["Tạo phiếu thay pin iPhone 13 khách 550k", "ticket"],
+      ["Bán dây sạc", "sale-accessory"],
+      ["Bán điện thoại iPhone 13 trả đủ", "sale-phone"],
+      ["Nhập phụ kiện dây sạc mã CAP-01 số lượng 5 vốn 60k giá bán 150k", "import"],
+      ["Chi điện nước 200k tiền mặt", "cash-draft"],
+      ["Ghi thu khác 100k tiền mặt", "cash-draft"],
+      ["Hỏi tồn pin iPhone 13", "query-stock"],
+      ["Công nợ", "query-debt"],
+      ["Báo cáo", "query-report"],
+    ];
+    for (const [cmd, intent] of cases) expect(parse(cmd).intent, cmd).toBe(intent);
+  });
+});
+
+describe("Robot ma trận lệnh toàn app — lộn xộn/thừa/thiếu (28/12 tối)", () => {
+  it("thu nợ/trả nợ/thu tiền phiếu KHÔNG thành ghi quỹ tay (chống nhân đôi tiền)", () => {
+    for (const cmd of ["thu nợ anh Hùng 200k", "khách trả nợ 200k", "anh Hùng trả nợ 200k tiền mặt", "thu tiền phiếu anh Hùng 200k", "thu thêm tiền đơn anh Hùng 200k"]) {
+      const r = parse(cmd);
+      expect(r.draft, cmd).toBeNull();
+      expect(r.intent, cmd).not.toBe("cash-draft");
+      expect(r.warnings.join(" ") + r.answer, cmd).toMatch(/không ghi quỹ tay|giỏ|Đơn hàng|Khách & Công nợ/);
+      expect(r.navigate?.route, cmd).toBeTruthy();
+    }
+    // Thu/chi tay thật vẫn cash
+    expect(parse("ghi thu khác 100k tiền mặt").intent).toBe("cash-draft");
+    expect(parse("góp vốn 10tr tiền mặt").intent).toBe("cash-draft");
+    expect(parse("rút vốn 2tr tiền mặt").intent).toBe("cash-draft");
+  });
+
+  it("bảo hành/thông báo/việc cần làm/yêu cầu khách/phiếu chờ lấy đúng intent, không rơi tồn kho/phiếu nháp", () => {
+    expect(parse("bảo hành sắp hết").intent).toBe("query-warranty");
+    expect(parse("phiếu sắp hết bảo hành").intent).toBe("query-warranty");
+    expect(parse("tra bảo hành 0984847573").intent).toBe("query-warranty");
+    expect(parse("kiểm tra bảo hành 0984847573").draft).toBeNull();
+    expect(parse("thông báo").intent).toBe("query-notifications");
+    expect(parse("việc cần làm").intent).toBe("query-notifications");
+    expect(parse("yêu cầu khách chờ xác nhận").intent).toBe("query-notifications");
+    expect(parse("phiếu nào chờ lấy").intent).toBe("query-tickets");
+    expect(parse("phiếu chờ lấy máy").answer).toMatch(/chờ|Hùng/);
+    // Sắp hết hàng thật vẫn low-stock
+    expect(parse("hàng sắp hết").intent).toBe("query-low-stock");
+  });
+
+  it("hỏi tiền/nợ/lãi/số dư/hôm nay + tìm phiếu/khách/đơn + máy còn không", () => {
+    for (const cmd of ["lãi bao nhiêu", "lợi nhuận kỳ này", "số dư quỹ", "quỹ còn bao nhiêu", "hôm nay thu bao nhiêu"])
+      expect(parse(cmd).intent, cmd).toMatch(/query-(report|revenue)/);
+    expect(parse("lãi bao nhiêu", sales).ok).toBe(false);
+    for (const cmd of ["ai đang nợ", "khách nào nợ", "nợ bao nhiêu"])
+      expect(parse(cmd).intent, cmd).toBe("query-debt");
+    expect(parse("tìm phiếu anh Hùng").navigate?.route).toBe("/(tabs)/repairs");
+    expect(parse("tìm khách anh Hùng").navigate?.route).toBe("/(tabs)/customers");
+    expect(parse("tìm đơn anh Hùng").navigate?.route).toBe("/(tabs)/orders");
+    expect(parse("iPhone 13 còn máy không").intent).toMatch(/query-(stock|price)/);
+    expect(parse("mở đơn").navigate?.route).toBe("/(tabs)/orders");
+    expect(parse("xem khách").navigate?.route).toBe("/(tabs)/customers");
+    expect(parse("mở tài khoản").navigate?.route).toBe("/(tabs)/accounts");
+    expect(parse("mở hệ thống").navigate?.route).toBe("/(tabs)/system");
+  });
+
+  it("chức năng Robot không tự làm: chỉ hướng màn đúng, không nháp/không đoán giá", () => {
+    const cases: Array<[string, string]> = [
+      ["hủy đơn anh Hùng", "/(tabs)/orders"], ["hoàn tiền đơn anh Hùng 200k", "/(tabs)/orders"],
+      ["trả hàng dây sạc", "/(tabs)/orders"], ["xóa phiếu anh Hùng", "/(tabs)/repairs"],
+      ["sửa giá dây sạc 160k", "/(tabs)/inventory"], ["cập nhật tồn dây sạc 20", "/(tabs)/inventory"],
+      ["sao lưu dữ liệu", "/(tabs)/backup"], ["khôi phục dữ liệu", "/(tabs)/backup"],
+      ["đăng xuất", "/(tabs)/system"], ["đổi PIN", "/(tabs)/system"],
+      ["trả máy phiếu anh Hùng", "/(tabs)/repairs"],
+    ];
+    for (const [cmd, route] of cases) {
+      const r = parse(cmd);
+      expect(r.draft, cmd).toBeNull();
+      expect(r.navigate?.route, cmd).toBe(route);
+      expect(r.answer + r.warnings.join(" "), cmd).toMatch(/Robot không tự|anh tự|Đã trả máy/);
+    }
+  });
+
+  it("lộn xộn: số lượng không thành giá, nhiều món không mất món, đưa vào giỏ là bán", () => {
+    const a = parse("robot ơi bán cho khách 1 dây sạc đi");
+    expect(a.ok).toBe(true); expect(a.warnings.join(" ")).not.toContain("1.000đ");
+    const b = parse("bán 2 dây sạc 1 sim");
+    if (b.draft?.type !== "sale-accessory") throw new Error("không phải nháp bán");
+    expect(b.draft.items.map((x) => x.sku).sort()).toEqual(["CAP-TEST", "SIM-TEST"]);
+    expect(b.draft.items.find((x) => x.sku === "CAP-TEST")?.qty).toBe(2);
+    expect(parse("đưa dây sạc vào giỏ bán nhanh").intent).toBe("sale-accessory");
+    expect(parse("thêm dây sạc vào giỏ").intent).toBe("sale-accessory");
+  });
+
+  it("nhập/thêm hàng đúng loại: cường lực/SIM không thành điện thoại, thêm+vốn là nhập", () => {
+    const cl = parse("nhập cường lực iPhone 13 vốn 40k giá bán 90k");
+    if (cl.draft?.type !== "import") throw new Error("không phải nháp nhập");
+    expect(cl.draft.kind).toBe("cuong_luc"); expect(cl.ok).toBe(true);
+    const sim = parse("nhập sim số lượng 10 vốn 30k giá bán 80k");
+    if (sim.draft?.type !== "import") throw new Error("không phải nháp nhập");
+    expect(sim.draft.kind).toBe("sim"); expect(sim.draft.qty).toBe(10);
+    expect(parse("thêm hàng dây sạc số lượng 5 vốn 60k").intent).toBe("import");
+    expect(parse("thêm cường lực iPhone 13 gốc 40k khách 90k").intent).toBe("import");
+    const them = parse("nhập thêm dây sạc số lượng 5 vốn 60k");
+    if (them.draft?.type !== "import") throw new Error("không phải nháp nhập");
+    expect(them.draft.qty).toBe(5);
+    expect(them.draft.name.toLowerCase()).not.toContain("thêm");
+  });
+
+  it("đa ý lộn xộn bị chặn tách lệnh, một ý nhiều món vẫn qua; tiếp nhận là phiếu; trợ giúp", () => {
+    for (const cmd of ["tạo phiếu iPhone 13 thay pin khách 650k rồi bán dây sạc", "chi điện nước 200k và thu khác 100k", "nhập dây sạc vốn 60k rồi bán dây sạc"]) {
+      const r = parse(cmd);
+      expect(r.ok, cmd).toBe(false); expect(r.draft, cmd).toBeNull();
+      expect(r.warnings.join(" "), cmd).toContain("tách");
+    }
+    expect(parse("bán dây sạc và cường lực iPhone 13").ok).toBe(true);
+    expect(parse("tiếp nhận iPhone 13 pin chai khách 650k").intent).toBe("ticket");
+    const help = parse("robot làm được gì");
+    expect(help.intent).toBe("help"); expect(help.answer).toContain("tạo phiếu");
+    expect(parse("trợ giúp").intent).toBe("help");
+  });
+});

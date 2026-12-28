@@ -29,6 +29,7 @@ export type RobotIntent =
   | "ticket" | "sale-phone" | "sale-accessory" | "import" | "cash-draft"
   | "query-price" | "query-stock" | "query-low-stock" | "query-debt"
   | "query-revenue" | "query-report" | "query-ticket" | "query-tickets"
+  | "query-warranty" | "query-notifications" | "guide" | "help"
   | "navigate" | "unknown";
 
 export type RobotForceIntent = "AUTO" | "ticket" | "accessory" | "order" | "inventory" | "cash";
@@ -133,6 +134,8 @@ const MONEY_RE = /(\d+\s*tr(?:\s+\d{1,6}|\d{1,6})?(?![a-z0-9])|\d+(?:[.,]\d+)?\s
  * sau/nợ/quen/lẻ 550k" là tiền nợ/trả sau, không phải giá. Nhãn "giá"
  * đứng trước "gốc/vốn/nhập" là giá vốn, không phải giá bán. */
 function labelMoneyGuard(label: string, rest: string): boolean {
+  // "bán cho khách 1 dây sạc": số nhỏ trước tên món là số lượng, không phải giá.
+  if (/^\d{1,2}\s+(day sac|cap sac|cuong luc|sim|tai nghe|cu sac|bo sac|sac du phong|pin|iphone|samsung|xiaomi)\b/.test(rest)) return false;
   if (label === "khach" && /^(tra sau|no|quen|le|vang lai|hen|can|muon|lay|mai|tra truoc|dat coc|coc|dua|gui|nhan|chuyen khoan|ck|tra|thu|thanh toan|da|chua|khong|ko)\b/.test(rest)) return false;
   if (label === "gia" && /^(goc|von|nhap)\b/.test(rest)) return false;
   return true;
@@ -266,6 +269,7 @@ function stripMoneyClauses(p: string): string {
     .replace(/\bx\s*\d+\b/g, " ")
     .replace(/\b(?:so luong|sl)\s*[:\-]?\s*\d+\b/g, " ")
     .replace(/\bban\s+\d{1,3}(?![\d.,])/g, " ")
+    .replace(/\b\d{1,2}\s+(?=(?:day sac|cap sac|cuong luc|sim|tai nghe|cu sac|bo sac|sac du phong)\b)/g, " ")
     .replace(/\b\d+\s*(?:cai|chiec|bo)\b/g, " ");
   return s.replace(/\s+/g, " ").trim();
 }
@@ -370,6 +374,7 @@ function qtyIn(p: string, rawForModel = ""): number {
     || s.match(/(?:^|[\s,;(+])x\s*(\d+)\b/)
     || s.match(/[×*]\s*(\d+)\b/)
     || s.match(/\b(?:ban|nhap|them)\s+(\d{1,3})\b/)
+    || s.match(/\b(\d{1,3})\s+(?:von|goc|gia ban|gia khach)\b/)
     || s.match(/\b(\d+)\s*(?:cai|chiec|bo)\b/);
   return m ? Math.max(1, Math.min(999, Number(m[1]))) : 1;
 }
@@ -760,15 +765,16 @@ function findSaleProduct(ctx: RobotContext, segmentPlain: string, rawSegment: st
 const NAV: Array<{ re: RegExp; label: string; route: string; adminOnly?: boolean }> = [
   { re: /tong quan|dashboard/, label: "Tổng quan", route: "/(tabs)", adminOnly: true },
   { re: /phieu|sua chua/, label: "Sửa chữa", route: "/(tabs)/repairs" },
-  { re: /don hang/, label: "Đơn hàng", route: "/(tabs)/orders" },
+  { re: /don hang|\bdon\b/, label: "Đơn hàng", route: "/(tabs)/orders" },
   { re: /kho tong|\bkho\b/, label: "Kho hàng", route: "/(tabs)/inventory", adminOnly: true },
   { re: /phu kien|ban nhanh|dich vu/, label: "Bán nhanh", route: "/(tabs)/sales" },
-  { re: /khach hang|cong no/, label: "Khách & Công nợ", route: "/(tabs)/customers" },
+  { re: /khach hang|cong no|\bkhach\b/, label: "Khách & Công nợ", route: "/(tabs)/customers" },
   { re: /so quy/, label: "Sổ quỹ", route: "/(tabs)/cashbook", adminOnly: true },
   { re: /giao dich/, label: "Giao dịch", route: "/(tabs)/transactions" },
-  { re: /bao cao|doi soat/, label: "Đối chiếu số liệu", route: "/(tabs)/settings", adminOnly: true },
+  { re: /bao cao|doi soat|doi chieu/, label: "Đối chiếu số liệu", route: "/(tabs)/settings", adminOnly: true },
   { re: /sao luu|backup/, label: "Sao lưu", route: "/(tabs)/backup", adminOnly: true },
-  { re: /tai khoan|he thong/, label: "Hệ thống", route: "/(tabs)/system" },
+  { re: /tai khoan|phan quyen|nhan vien/, label: "Tài khoản", route: "/(tabs)/accounts", adminOnly: true },
+  { re: /he thong|cai dat/, label: "Hệ thống", route: "/(tabs)/system" },
 ];
 
 export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { forceIntent?: RobotForceIntent }): RobotResult {
@@ -788,8 +794,121 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
   }
   const { dataset, isAdmin } = ctx;
 
+  // --- Ma trận lệnh toàn app (28/12 tối): một ý một lệnh, đúng quy
+  // trình app chính. Lệnh Robot không tự làm thì hướng đúng màn;
+  // thu nợ không bao giờ thành ghi quỹ tay (nhân đôi tiền).
+  const guideTo = (label: string, route: string, answer: string, adminOnly = false): RobotResult =>
+    adminOnly && !isAdmin
+      ? { ...base, intent: "guide", warnings: [`Màn ${label} chỉ ADMIN — SALES không vào được. Robot không tự làm việc này.`] }
+      : { ...base, intent: "guide", ok: true, navigate: { label, route }, answer };
+
+  if (/^(tro giup|giup|help|huong dan|lenh|co lenh gi|robot lam duoc gi|hoi)$/.test(p)
+    || /robot (lam|biet) (duoc )?gi|co nhung lenh (nao|gi)/.test(p)) {
+    return {
+      ...base, intent: "help", ok: true,
+      answer: "Robot nhận 1 ý/lệnh: tạo phiếu (thay pin/màn hình…), bán phụ kiện/cường lực/SIM/dịch vụ vào giỏ thu đủ, bán điện thoại (được nợ/hẹn), nhập kho, ghi thu/chi tay, hỏi giá/tồn/sắp hết/công nợ/doanh thu/lãi/số dư quỹ/bảo hành/thông báo/tiến độ phiếu, mở màn (mở Kho/Sửa chữa/Bán nhanh…). Robot chỉ điền nháp — anh xác nhận trong app chính mới lưu/thanh toán/trừ kho/ghi quỹ. Thu nợ/hủy/hoàn/xóa/sửa giá/sao lưu Robot không tự làm, sẽ hướng đúng màn.",
+    };
+  }
+
+  // Đa ý lộn xộn: chặn tách lệnh, không lặng lẽ nuốt một ý.
+  const pNoGiaBan = p.replace(/gia ban/g, " ");
+  const multiIntent =
+    (/(tao|lap)\s+phieu|tiep nhan/.test(p) && /\bban\b/.test(pNoGiaBan))
+    || (/\bnhap\b/.test(p) && /\bban\b/.test(pNoGiaBan) && !/nhap hang|mua hang/.test(p))
+    || /(?:ghi\s+)?(chi|thu)\b[^.;]*\b(?:va|roi)\s+(?:ghi\s+)?(thu|chi)\b/.test(p)
+    || (/\bban\b/.test(pNoGiaBan) && /\bghi (thu|chi)\b/.test(p));
+  if (multiIntent) {
+    return { ...base, warnings: ["Câu lệnh có nhiều ý nghiệp vụ — anh tách thành từng lệnh riêng (mỗi lệnh một ý) để Robot điền đúng quy trình, Robot chưa tạo nháp nào."] };
+  }
+
+  // Thu nợ/trả nợ/thu tiền phiếu-đơn: tiền phải vào qua giỏ/đơn/phiếu
+  // (PaymentEvent), ghi quỹ tay sẽ nhân đôi. Chỉ hướng màn đúng.
+  if (/\b(thu no|tra no|tra bot no|thu tien phieu|thu them tien|thu tien don)\b/.test(p)
+    || /\bkhach tra no\b/.test(p)) {
+    const isTicket = /phieu/.test(p);
+    return guideTo(isTicket ? "Sửa chữa" : "Khách & Công nợ", isTicket ? "/(tabs)/repairs" : "/(tabs)/customers",
+      "Robot không ghi quỹ tay cho tiền nợ — thu nợ phải qua giỏ Bán nhanh/Đơn hàng/Khách & Công nợ để tiền vào đúng đơn/phiếu một lần. Anh mở đúng khách/đơn/phiếu rồi bấm Thu nợ/thu thêm tại đó.");
+  }
+
+  // Chức năng app chính Robot không tự làm: hướng đúng màn, không nháp.
+  if (/^tra may\b|\btra may phieu\b/.test(p)) {
+    return guideTo("Sửa chữa", "/(tabs)/repairs",
+      "Robot không tự trả máy — anh mở phiếu rồi bấm Đã trả máy & kết sổ, phiếu vào giỏ Bán nhanh để thanh toán/ghi nợ đúng quy trình.");
+  }
+  if (/\b(huy don|huy phieu|xoa don|xoa phieu|hoan tien|tra hang|doi tra|in hoa don|gui hoa don|xuat hoa don)\b/.test(p)) {
+    const isTicket = /phieu/.test(p);
+    return guideTo(isTicket ? "Sửa chữa" : "Đơn hàng", isTicket ? "/(tabs)/repairs" : "/(tabs)/orders",
+      "Robot không tự hủy/hoàn/trả hàng/xóa/in hóa đơn — anh tự mở đúng đơn/phiếu trong app chính để kiểm tiền/kho rồi xác nhận tại đó.");
+  }
+  if (/\b(sua gia|doi gia|cap nhat gia|cap nhat ton|chinh ton|kiem ke)\b/.test(p)) {
+    return guideTo("Kho hàng", "/(tabs)/inventory",
+      "Robot không tự sửa giá/tồn — anh tự mở đúng món trong Kho hàng để sửa, tránh lệch giá vốn/tồn.", true);
+  }
+  if (/\b(sao luu du lieu|khoi phuc du lieu|khoi phuc|backup du lieu)\b/.test(p)) {
+    return guideTo("Sao lưu", "/(tabs)/backup",
+      "Robot không tự sao lưu/khôi phục dữ liệu — anh tự vào Sao lưu cầm file .hqbak rồi xác nhận tại đó.", true);
+  }
+  if (/\bdang xuat\b|\bdoi mat khau\b/.test(p)
+    || (/\bdoi (ma )?pin\b/.test(p) && !detectModel(text) && anyMoney(p) == null)) {
+    return guideTo("Hệ thống", "/(tabs)/system",
+      "Robot không tự đăng xuất/đổi PIN/mật khẩu — anh tự vào Hệ thống/Tài khoản để xác nhận.");
+  }
+  if (/\b(them khach|tao khach|them tai khoan|tao tai khoan)\b/.test(p)) {
+    const isAccount = /tai khoan/.test(p);
+    return guideTo(isAccount ? "Tài khoản" : "Khách & Công nợ", isAccount ? "/(tabs)/accounts" : "/(tabs)/customers",
+      "Robot không tự tạo khách/tài khoản riêng — khách sinh từ đơn/phiếu thật, tài khoản anh tự tạo trong màn Tài khoản.", isAccount);
+  }
+
+  // Bảo hành: tra/sắp hết đọc phiếu thật, không rơi sang sắp hết hàng
+  // hay nháp phiếu (kiểm tra bảo hành từng thành phiếu trống).
+  if (/bao hanh/.test(p) && !/(tao|lap)\s+phieu/.test(p)
+    && (/sap het|tra|kiem tra|con khong|con bao lau|het han|den khi nao/.test(p) || /^bao hanh\b/.test(p))) {
+    const { phone } = customerIn(text);
+    const imei = imeiIn(text);
+    const model = detectModel(text);
+    if (/sap het|het han/.test(p)) {
+      const soon = dataset.tickets.filter((t) => t.warrantyUntil
+        && Math.round((Date.parse(t.warrantyUntil) - Date.parse(todayYmd())) / 86_400_000) >= 0
+        && Math.round((Date.parse(t.warrantyUntil) - Date.parse(todayYmd())) / 86_400_000) <= 30);
+      return {
+        ...base, intent: "query-warranty", ok: true,
+        answer: soon.length
+          ? `Bảo hành sắp hết (30 ngày): ${soon.map((t) => `${t.customerName} · ${t.model} đến ${t.warrantyUntil}`).join("; ")}.`
+          : "Không có phiếu nào bảo hành sắp hết trong 30 ngày.",
+      };
+    }
+    const ticket = dataset.tickets.find((t) => (phone && t.customerPhone === phone) || (imei && t.imei === imei))
+      ?? (model ? [...dataset.tickets].reverse().find((t) => modelKey(t.model) === modelKey(model)) : undefined);
+    return {
+      ...base, intent: "query-warranty", ok: Boolean(ticket),
+      answer: ticket
+        ? `Phiếu ${ticket.customerName} · ${ticket.model}: ${ticket.warrantyUntil ? `bảo hành đến ${ticket.warrantyUntil}` : ticket.warrantyTest7 ? "bao test 7 ngày từ ngày trả máy" : "không ghi bảo hành"}.`
+        : "",
+      warnings: ticket ? [] : ["Không tìm thấy phiếu khớp SĐT/IMEI/model để tra bảo hành — anh ghi rõ SĐT hoặc model."],
+    };
+  }
+
+  // Thông báo/việc cần làm/yêu cầu khách: đọc trung tâm thông báo thật.
+  if (/\b(thong bao|viec can lam|yeu cau khach|don cho xac nhan|phieu nhap khach)\b/.test(p)) {
+    const rows = buildRobotNotifications(ctx);
+    return {
+      ...base, intent: "query-notifications", ok: true,
+      answer: rows.length
+        ? `Có ${rows.length} việc/thông báo: ${rows.slice(0, 8).map((n) => `${n.title} (${n.sub})`).join("; ")}.`
+        : "Không có thông báo/việc cần làm lúc này.",
+    };
+  }
+
+  // Tìm kiếm: hướng đúng màn + ô tìm mọi kỳ, Robot không tự sửa dữ liệu.
+  if (/^(tim|tim kiem|tra cuu)\b/.test(p)) {
+    if (/phieu/.test(p)) return guideTo("Sửa chữa", "/(tabs)/repairs", "Anh gõ tên/SĐT/model vào ô tìm ở Sửa chữa — tìm qua mọi kỳ, không bị ẩn theo tháng.");
+    if (/khach|cong no/.test(p)) return guideTo("Khách & Công nợ", "/(tabs)/customers", "Anh gõ tên/SĐT vào ô tìm ở Khách & Công nợ để xem đơn/phiếu/nợ của khách.");
+    if (/don|giao dich/.test(p)) return guideTo("Đơn hàng", "/(tabs)/orders", "Anh gõ tên/SĐT/mã vào ô tìm ở Đơn hàng — tìm qua mọi kỳ.");
+    if (/kho|hang|sku|imei/.test(p)) return guideTo("Kho hàng", "/(tabs)/inventory", "Anh gõ tên/SKU/IMEI vào ô tìm ở Kho hàng.", true);
+  }
+
   // Điều hướng
-  if (/\b(mo|di toi|vao|xem|chuyen)\b/.test(p) && !/\b(tao|lap|ban|nhap|gia|ton|no|doanh thu|tien do)\b/.test(p.replace(/ban nhanh/g, "pos"))) {
+  if (/\b(mo|di toi|vao|xem|chuyen)\b/.test(p) && !/vao gio|them .*gio|dua .*gio/.test(p) && !/\b(tao|lap|ban|nhap|gia|ton|no|doanh thu|tien do)\b/.test(p.replace(/ban nhanh/g, "pos"))) {
     const hit = NAV.find((n) => n.re.test(p));
     if (hit) {
       if (hit.adminOnly && !isAdmin) return { ...base, intent: "navigate", warnings: [`Màn ${hit.label} chỉ ADMIN — SALES không vào được.`] };
@@ -798,7 +917,7 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
   }
 
   // Hỏi giá / tồn
-  if (/\b(hoi|gia|ton|con bao nhieu|bao nhieu)\b/.test(p) && !/\b(ban|tao|lap|nhap|thay)\b/.test(p)
+  if (/(\b(hoi|gia|ton|con bao nhieu|bao nhieu)\b|con (may|hang)? ?khong|con khong)/.test(p) && !/\b(ban|tao|lap|nhap|thay)\b/.test(p)
     && /\b(cuong luc|pin|day sac|cap|sim|sac|tai nghe|iphone|samsung|xiaomi)\b/.test(p)) {
     const model = detectModel(text);
     const saleHit = findSaleProduct(ctx, p, text);
@@ -823,14 +942,15 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
       answer: low.length ? `Sắp hết/hết: ${low.map((x) => `${x.name} còn ${x.qty}`).join("; ")}. Robot chỉ báo, chưa nhập kho.` : "Không có mặt hàng sắp hết trong kho thật.",
     };
   }
-  if (/bao nhieu may|may dang sua|cho linh kien/.test(p)) {
-    const open = dataset.tickets.filter((t) => !["da_tra", "cancelled"].includes(t.status));
+  if (/bao nhieu may|may dang sua|cho linh kien|phieu.*cho lay|cho lay may|cho khach lay/.test(p)) {
+    const waitingOnly = /cho lay/.test(p);
+    const open = dataset.tickets.filter((t) => waitingOnly ? t.status === "sua_xong" : !["da_tra", "cancelled"].includes(t.status));
     return {
       ...base, intent: "query-tickets", ok: true,
-      answer: `Phiếu đang mở ${open.length}/${dataset.tickets.length}${open.length ? `: ${open.slice(0, 10).map((t) => `${t.customerName} · ${t.model} (${TICKET_STATUS_LABELS[t.status]})`).join("; ")}` : ""}.`,
+      answer: `${waitingOnly ? "Phiếu sửa xong chờ khách lấy máy (chưa phải nợ)" : "Phiếu đang mở"} ${open.length}/${dataset.tickets.length}${open.length ? `: ${open.slice(0, 10).map((t) => `${t.customerName} · ${t.model} (${TICKET_STATUS_LABELS[t.status]})`).join("; ")}` : ""}.`,
     };
   }
-  if (/cong no|con no|khach no|ai no/.test(p) && !/\b(ban|tao|lap|nhap|ghi thu|ghi chi|thu tien|chi tien)\b/.test(p)) {
+  if (/cong no|con no|khach no|ai (dang )?no|khach nao no|^no bao nhieu/.test(p) && !/\b(ban|tao|lap|nhap|ghi thu|ghi chi|thu tien|chi tien)\b/.test(p)) {
     const rows = buildDebtTaskRows(dataset.orders, dataset.tickets, dataset.cash);
     const total = rows.reduce((s, r) => s + r.amount, 0);
     return {
@@ -838,7 +958,8 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
       answer: `Công nợ điện thoại + phiếu: ${formatVnd(total)}${rows.length ? ` (${rows.map((r) => `${r.customerName} còn nợ ${formatVnd(r.amount)}`).join("; ")})` : ""}. Phụ kiện/cường lực/SIM/dịch vụ không phát sinh công nợ.`,
     };
   }
-  if (/doanh thu|tien da thu|da thu that|bao cao|so quy/.test(p)) {
+  if (/doanh thu|tien da thu|da thu that|bao cao|so quy|\blai\b|loi nhuan|so du quy|quy con bao nhieu|tien quy|hom nay thu|thu hom nay/.test(p)
+    && !/\b(ban|tao phieu|lap phieu|thay|nhap)\b/.test(p)) {
     if (!isAdmin) return { ...base, intent: "query-report", warnings: ["Doanh thu/Sổ quỹ/báo cáo tiền chỉ ADMIN — SALES không xem vốn/lời/doanh thu."] };
     const dash = computeDashboardSummary(dataset.products, dataset.orders, dataset.tickets, dataset.cash, ctx.period);
     const cb = computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, ctx.period, "collect");
@@ -868,13 +989,13 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
   // Route cash thắng import: "ghi chi nhập hàng 5tr" là chi Sổ quỹ danh
   // mục nhập hàng, không phải nhập kho. Nhập kho thật (nhập + món/SKU)
   // không có động từ ghi thu/chi rõ thì vẫn đi import ở dưới.
-  const explicitCash = !isSalePhonePhrase(p) && (/\b(ghi thu|ghi chi)\b/.test(p) || /^(chi|thu)\b/.test(p)
+  const explicitCash = !isSalePhonePhrase(p) && (/\b(ghi thu|ghi chi|gop von|rut von)\b/.test(p) || /^(chi|thu)\b/.test(p)
     || isInventoryCashPhrase(p));
   const businessVerb = /\b(ban|tao phieu|lap phieu|thay|sua)\b/.test(p);
   if (explicitCash || (!/\bnhap\b/.test(p) && !businessVerb && (/\b(thu tien|chi tien|chi phi|chi so quy|dien nuoc|tien dien|tien nuoc|khach tra|nhan tien|thu coc|thu truoc)\b/.test(p)))) {
     if (!isAdmin) return { ...base, intent: "cash-draft", warnings: ["Ghi thu/chi Sổ quỹ chỉ ADMIN — SALES không ghi quỹ tay."] };
     const amount = anyMoney(p);
-    const kind = cashKindIn(p);
+    const kind = /rut von/.test(p) ? "chi" as const : /gop von/.test(p) ? "thu" as const : cashKindIn(p);
     if (amount == null || amount <= 0) return { ...base, intent: "cash-draft", warnings: ["Thiếu số tiền thu/chi hợp lệ."] };
     const category: CashCategory = isInventoryCashCategory(p) ? "inventory_purchase"
       : /\bvon\b|gop von/.test(p) ? "capital"
@@ -890,10 +1011,12 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
 
 
   // Nhập kho — nháp điền form Kho, ADMIN xác nhận lưu mới tăng tồn.
-  if (/\bnhap\b/.test(p)) {
+  // "thêm hàng/cường lực + vốn/gốc/giá" là nhập; "thêm vào giỏ" là bán.
+  if (/\bnhap\b/.test(p) || (/^them\b/.test(p) && /\b(von|goc|gia ban|gia khach)\b/.test(p) && !/vao gio/.test(p))) {
     if (!isAdmin) return { ...base, intent: "import", warnings: ["Nhập kho chỉ ADMIN — SALES không nhập/sửa kho."] };
     if (/ve sinh|dich vu/.test(p)) return { ...base, intent: "import", warnings: ["Dịch vụ không đưa vào giỏ nhập kho hữu hình."] };
-    const isPhone = /dien thoai|iphone|samsung|xiaomi|redmi|oppo|vivo|realme|huawei|pixel/.test(p) && !/linh kien|phu kien|pin|man hinh/.test(p);
+    const isPhone = /dien thoai|iphone|samsung|xiaomi|redmi|oppo|vivo|realme|huawei|pixel/.test(p)
+      && !/linh kien|phu kien|pin|man hinh|cuong luc|\bsim\b|day sac|cap sac|tai nghe|cu sac|bo sac/.test(p);
     const sku = rawSkuIn(text);
     const existing = findBySku(dataset, sku);
     const malformedImport = hasMalformedMoney(p, ["gia von", "von", "gia goc", "goc", "gia nhap", "gia ban", "gia khach"]);
@@ -907,7 +1030,12 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
       : /cuong luc/.test(p) ? "cuong_luc"
       : /\bsim\b/.test(p) ? "sim"
       : /phu kien|cap|sac|tai nghe/.test(p) ? "phu_kien" : "linh_kien";
-    const name = existing?.name || model || clean(text.replace(/^(nhập|nhap)\s+(điện thoại|dien thoai|linh kiện|linh kien|phụ kiện|phu kien)?\s*/i, "").split(/[,;]|\s+mã\s+|\s+ma\s+|\s+số lượng\s+|\s+so luong\s+|\s+vốn\s+|\s+von\s+|\s+giá\s+|\s+gia\s+/i)[0]);
+    const rawName = clean(text.replace(/^(nhập thêm|nhap them|nhập|nhap|thêm hàng|them hang|thêm|them)\s+(điện thoại|dien thoai|linh kiện|linh kien|phụ kiện|phu kien)?\s*/i, "")
+      .split(/[,;]|\s+mã\s+|\s+ma\s+|\s+số lượng\s+|\s+so luong\s+|\s+vốn\s+|\s+von\s+|\s+giá\s+|\s+gia\s+|\s+gốc\s+|\s+goc\s+|\s+khách\s+|\s+khach\s+/i)[0])
+      .replace(/\s+\d{1,3}$/, "");
+    const name = existing?.name
+      || (kind === "cuong_luc" && model ? `Cường lực ${model}` : kind === "sim" ? "SIM" : kind === "pin" && model ? `Pin ${model}` : "")
+      || (isPhone ? model : "") || rawName || model;
     const warnings: string[] = [];
     if (!sku && !existing) warnings.push("Chưa ghi mã SKU — form Kho tự sinh mã khi lưu theo luật live, anh kiểm lại trước khi lưu.");
     if (malformedImport) warnings.push("Số tiền vốn/giá bán ghi sai hậu tố (vd 60kxyz) — Robot chặn, anh ghi lại số tiền.");
@@ -922,7 +1050,7 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
     const ok = cost != null && cost > 0 && Boolean(name) && (!isPhone || imei.length === 15);
     return {
       ...base, intent: "import", ok, draft, warnings,
-      answer: `Nháp nhập ${isPhone ? "điện thoại" : kind === "phu_kien" ? "phụ kiện" : "linh kiện"} ${name || "chưa tên"}${sku ? ` (${sku})` : ""} × ${qtyIn(p, text)}, vốn ${cost == null ? "chưa ghi" : formatVnd(cost)}${existing ? " — nhập thêm vào món đã có" : ""}. Chưa tăng tồn, anh xác nhận lưu ở form Kho.`,
+      answer: `Nháp nhập ${isPhone ? "điện thoại" : kind === "cuong_luc" ? "cường lực" : kind === "sim" ? "SIM" : kind === "phu_kien" ? "phụ kiện" : "linh kiện"} ${name || "chưa tên"}${sku ? ` (${sku})` : ""} × ${qtyIn(p, text)}, vốn ${cost == null ? "chưa ghi" : formatVnd(cost)}${existing ? " — nhập thêm vào món đã có" : ""}. Chưa tăng tồn, anh xác nhận lưu ở form Kho.`,
     };
   }
 
@@ -981,7 +1109,24 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
   if (/\bban\b/.test(p) || (/cuong luc|day sac|cap sac|ve sinh may/.test(p) && /\b(cho|them|lay)\b/.test(p))) {
     const { name: customerName, phone: customerPhone } = customerIn(text);
     const discount = moneyIn(p, ["giam gia", "giam"]) ?? 0;
-    const segments = splitSegments(text);
+    const segments = splitSegments(text).flatMap((seg) => {
+      // "bán 2 dây sạc 1 sim" không dấu phẩy: cắt trước số lượng+món
+      // thứ hai trở đi, không mất món cuối.
+      const sp = plain(seg);
+      const hits = [...sp.matchAll(/\b(cuong luc|day sac|cap sac|sac du phong|cu sac|bo sac|tai nghe|sim|ve sinh may|ep kinh)\b/g)];
+      if (hits.length < 2) return [seg];
+      const cuts = hits.slice(1).map((h) => {
+        const before = sp.slice(0, h.index);
+        const qtyAt = before.search(/\b\d{1,3}\s*$/);
+        return qtyAt >= 0 ? qtyAt : h.index;
+      }).filter((at) => at > 0);
+      if (!cuts.length) return [seg];
+      const parts: string[] = [];
+      let last = 0;
+      for (const at of cuts) { parts.push(sp.slice(last, at).trim()); last = at; }
+      parts.push(sp.slice(last).trim());
+      return parts.filter(Boolean);
+    });
     const items: RobotSaleItem[] = [];
     const serviceLines: Array<{ name: string; price: number; cost: number; qty: number }> = [];
     const warnings: string[] = [];
@@ -1052,7 +1197,7 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
   }
 
   // Phiếu sửa chữa
-  if (/\b(tao|lap)\s+phieu\b/.test(p) || /\b(thay|sua|ep|ve sinh|kiem tra)\b/.test(p)) {
+  if (/\b(tao|lap)\s+phieu\b/.test(p) || /^tiep nhan\b/.test(p) || /\b(thay|sua|ep|ve sinh|kiem tra)\b/.test(p)) {
     const { draft, total, remaining, warnings } = parseTicketDraft(text, ctx);
     const pending = draft.parts.filter((x) => x.where === "chờ khớp mã kho");
     const missingPrice = draft.parts.some((x) => x.sale == null || x.sale <= 0);
@@ -1080,7 +1225,7 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
       };
     }
   }
-  return { ...base, warnings: ["Robot chưa nhận diện nghiệp vụ chắc chắn — không tự tạo phiếu/đơn/giao dịch."] };
+  return { ...base, warnings: ["Robot chưa nhận diện nghiệp vụ chắc chắn — không tự tạo phiếu/đơn/giao dịch. Gõ \"trợ giúp\" để xem lệnh Robot nhận."] };
 }
 
 function moneyIn(p: string, labels: string[]): number | null {
@@ -1169,7 +1314,9 @@ const INTENT_LABEL: Record<RobotIntent, string> = {
   import: "nhập kho", "cash-draft": "ghi thu/chi", "query-price": "hỏi giá",
   "query-stock": "hỏi tồn", "query-low-stock": "sắp hết hàng", "query-debt": "công nợ",
   "query-revenue": "doanh thu", "query-report": "báo cáo", "query-ticket": "tiến độ phiếu",
-  "query-tickets": "phiếu đang sửa", navigate: "mở màn", unknown: "lệnh chưa nhận diện",
+  "query-tickets": "phiếu đang sửa", "query-warranty": "bảo hành",
+  "query-notifications": "thông báo", guide: "hướng màn", help: "trợ giúp",
+  navigate: "mở màn", unknown: "lệnh chưa nhận diện",
 };
 
 /** Thực thể chỉ được lưu khi chắc chắn không nhạy cảm. Cụm số
@@ -1221,7 +1368,10 @@ function heuristicStructure(raw: string, dataset?: RobotSkuDataset): { intent: R
   const accessories = ACCESSORY_LABELS.filter(([re]) => re.test(p)).map(([, label]) => label);
   const nav = NAV.find((n) => n.re.test(p));
   let intent: RobotIntent = "unknown";
-  if (/^(mo|di toi|vao|chuyen)\b/.test(p) && nav) intent = "navigate";
+  if (/bao hanh/.test(p) && /sap het|tra|kiem tra/.test(p)) intent = "query-warranty";
+  else if (/\b(thong bao|viec can lam|yeu cau khach)\b/.test(p)) intent = "query-notifications";
+  else if (/^(tro giup|giup|help)$/.test(p)) intent = "help";
+  else if (/^(mo|di toi|vao|chuyen)\b/.test(p) && nav) intent = "navigate";
   else if (/cong no|con no|khach no|ai no/.test(p) && !/\b(ban|thay|sua|tao|lap)\b/.test(p) && !parts.length) intent = "query-debt";
   else if (/doanh thu|bao cao|so quy/.test(p) && !/\b(chi|thu|ban|nhap|thay|sua)\b/.test(p)) intent = "query-report";
   else if (/sap het|het hang|ton thap/.test(p)) intent = "query-low-stock";

@@ -36,9 +36,9 @@ const CHIPS = [
   { label: "🛠 Phiếu thay pin", cmd: "Tạo phiếu thay pin iPhone 13", bg: "rgba(59,130,246,0.15)", fg: "#1D4ED8" },
   { label: "🧾 Hỏi tồn pin", cmd: "Hỏi tồn pin iPhone 13", bg: "rgba(244,63,94,0.15)", fg: "#BE123C" },
   { label: "🛒 Bán nhanh", cmd: "Bán dây sạc và cường lực", bg: "rgba(99,102,241,0.15)", fg: "#4338CA" },
-  { label: "🛠 Bán cường lực", cmd: "Bán cường lực", bg: "rgba(14,165,233,0.12)", fg: "#0369A1" },
+  { label: "🔔 Thông báo", cmd: "Thông báo", bg: "rgba(14,165,233,0.12)", fg: "#0369A1" },
   { label: "📱 Công nợ", cmd: "Công nợ", bg: "rgba(16,185,129,0.12)", fg: "#047857" },
-  { label: "💸 Chi sổ quỹ", cmd: "Chi điện nước", bg: "rgba(245,158,11,0.15)", fg: "#B45309" },
+  { label: "💸 Chi sổ quỹ", cmd: "Chi điện nước 200k tiền mặt", bg: "rgba(245,158,11,0.15)", fg: "#B45309" },
   { label: "📦 Mở Kho hàng", cmd: "Mở Kho hàng", bg: "rgba(20,184,166,0.12)", fg: "#0F766E" },
   { label: "📊 Báo cáo", cmd: "Báo cáo", bg: "rgba(100,116,139,0.15)", fg: "#334155" },
 ];
@@ -136,6 +136,9 @@ export function RobotInternal() {
   const [mood, setMood] = useState<RobotMood>("");
   const [bubble, setBubble] = useState("");
   const [memoryOpen, setMemoryOpen] = useState(false);
+  // Phiên panel: tăng mỗi lần mở để remount vùng cuộn, không giữ
+  // vị trí cuộn/kết quả của phiên trước (lỗi BẢN1834 tab cũ).
+  const [robotSession, setRobotSession] = useState(0);
   const [side, setSide] = useState<"left" | "right">("right");
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const panOffset = useRef({ x: 0, y: 0 });
@@ -154,11 +157,47 @@ export function RobotInternal() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const sheetOpenRef = useRef(false);
   const executingRef = useRef(false);
+  const executingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastExecutedRef = useRef<{ fingerprint: string; at: number } | null>(null);
   const migratedRef = useRef(false);
   // Phiên mới (mở lại panel) hoặc sửa lệnh = reset chống trùng, bán lại
   // cùng lệnh được; chỉ bấm đúp trong cùng phiên/cửa sổ ngắn mới chặn.
   const resetDuplicateGuard = () => { lastExecutedRef.current = null; };
+  // Đóng/mở = phiên mới (sửa lỗi BẢN1834: tắt/đóng mở lại dùng câu
+  // lệnh khác vẫn ra tab/kết quả cũ). Mọi đường đóng (X, vuốt/Android
+  // back, điều hướng, nháp phiếu/bán/nhập/thu-chi, thông báo, bảng
+  // phiếu, Lắc) và đường mở đều reset trạng thái phiên: tab Lệnh,
+  // lệnh/ép loại/preview/nhật ký/tìm phiếu/ghi nhanh dở dang trống.
+  // KHÔNG đụng bộ nhớ lệnh + ghi nhanh đã lưu (không giới hạn),
+  // bật/tắt, giọng nói, vị trí mascot.
+  const resetRobotSession = () => {
+    setTab("command");
+    setCommand("");
+    setForce("AUTO");
+    setPreview(null);
+    setLog([]);
+    setTicketQuery("");
+    setQuickNote("");
+    setMemoryOpen(false);
+    setHistoryVisible(30);
+    setNotesVisible(30);
+    if (executingTimerRef.current) clearTimeout(executingTimerRef.current);
+    executingTimerRef.current = null;
+    executingRef.current = false;
+    resetDuplicateGuard();
+  };
+  const openRobot = () => {
+    resetRobotSession();
+    setRobotSession((v) => v + 1);
+    setOpen(true);
+  };
+  const closeRobot = () => {
+    resetRobotSession();
+    if (Platform.OS === "web") {
+      try { (globalThis as any).speechSynthesis?.cancel(); } catch { /* bỏ qua */ }
+    }
+    setOpen(false);
+  };
 
   const ctx = useMemo(
     () => (dataset ? { dataset, isAdmin, period } : null),
@@ -331,7 +370,7 @@ export function RobotInternal() {
     },
     onPanResponderRelease: () => {
       if (!dragRef.current.moved) {
-        resetDuplicateGuard(); setOpen(true);
+        openRobot();
         return;
       }
       // Snap góc đáy gần nhất: x đích 0 (phải) hoặc panMinX (trái,
@@ -376,7 +415,20 @@ export function RobotInternal() {
     AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
   };
 
-  const updateCommand = (v: string) => { resetDuplicateGuard(); setCommand(v); };
+  // Lệnh mới (gõ/chip/lịch sử/ghi nhanh dùng lại): về tab Lệnh và
+  // xóa preview cũ ngay, không hiện kết quả lệnh trước trong lúc
+  // debounce 130ms tính preview lệnh mới.
+  const updateCommand = (v: string) => {
+    resetDuplicateGuard();
+    setTab("command");
+    setPreview(null);
+    setCommand(v);
+  };
+  const changeForce = (f: RobotForceIntent) => {
+    resetDuplicateGuard();
+    setPreview(null);
+    setForce(f);
+  };
 
   const speak = (text: string) => {
     if (!voiceOn || Platform.OS !== "web") return;
@@ -395,7 +447,8 @@ export function RobotInternal() {
     if (!enabled) { notify("info", "Bot AI đang tắt — bật lại trong panel Robot hoặc thao tác thủ công."); return; }
     if (!ctx || !command.trim()) return;
     executingRef.current = true;
-    setTimeout(() => { executingRef.current = false; }, 700);
+    if (executingTimerRef.current) clearTimeout(executingTimerRef.current);
+    executingTimerRef.current = setTimeout(() => { executingRef.current = false; }, 700);
     let result: RobotResult;
     try { result = parseRobotCommand(command, ctx, { forceIntent: force }); }
     catch { notify("error", "Robot gặp lỗi khi đọc câu lệnh — app chính vẫn thao tác thủ công được."); return; }
@@ -404,6 +457,7 @@ export function RobotInternal() {
     const nextHistory = appendRobotMemoryEntry(history, buildRobotMemoryEntry(result, command, Date.now(), dataset), dataset);
     setHistory(nextHistory);
     persist(MEMORY_KEY, nextHistory);
+    setPreview(result);
     const logLine = buildRobotLogLine(result, command, dataset);
     setLog((prev) => [logLine, ...prev]);
     speak(result.answer);
@@ -411,7 +465,7 @@ export function RobotInternal() {
     const fingerprint = `${plain(command)}|${force}`;
     const actionable = result.draft && (result.ok || result.draft.type === "ticket" || result.draft.type === "import");
     if (result.navigate) {
-      setOpen(false);
+      closeRobot();
       router.navigate(result.navigate.route as never);
       return;
     }
@@ -425,7 +479,7 @@ export function RobotInternal() {
         id: `robot-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         draft: result.draft, warnings: result.warnings, at: Date.now(),
       });
-      setOpen(false);
+      closeRobot();
       const route = result.draft.type === "ticket" ? "/(tabs)/repairs"
         : result.draft.type === "import" ? "/(tabs)/inventory"
         : result.draft.type === "cash" ? "/(tabs)/cashbook" : "/(tabs)/sales";
@@ -514,7 +568,7 @@ export function RobotInternal() {
         </>
       ) : null}
 
-      <Modal visible={open} transparent animationType="none" onRequestClose={() => setOpen(false)} statusBarTranslucent navigationBarTranslucent>
+      <Modal visible={open} transparent animationType="none" onRequestClose={closeRobot} statusBarTranslucent navigationBarTranslucent>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={[styles.backdrop, wide && styles.backdropWide, wide ? null : { paddingBottom: floatingNavTopOffset(insets.bottom) + 8 }]}>
           <View
@@ -537,7 +591,7 @@ export function RobotInternal() {
                 onPress={toggleEnabled} style={[styles.toggle, { backgroundColor: enabled ? accent : cardSoft, borderColor: line }]}>
                 <Text style={{ color: enabled ? "#FFFFFF" : ink, fontWeight: "700", fontSize: 11 }}>{enabled ? "🤖 Robot: BẬT" : "🤖 Robot: TẮT"}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Đóng Robot" onPress={() => setOpen(false)}
+              <Pressable accessibilityRole="button" accessibilityLabel="Đóng Robot" onPress={() => closeRobot()}
                 style={[styles.close, { backgroundColor: cardSoft, borderColor: line }]}>
                 <Text style={{ color: ink, fontSize: 15 }}>✕</Text>
               </Pressable>
@@ -556,7 +610,7 @@ export function RobotInternal() {
               ))}
             </View>
 
-            <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+            <ScrollView key={`robot-session-${robotSession}`} style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
               {tab === "command" ? (
                 <View style={{ gap: 8 }}>
                   <View style={styles.chips}>
@@ -603,13 +657,13 @@ export function RobotInternal() {
                       <Text style={{ color: ink, fontSize: 11, fontWeight: "700" }}>📊 Báo nhanh</Text>
                     </Pressable>
                     <Pressable testID="robot-shake" accessibilityRole="button" accessibilityLabel="Lắc thử robot"
-                      onPress={() => { setOpen(false); say(SHAKE_LINES[Math.floor(Math.random() * SHAKE_LINES.length)], "dizzy", 3200); }}
+                      onPress={() => { closeRobot(); say(SHAKE_LINES[Math.floor(Math.random() * SHAKE_LINES.length)], "dizzy", 3200); }}
                       style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
                       <Text style={{ color: ink, fontSize: 11, fontWeight: "700" }}>🌀 Lắc</Text>
                     </Pressable>
                     {FORCE_CHIPS.map((f) => (
                       <Pressable key={f.key} testID={`robot-force-${f.key}`} accessibilityRole="button" accessibilityLabel={`Ép loại lệnh ${f.label}`}
-                        onPress={() => setForce(f.key)}
+                        onPress={() => changeForce(f.key)}
                         style={[styles.chip, { backgroundColor: force === f.key ? accent : cardSoft, borderColor: line }]}>
                         <Text style={{ color: force === f.key ? "#FFFFFF" : ink, fontSize: 11, fontWeight: "700" }}>{f.key === "AUTO" ? "Tự nhận diện" : `Ép: ${f.label}`}</Text>
                       </Pressable>
@@ -670,7 +724,7 @@ export function RobotInternal() {
                   {notifications.length === 0 ? <Text style={{ color: muted, fontSize: 14 }}>Không có thông báo lúc này.</Text>
                     : notifications.map((n) => (
                       <Pressable key={n.id} accessibilityRole="button" accessibilityLabel={`${n.title}. ${n.sub}`}
-                        onPress={() => { setOpen(false); router.navigate(n.route as never); }}
+                        onPress={() => { closeRobot(); router.navigate(n.route as never); }}
                         style={[styles.listRow, { backgroundColor: cardSoft, borderColor: line }]}>
                         <Text style={{ color: ink, fontWeight: "700", fontSize: 14 }}>{n.title}</Text>
                         <Text style={{ color: muted, fontSize: 12 }}>{n.sub}</Text>
@@ -688,7 +742,7 @@ export function RobotInternal() {
                     {filteredTickets.length === 0 ? <Text style={{ color: muted, fontSize: 14 }}>Không có phiếu khớp.</Text>
                       : filteredTickets.map((t) => (
                         <Pressable key={t.id} accessibilityRole="button" accessibilityLabel={`Phiếu ${t.customerName} ${t.model} ${t.status}`}
-                          onPress={() => { setOpen(false); router.navigate("/(tabs)/repairs" as never); }}
+                          onPress={() => { closeRobot(); router.navigate("/(tabs)/repairs" as never); }}
                           style={[styles.listRow, { backgroundColor: cardSoft, borderColor: line }]}>
                           <Text style={{ color: ink, fontWeight: "700", fontSize: 14 }}>{t.customerName} · {t.model} · {t.status}</Text>
                           <Text style={{ color: muted, fontSize: 12 }}>
