@@ -1009,6 +1009,13 @@ export default function SalesScreen() {
         next[idx] = { ...cur, qty: cur.qty + addQty };
         return next;
       }
+      // Nhánh thêm mới cũng kẹp tồn như nhánh cộng dồn: qty vượt tồn
+      // (Robot/bấm nhanh) không vào giỏ quá tồn thật.
+      const clampedQty = Math.min(addQty, limit);
+      if (clampedQty < addQty) {
+        notify("info", `Đã đạt giới hạn tồn kho (${limit}) cho ${product.name}.`);
+      }
+      if (clampedQty <= 0) return prev;
       return [
         ...prev,
         {
@@ -1018,7 +1025,7 @@ export default function SalesScreen() {
           kind: product.kind,
           price: product.price,
           cost: product.cost,
-          qty: addQty,
+          qty: clampedQty,
           warrantyId: "none",
         },
       ];
@@ -1064,6 +1071,20 @@ export default function SalesScreen() {
         const product = draft.productId ? dataset.products.find((x) => x.id === draft.productId) : null;
         if (!product) { notify("error", "Máy Robot chọn không còn trong kho — không nạp giỏ."); return; }
         if (!cartRef.current.some((l) => l.product?.id === product.id)) addProductToCart(product, 1);
+        // Giỏ trộn máy + phụ kiện/dịch vụ kèm theo: nạp cả hai phía.
+        for (const item of draft.items ?? []) {
+          const acc = dataset.products.find((x) => x.id === item.productId);
+          if (acc) addProductToCart(acc, item.qty);
+        }
+        if (draft.serviceLines?.length) {
+          setCart((prev) => [
+            ...prev.filter((l) => !l.key.startsWith(`robot_${action.id}_`)),
+            ...draft.serviceLines!.map((line, i) => ({
+              key: `robot_${action.id}_${i}`, product: null, name: line.name, kind: "dich_vu",
+              price: line.price, cost: line.cost, qty: line.qty, warrantyId: "none",
+            })),
+          ]);
+        }
         if (draft.customerName) setCustomerName(draft.customerName);
         if (draft.customerPhone) setCustomerPhone(draft.customerPhone);
         if (draft.discount > 0) { setNoDiscount(false); setDiscountMode("money"); setDiscountMoney(draft.discount); }

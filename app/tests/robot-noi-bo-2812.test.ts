@@ -522,7 +522,7 @@ describe("Robot sanitize checker vòng 4 — sửa tận gốc cấu trúc", () 
     expect(entry.entities).toContain("Vivo X43");
     for (const secret of ["Hùng", "0984847573", "948483838448584", "1234", "250", "550", "bí mật", "xyz"]) {
       expect(entry.text, secret).not.toContain(secret);
-      expect(JSON.stringify(entry), secret).not.toContain(secret);
+      expect(JSON.stringify({ ...entry, at: 0 }), secret).not.toContain(secret);
     }
     // Gợi ý dùng lại được: bấm lịch sử nạp mẫu cấu trúc, parser nhận lại đúng intent/model
     const reuse = parse(entry.text);
@@ -1490,7 +1490,6 @@ describe("Robot nội bộ — sửa 2 NO-GO checker (trả đủ bán máy + nh
       ["nhập hàng, chi 5tr tiền mặt", "chi"],
       ["mua hàng chi 5tr tiền mặt", "chi"],
       ["chi tiền hàng 5tr tiền mặt", "chi"],
-      ["thu tiền hàng 5tr chuyển khoản", "thu"],
       ["nhap hang chi 5tr tien mat", "chi"],
       ["nhap hang thu 5tr", "thu"],
       ["chi tien hang 5tr", "chi"],
@@ -1506,6 +1505,9 @@ describe("Robot nội bộ — sửa 2 NO-GO checker (trả đủ bán máy + nh
       expect(r.draft.category, cmd).toBe("inventory_purchase");
       expect(r.draft.note, cmd).toContain(`ghi ${kind} · nhập hàng`);
     }
+    // Vòng 2 checker: "thu tiền hàng" là tiền bán hàng -> guide giỏ/đơn,
+    // không quỹ tay; chi tiền hàng ở trên vẫn quỹ nhập hàng.
+    expect(parse("thu tiền hàng 5tr chuyển khoản").intent).toBe("guide");
     // SALES: vẫn route cash (bị chặn ghi quỹ), không rơi import
     const s = parse("nhập hàng chi 5tr tiền mặt", sales);
     expect(s.intent).toBe("cash-draft");
@@ -2229,7 +2231,7 @@ describe("Robot mẫu phiếu tiếp nhận — tab riêng + linh kiện bật/t
     const ui = read("components/robot-internal.tsx");
     expect(ui).toContain('["ticket", "Phiếu tiếp nhận"]');
     expect(ui).toContain('testID="robot-tpl-run"');
-    expect(ui).toContain("Robot nhận diện điền phiếu");
+    expect(ui).toContain("Kiểm tra &amp; xác nhận tạo phiếu chính");
     expect(ui).toContain("[+ Thêm linh kiện]");
     expect(ui).toContain("robot-tpl-part-${i + 1}-toggle");
     // Mẫu chỉ render trong tab ticket, không nằm trong tab Lệnh.
@@ -2247,7 +2249,7 @@ describe("Robot mẫu phiếu tiếp nhận — tab riêng + linh kiện bật/t
     expect(reset).toContain("setTplParts(defaultTplParts())");
     expect(reset).toContain('setTplCustomer("")');
     // Giá gốc trong mẫu chỉ ADMIN thấy ô nhập.
-    expect(ui).toContain('...(isAdmin ? [["cost", "Giá gốc"');
+    expect(ui).toContain('...(showCost ? [["cost", "Giá gốc"');
     // Form phiếu nhận yêu cầu/trạng thái từng linh kiện vào ghi chú phiếu.
     const repairs = read("app/(tabs)/repairs.tsx");
     expect(repairs).toContain("Yêu cầu thay:");
@@ -2474,10 +2476,86 @@ describe("Robot tab Phiếu tự nhận diện kho — ca Pin iPhone XS BẢN195
     expect(ui).toContain("Robot nhận diện model:");
     expect(ui).toContain("Khớp kho");
     // Autofill giá gốc chỉ ADMIN, SALES xóa cost khỏi state.
-    expect(ui).toContain('if (isAdmin) apply("cost"');
+    expect(ui).toContain('if (showCost) apply("cost"');
     expect(ui).toContain("else if (out.cost)");
     // Autofill useEffect phải nằm TRƯỚC early return dataset (React #310).
     expect(ui.indexOf("Tab Phiếu tự nhận diện NGAY KHI GÕ"))
       .toBeLessThan(ui.indexOf("if (!dataset || !roleLoaded) return null;"));
+  });
+});
+
+describe("Manus hướng 2 — dừng đối kháng đồng nghĩa, chỉ sửa chặn oan + 3 trạng thái/phiếu grid/2 nút", () => {
+  it("10 câu bắt buộc hướng 2", async () => {
+    const mod = await import("../features/ai-bot/robot-intent");
+    // 1 Bán máy trả đủ rõ slot.
+    let r: any = parse("bán iPhone 13 trả đủ");
+    expect(r.ok, "1").toBe(true); expect(r.draft?.paid).toBe(11500000); expect(r.draft?.debt).toBe(0);
+    expect(mod.robotResultState(r).key).toBe("sure");
+    // 2 Giảm có khoản kèm khung mô tả mới: không chặn oan, không nuốt giảm.
+    r = parse("bán iPhone 13 giảm 400k phủ nỉ trả đủ");
+    expect(r.ok, "2").toBe(true); expect(r.draft?.discount).toBe(400000); expect(r.draft?.paid).toBe(11100000);
+    // 3 Nợ thật + khách/SĐT kèm khung chứng từ mới: không chặn oan.
+    r = parse("bán iPhone 13 trả trước 2tr còn nợ nhập treo cho chị Hằng 0901234567");
+    expect(r.ok, "3").toBe(true); expect(r.draft?.debt).toBe(9500000);
+    // 4 Khung mô tả đứng một mình không slot giảm: vẫn fail-safe chặn hỏi rõ.
+    r = parse("bán iPhone 13 phủ nỉ trả đủ");
+    expect(r.draft, "4").toBeNull(); expect(mod.robotResultState(r).key).toBe("blocked");
+    // 5 Phiếu thay pin khớp kho.
+    r = parse("tạo phiếu thay pin iPhone 13 Pro");
+    expect(r.draft?.type, "5").toBe("ticket");
+    // 6 Hỏi tồn trả lời, không nháp.
+    r = parse("hỏi tồn pin iPhone 13 Pro");
+    expect(r.ok, "6").toBe(true); expect(r.draft).toBeNull();
+    // 7 Bán phụ kiện thu đủ.
+    r = parse("bán dây sạc Type-C trả đủ");
+    expect(r.ok, "7").toBe(true); expect(r.draft?.type).toBe("sale-accessory");
+    // 8 Nhập kho viền aramid đúng thuộc tính giữ.
+    r = parse("nhập kho 2 ốp lưng viền aramid đen vốn 125k giá bán 285k");
+    expect(r.ok, "8").toBe(true); expect(r.draft?.type).toBe("import");
+    // 9 Ghi chi quỹ rõ tiền/phương thức.
+    r = parse("ghi chi tiền điện 500k tiền mặt");
+    expect(r.ok, "9").toBe(true); expect(r.draft?.type).toBe("cash"); expect(r.draft?.amount).toBe(500000);
+    // 10 Giảm kèm điều kiện: vẫn chặn, không nuốt điều kiện thành giảm chắc chắn.
+    r = parse("bán iPhone 13 giảm 400k nếu khách quay lại trả đủ");
+    expect(r.draft, "10").toBeNull(); expect(mod.robotResultState(r).key).toBe("blocked");
+  });
+
+  it("3 trạng thái + tính tiền thiếu giá không bịa + phiếu trống 4 dòng", async () => {
+    const mod = await import("../features/ai-bot/robot-intent");
+    const sure: any = parse("bán iPhone 13 trả đủ");
+    expect(mod.robotResultState(sure).label).toBe("Chắc chắn");
+    const check: any = parse("ghi chi tiền điện 500k");
+    expect(check.draft?.type).toBe("cash");
+    expect(mod.robotResultState(check).key).toBe("check");
+    const blocked: any = parse("bán iPhone 13 phủ nỉ trả đủ");
+    expect(mod.robotResultState(blocked).label).toContain("Chưa rõ");
+    // Phiếu trống mặc định đúng 4 dòng linh kiện.
+    const tpl = mod.ROBOT_TICKET_TEMPLATE_TEXT;
+    expect((tpl.match(/^Linh kiện \d+$/gm) || []).length).toBe(4);
+    // Thiếu giá/nguồn: tổng chỉ tạm tính phần có giá, complete=false.
+    const parts = [1, 2, 3, 4].map(() => mod.emptyRobotTicketTemplatePart());
+    parts[0] = { ...parts[0], name: "Pin iPhone 13 Pro", source: "trong kho", sale: "850.000" };
+    parts[1] = { ...parts[1], name: "Màn hình", source: "", sale: "" };
+    const pricing = mod.robotTicketTemplatePricing(parts, "100.000", "50.000");
+    expect(pricing.total).toBe(900000);
+    expect(pricing.complete).toBe(false);
+    expect(pricing.missingPriceParts).toEqual([2]);
+    expect(pricing.missingSourceParts).toEqual([2]);
+    parts[1] = { ...parts[1], source: "ngoài kho", sale: "550.000" };
+    expect(mod.robotTicketTemplatePricing(parts, "100.000", "50.000"))
+      .toEqual({ total: 1450000, complete: true, missingPriceParts: [], missingSourceParts: [] });
+  });
+
+  it("UI hướng 2: badge 3 trạng thái, grid phiếu, nguồn rõ, tách Lưu bản nháp / xác nhận phiếu chính", () => {
+    const ui = read("components/robot-internal.tsx");
+    for (const s of ["robot-state", "robotResultState(preview)",
+      "robot-tpl-grid", "Nguồn: Trong kho", "Nguồn: Ngoài kho", "Nguồn: Chưa chọn",
+      "Lưu bản nháp", "Mở bản nháp đã lưu", "Kiểm tra &amp; xác nhận tạo phiếu chính",
+      "robot-tpl-save-draft", "robot-tpl-load-draft", "Robot không tự bịa giá",
+      "Tạm tính phần đã có giá", "defaultTplParts"]) {
+      expect(ui, s).toContain(s);
+    }
+    // Nút cũ một nút nhận diện điền phiếu đã tách hẳn.
+    expect(ui).not.toContain("🤖 Robot nhận diện điền phiếu");
   });
 });

@@ -16,12 +16,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import { floatingNavTopOffset } from "@/lib/floating-nav";
 import { useIsAdmin } from "@/hooks/use-is-admin";
+import { useShowCost } from "@/lib/counter-mode";
+import * as Auth from "@/lib/_core/auth";
 import { useStore } from "@/lib/store-provider";
 import {
   appendRobotMemoryEntry, appendRobotQuickNote, buildRobotLogLine, buildRobotMemoryEntry,
   buildRobotNotifications, buildRobotQuickReport, buildRobotStructuredNote, buildRobotTicketBoard,
   buildRobotTicketTemplateText, detectModel, emptyRobotTicketTemplatePart,
-  isRobotSkuLike, resolveRobotTicketTemplatePart, robotTicketTemplateTotal,
+  isRobotSkuLike, resolveRobotTicketTemplatePart, robotResultState, robotTicketTemplatePricing,
   migrateRobotMemoryEntries, migrateRobotQuickNotes, parseRobotCommand, plain, shouldBlockRobotDuplicate,
   type RobotForceIntent, type RobotMemoryEntry, type RobotResult, type RobotTicketTemplatePart,
 } from "@/features/ai-bot/robot-intent";
@@ -31,6 +33,7 @@ const MEMORY_KEY = "tiemmay.robot.memory.v1";
 const NOTES_KEY = "tiemmay.robot.quick-notes.v1";
 const ENABLED_KEY = "tiemmay.robot.enabled.v1";
 const VOICE_KEY = "tiemmay.robot.voice.v1";
+const TICKET_DRAFT_KEY = "tiemmay.robot.ticket-draft.v1";
 
 // Chip nhỏ màu như modal điều phối demo Manus (11px, px-2.5 py-1.5),
 // lệnh thật giữ nguyên đường parser/dữ liệu thật.
@@ -131,10 +134,17 @@ export function RobotInternal() {
   const wide = Platform.OS === "web" && width >= 700;
   const { dataset, period, notify } = useStore();
   const { isAdmin, roleLoaded } = useIsAdmin();
+  // Chế độ quầy Nhân viên: mọi chỗ Robot hiện vốn/lời gate showCost,
+  // không dùng isAdmin thô (quầy vẫn ADMIN nhưng không thấy vốn/lời).
+  const showCost = useShowCost();
 
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<RobotTab>("command");
   const [enabled, setEnabled] = useState(true);
+  // Chưa nạp storage xong thì chưa hiện mascot: không lóe "BẬT" rồi
+  // mới tắt. Trạng thái bật/tắt lưu theo tài khoản đăng nhập.
+  const [enabledLoaded, setEnabledLoaded] = useState(false);
+  const enabledKeyRef = useRef(ENABLED_KEY);
   const [voiceOn, setVoiceOn] = useState(false);
   const [command, setCommand] = useState("");
   const [force, setForce] = useState<RobotForceIntent>("AUTO");
@@ -229,16 +239,37 @@ export function RobotInternal() {
   };
 
   const ctx = useMemo(
-    () => (dataset ? { dataset, isAdmin, period } : null),
-    [dataset, isAdmin, period],
+    () => (dataset ? { dataset, isAdmin, period, showCost } : null),
+    [dataset, isAdmin, period, showCost],
   );
   const notifications = useMemo(() => (ctx ? buildRobotNotifications(ctx) : []), [ctx]);
   // Badge chỉ đếm việc cần xử lý thật: yêu cầu khách từ Bot riêng đang
   // chờ xác nhận. Nợ/BH sắp hết/tồn sắp hết nằm trong tab Thông báo,
   // không cộng badge (badge 25 che tiền nợ trên Xiaomi 28/12).
-  const urgentCount = notifications.filter((n) => n.kind === "bot-draft").length;
+  const urgentCount = enabled ? notifications.filter((n) => n.kind === "bot-draft").length : 0;
   const ticketBoard = useMemo(() => (ctx ? buildRobotTicketBoard(ctx) : []), [ctx]);
   const quickReport = useMemo(() => (ctx ? buildRobotQuickReport(ctx) : ""), [ctx]);
+  // Chip mẫu khớp catalog thật: lệnh chip dùng đúng tên món còn bán
+  // trong kho (không chip bán món không có/sai model). Hook này PHẢI
+  // nằm trước early return dataset/roleLoaded bên dưới (checker audit
+  // 28/12: chips sau return -> React #310 trắng màn khi đăng nhập,
+  // dataset nạp xong thêm 1 hook). Dataset chưa nạp thì chip tĩnh.
+  const chips = useMemo(() => {
+    if (!dataset) return CHIPS;
+    const sellable = dataset.products.filter((x) => x.price > 0
+      && (["cuong_luc", "sim", "dich_vu"].includes(x.kind) || (x.qty > 0 && x.status !== "da_ban")));
+    const acc = sellable.find((x) => x.kind === "phu_kien");
+    const cl = sellable.find((x) => x.kind === "cuong_luc");
+    const pin = dataset.products.find((x) => x.kind === "pin" && x.model);
+    return CHIPS.map((chip) => {
+      if (chip.label.includes("Bán nhanh") && (acc || cl)) {
+        return { ...chip, cmd: `Bán ${[acc?.name, cl?.name].filter(Boolean).join(" và ")}` };
+      }
+      if (chip.label.includes("Hỏi tồn pin") && pin) return { ...chip, cmd: `Hỏi tồn pin ${pin.model}` };
+      if (chip.label.includes("Phiếu thay pin") && pin) return { ...chip, cmd: `Tạo phiếu thay pin ${pin.model}` };
+      return chip;
+    });
+  }, [dataset]);
 
   useEffect(() => {
     if (!dataset || migratedRef.current) return;
@@ -246,9 +277,13 @@ export function RobotInternal() {
     let alive = true;
     (async () => {
       try {
-        const [mem, nts, en, vc] = await Promise.all([
+        const user = await Auth.getLocalUserInfo().catch(() => null);
+        const accountKey = user?.username ? `${ENABLED_KEY}.${user.username}` : ENABLED_KEY;
+        enabledKeyRef.current = accountKey;
+        const [mem, nts, en, enLegacy, vc] = await Promise.all([
           AsyncStorage.getItem(MEMORY_KEY), AsyncStorage.getItem(NOTES_KEY),
-          AsyncStorage.getItem(ENABLED_KEY), AsyncStorage.getItem(VOICE_KEY),
+          AsyncStorage.getItem(accountKey), AsyncStorage.getItem(ENABLED_KEY),
+          AsyncStorage.getItem(VOICE_KEY),
         ]);
         if (!alive) return;
         // Bộ nhớ lệnh + ghi nhanh bản cũ có thể là nguyên văn: migrate
@@ -262,9 +297,11 @@ export function RobotInternal() {
         const cleanNotes = oldNotes ? migrateRobotQuickNotes(oldNotes, dataset) : null;
         if (cleanMem) { setHistory(cleanMem); AsyncStorage.setItem(MEMORY_KEY, JSON.stringify(cleanMem)).catch(() => {}); }
         if (cleanNotes) { setNotes(cleanNotes); AsyncStorage.setItem(NOTES_KEY, JSON.stringify(cleanNotes)).catch(() => {}); }
-        if (en != null) setEnabled(en === "1");
+        const enValue = en ?? enLegacy;
+        if (enValue != null) setEnabled(enValue === "1");
         if (vc != null) setVoiceOn(vc === "1");
       } catch { /* bộ nhớ hỏng thì bắt đầu trống, app chính vẫn chạy */ }
+      finally { if (alive) setEnabledLoaded(true); }
     })();
     return () => { alive = false; };
   }, [dataset]);
@@ -290,13 +327,14 @@ export function RobotInternal() {
   // Preview debounce 130ms: gõ không chạy parser từng phím, preview
   // không ghi gì (parser thuần đọc dataset).
   useEffect(() => {
-    if (!open || !ctx || !command.trim()) { setPreview(null); return; }
+    // Robot TẮT: không preview/trả lời, chỉ nhãn tắt rõ trong panel.
+    if (!enabled || !open || !ctx || !command.trim()) { setPreview(null); return; }
     const t = setTimeout(() => {
       try { setPreview(parseRobotCommand(command, ctx, { forceIntent: force })); }
       catch { setPreview(null); }
     }, 130);
     return () => clearTimeout(t);
-  }, [open, ctx, command, force]);
+  }, [enabled, open, ctx, command, force]);
 
   // Tab Phiếu tự nhận diện NGAY KHI GÕ (ca Pin iPhone XS BẢN1956:
   // trước đây Mã kho/Giá gốc/Giá khách trống tới lúc bấm Thực hiện):
@@ -304,12 +342,22 @@ export function RobotInternal() {
   // rồi tự điền Mã kho + Giá gốc (ADMIN) + Giá khách + Trạng thái +
   // Nguồn Trong kho. SALES không bao giờ nhận giá gốc vào state.
   useEffect(() => {
-    if (!dataset) return;
+    if (!dataset || !enabled) return;
     let changed = false;
     const nextAuto: Array<Partial<RobotTicketTemplatePart>> = [];
     const next = tplParts.map((part, i) => {
       const prevAuto = tplAutoRef.current[i] || {};
-      if (!part.enabled || part.source === "ngoài kho") { nextAuto[i] = prevAuto; return part; }
+      if (!part.enabled) { nextAuto[i] = prevAuto; return part; }
+      if (part.source === "ngoài kho") {
+        // Ngoài kho: xóa mã kho/trạng thái kho/giá gốc tự điền cũ,
+        // giá khách giữ sửa tay được.
+        const out = { ...part };
+        for (const field of ["sku", "cost", "status"] as const) {
+          if (out[field]) { out[field] = ""; changed = true; }
+        }
+        nextAuto[i] = {};
+        return out;
+      }
       const resolved = resolveRobotTicketTemplatePart(dataset, {
         device: tplDevice, name: part.name, request: part.request,
         source: part.source, sku: part.sku,
@@ -328,7 +376,7 @@ export function RobotInternal() {
         for (const field of ["sku", "cost", "sale", "status"] as const) {
           if (prevAuto[field] && out[field] === prevAuto[field]) { out[field] = ""; changed = true; }
         }
-        if (!isAdmin && out.cost) { out.cost = ""; changed = true; }
+        if (!showCost && out.cost) { out.cost = ""; changed = true; }
         nextAuto[i] = {};
         return out;
       }
@@ -339,7 +387,7 @@ export function RobotInternal() {
       // Chữ mô tả gõ nhầm ô Mã kho ("linh kiện pin") -> thay bằng mã thật.
       apply("sku", prod.sku, Boolean(part.sku.trim()) && !isRobotSkuLike(part.sku));
       if (!out.source) { out.source = "trong kho"; changed = true; }
-      if (isAdmin) apply("cost", prod.cost > 0 ? prod.cost.toLocaleString("vi-VN") : "");
+      if (showCost) apply("cost", prod.cost > 0 ? prod.cost.toLocaleString("vi-VN") : "");
       else if (out.cost) { out.cost = ""; changed = true; }
       apply("sale", prod.price > 0 ? prod.price.toLocaleString("vi-VN") : "");
       apply("status", resolved.statusText);
@@ -349,7 +397,7 @@ export function RobotInternal() {
     tplAutoRef.current = nextAuto;
     if (changed) setTplParts(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataset, tplDevice, tplParts, isAdmin]);
+  }, [dataset, tplDevice, tplParts, showCost, enabled]);
 
   const say = (text: string, m: RobotMood = "", duration = 3600) => {
     setBubble(text);
@@ -432,7 +480,10 @@ export function RobotInternal() {
     onMoveShouldSetPanResponder: () => true,
     onPanResponderGrant: (_e, g) => {
       dragRef.current = { moved: false, lastX: g.x0, lastY: g.y0, lastT: Date.now(), shake: 0, lastShakeSay: dragRef.current.lastShakeSay };
+      // Chạm giữa lúc snap đang chạy: lấy vị trí thật hiện tại làm
+      // offset, không dùng offset cũ làm robot nhảy.
       pan.stopAnimation();
+      panOffset.current = { ...panValueRef.current };
     },
     onPanResponderMove: (_e, g) => {
       const d = dragRef.current;
@@ -462,8 +513,8 @@ export function RobotInternal() {
         const target = { x: toLeft ? panMinX : 0, y: 0 };
         sideRef.current = toLeft ? "left" : "right";
         setSide(sideRef.current);
+        panOffset.current = target;
         Animated.timing(pan, { toValue: target, duration: 260, useNativeDriver: true }).start(() => {
-          panOffset.current = target;
           if (Date.now() - dragRef.current.lastShakeSay > 1500) {
             say(DROP_LINES[Math.floor(Math.random() * DROP_LINES.length)], "happy", 3000);
           }
@@ -476,7 +527,8 @@ export function RobotInternal() {
         const target = { x: toLeft ? panMinX : 0, y: 0 };
         sideRef.current = toLeft ? "left" : "right";
         setSide(sideRef.current);
-        Animated.timing(pan, { toValue: target, duration: 260, useNativeDriver: true }).start(() => { panOffset.current = target; });
+        panOffset.current = target;
+        Animated.timing(pan, { toValue: target, duration: 260, useNativeDriver: true }).start();
       });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -529,7 +581,10 @@ export function RobotInternal() {
     if (!enabled) { notify("info", "Bot AI đang tắt — bật lại trong panel Robot hoặc thao tác thủ công."); return; }
     const runCommand = commandOverride ?? command;
     const runForce = forceOverride ?? force;
-    if (!ctx || !runCommand.trim()) return;
+    if (!ctx || !runCommand.trim()) {
+      notify("info", "Gõ câu lệnh trước đã — VD: bán dây sạc, tạo phiếu thay pin iPhone 13, hỏi tồn pin.");
+      return;
+    }
     executingRef.current = true;
     if (executingTimerRef.current) clearTimeout(executingTimerRef.current);
     executingTimerRef.current = setTimeout(() => { executingRef.current = false; }, 700);
@@ -578,7 +633,7 @@ export function RobotInternal() {
   const toggleEnabled = () => {
     const next = !enabled;
     setEnabled(next);
-    AsyncStorage.setItem(ENABLED_KEY, next ? "1" : "0").catch(() => {});
+    AsyncStorage.setItem(enabledKeyRef.current, next ? "1" : "0").catch(() => {});
   };
   const toggleVoice = () => {
     const next = !voiceOn;
@@ -607,10 +662,51 @@ export function RobotInternal() {
   // mẫu THÔNG TIN PHIẾU rồi chạy parser (ép Phiếu) như lệnh thường.
   const updateTplPart = (index: number, patch: Partial<RobotTicketTemplatePart>) => {
     resetDuplicateGuard();
-    setTplParts((prev) => prev.map((part, i) => (i === index ? { ...part, ...patch } : part)));
+    // Chuyển Ngoài kho: xóa mã kho + trạng thái kho + giá gốc kho cũ,
+    // giá khách giữ nguyên sửa tay được.
+    const fullPatch = patch.source === "ngoài kho"
+      ? { ...patch, sku: "", status: "", cost: "" } : patch;
+    if (patch.source === "ngoài kho") tplAutoRef.current[index] = {};
+    setTplParts((prev) => prev.map((part, i) => (i === index ? { ...part, ...fullPatch } : part)));
   };
-  const tplTotal = robotTicketTemplateTotal(tplParts, tplLabor, tplDiscount);
+  const tplPricing = robotTicketTemplatePricing(tplParts, tplLabor, tplDiscount);
+  const tplTotal = tplPricing.total;
+  // Manus hướng 2: tách Lưu bản nháp (chỉ lưu mẫu phiếu trên máy,
+  // không tạo phiếu/ghi tiền/trừ kho) khỏi Kiểm tra & xác nhận tạo
+  // phiếu chính (điền form phiếu app chính, anh xác nhận lưu tại đó).
+  const saveTicketDraft = () => {
+    const draft = {
+      customer: tplCustomer, phone: tplPhone, imei: tplImei, device: tplDevice,
+      labor: tplLabor, discount: tplDiscount, parts: tplParts, savedAt: Date.now(),
+    };
+    AsyncStorage.setItem(TICKET_DRAFT_KEY, JSON.stringify(draft)).catch(() => {});
+    notify("success", "Đã lưu bản nháp phiếu trên máy — chưa tạo phiếu chính, chưa ghi tiền/trừ kho.");
+  };
+  const loadTicketDraft = async () => {
+    try {
+      const raw = await AsyncStorage.getItem(TICKET_DRAFT_KEY);
+      if (!raw) { notify("info", "Chưa có bản nháp phiếu đã lưu trên máy này."); return; }
+      const d = JSON.parse(raw);
+      setTplCustomer(d.customer || ""); setTplPhone(d.phone || "");
+      setTplImei(d.imei || ""); setTplDevice(d.device || "");
+      setTplLabor(d.labor || ""); setTplDiscount(d.discount || "");
+      setTplParts(Array.isArray(d.parts) && d.parts.length ? d.parts : defaultTplParts());
+      tplAutoRef.current = [];
+      resetDuplicateGuard();
+      notify("success", "Đã mở bản nháp phiếu đã lưu — anh kiểm rồi mới xác nhận tạo phiếu chính.");
+    } catch { notify("error", "Bản nháp phiếu đã lưu bị hỏng — anh điền lại mẫu phiếu."); }
+  };
   const runTicketTemplate = () => {
+    if (!tplPricing.complete) {
+      const missing = [
+        tplPricing.missingPriceParts.length
+          ? `thiếu Giá khách Linh kiện ${tplPricing.missingPriceParts.join(", ")}` : "",
+        tplPricing.missingSourceParts.length
+          ? `chưa chọn Nguồn Linh kiện ${tplPricing.missingSourceParts.join(", ")}` : "",
+      ].filter(Boolean).join("; ");
+      notify("error", `Chưa tạo phiếu chính: ${missing}. Robot không tự bịa giá/nguồn — anh điền đủ hoặc bấm Lưu bản nháp.`);
+      return;
+    }
     const text = buildRobotTicketTemplateText(
       { customer: tplCustomer, phone: tplPhone, imei: tplImei, device: tplDevice },
       tplParts, tplLabor, tplDiscount,
@@ -623,6 +719,7 @@ export function RobotInternal() {
   // Hỏi (nút cạnh ô nhập như demo): chỉ trả lời/preview, không nạp
   // nháp; Thực hiện mới điền form/đưa giỏ.
   const ask = () => {
+    if (!enabled) { notify("info", "Bot AI đang tắt — bật lại trong panel Robot hoặc thao tác thủ công."); return; }
     if (!ctx || !command.trim()) { notify("info", "Gõ câu hỏi hoặc nội dung trước đã."); return; }
     try {
       const result = parseRobotCommand(command, ctx, { forceIntent: force });
@@ -633,7 +730,7 @@ export function RobotInternal() {
 
   return (
     <>
-      {!sheetOpen && !open ? (
+      {enabledLoaded && !sheetOpen && !open ? (
         <>
           <Animated.View
             testID="robot-internal-open"
@@ -712,11 +809,19 @@ export function RobotInternal() {
               ))}
             </View>
 
+            {!enabled ? (
+              <View testID="robot-off-banner" style={[styles.preview, { backgroundColor: cardSoft, borderColor: line }]}>
+                <Text style={{ color: ink, fontSize: 13, fontWeight: "800" }}>🤖 Robot đang TẮT</Text>
+                <Text style={{ color: muted, fontSize: 12, lineHeight: 17 }}>
+                  Robot không trả lời/thực hiện lệnh, không báo cáo/thông báo khi tắt. Bấm "Robot: TẮT" ở trên để bật lại, hoặc thao tác thủ công trong app chính.
+                </Text>
+              </View>
+            ) : null}
             <ScrollView key={`robot-session-${robotSession}`} style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
               {tab === "command" ? (
                 <View style={{ gap: 8 }}>
                   <View style={styles.chips}>
-                    {CHIPS.map((chip) => (
+                    {chips.map((chip) => (
                       <Pressable key={chip.cmd} accessibilityRole="button" accessibilityLabel={chip.cmd} onPress={() => updateCommand(chip.cmd)}
                         style={[styles.chip, { backgroundColor: wide ? cardSoft : chip.bg, borderColor: line }]}>
                         <Text style={{ color: wide ? ink : chip.fg, fontSize: 11, fontWeight: "700" }}>{chip.label}</Text>
@@ -741,6 +846,14 @@ export function RobotInternal() {
                   </View>
                   {preview ? (
                     <View testID="robot-preview" style={[styles.preview, { backgroundColor: cardSoft, borderColor: line }]}>
+                      {(() => { const st = robotResultState(preview); return (
+                        <Text testID="robot-state" style={{
+                          color: st.key === "sure" ? (wide ? "#6EE7B7" : "#047857")
+                            : st.key === "check" ? (wide ? "#FCD34D" : "#B45309")
+                            : (wide ? "#FDA4AF" : "#C2493E"),
+                          fontSize: 12, fontWeight: "800", lineHeight: 16,
+                        }}>{st.key === "sure" ? "●" : st.key === "check" ? "◐" : "○"} {st.label} — {st.detail}</Text>
+                      ); })()}
                       {preview.answer ? <Text style={{ color: ink, fontSize: 12, lineHeight: 17 }}>{preview.answer}</Text> : null}
                       {preview.warnings.map((w) => (
                         <Text key={w} style={{ color: wide ? "#FDA4AF" : "#C2493E", fontSize: 12, lineHeight: 16 }}>⚠ {w}</Text>
@@ -749,12 +862,18 @@ export function RobotInternal() {
                     </View>
                   ) : null}
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-                    <Pressable testID="robot-voice-toggle" accessibilityRole="button" accessibilityLabel={voiceOn ? "Tắt giọng nói Robot" : "Bật giọng nói Robot"}
-                      onPress={toggleVoice} style={[styles.chip, { backgroundColor: voiceOn ? accent : cardSoft, borderColor: line }]}>
-                      <Text style={{ color: voiceOn ? "#FFFFFF" : ink, fontSize: 11, fontWeight: "700" }}>{voiceOn ? "🔊 Tiếng: BẬT" : "🔇 Tiếng: TẮT"}</Text>
-                    </Pressable>
+                    {Platform.OS === "web" ? (
+                      <Pressable testID="robot-voice-toggle" accessibilityRole="button" accessibilityLabel={voiceOn ? "Tắt giọng nói Robot" : "Bật giọng nói Robot"}
+                        onPress={toggleVoice} style={[styles.chip, { backgroundColor: voiceOn ? accent : cardSoft, borderColor: line }]}>
+                        <Text style={{ color: voiceOn ? "#FFFFFF" : ink, fontSize: 11, fontWeight: "700" }}>{voiceOn ? "🔊 Tiếng: BẬT" : "🔇 Tiếng: TẮT"}</Text>
+                      </Pressable>
+                    ) : (
+                      <View testID="robot-voice-native-note" style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
+                        <Text style={{ color: muted, fontSize: 11, fontWeight: "700" }}>🔇 Tiếng: chỉ bản Windows/web</Text>
+                      </View>
+                    )}
                     <Pressable testID="robot-quick-status" accessibilityRole="button" accessibilityLabel="Báo cáo nhanh tiệm"
-                      onPress={() => { setTab("report"); speak(quickReport); }}
+                      onPress={() => { setTab("report"); if (enabled) speak(quickReport); }}
                       style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
                       <Text style={{ color: ink, fontSize: 11, fontWeight: "700" }}>📊 Báo nhanh</Text>
                     </Pressable>
@@ -847,6 +966,9 @@ export function RobotInternal() {
                         : "Robot chưa nhận diện model — gõ VD: iPhone XS, XS Max, 13 Pro Max, Samsung A54 hoặc mã máy A1920."}
                     </Text>
                   ) : null}
+                  {/* Phiếu grid hướng 2: Windows 2 cột thẻ linh kiện,
+                      Android 1 cột (ô trong thẻ vẫn lưới 2 cột). */}
+                  <View testID="robot-tpl-grid" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   {tplParts.map((part, i) => {
                     const resolved = part.enabled && part.source !== "ngoài kho"
                       ? resolveRobotTicketTemplatePart(dataset, {
@@ -855,7 +977,10 @@ export function RobotInternal() {
                       }) : null;
                     return (
                     <View key={i} testID={`robot-tpl-part-${i + 1}`}
-                      style={[styles.tplCard, { backgroundColor: cardSoft, borderColor: line, opacity: part.enabled ? 1 : 0.72 }]}>
+                      style={[styles.tplCard, {
+                        backgroundColor: cardSoft, borderColor: line, opacity: part.enabled ? 1 : 0.72,
+                        flexGrow: 1, flexBasis: wide ? "48%" : "100%", minWidth: wide ? 250 : undefined,
+                      }]}>
                       <View style={styles.rowBetween}>
                         <Text style={{ color: ink, fontSize: 13, fontWeight: "800" }}>Linh kiện {i + 1}</Text>
                         <View style={{ flexDirection: "row", gap: 6 }}>
@@ -868,7 +993,7 @@ export function RobotInternal() {
                           </Pressable>
                           <Pressable testID={`robot-tpl-part-${i + 1}-remove`} accessibilityRole="button"
                             accessibilityLabel={`Xóa khối Linh kiện ${i + 1}`}
-                            onPress={() => { resetDuplicateGuard(); setTplParts((prev) => prev.length <= 1 ? prev : prev.filter((_, j) => j !== i)); }}
+                            onPress={() => { resetDuplicateGuard(); tplAutoRef.current.splice(i, 1); setTplParts((prev) => prev.length <= 1 ? prev : prev.filter((_, j) => j !== i)); }}
                             style={[styles.chip, { backgroundColor: card, borderColor: line }]}>
                             <Text style={{ color: ink, fontSize: 11, fontWeight: "700" }}>Xóa</Text>
                           </Pressable>
@@ -907,11 +1032,19 @@ export function RobotInternal() {
                               <Text style={{ color: part.source === "ngoài kho" ? "#FFFFFF" : ink, fontSize: 11, fontWeight: "700" }}>Ngoài kho</Text>
                             </Pressable>
                           </View>
+                          <Text testID={`robot-tpl-part-${i + 1}-source-state`}
+                            style={{ color: part.source ? muted : (wide ? "#FCD34D" : "#B45309"), fontSize: 11, fontWeight: "700", lineHeight: 15 }}>
+                            {part.source === "trong kho"
+                              ? "Nguồn: Trong kho — Robot khớp mã/giá/tồn kho thật, chưa xuất kho."
+                              : part.source === "ngoài kho"
+                                ? "Nguồn: Ngoài kho — mua ngoài, anh tự ghi Giá gốc/Giá khách, không trừ tồn kho."
+                                : "Nguồn: Chưa chọn — chọn Trong kho hoặc Ngoài kho trước khi xác nhận tạo phiếu chính."}
+                          </Text>
                           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                             {([
                               ["sku", "Mã kho (SKU)", part.sku, "VD: PIN-IPXS — trống Robot tự khớp", true],
                               ["status", "Trạng thái", part.status, "VD: Còn hàng · tồn 3", false],
-                              ...(isAdmin ? [["cost", "Giá gốc", part.cost, "VD: 200.000", false] as const] : []),
+                              ...(showCost ? [["cost", "Giá gốc", part.cost, "VD: 200.000", false] as const] : []),
                               ["sale", "Giá khách", part.sale, "VD: 400.000", false],
                             ] as const).map(([field, label, value, ph, isSku]) => (
                               <View key={field} style={{ flexGrow: 1, flexBasis: "47%", gap: 3 }}>
@@ -931,7 +1064,7 @@ export function RobotInternal() {
                               style={{ color: resolved.inStock ? (wide ? "#6EE7B7" : "#047857") : (wide ? "#FDA4AF" : "#C2493E"), fontSize: 11, fontWeight: "700", lineHeight: 15 }}>
                               {resolved.inStock ? "✓ Khớp kho" : "⚠ Hết hàng"}: {resolved.product.sku} · {resolved.product.name} · {resolved.statusText}
                               {resolved.product.price > 0 ? ` · Giá khách ${resolved.product.price.toLocaleString("vi-VN")}đ` : " · chưa có giá bán"}
-                              {isAdmin && resolved.product.cost > 0 ? ` · Giá gốc ${resolved.product.cost.toLocaleString("vi-VN")}đ` : ""}
+                              {showCost && resolved.product.cost > 0 ? ` · Giá gốc ${resolved.product.cost.toLocaleString("vi-VN")}đ` : ""}
                               {resolved.count > 1 ? ` · kho có ${resolved.count} món khớp, kiểm lại mã/giá` : ""}
                             </Text>
                           ) : (part.name.trim() || part.request.trim() || part.sku.trim()) && part.source !== "ngoài kho" ? (
@@ -947,14 +1080,15 @@ export function RobotInternal() {
                     </View>
                     );
                   })}
+                  </View>
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                     <Pressable testID="robot-tpl-add-part" accessibilityRole="button" accessibilityLabel="Thêm linh kiện"
-                      onPress={() => { resetDuplicateGuard(); setTplParts((prev) => [...prev, emptyRobotTicketTemplatePart()]); }}
+                      onPress={() => { resetDuplicateGuard(); tplAutoRef.current.push({}); setTplParts((prev) => [...prev, emptyRobotTicketTemplatePart()]); }}
                       style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
                       <Text style={{ color: ink, fontSize: 11, fontWeight: "800" }}>[+ Thêm linh kiện]</Text>
                     </Pressable>
                     <Pressable testID="robot-tpl-remove-empty" accessibilityRole="button" accessibilityLabel="Bớt khối linh kiện trống"
-                      onPress={() => { resetDuplicateGuard(); setTplParts((prev) => { const kept = prev.filter((x) => !tplPartIsEmpty(x)); return kept.length ? kept : prev.slice(0, 1); }); }}
+                      onPress={() => { resetDuplicateGuard(); setTplParts((prev) => { const keptIdx = prev.map((x, j) => (tplPartIsEmpty(x) ? -1 : j)).filter((j) => j >= 0); tplAutoRef.current = keptIdx.length ? keptIdx.map((j) => tplAutoRef.current[j] || {}) : tplAutoRef.current.slice(0, 1); return keptIdx.length ? keptIdx.map((j) => prev[j]) : prev.slice(0, 1); }); }}
                       style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
                       <Text style={{ color: ink, fontSize: 11, fontWeight: "700" }}>Bớt khối trống</Text>
                     </Pressable>
@@ -973,17 +1107,36 @@ export function RobotInternal() {
                       </View>
                     ))}
                   </View>
-                  <Text testID="robot-tpl-total" style={{ color: ink, fontSize: 13, fontWeight: "800" }}>
-                    Tổng dự kiến: {tplTotal.toLocaleString("vi-VN")}đ
+                  <Text testID="robot-tpl-total" style={{ color: ink, fontSize: 13, fontWeight: "800", lineHeight: 18 }}>
+                    {tplPricing.complete
+                      ? `Tổng dự kiến: ${tplTotal.toLocaleString("vi-VN")}đ`
+                      : `Tạm tính phần đã có giá: ${tplTotal.toLocaleString("vi-VN")}đ — chưa đủ giá/nguồn${
+                        tplPricing.missingPriceParts.length ? ` (thiếu Giá khách Linh kiện ${tplPricing.missingPriceParts.join(", ")})` : ""}${
+                        tplPricing.missingSourceParts.length ? ` (chưa chọn Nguồn Linh kiện ${tplPricing.missingSourceParts.join(", ")})` : ""}, Robot không tự bịa giá.`}
                   </Text>
-                  <Pressable testID="robot-tpl-run" accessibilityRole="button" accessibilityLabel="Robot nhận diện điền phiếu"
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    <Pressable testID="robot-tpl-save-draft" accessibilityRole="button" accessibilityLabel="Lưu bản nháp phiếu"
+                      onPress={saveTicketDraft}
+                      style={[styles.runBtn, { flexGrow: 1, flexBasis: "47%", backgroundColor: cardSoft, borderWidth: 1, borderColor: line }]}>
+                      <Text style={{ color: ink, fontWeight: "800", fontSize: 13 }}>Lưu bản nháp</Text>
+                    </Pressable>
+                    <Pressable testID="robot-tpl-load-draft" accessibilityRole="button" accessibilityLabel="Mở bản nháp phiếu đã lưu"
+                      onPress={loadTicketDraft}
+                      style={[styles.runBtn, { flexGrow: 1, flexBasis: "47%", backgroundColor: cardSoft, borderWidth: 1, borderColor: line }]}>
+                      <Text style={{ color: ink, fontWeight: "800", fontSize: 13 }}>Mở bản nháp đã lưu</Text>
+                    </Pressable>
+                  </View>
+                  <Pressable testID="robot-tpl-run" accessibilityRole="button" accessibilityLabel="Kiểm tra và xác nhận tạo phiếu chính"
                     onPress={runTicketTemplate} style={[styles.runBtn, { backgroundColor: enabled ? "#2563EB" : "#8A93A3" }]}>
-                    <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 14 }}>🤖 Robot nhận diện điền phiếu</Text>
+                    <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 14 }}>Kiểm tra &amp; xác nhận tạo phiếu chính</Text>
                   </Pressable>
+                  <Text style={{ color: muted, fontSize: 11, lineHeight: 15 }}>
+                    Lưu bản nháp chỉ lưu trên máy. Xác nhận tạo phiếu chính mới điền form phiếu app chính để anh kiểm/lưu — Robot không tự ghi tiền/trừ kho.
+                  </Text>
                 </View>
               ) : null}
 
-              {tab === "notifications" ? (
+              {tab === "notifications" && enabled ? (
                 <View testID="robot-notifications" style={{ gap: 8 }}>
                   {notifications.length === 0 ? <Text style={{ color: muted, fontSize: 14 }}>Không có thông báo lúc này.</Text>
                     : notifications.map((n) => (
@@ -997,7 +1150,7 @@ export function RobotInternal() {
                 </View>
               ) : null}
 
-              {tab === "tickets" ? (
+              {tab === "tickets" && enabled ? (
                 <View style={{ gap: 8 }}>
                   <TextInput testID="robot-ticket-search" value={ticketQuery} onChangeText={setTicketQuery}
                     placeholder="Tìm phiếu theo khách / model / trạng thái…" placeholderTextColor={muted}
@@ -1010,7 +1163,7 @@ export function RobotInternal() {
                           style={[styles.listRow, { backgroundColor: cardSoft, borderColor: line }]}>
                           <Text style={{ color: ink, fontWeight: "700", fontSize: 14 }}>{t.customerName} · {t.model} · {t.status}</Text>
                           <Text style={{ color: muted, fontSize: 12 }}>
-                            Tổng {t.total.toLocaleString("vi-VN")}đ · Đã thu {t.paid.toLocaleString("vi-VN")}đ · {t.remainingLabel} {t.remaining.toLocaleString("vi-VN")}đ
+                            Tổng {t.total.toLocaleString("vi-VN")}đ · Đã thu {t.paid.toLocaleString("vi-VN")}đ · {t.remaining > 0 ? `${t.remainingLabel} ${t.remaining.toLocaleString("vi-VN")}đ` : t.remainingLabel}
                           </Text>
                         </Pressable>
                       ))}
@@ -1018,7 +1171,7 @@ export function RobotInternal() {
                 </View>
               ) : null}
 
-              {tab === "report" ? (
+              {tab === "report" && enabled ? (
                 <View style={{ gap: 10 }}>
                   <Text testID="robot-report" style={[styles.preview, { color: ink, backgroundColor: cardSoft, borderColor: line, fontSize: 14, lineHeight: 20 }]}>{quickReport}</Text>
                   <Text style={[styles.sectionTitle, { color: ink }]}>Ghi nhanh (chỉ lưu cấu trúc)</Text>
@@ -1098,12 +1251,12 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: { fontSize: 15, fontWeight: "800", lineHeight: 19 },
   sub: { fontSize: 11, marginTop: 2 },
-  toggle: { minHeight: 32, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
-  close: { width: 32, height: 32, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  toggle: { minHeight: 44, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
+  close: { width: 44, height: 44, borderRadius: 999, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   tabs: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  tab: { minHeight: 30, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
+  tab: { minHeight: 44, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, alignItems: "center", justifyContent: "center" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  chip: { minHeight: 28, borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4, alignItems: "center", justifyContent: "center" },
+  chip: { minHeight: 36, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6, alignItems: "center", justifyContent: "center" },
   input: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, minHeight: 52, fontSize: 13, lineHeight: 18, textAlignVertical: "top" },
   tplInput: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7, minHeight: 38, fontSize: 13, minWidth: 0 },
   tplCard: { borderWidth: 1, borderRadius: 14, padding: 10, gap: 7 },
@@ -1111,7 +1264,7 @@ const styles = StyleSheet.create({
   preview: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 6 },
   runBtn: { minHeight: 46, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   askBtn: { width: 58, borderRadius: 16, alignItems: "center", justifyContent: "center", gap: 2 },
-  runBtnSmall: { minHeight: 32, borderRadius: 12, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
+  runBtnSmall: { minHeight: 40, borderRadius: 12, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
   // 44px nền sáng, không overflow hidden: mascot 34px (cao 35,7) hiện
   // đủ ăng-ten/tai/thân, không bị nền xanh đậm nuốt/cắt như 36px cũ.
   headIcon: { width: 44, height: 44, borderRadius: 16, borderWidth: 1, alignItems: "center", justifyContent: "center" },
