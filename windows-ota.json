@@ -1,7 +1,7 @@
 {
-  "jsVersion": "2026.12.29.2327",
-  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.29.2327.zip",
-  "sha256": "baf22121c180b476e51f2bbca533b86152dc0efe8ba42977c6f2ec21be95c825",
-  "size": 1541100,
-  "notes": "Ban 2026.12.29.2327 - Robot huong 2 Windows V45 + Android: fail-safe, sua chan oan slot tien, 3 trang thai, phieu grid nguon ro, tach Luu ban nhap/xac nhan phieu chinh, thieu gia khong bia, qua OTA."
+  "jsVersion": "2026.12.30.0847",
+  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.30.0847.zip",
+  "sha256": "a60f30ca10bb65b6396d84cb05c13160141d90af46ecf3efde9616fd69d59c67",
+  "size": 1545579,
+  "notes": "Ban 2026.12.30.0847 - Sua gop 30/12 Windows V45 + Android: dashboard gross, giu phien khi DB loi, hqbak anh+nhap Bot, phan quyen ADMIN/SALES, Robot go khong nhap nhay + nhap kho tu nhien, qua OTA."
 }
