@@ -1,7 +1,7 @@
 {
-  "jsVersion": "2026.12.30.1008",
-  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.30.1008.zip",
-  "sha256": "3ec8f8a003c4632beca26b4c51cda9a28ac3d922b9a4d871373c5ceeb84b5171",
-  "size": 1558657,
-  "notes": "Ban 2026.12.30.1008 - Robot prompt 30/12 + Quet Excel nhap kho Windows V45 + Android: tien to/SKU ung vien/preview phieu-nhap kho-thu chi, Excel xem truoc xac nhan moi nhap, qua OTA."
+  "jsVersion": "2026.12.30.1107",
+  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.30.1107.zip",
+  "sha256": "502e26292e1f20c2e47bb7f5c3b85e50d5b874afbadd634d83c9bea0cad1b303",
+  "size": 1564751,
+  "notes": "Ban 2026.12.30.1107 - Robot dong nhat catalog Android/Windows + Excel gia khach 30/12: mon da co khop SKU cu ke ca ten la, nhieu ung vien liet ke, canh bao lo, tong von lo chia dung; Excel SKU cu thieu gia khach lay gia hien tai, sua gia trong preview. Qua OTA."
 }
