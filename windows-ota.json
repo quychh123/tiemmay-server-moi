@@ -1,7 +1,7 @@
 {
-  "jsVersion": "2026.12.30.0847",
-  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.30.0847.zip",
-  "sha256": "a60f30ca10bb65b6396d84cb05c13160141d90af46ecf3efde9616fd69d59c67",
-  "size": 1545579,
-  "notes": "Ban 2026.12.30.0847 - Sua gop 30/12 Windows V45 + Android: dashboard gross, giu phien khi DB loi, hqbak anh+nhap Bot, phan quyen ADMIN/SALES, Robot go khong nhap nhay + nhap kho tu nhien, qua OTA."
+  "jsVersion": "2026.12.30.1008",
+  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.30.1008.zip",
+  "sha256": "3ec8f8a003c4632beca26b4c51cda9a28ac3d922b9a4d871373c5ceeb84b5171",
+  "size": 1558657,
+  "notes": "Ban 2026.12.30.1008 - Robot prompt 30/12 + Quet Excel nhap kho Windows V45 + Android: tien to/SKU ung vien/preview phieu-nhap kho-thu chi, Excel xem truoc xac nhan moi nhap, qua OTA."
 }
