@@ -2523,7 +2523,7 @@ describe("Manus hướng 2 — dừng đối kháng đồng nghĩa, chỉ sửa 
   it("3 trạng thái + tính tiền thiếu giá không bịa + phiếu trống 4 dòng", async () => {
     const mod = await import("../features/ai-bot/robot-intent");
     const sure: any = parse("bán iPhone 13 trả đủ");
-    expect(mod.robotResultState(sure).label).toBe("Chắc chắn");
+    expect(mod.robotResultState(sure).label).toBe("Đã nhận diện"); // nhãn prompt 30/12
     const check: any = parse("ghi chi tiền điện 500k");
     expect(check.draft?.type).toBe("cash");
     expect(mod.robotResultState(check).key).toBe("check");

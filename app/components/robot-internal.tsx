@@ -28,6 +28,7 @@ import {
   type RobotForceIntent, type RobotMemoryEntry, type RobotResult, type RobotTicketTemplatePart,
 } from "@/features/ai-bot/robot-intent";
 import { setRobotPendingAction } from "@/features/ai-bot/robot-draft-store";
+import { RobotExcelImport } from "@/components/robot-excel-import";
 
 const MEMORY_KEY = "tiemmay.robot.memory.v1";
 const NOTES_KEY = "tiemmay.robot.quick-notes.v1";
@@ -132,7 +133,7 @@ export function RobotInternal() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const wide = Platform.OS === "web" && width >= 700;
-  const { dataset, period, notify } = useStore();
+  const { dataset, period, notify, upsertProduct } = useStore();
   const { isAdmin, roleLoaded } = useIsAdmin();
   // Chế độ quầy Nhân viên: mọi chỗ Robot hiện vốn/lời gate showCost,
   // không dùng isAdmin thô (quầy vẫn ADMIN nhưng không thấy vốn/lời).
@@ -887,11 +888,18 @@ export function RobotInternal() {
                         <Text key={w} style={{ color: wide ? "#FDA4AF" : "#C2493E", fontSize: 12, lineHeight: 16 }}>⚠ {w}</Text>
                       ))}
                       {preview.draft || preview.navigate ? (
-                        <Text style={{ color: muted, fontSize: 11 }}>Chưa ghi gì — Thực hiện mới điền form/đưa giỏ.</Text>
+                        <Text style={{ color: muted, fontSize: 11 }}>Chưa ghi sổ / chưa trừ kho — Thực hiện mới điền form/đưa giỏ, xác nhận trong app chính mới ghi thật.</Text>
                       ) : null}
                       </>)}
                     </View>
                   ) : null}
+                  <RobotExcelImport
+                    products={dataset?.products ?? []}
+                    isAdmin={isAdmin && showCost}
+                    ink={ink} muted={muted} line={line} cardSoft={cardSoft}
+                    upsertProduct={upsertProduct}
+                    notify={notify}
+                  />
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                     {Platform.OS === "web" ? (
                       <Pressable testID="robot-voice-toggle" accessibilityRole="button" accessibilityLabel={voiceOn ? "Tắt giọng nói Robot" : "Bật giọng nói Robot"}
@@ -973,7 +981,21 @@ export function RobotInternal() {
 
               {tab === "ticket" ? (
                 <View testID="robot-ticket-template" style={{ gap: 8 }}>
-                  <Text style={[styles.sectionTitle, { color: ink }]}>THÔNG TIN PHIẾU</Text>
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.sectionTitle, { color: ink }]}>THÔNG TIN PHIẾU</Text>
+                    <Pressable testID="robot-tpl-blank" accessibilityRole="button"
+                      accessibilityLabel="Phiếu tiếp nhận trống"
+                      onPress={() => {
+                        resetDuplicateGuard();
+                        setTplCustomer(""); setTplPhone(""); setTplImei(""); setTplDevice("");
+                        setTplLabor(""); setTplDiscount("");
+                        setTplParts(defaultTplParts()); tplAutoRef.current = [];
+                      }}
+                      style={[styles.chip, { backgroundColor: cardSoft, borderColor: line }]}>
+                      <Text style={{ color: ink, fontSize: 11, fontWeight: "800" }}>Phiếu tiếp nhận trống</Text>
+                    </Pressable>
+                  </View>
+                  <Text style={{ color: muted, fontSize: 11 }}>Bản nháp trống: khách/SĐT/IMEI/thiết bị để trống, 4 dòng linh kiện — chưa tạo phiếu chính, chưa ghi sổ / chưa trừ kho.</Text>
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                     {([
                       ["robot-tpl-customer", "Khách hàng", tplCustomer, setTplCustomer, "VD: Nguyễn Văn A", undefined],
