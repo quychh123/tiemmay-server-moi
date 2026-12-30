@@ -32,10 +32,16 @@ export interface ExcelPreviewRow {
   issues: string[];
   mergedFrom: number[];
   priceDiff: boolean;
+  /** Giá lấy từ kho hiện tại vì file thiếu/trống (không đỏ oan). */
+  priceFromExisting?: boolean;
+  costFromExisting?: boolean;
 }
 
 export interface ExcelPreview {
   mapping: { field: string; header: string }[];
+  /** Chỉ số cột theo trường (cost/price có thể thiếu nếu file không
+   * có cột giá — sửa preview sẽ tự thêm cột). */
+  columns: Partial<Record<string, number>>;
   rows: ExcelPreviewRow[];
   summary: {
     totalRows: number;
@@ -59,12 +65,12 @@ const plainText = (s: string) =>
     .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 const HEADER_FIELDS: { field: string; label: string; synonyms: string[] }[] = [
-  { field: "name", label: "Hàng hóa", synonyms: ["hang hoa", "ten hang", "ten san pham", "san pham", "ten", "mat hang"] },
-  { field: "group", label: "Nhóm", synonyms: ["nhom", "nhom hang", "loai", "loai hang", "danh muc", "phan loai"] },
-  { field: "sku", label: "IMEI/SKU", synonyms: ["imei sku", "sku", "imei", "ma hang", "ma sku", "ma", "barcode", "ma vach"] },
-  { field: "qty", label: "Tồn/Số lượng nhập", synonyms: ["ton", "so luong nhap", "sl nhap", "so luong", "sl", "ton kho", "nhap", "qty", "quantity"] },
-  { field: "cost", label: "Giá gốc", synonyms: ["gia goc", "gia von", "von", "gia nhap", "gia mua"] },
-  { field: "price", label: "Giá khách", synonyms: ["gia khach", "gia ban", "gia", "gia le"] },
+  { field: "name", label: "Hàng hóa", synonyms: ["hang hoa", "ten hang hoa", "ten hang", "ten san pham", "san pham", "ten", "mat hang", "ten mat hang", "product", "item"] },
+  { field: "group", label: "Nhóm", synonyms: ["nhom", "nhom hang", "nhom hang hoa", "loai", "loai hang", "danh muc", "phan loai", "category"] },
+  { field: "sku", label: "IMEI/SKU", synonyms: ["imei sku", "sku", "imei", "ma hang", "ma hang hoa", "ma san pham", "ma sku", "ma", "barcode", "ma vach", "code"] },
+  { field: "qty", label: "Tồn/Số lượng nhập", synonyms: ["ton", "so luong nhap", "so luong nhap kho", "sl nhap", "so luong", "sl", "ton kho", "sl ton", "nhap kho", "nhap", "qty", "quantity"] },
+  { field: "cost", label: "Giá gốc", synonyms: ["gia goc", "gia von", "von", "gia nhap", "gia nhap kho", "gia mua", "gia mua vao", "don gia nhap", "don gia mua", "gia thanh", "gia si", "gia von nhap"] },
+  { field: "price", label: "Giá khách", synonyms: ["gia khach", "gia khach hang", "gia ban", "gia ban le", "gia ban ra", "don gia ban", "don gia", "gia niem yet", "gia le", "gia"] },
   { field: "warranty", label: "Bảo hành", synonyms: ["bao hanh", "bh", "warranty"] },
   { field: "location", label: "Vị trí", synonyms: ["vi tri", "ke", "noi de", "location"] },
   { field: "note", label: "Ghi chú", synonyms: ["ghi chu", "note", "mo ta"] },
@@ -115,9 +121,18 @@ export function buildExcelPreview(grid: ExcelGrid, products: readonly Product[])
   const colOf = new Map<string, number>();
   const mapping: { field: string; header: string }[] = [];
   header.forEach((h, i) => {
-    const p = plainText(h);
-    const hit = HEADER_FIELDS.find((f) => !colOf.has(f.field) && f.synonyms.includes(p));
-    if (hit) { colOf.set(hit.field, i); mapping.push({ field: hit.label, header: h }); }
+    const p = plainText(h).replace(/\b(vnd|vn|dong|d)\b/g, " ").replace(/\s+/g, " ").trim();
+    let best: { field: string; label: string; score: number } | null = null;
+    for (const f of HEADER_FIELDS) {
+      if (colOf.has(f.field)) continue;
+      for (const syn of f.synonyms) {
+        const score = p === syn ? 1000 + syn.length
+          : p.startsWith(`${syn} `) || p.endsWith(` ${syn}`) || p.includes(` ${syn} `)
+            ? syn.length : 0;
+        if (score && (!best || score > best.score)) best = { field: f.field, label: f.label, score };
+      }
+    }
+    if (best) { colOf.set(best.field, i); mapping.push({ field: best.label, header: h }); }
   });
   for (const req of ["name", "sku", "qty"]) {
     if (!colOf.has(req)) {
@@ -143,9 +158,17 @@ export function buildExcelPreview(grid: ExcelGrid, products: readonly Product[])
     const group = String(get(row, "group") ?? "").trim();
     const sku = String(get(row, "sku") ?? "").trim();
     const qtyRaw = parseExcelQty(get(row, "qty"));
-    const cost = parseExcelMoney(get(row, "cost"));
-    const price = parseExcelMoney(get(row, "price"));
     const existing = sku ? bySku.get(sku.toUpperCase()) ?? null : null;
+    // 30/12 anh báo 10 dòng pin đỏ giá khách: SKU đã có trong kho mà
+    // file thiếu/trống/0 giá khách (hoặc giá gốc) thì lấy giá hiện
+    // tại điền preview, không đỏ oan, không đổi giá đang bán. Mã
+    // mới thiếu thật mới lỗi và sửa ngay trong preview từng dòng.
+    let cost = parseExcelMoney(get(row, "cost"));
+    let price = parseExcelMoney(get(row, "price"));
+    const costFromExisting = Boolean(existing && (cost == null || cost === 0) && existing.cost > 0);
+    const priceFromExisting = Boolean(existing && (price == null || price === 0) && existing.price > 0);
+    if (costFromExisting) cost = existing!.cost;
+    if (priceFromExisting) price = existing!.price;
     const issues: string[] = [];
     let status: ExcelPreviewRow["status"] = "valid";
     const fail = (msg: string) => { issues.push(msg); status = "error"; };
@@ -157,10 +180,12 @@ export function buildExcelPreview(grid: ExcelGrid, products: readonly Product[])
     else if (qtyRaw === 0) { status = "skipped"; issues.push(`Dòng ${line}: tồn bằng 0 — loại khỏi danh sách nhập.`); }
     else if (!Number.isInteger(qtyRaw)) fail(`Dòng ${line}: số lượng phải là số nguyên lớn hơn 0.`);
     if (status !== "skipped") {
-      if (cost == null || cost === 0) fail(`Dòng ${line}: giá gốc thiếu/bằng 0 — cảnh báo, không tự lưu, anh sửa file rồi quét lại.`);
-      else if (cost < 0) fail(`Dòng ${line}: giá gốc âm.`);
-      if (price == null || price === 0) fail(`Dòng ${line}: giá khách thiếu/bằng 0 — cảnh báo, không tự lưu, anh sửa file rồi quét lại.`);
-      else if (price < 0) fail(`Dòng ${line}: giá khách âm.`);
+      if (cost == null || cost === 0) fail(`Dòng ${line}: giá gốc thiếu/bằng 0 — anh sửa giá gốc ngay trong preview dòng này, không cần sửa file quét lại.`);
+      else if (cost < 0) fail(`Dòng ${line}: giá gốc âm — sửa ngay trong preview dòng này.`);
+      if (price == null || price === 0) fail(`Dòng ${line}: giá khách thiếu/bằng 0 — anh sửa giá khách ngay trong preview dòng này, không cần sửa file quét lại.`);
+      else if (price < 0) fail(`Dòng ${line}: giá khách âm — sửa ngay trong preview dòng này.`);
+      if (costFromExisting) issues.push(`Dòng ${line}: file thiếu giá gốc — đã lấy giá gốc hiện tại trong kho.`);
+      if (priceFromExisting) issues.push(`Dòng ${line}: file thiếu giá khách — đã lấy giá khách hiện tại trong kho.`);
       if (cost != null && price != null && cost > 0 && price > 0 && price < cost) {
         issues.push(`Dòng ${line}: giá khách thấp hơn giá gốc — anh kiểm tra lại.`);
       }
@@ -178,7 +203,7 @@ export function buildExcelPreview(grid: ExcelGrid, products: readonly Product[])
     if (isTempKind && status === "valid") {
       issues.push("Nhóm không quản tồn theo luật Tiệm Máy — nhập chỉ cập nhật danh mục/giá, tồn không cộng.");
     }
-    const priceDiff = Boolean(existing && price != null && price > 0 && price !== existing.price);
+    const priceDiff = Boolean(existing && !priceFromExisting && price != null && price > 0 && price !== existing.price);
     if (priceDiff) issues.push("Giá khách trong file khác giá đang bán — giữ giá hiện tại, chỉ đổi khi anh chọn Cập nhật giá.");
 
     rawRows.push({
@@ -194,7 +219,7 @@ export function buildExcelPreview(grid: ExcelGrid, products: readonly Product[])
       warranty: String(get(row, "warranty") ?? "").trim(),
       location: String(get(row, "location") ?? "").trim(),
       note: String(get(row, "note") ?? "").trim(),
-      status, issues, mergedFrom: [line], priceDiff,
+      status, issues, mergedFrom: [line], priceDiff, priceFromExisting, costFromExisting,
     });
   }
 
@@ -209,7 +234,7 @@ export function buildExcelPreview(grid: ExcelGrid, products: readonly Product[])
     if (!prev) { validBySku.set(key, row); merged.push(row); continue; }
     if (prev.cost !== row.cost || prev.price !== row.price || plainText(prev.name) !== plainText(row.name)) {
       row.status = "error";
-      row.issues.push(`Dòng ${row.line}: SKU ${row.sku} trùng dòng ${prev.line} nhưng tên/giá lệch nhau — anh sửa file cho thống nhất rồi quét lại.`);
+      row.issues.push(`Dòng ${row.line}: SKU ${row.sku} trùng dòng ${prev.line} nhưng tên/giá lệch nhau — anh sửa giá ngay trong preview cho thống nhất, không cần sửa file quét lại.`);
       merged.push(row);
       continue;
     }
@@ -223,6 +248,7 @@ export function buildExcelPreview(grid: ExcelGrid, products: readonly Product[])
   const valid = merged.filter((r) => r.status === "valid");
   return {
     mapping,
+    columns: Object.fromEntries(colOf),
     rows: merged,
     summary: {
       totalRows: rawRows.length,
@@ -253,13 +279,41 @@ export interface ExcelImportPlanItem {
   note?: string;
 }
 
+/** Sửa giá gốc/giá khách một dòng ngay trong preview: trả grid MỚI
+ * (grid gốc nguyên vẹn, hủy preview không đổi gì), caller dựng lại
+ * preview từ grid mới — summary/gộp trùng/hợp lệ tự tính lại, không
+ * bắt sửa file quét lại. File thiếu cột giá thì tự thêm cột tiêu đề. */
+export function editExcelGridCell(
+  grid: ExcelGrid,
+  preview: ExcelPreview,
+  line: number,
+  field: "cost" | "price",
+  value: string,
+): ExcelGrid {
+  const cleanIdx = grid
+    .map((r, i) => (r.some((c) => String(c ?? "").trim() !== "") ? i : -1))
+    .filter((i) => i >= 0);
+  const targetRow = cleanIdx[line - 1];
+  if (targetRow == null) return grid;
+  const next = grid.map((r) => [...r]);
+  let col = preview.columns[field];
+  if (col == null) {
+    col = Math.max(...next.map((r) => r.length), 0);
+    next[cleanIdx[0]][col] = field === "price" ? "Giá khách" : "Giá gốc";
+  }
+  while (next[targetRow].length <= col) next[targetRow].push("");
+  next[targetRow][col] = value;
+  return next;
+}
+
 /** Kế hoạch ghi kho sau xác nhận: chỉ dòng valid; SKU cũ cộng tồn,
  * giữ giá hiện tại trừ khi updatePrice; không quỹ/đơn/nợ. */
 export function planExcelImport(
   preview: ExcelPreview,
   products: readonly Product[],
-  opts: { updatePrice: boolean },
+  opts: { updatePrice: boolean; editedLines?: readonly number[] },
 ): ExcelImportPlanItem[] {
+  const edited = new Set(opts.editedLines ?? []);
   const byId = new Map(products.map((p) => [p.id, p]));
   return preview.rows.filter((r) => r.status === "valid" && r.kind).map((r) => {
     const existing = r.existingId ? byId.get(r.existingId) : undefined;
@@ -275,8 +329,10 @@ export function planExcelImport(
       kind: r.kind as ProductKind,
       sku: r.sku,
       ...(isImei ? { imei: r.sku } : existing?.imei ? { imei: existing.imei } : {}),
-      cost: existing && !opts.updatePrice ? existing.cost : (r.cost ?? 0),
-      price: existing && !opts.updatePrice ? existing.price : (r.price ?? 0),
+      // Giá anh sửa tay trong preview là ý rõ ràng: dùng giá đã sửa
+      // cho đúng dòng đó kể cả khi không bật Cập nhật giá toàn file.
+      cost: existing && !opts.updatePrice && !edited.has(r.line) ? existing.cost : (r.cost ?? 0),
+      price: existing && !opts.updatePrice && !edited.has(r.line) ? existing.price : (r.price ?? 0),
       qty: r.afterQty,
       ...(noteParts.length ? { note: noteParts.join(" · ") } : existing?.note ? { note: existing.note } : {}),
     };
