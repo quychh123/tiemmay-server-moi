@@ -20,7 +20,7 @@
 export const TIEMMAY_APP_MANIFEST = {
   app: "tiemmay",
   // Stamp = APP_CODE_VERSION của bản build mới (xem app/lib/app-updates.ts).
-  version: "2026.12.30.1008",
+  version: "2026.12.30.1107",
   // Stamp JS hiện tại — nguồn duy nhất để bản WEB (Windows web-OTA) so
   // "bản đang chạy" với "bản mới trên server" (12/12, Windows Web/PWA OTA).
   // `version` ở trên là version APK (đóng băng ở VC16 cho đợt JS-only) nên
@@ -30,13 +30,13 @@ export const TIEMMAY_APP_MANIFEST = {
   // bundle web mới đã lên Render) — trước lúc đó web vẫn báo đúng "mới
   // nhất" vì bundle đang chạy cũng là bản cũ. Thiếu jsVersion thì app web
   // KHÔNG được báo "mới nhất" giả mà phải throw (xem checkWebJsVersion).
-  jsVersion: "2026.12.30.1008",
+  jsVersion: "2026.12.30.1107",
   display: "1.0.0 (VC19)",
   versionCode: 19,
   url: "https://expo.dev/artifacts/eas/qUDbuboln3D23sETmWyAdC4Kmcl-zOFrbaPcIvWBESE.apk",
   size: 55029110,
   sha256: "968ee4aee13dbaa086b027d1f41b314ee2667c167f89728cd8e9c73041c03c33",
-  notes: "Ban 2026.12.30.1008 - Robot prompt 30/12 + Quet Excel nhap kho: bo tien to Nghiep vu/Lenh/Yeu cau/Noi dung, tu khop SKU/ung vien/chua khop ma kho, preview nhap kho/phieu tach linh kien trong-ngoai kho/phieu trong 4 dong/ban nhanh thu du/ban may con phai thu/thu-chi preview khong quy tay, hoi ton pin 13 Pro dung SKU; Excel xlsx/xls/csv xem truoc kiem tung dong, xac nhan moi nhap kho, trung SKU cong ton khong doi gia tru khi chon Cap nhat gia, ton 0 loai, khong don/quy/no. ADMIN-only nhap kho/Excel/gia goc, SALES khong thay von. Qua OTA (APK VC19, Android chon file Excel fallback dan CSV). Bot rieng Android giu nguyen.",
+  notes: "Ban 2026.12.30.1107 - Robot dong nhat catalog Android/Windows + Excel gia khach 30/12: mon da co trong kho khop dung SKU/kind cu ke ca ten la ngoai tu dien (cam ung/loa chuong/dan PPF/kinh ep/op chong soc/rung/Face ID/van tay/vo...), khong SKU trung/tu sinh, nhieu ung vien liet ke chon, ban/hỏi gia/phieu dung SKU, canh bao lo von cao hon gia ban, tong von ca lo chia dung von/mon khong nhan doi; Excel SKU cu thieu/trong gia khach lay gia hien tai khong do oan, sua gia tung dong ngay trong preview, ma moi thieu gia moi loi. ADMIN-only nhap kho/Excel/gia goc, SALES khong thay von. Qua OTA (APK VC19). Bot rieng Android giu nguyen.",
   // Bản Windows (Setup.exe) — dãy versionCode RIÊNG với Android ở trên
   // (VC16 Android vs VC24 Windows là 2 dãy số khác nhau; app Windows so
   // windowsVersionCode với VC vỏ đã cài, Android không dùng 4 trường này).
