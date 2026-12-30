@@ -20,7 +20,7 @@
 export const TIEMMAY_APP_MANIFEST = {
   app: "tiemmay",
   // Stamp = APP_CODE_VERSION của bản build mới (xem app/lib/app-updates.ts).
-  version: "2026.12.29.2327",
+  version: "2026.12.30.0847",
   // Stamp JS hiện tại — nguồn duy nhất để bản WEB (Windows web-OTA) so
   // "bản đang chạy" với "bản mới trên server" (12/12, Windows Web/PWA OTA).
   // `version` ở trên là version APK (đóng băng ở VC16 cho đợt JS-only) nên
@@ -30,13 +30,13 @@ export const TIEMMAY_APP_MANIFEST = {
   // bundle web mới đã lên Render) — trước lúc đó web vẫn báo đúng "mới
   // nhất" vì bundle đang chạy cũng là bản cũ. Thiếu jsVersion thì app web
   // KHÔNG được báo "mới nhất" giả mà phải throw (xem checkWebJsVersion).
-  jsVersion: "2026.12.29.2327",
+  jsVersion: "2026.12.30.0847",
   display: "1.0.0 (VC19)",
   versionCode: 19,
   url: "https://expo.dev/artifacts/eas/qUDbuboln3D23sETmWyAdC4Kmcl-zOFrbaPcIvWBESE.apk",
   size: 55029110,
   sha256: "968ee4aee13dbaa086b027d1f41b314ee2667c167f89728cd8e9c73041c03c33",
-  notes: "Ban 2026.12.29.2327 - Robot AI app chinh Android+Windows huong 2: dung doi khang dong nghia, chi sua chan oan theo slot tien (giam co khoan/no that kem khung mo ta khong chan oan), Robot 3 trang thai Chac chan/Can kiem tra/Chua ro, phieu grid nguon linh kien ro, tach Luu ban nhap / Kiem tra xac nhan tao phieu chinh, thieu gia khong bia gia, qua OTA (APK VC19). Bot rieng Android giu nguyen.",
+  notes: "Ban 2026.12.30.0847 - Sua gop 30/12: Dashboard Loi nhuan thuc hien Android=Windows (gross, chi van hanh/lai rong nhan rieng, breakdown doanh thu); DB/server loi khong xoa phien oan; .hqbak mang anh SKU + nhap Bot (replace/merge/file cu an toan); phan quyen ADMIN/SALES (SALES khong xoa no/lich su/du lieu goc, ADMIN dung quy trinh); Robot Windows go nhap kho khong nhap nhay/chong bong, canh bao ngan, nhap kho tu nhien thieu truong hoi dung truong, fail-safe giu. Qua OTA (APK VC19). Bot rieng Android giu nguyen.",
   // Bản Windows (Setup.exe) — dãy versionCode RIÊNG với Android ở trên
   // (VC16 Android vs VC24 Windows là 2 dãy số khác nhau; app Windows so
   // windowsVersionCode với VC vỏ đã cài, Android không dùng 4 trường này).
