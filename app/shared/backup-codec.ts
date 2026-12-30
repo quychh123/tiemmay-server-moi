@@ -25,10 +25,13 @@ import {
   normalizeTicketMachine,
   toIntVnd,
   todayYmd,
+  type BotCartDraft,
+  type BotTicketDraft,
   type CashEntry,
   type Order,
   type PaymentEvent,
   type Product,
+  type ProductImageData,
   type RefundEvent,
   type RepairTicket,
   type StoreBankInfo,
@@ -73,6 +76,13 @@ export const hqBackupPayloadSchema = z.object({
     bank: z
       .object({ bin: z.string(), account: z.string(), name: z.string() })
       .optional(),
+    // 30/12: backup mới mang nháp Bot (giỏ + phiếu khách chờ) để Thay
+    // toàn bộ/server trống không mất yêu cầu khách. Optional nên backup
+    // cũ thiếu trường vẫn đọc được — normalize trả undefined để khôi
+    // phục GIỮ nháp hiện tại, phân biệt với mảng rỗng (file mới, không
+    // có nháp nào). Ảnh SKU nằm trong từng product (image) như cũ.
+    botDrafts: z.array(looseRecord).optional(),
+    botTicketDrafts: z.array(looseRecord).optional(),
   }),
 });
 
@@ -84,6 +94,30 @@ export type HqBackupPayload = z.infer<typeof hqBackupPayloadSchema>;
 
 function str(v: unknown, fallback = ""): string {
   return v === undefined || v === null ? fallback : String(v);
+}
+
+/** Ảnh SKU trong file sao lưu (30/12): thiếu trường `image` (file cũ)
+ *  -> undefined (khôi phục giữ ảnh hiện tại); `image: null` tường minh
+ *  -> null (đã xóa ảnh); object hợp lệ -> giữ nguyên. Object hỏng ->
+ *  undefined để không crash khôi phục và không xóa ảnh hiện tại oan. */
+export function adaptRawProductImage(raw: Record<string, unknown>): ProductImageData | null | undefined {
+  if (!("image" in raw)) return undefined;
+  if (raw.image === null) return null;
+  const img = raw.image as Record<string, unknown> | null;
+  if (!img || typeof img !== "object") return undefined;
+  const mimeType = str(img.mimeType);
+  if (mimeType !== "image/jpeg" && mimeType !== "image/png" && mimeType !== "image/webp") return undefined;
+  const dataBase64 = typeof img.dataBase64 === "string" ? img.dataBase64 : "";
+  if (!dataBase64 || dataBase64.length > 2_100_000) return undefined;
+  return {
+    mimeType,
+    width: Math.max(0, toIntVnd(img.width)),
+    height: Math.max(0, toIntVnd(img.height)),
+    byteSize: Math.max(0, toIntVnd(img.byteSize)),
+    dataBase64,
+    updatedAt: toIntVnd(img.updatedAt),
+    ...(str(img.updatedBy) ? { updatedBy: str(img.updatedBy) } : {}),
+  };
 }
 
 export function adaptRawProduct(raw: Record<string, unknown>): Product | null {
@@ -124,6 +158,11 @@ export function adaptRawProduct(raw: Record<string, unknown>): Product | null {
       raw.guestPrice !== undefined && raw.guestPrice !== null ? toIntVnd(raw.guestPrice) : undefined,
     parts,
     note: str(raw.note) || undefined,
+    // 30/12: giữ ảnh SKU qua khôi phục (trước đây adapter bỏ image).
+    ...(() => {
+      const image = adaptRawProductImage(raw);
+      return image === undefined ? {} : { image };
+    })(),
     rev: toIntVnd(raw.rev),
     createdAt: toIntVnd(raw.createdAt, Date.now()),
     updatedAt: raw.updatedAt ? toIntVnd(raw.updatedAt) : undefined,
@@ -397,6 +436,101 @@ export function adaptRawCash(raw: Record<string, unknown>): CashEntry | null {
   };
 }
 
+function adaptKeyHistory(raw: unknown): Array<{ key: string; sig: string }> | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const list = raw
+    .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+    .map((x) => ({ key: str(x.key), sig: str(x.sig) }))
+    .filter((x) => x.key !== "");
+  return list.length > 0 ? list : undefined;
+}
+
+export function adaptRawBotCartDraft(raw: Record<string, unknown>): BotCartDraft | null {
+  const id = str(raw.id);
+  if (!id) return null;
+  const status = ["open", "consumed", "cancelled", "expired"].includes(str(raw.status))
+    ? (str(raw.status) as BotCartDraft["status"])
+    : "open";
+  const items = Array.isArray(raw.items)
+    ? raw.items
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+        .map((x) => ({
+          productId: str(x.productId),
+          sku: str(x.sku),
+          name: str(x.name),
+          kind: str(x.kind, "phu_kien"),
+          qty: Math.max(1, toIntVnd(x.qty, 1)),
+          price: toIntVnd(x.price),
+        }))
+        .filter((x) => x.productId !== "")
+    : [];
+  return {
+    id,
+    idempotencyKey: str(raw.idempotencyKey) || id,
+    ...(adaptKeyHistory(raw.keyHistory) ? { keyHistory: adaptKeyHistory(raw.keyHistory) } : {}),
+    source: raw.source === "android-bot" ? "android-bot" : "bot-rieng",
+    status,
+    items,
+    total: toIntVnd(raw.total),
+    ...(str(raw.customerName) ? { customerName: str(raw.customerName) } : {}),
+    ...(str(raw.customerPhone) ? { customerPhone: str(raw.customerPhone) } : {}),
+    ...(str(raw.cartSessionId) ? { cartSessionId: str(raw.cartSessionId) } : {}),
+    paid: toIntVnd(raw.paid),
+    orderId: raw.orderId ? str(raw.orderId) : null,
+    createdAt: toIntVnd(raw.createdAt, Date.now()),
+    updatedAt: toIntVnd(raw.updatedAt, toIntVnd(raw.createdAt, Date.now())),
+  };
+}
+
+export function adaptRawBotTicketDraft(raw: Record<string, unknown>): BotTicketDraft | null {
+  const id = str(raw.id);
+  if (!id) return null;
+  const status = ["open", "consumed", "cancelled", "expired"].includes(str(raw.status))
+    ? (str(raw.status) as BotTicketDraft["status"])
+    : "open";
+  const tpl = raw.template && typeof raw.template === "object" ? (raw.template as Record<string, unknown>) : {};
+  const parts = Array.isArray(tpl.parts)
+    ? tpl.parts
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"))
+        .map((x) => ({
+          sku: str(x.sku),
+          name: str(x.name),
+          where: str(x.where),
+          price: toIntVnd(x.price),
+          productId: x.productId ? str(x.productId) : null,
+        }))
+    : [];
+  return {
+    id,
+    idempotencyKey: str(raw.idempotencyKey) || id,
+    ...(adaptKeyHistory(raw.keyHistory) ? { keyHistory: adaptKeyHistory(raw.keyHistory) } : {}),
+    source: "bot-rieng",
+    status,
+    customerName: str(raw.customerName),
+    customerPhone: str(raw.customerPhone),
+    model: str(raw.model),
+    imei: str(raw.imei),
+    fault: str(raw.fault),
+    condition: str(raw.condition),
+    templateId: str(raw.templateId) || str(tpl.id),
+    template: {
+      id: str(tpl.id) || str(raw.templateId),
+      label: str(tpl.label),
+      parts,
+      labor: toIntVnd(tpl.labor),
+      discount: toIntVnd(tpl.discount),
+      warranty: str(tpl.warranty),
+      test: str(tpl.test),
+    },
+    subtotal: toIntVnd(raw.subtotal),
+    total: toIntVnd(raw.total),
+    paid: toIntVnd(raw.paid),
+    ticketId: raw.ticketId ? str(raw.ticketId) : null,
+    createdAt: toIntVnd(raw.createdAt, Date.now()),
+    updatedAt: toIntVnd(raw.updatedAt, toIntVnd(raw.createdAt, Date.now())),
+  };
+}
+
 export function normalizeBackupToDataset(payload: HqBackupPayload): {
   products: Product[];
   orders: Order[];
@@ -407,6 +541,10 @@ export function normalizeBackupToDataset(payload: HqBackupPayload): {
    * bank trong file là số mẫu/không hợp lệ — khôi phục khi đó GIỮ bank
    * hiện tại, tuyệt đối không đè seed (14/12). */
   bankFromBackup: StoreBankInfo | null;
+  /** Nháp Bot trong file; undefined = file cũ thiếu trường (khôi phục
+   *  giữ nháp hiện tại), mảng (kể cả rỗng) = file mới ghi rõ. */
+  botDrafts: BotCartDraft[] | undefined;
+  botTicketDrafts: BotTicketDraft[] | undefined;
 } {
   const products = payload.data.products.map(adaptRawProduct).filter((x): x is Product => x !== null);
   const orders = payload.data.orders.map(adaptRawOrder).filter((x): x is Order => x !== null);
@@ -433,6 +571,12 @@ export function normalizeBackupToDataset(payload: HqBackupPayload): {
     cash,
     tomb: payload.data.tomb ?? {},
     bankFromBackup: isConfiguredStoreBank(rawBank) ? rawBank : null,
+    botDrafts: payload.data.botDrafts
+      ? payload.data.botDrafts.map(adaptRawBotCartDraft).filter((x): x is BotCartDraft => x !== null)
+      : undefined,
+    botTicketDrafts: payload.data.botTicketDrafts
+      ? payload.data.botTicketDrafts.map(adaptRawBotTicketDraft).filter((x): x is BotTicketDraft => x !== null)
+      : undefined,
   };
 }
 
@@ -452,6 +596,10 @@ export function createHqBackupPayload(dataset: StoreDataset, scope: "kho" | "ban
       tickets: dataset.tickets as unknown as Record<string, unknown>[],
       cash: dataset.cash as unknown as Record<string, unknown>[],
       tomb: dataset.tomb ?? {},
+      // 30/12: luôn ghi rõ nháp Bot (kể cả mảng rỗng) + ảnh SKU nằm
+      // trong products[].image — Thay toàn bộ/server trống không mất.
+      botDrafts: (dataset.botDrafts ?? []) as unknown as Record<string, unknown>[],
+      botTicketDrafts: (dataset.botTicketDrafts ?? []) as unknown as Record<string, unknown>[],
       // 14/12: chỉ backup scope "kho" (ADMIN) mới mang bank đã cấu hình
       // thật; bank seed mẫu không ghi vào file, scope "ban" không mang.
       ...(scope === "kho" && isConfiguredStoreBank(dataset.bank)
@@ -483,6 +631,8 @@ export interface BackupReconciliationPreview {
     orders: CollectionDiff;
     tickets: CollectionDiff;
     cash: CollectionDiff;
+    botDrafts: CollectionDiff;
+    botTicketDrafts: CollectionDiff;
   };
   /** Chốt chặn khôi phục chế độ Thay toàn bộ khi file có ít hơn 1/2 số đơn hiện tại (hiện tại ≥ 10) */
   replaceGuardTriggered: boolean;
@@ -553,16 +703,27 @@ function diffCollection<T extends { id: string }>(
  * - Không bao giờ xóa bản ghi hiện có bằng tombstone.
  */
 export function mergeDatasetsNonDestructive(
-  current: Pick<StoreDataset, "products" | "orders" | "tickets" | "cash" | "tomb">,
-  incoming: Pick<StoreDataset, "products" | "orders" | "tickets" | "cash" | "tomb">,
+  current: Pick<StoreDataset, "products" | "orders" | "tickets" | "cash" | "tomb" | "botDrafts" | "botTicketDrafts">,
+  incoming: {
+    products: Product[];
+    orders: Order[];
+    tickets: RepairTicket[];
+    cash: CashEntry[];
+    tomb?: Record<string, number | string>;
+    /** undefined = file cũ thiếu trường -> giữ nháp hiện tại. */
+    botDrafts?: BotCartDraft[];
+    botTicketDrafts?: BotTicketDraft[];
+  },
 ): {
   products: Product[];
   orders: Order[];
   tickets: RepairTicket[];
   cash: CashEntry[];
   tomb: Record<string, number | string>;
-  added: { products: number; orders: number; tickets: number; cash: number };
-  skippedExisting: { products: number; orders: number; tickets: number; cash: number };
+  botDrafts: BotCartDraft[];
+  botTicketDrafts: BotTicketDraft[];
+  added: { products: number; orders: number; tickets: number; cash: number; botDrafts: number; botTicketDrafts: number };
+  skippedExisting: { products: number; orders: number; tickets: number; cash: number; botDrafts: number; botTicketDrafts: number };
 } {
   const mergeList = <T extends { id: string }>(cur: readonly T[], inc: readonly T[]) => {
     const seen = new Set(cur.map((x) => x.id));
@@ -585,6 +746,18 @@ export function mergeDatasetsNonDestructive(
   const o = mergeList(current.orders, incoming.orders);
   const t = mergeList(current.tickets, incoming.tickets);
   const c = mergeList(current.cash, incoming.cash);
+  // 30/12: nháp Bot gộp theo id như mọi bảng; file cũ thiếu trường
+  // (undefined) thì giữ nguyên nháp hiện tại, không xóa.
+  const bd = mergeList(current.botDrafts ?? [], incoming.botDrafts ?? []);
+  const bt = mergeList(current.botTicketDrafts ?? [], incoming.botTicketDrafts ?? []);
+  // Ảnh SKU: món đã có mà chưa có ảnh, file có ảnh -> bổ sung đúng
+  // ảnh, không đè trường nào khác; món đã có ảnh thì giữ ảnh hiện tại.
+  const incProductById = new Map(incoming.products.map((x) => [x.id, x]));
+  const mergedProducts = p.merged.map((prod) => {
+    if (prod.image) return prod;
+    const inc = incProductById.get(prod.id);
+    return inc?.image ? { ...prod, image: inc.image } : prod;
+  });
 
   // v6: đơn trùng id ở cả 2 phía → gộp PaymentEvent/RefundEvent theo
   // paymentId/refundId (2 máy cùng thu nợ 1 đơn thì không mất khoản thu
@@ -601,13 +774,15 @@ export function mergeDatasetsNonDestructive(
   });
 
   return {
-    products: p.merged,
+    products: mergedProducts,
     orders: mergedOrders,
     tickets: t.merged,
     cash: c.merged,
     tomb: { ...(incoming.tomb ?? {}), ...(current.tomb ?? {}) },
-    added: { products: p.added, orders: o.added, tickets: t.added, cash: c.added },
-    skippedExisting: { products: p.skipped, orders: o.skipped, tickets: t.skipped, cash: c.skipped },
+    botDrafts: bd.merged,
+    botTicketDrafts: bt.merged,
+    added: { products: p.added, orders: o.added, tickets: t.added, cash: c.added, botDrafts: bd.added, botTicketDrafts: bt.added },
+    skippedExisting: { products: p.skipped, orders: o.skipped, tickets: t.skipped, cash: c.skipped, botDrafts: bd.skipped, botTicketDrafts: bt.skipped },
   };
 }
 
@@ -639,6 +814,8 @@ export function previewBackupReconciliation(
       orders: diffCollection("Đơn hàng", current.orders, incoming.orders),
       tickets: diffCollection("Phiếu sửa chữa", current.tickets, incoming.tickets),
       cash: diffCollection("Dòng sổ quỹ", current.cash, incoming.cash),
+      botDrafts: diffCollection("Nháp giỏ Bot", current.botDrafts ?? [], incoming.botDrafts ?? []),
+      botTicketDrafts: diffCollection("Nháp phiếu Bot", current.botTicketDrafts ?? [], incoming.botTicketDrafts ?? []),
     },
     replaceGuardTriggered: isRestoreBlocked(current.orders.length, incoming.orders.length),
     incomingFinancials: {

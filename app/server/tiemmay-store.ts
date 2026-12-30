@@ -505,7 +505,7 @@ let memorySnapshots: Array<{
   id: string;
   reason: string;
   rev: number;
-  summary: { products: number; orders: number; tickets: number; cash: number };
+  summary: { products: number; orders: number; tickets: number; cash: number; botDrafts: number; botTicketDrafts: number };
   dataset: StoreDataset;
   createdAt: number;
 }> = [];
@@ -1331,6 +1331,8 @@ export async function createPreRestoreSnapshot(
     orders: current.orders.length,
     tickets: current.tickets.length,
     cash: current.cash.length,
+    botDrafts: (current.botDrafts ?? []).length,
+    botTicketDrafts: (current.botTicketDrafts ?? []).length,
   };
   memorySnapshots = [
     { id, reason, rev: current.rev, summary, dataset: structuredClone(current), createdAt },
@@ -1360,7 +1362,7 @@ export async function listPreRestoreSnapshots(storeKey = DEFAULT_STORE_KEY): Pro
     id: string;
     reason: string;
     rev: number;
-    summary: { products: number; orders: number; tickets: number; cash: number };
+    summary: { products: number; orders: number; tickets: number; cash: number; botDrafts: number; botTicketDrafts: number };
     createdAt: number;
   }>
 > {
@@ -1383,7 +1385,8 @@ export async function listPreRestoreSnapshots(storeKey = DEFAULT_STORE_KEY): Pro
         id: r.id,
         reason: r.reason,
         rev: r.rev,
-        summary: JSON.parse(r.summaryJson),
+        // Snapshot cũ chưa đếm nháp Bot -> 0, không vỡ danh sách.
+        summary: { botDrafts: 0, botTicketDrafts: 0, ...JSON.parse(r.summaryJson) },
         createdAt: r.createdAt instanceof Date ? r.createdAt.getTime() : Date.now(),
       }));
     } catch (err) {
@@ -1430,7 +1433,22 @@ export async function restoreFromSnapshotId(
   }
 
   await createPreRestoreSnapshot(current, `Trước khi hoàn tác snapshot ${snapshotId}`, storeKey);
-  return saveStoreState({ ...target, rev: current.rev }, storeKey);
+  // Snapshot cũ thiếu nháp Bot/ảnh SKU (30/12): giữ của hiện tại,
+  // không để hoàn tác xóa yêu cầu khách/ảnh anh chụp. Snapshot mới
+  // mang đủ dataset (structuredClone/JSON nguyên vẹn) nên dùng đúng nó.
+  const curImageById = new Map(current.products.filter((x) => x.image).map((x) => [x.id, x.image]));
+  const restored: StoreDataset = {
+    ...target,
+    products: (target.products ?? []).map((prod) =>
+      prod.image === undefined && curImageById.has(prod.id)
+        ? { ...prod, image: curImageById.get(prod.id) }
+        : prod,
+    ),
+    botDrafts: target.botDrafts ?? current.botDrafts ?? [],
+    botTicketDrafts: target.botTicketDrafts ?? current.botTicketDrafts ?? [],
+    rev: current.rev,
+  };
+  return saveStoreState(restored, storeKey);
 }
 
 // ============================================================================
@@ -2375,10 +2393,18 @@ export async function cancelOrder(input: {
  * đơn + sổ quỹ thì dùng deleteRepairTicket (Xóa phiếu), không dùng hàm
  * này. Tiền đã thu thật thì KHÔNG xóa hẳn — dùng Hủy đơn + Hoàn tiền.
  */
-export async function deleteOrder(input: {
-  orderId: string;
-}): Promise<{ state: StoreDataset; orderId: string; cashIds: string[] }> {
+export async function deleteOrder(
+  input: { orderId: string },
+  // 30/12: chỉ ADMIN xóa đơn (kể cả đơn nợ chưa thu). Router đã là
+  // internalAdminProcedure; guard ở store chặn mọi đường gọi khác.
+  // Không truyền role = đường nội bộ/test cũ, coi như ADMIN như
+  // deleteProduct/deleteRepairTicket.
+  actorRole?: string,
+): Promise<{ state: StoreDataset; orderId: string; cashIds: string[] }> {
   return withStoreLock(async () => {
+  if (actorRole && actorRole !== "ADMIN") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Chỉ ADMIN được xóa đơn hàng. Nhân viên bán hàng không xóa nợ/lịch sử thanh toán." });
+  }
   const state = structuredClone(await loadStoreState());
   const order = state.orders.find((o) => o.id === input.orderId);
   if (!order) throw new TRPCError({ code: "NOT_FOUND", message: "Không tìm thấy đơn hàng." });
@@ -3288,14 +3314,16 @@ export async function createRepairTicket(input: {
 
 export async function deleteRepairTicket(
   input: { ticketId: string },
-  // Quyền cũ DELETE /api/tickets/:id (server.js:3461 + hàm :2039):
-  // scope ban được xóa phiếu, NHƯNG phiếu đã có đơn thu tiền còn sống thì
-  // chặn 409 TICKET_LINKED. LK3 xóa cả cụm (phiếu + đơn thuần phiếu) nên
-  // SALES chỉ được xóa khi KHÔNG còn đơn liên kết nào; có đơn thì phải
-  // xóa/hủy đơn trước. ADMIN giữ nguyên LK3.
+  // 30/12 anh chốt: chỉ ADMIN xóa phiếu (thay quyền cũ scope ban).
+  // LK3 xóa cả cụm (phiếu + đơn thuần phiếu) giữ nguyên cho ADMIN;
+  // phiếu đã có tiền vẫn chặn xóa cứng bên dưới.
   actorRole?: string,
 ): Promise<{ state: StoreDataset; ticketId: string; orderIds: string[]; cashIds: string[] }> {
   return withStoreLock(async () => {
+    // 30/12: SALES không xóa phiếu nào (kể cả chưa thu/chưa đơn).
+    if (actorRole && actorRole !== "ADMIN") {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Chỉ ADMIN được xóa phiếu sửa chữa. Nhân viên bán hàng không xóa nợ/lịch sử thanh toán." });
+    }
     const state = structuredClone(await loadStoreState());
     const ticket = state.tickets.find((item) => item.id === input.ticketId);
     if (!ticket) throw new TRPCError({ code: "NOT_FOUND", message: "Không tìm thấy phiếu sửa chữa." });
@@ -3321,10 +3349,6 @@ export async function deleteRepairTicket(
         order.items.some((item) => item.ticketId === ticket.id),
     );
     const linkedOrderIds = new Set(linkedOrders.map((order) => order.id));
-
-    if (actorRole && actorRole !== "ADMIN" && linkedOrders.length > 0) {
-      throw new TRPCError({ code: "CONFLICT", message: "Phiếu đã có đơn thu tiền, không xóa được" });
-    }
 
     // Chỉ xóa chung đơn THUẦN phiếu (mọi dòng đều là dòng phiếu này).
     // Đơn gộp thêm hàng độc lập thì không xóa chung — chặn để khỏi xóa
@@ -4212,15 +4236,23 @@ export async function deleteProduct(
   });
 }
 
-export async function addManualCashEntry(input: {
-  kind: "thu" | "chi";
-  amount: number;
-  method: PaymentMethod;
-  category: CashCategory;
-  note: string;
-  date?: string;
-}): Promise<{ state: StoreDataset; entry: CashEntry }> {
+export async function addManualCashEntry(
+  input: {
+    kind: "thu" | "chi";
+    amount: number;
+    method: PaymentMethod;
+    category: CashCategory;
+    note: string;
+    date?: string;
+  },
+  // 30/12: dòng quỹ tay chỉ ADMIN (SALES ghi tiền khách trả thật qua
+  // đơn/phiếu). Không truyền role = nội bộ/test cũ như deleteProduct.
+  actorRole?: string,
+): Promise<{ state: StoreDataset; entry: CashEntry }> {
   return withStoreLock(async () => {
+  if (actorRole && actorRole !== "ADMIN") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Chỉ ADMIN được ghi dòng sổ quỹ thủ công." });
+  }
   const state = structuredClone(await loadStoreState());
   const amount = toIntVnd(input.amount);
   if (amount <= 0) throw new Error("Số tiền phải lớn hơn 0.");
@@ -4241,8 +4273,12 @@ export async function addManualCashEntry(input: {
   });
 }
 
-export async function deleteManualCashEntry(cashId: string): Promise<StoreDataset> {
+export async function deleteManualCashEntry(cashId: string, actorRole?: string): Promise<StoreDataset> {
   return withStoreLock(async () => {
+  // 30/12: SALES không xóa dòng quỹ tay/lịch sử quỹ.
+  if (actorRole && actorRole !== "ADMIN") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Chỉ ADMIN được xóa dòng sổ quỹ. Nhân viên bán hàng không xóa lịch sử thanh toán." });
+  }
   const state = structuredClone(await loadStoreState());
   const target = state.cash.find((c) => c.id === cashId);
   if (!target) throw new Error("Không tìm thấy dòng sổ quỹ.");
@@ -4325,8 +4361,8 @@ export async function applyStoreBackup(input: {
   state: StoreDataset;
   snapshotId: string;
   mode: "merge_safe" | "replace";
-  added: { products: number; orders: number; tickets: number; cash: number };
-  skippedExisting: { products: number; orders: number; tickets: number; cash: number };
+  added: { products: number; orders: number; tickets: number; cash: number; botDrafts: number; botTicketDrafts: number };
+  skippedExisting: { products: number; orders: number; tickets: number; cash: number; botDrafts: number; botTicketDrafts: number };
 }> {
   const current = await loadStoreState();
   const incoming = normalizeBackupToDataset(input.payload);
@@ -4341,16 +4377,26 @@ export async function applyStoreBackup(input: {
       current,
       `Trước khi thay toàn bộ từ bản sao lưu ${input.payload.exportedAt.slice(0, 10)}`,
     );
+    // 30/12: file mới mang ảnh SKU + nháp Bot -> dùng đúng file;
+    // file cũ thiếu trường image/botDrafts -> GIỮ ảnh/nháp hiện tại
+    // (như bank 14/12), không để Thay toàn bộ xóa mất.
+    const curImageById = new Map(current.products.filter((x) => x.image).map((x) => [x.id, x.image]));
     const replaced: StoreDataset = {
       ...current,
       // 14/12: file sao lưu có bank thật thì nhận theo file; file cũ
       // không có bank (hoặc bank mẫu) thì GIỮ bank hiện tại, không đè seed.
       bank: incoming.bankFromBackup ?? current.bank,
-      products: incoming.products,
+      products: incoming.products.map((prod) =>
+        prod.image === undefined && curImageById.has(prod.id)
+          ? { ...prod, image: curImageById.get(prod.id) }
+          : prod,
+      ),
       orders: incoming.orders,
       tickets: incoming.tickets,
       cash: incoming.cash,
       tomb: incoming.tomb,
+      botDrafts: incoming.botDrafts ?? current.botDrafts ?? [],
+      botTicketDrafts: incoming.botTicketDrafts ?? current.botTicketDrafts ?? [],
     };
     const saved = await saveStoreState(replaced);
     return {
@@ -4362,8 +4408,10 @@ export async function applyStoreBackup(input: {
         orders: incoming.orders.length,
         tickets: incoming.tickets.length,
         cash: incoming.cash.length,
+        botDrafts: replaced.botDrafts?.length ?? 0,
+        botTicketDrafts: replaced.botTicketDrafts?.length ?? 0,
       },
-      skippedExisting: { products: 0, orders: 0, tickets: 0, cash: 0 },
+      skippedExisting: { products: 0, orders: 0, tickets: 0, cash: 0, botDrafts: 0, botTicketDrafts: 0 },
     };
   }
 
@@ -4385,6 +4433,8 @@ export async function applyStoreBackup(input: {
     tickets: merged.tickets,
     cash: merged.cash,
     tomb: merged.tomb,
+    botDrafts: merged.botDrafts,
+    botTicketDrafts: merged.botTicketDrafts,
   };
   const saved = await saveStoreState(next);
   return {

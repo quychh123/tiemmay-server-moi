@@ -314,7 +314,8 @@ export function DashboardAndroid({
                       <Text style={styles.chip} numberOfLines={1}>Chỉ ADMIN</Text>
                     </View>
                     <CountUp value={dash.grossProfit} format={formatVndRoundedDisplay} reducedMotion={reducedMotion} style={styles.midValue} />
-                    <Text style={styles.cardMeta}>Doanh thu thực hiện {formatVndRoundedDisplay(dash.realizedRevenue)} · ≈100đ</Text>
+                    <Text style={styles.cardMeta}>Doanh thu thực hiện {formatVndRoundedDisplay(dash.realizedRevenue)} · chưa trừ chi vận hành · ≈100đ</Text>
+                    <Text testID="dashboard-net-profit" style={styles.cardMeta}>Chi vận hành {formatVndRoundedDisplay(dash.expenses)} · Lãi ròng sau chi {formatVndRoundedDisplay(dash.netProfit)}</Text>
                   </View>
                 ) : null}
                 {dash.debtTotal > 0 ? (

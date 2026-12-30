@@ -90,17 +90,37 @@ export async function issueInternalSession(userId: number) {
   return token;
 }
 
+/** DB/máy chủ lỗi lúc kiểm phiên (30/12): KHÔNG phải token hết hạn.
+ *  Client phải giữ phiên + báo thử lại, tuyệt đối không xóa token/user
+ *  local như ca hết hạn thật (trước đây getInternalPrincipal trả null
+ *  khi DB không sẵn sàng nên gate xóa phiên oan đúng lúc server lỗi). */
+export const AUTH_UNAVAILABLE_MESSAGE =
+  "Máy chủ đang lỗi, chưa kiểm tra được phiên. Phiên đăng nhập vẫn được giữ, thử lại sau.";
+export class AuthUnavailableError extends Error {
+  constructor() {
+    super(AUTH_UNAVAILABLE_MESSAGE);
+    this.name = "AuthUnavailableError";
+  }
+}
+
 export async function getInternalPrincipal(token: string | null | undefined): Promise<InternalPrincipal | null> {
   if (!token) return null;
   const db = await getDb();
-  if (!db) return null;
-  const rows = await db.select({
-    id: internalUsers.id,
-    username: internalUsers.username,
-    displayName: internalUsers.displayName,
-    role: internalUsers.role,
-  }).from(internalSessions).innerJoin(internalUsers, eq(internalSessions.userId, internalUsers.id))
-    .where(and(eq(internalSessions.tokenHash, hashSessionToken(token)), gt(internalSessions.expiresAt, new Date()), eq(internalUsers.active, true))).limit(1);
+  if (!db) throw new AuthUnavailableError();
+  let rows;
+  try {
+    rows = await db.select({
+      id: internalUsers.id,
+      username: internalUsers.username,
+      displayName: internalUsers.displayName,
+      role: internalUsers.role,
+    }).from(internalSessions).innerJoin(internalUsers, eq(internalSessions.userId, internalUsers.id))
+      .where(and(eq(internalSessions.tokenHash, hashSessionToken(token)), gt(internalSessions.expiresAt, new Date()), eq(internalUsers.active, true))).limit(1);
+  } catch (error) {
+    console.error("[InternalAuth] Session check failed (DB/server error, session kept)", error);
+    throw new AuthUnavailableError();
+  }
+  // Không có hàng = token hết hạn/thu hồi/tài khoản khóa thật -> null.
   return rows[0] ?? null;
 }
 

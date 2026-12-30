@@ -160,11 +160,21 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
               <StaggerRise index={1} active={riseActive} motion={WIN_RISE_MOTION} testID="dashboard-rise-kpi-1" style={{ flex: 4, minWidth: 300 }}>
                 <View style={[styles.card, styles.cardBlue, { height: "100%" }]}>
                   <Text style={[styles.cardTitleLight, { color: "#173A56" }]}>Lợi nhuận thực hiện ›</Text>
+                  {/* 30/12 anh chốt: Lợi nhuận thực hiện = doanh thu thực hiện
+                      − giá vốn (grossProfit), cùng định nghĩa Android, KHÔNG
+                      trừ chi vận hành trong cùng nhãn. Chi + lãi ròng hiện
+                      nhãn riêng ở dưới. */}
                   {showCost
-                    ? <CountMoney testID="dashboard-net-profit" value={dash?.netProfit ?? 0} active={riseActive} reduced={reducedMotion} style={[styles.big, { color: "#173A56" }]} />
-                    : <Text testID="dashboard-net-profit" style={[styles.big, { color: "#173A56" }]}>—</Text>}
-                  <Text style={[styles.sub, { color: "#3D6486" }]}>Theo tỷ lệ đã thu thật</Text>
-                  <View style={{ marginTop: 10, gap: 2 }}>
+                    ? <CountMoney testID="dashboard-gross-profit" value={dash?.grossProfit ?? 0} active={riseActive} reduced={reducedMotion} style={[styles.big, { color: "#173A56" }]} />
+                    : <Text testID="dashboard-gross-profit" style={[styles.big, { color: "#173A56" }]}>—</Text>}
+                  <Text style={[styles.sub, { color: "#3D6486" }]}>Theo tỷ lệ đã thu thật · chưa trừ chi vận hành</Text>
+                  {showCost ? (
+                    <Text testID="dashboard-net-profit" style={[styles.sub, { color: "#3D6486", marginTop: 2 }]}>
+                      Chi vận hành {money(dash?.expenses)} · Lãi ròng sau chi {money(dash?.netProfit)}
+                    </Text>
+                  ) : null}
+                  <Text style={[styles.sub, { color: "#3D6486", marginTop: 10, fontWeight: "700" }]}>Doanh thu thực hiện theo nhóm</Text>
+                  <View style={{ marginTop: 2, gap: 2 }}>
                     {bar("Điện thoại", breakdown?.device ?? 0, srcMax, "#173A56", "rgba(23,58,86,0.16)", "#173A56", money(breakdown?.device))}
                     {bar("Sửa chữa", breakdown?.repair ?? 0, srcMax, "#2F7FC4", "rgba(23,58,86,0.16)", "#173A56", money(breakdown?.repair))}
                     {bar("Phụ kiện", breakdown?.accessory ?? 0, srcMax, "#5B9BD5", "rgba(23,58,86,0.16)", "#173A56", money(breakdown?.accessory))}
@@ -313,6 +323,8 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                       </Svg>
                       <View style={styles.axisRow}>{chartCols.map((c, i) => <Text key={i} style={styles.axisText} numberOfLines={1}>{c.label}</Text>)}</View>
                     </View>
+                    <View style={{ minWidth: 300 }}>
+                      <Text style={[styles.mutedSmall, { fontWeight: "700", marginBottom: 6 }]}>Doanh thu thực hiện theo nhóm</Text>
                     <View testID="windows-source-bars" style={{ flexDirection: "row", alignItems: "flex-end", gap: 16, minWidth: 300 }}>
                       {[
                         { label: "Điện thoại", value: breakdown?.device ?? 0, color: "#F2760A" },
@@ -325,6 +337,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                           <Text style={styles.mutedSmall}>{b.label}</Text>
                         </View>
                       ))}
+                    </View>
                     </View>
                   </View>
                 )}

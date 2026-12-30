@@ -164,12 +164,14 @@ export default function BackupScreen() {
       setConfirmApplyOpen(false);
       setPreview(null);
       setReplacePhrase("");
-      const totalAdded = res.added.products + res.added.orders + res.added.tickets + res.added.cash;
+      const totalAdded = res.added.products + res.added.orders + res.added.tickets + res.added.cash + (res.added.botDrafts ?? 0) + (res.added.botTicketDrafts ?? 0);
       const totalKept =
         res.skippedExisting.products +
         res.skippedExisting.orders +
         res.skippedExisting.tickets +
-        res.skippedExisting.cash;
+        res.skippedExisting.cash +
+        (res.skippedExisting.botDrafts ?? 0) +
+        (res.skippedExisting.botTicketDrafts ?? 0);
       notify(
         "success",
         res.mode === "merge_safe"
@@ -330,7 +332,7 @@ export default function BackupScreen() {
 
               {/* Bảng đối chiếu từng bảng */}
               <View style={styles.diffTable}>
-                {(["products", "orders", "tickets", "cash"] as const).map((key) => {
+                {(["products", "orders", "tickets", "cash", "botDrafts", "botTicketDrafts"] as const).map((key) => {
                   const d = preview.diffs[key];
                   return (
                     <View key={key} style={[styles.diffRow, { borderBottomColor: isPhone ? "#5F646E" : colors.border, ...(isPhone ? { paddingVertical: 11 } : null) }]}>
@@ -352,7 +354,8 @@ export default function BackupScreen() {
                   Kiểm toán tài chính tệp sao lưu (Năm {preview.incomingFinancials.year}):
                 </Text>
                 <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 12 }}>
-                  Doanh thu thuần: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.revenue)}</Text> · Lời ròng:{" "}
+                  Doanh thu: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.revenue)}</Text> · Lợi nhuận thực hiện:{" "}
+                  <Text style={{ color: colors.success, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.grossProfit)}</Text> · Lãi ròng sau chi:{" "}
                   <Text style={{ color: colors.success, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.netProfit)}</Text>
                 </Text>
                 <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 12 }}>
@@ -407,7 +410,7 @@ export default function BackupScreen() {
                     Thay toàn bộ dữ liệu
                   </Text>
                   <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 11, marginTop: 2 }}>
-                    Thay 4 bảng bằng tệp sao lưu (có chụp Snapshot hoàn tác trước đó).
+                    Thay dữ liệu bằng tệp sao lưu, gồm ảnh SKU + nháp Bot nếu tệp có; tệp cũ thiếu thì giữ ảnh/nháp hiện tại (có chụp Snapshot hoàn tác trước đó).
                   </Text>
                 </Pressable>
               </View>
@@ -544,7 +547,7 @@ export default function BackupScreen() {
                   <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>{snap.reason}</Text>
                   <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 11 }}>
                     {new Date(snap.createdAt).toLocaleString("vi-VN")} · {snap.summary.products} SP ·{" "}
-                    {snap.summary.orders} đơn · {snap.summary.tickets} phiếu · {snap.summary.cash} quỹ
+                    {snap.summary.orders} đơn · {snap.summary.tickets} phiếu · {snap.summary.cash} quỹ · {(snap.summary.botDrafts ?? 0) + (snap.summary.botTicketDrafts ?? 0)} nháp Bot
                   </Text>
                 </View>
                 <Pressable
@@ -566,7 +569,7 @@ export default function BackupScreen() {
         message={
           restoreMode === "merge_safe"
             ? "Hệ thống sẽ tự chụp Snapshot bảo vệ trạng thái hiện tại, giữ nguyên 100% bản ghi đang có và chỉ thêm các bản ghi chưa có ID từ tệp sao lưu."
-            : "Toàn bộ 4 bảng hiện tại sẽ được thay bằng tệp sao lưu. Hệ thống tự chụp 1 Snapshot trước khi thay để bạn có thể hoàn tác bất cứ lúc nào."
+            : "Toàn bộ dữ liệu hiện tại sẽ được thay bằng tệp sao lưu (ảnh SKU + nháp Bot theo tệp; tệp cũ thiếu thì giữ hiện tại). Hệ thống tự chụp 1 Snapshot trước khi thay để bạn có thể hoàn tác bất cứ lúc nào."
         }
         confirmLabel={restoreMode === "merge_safe" ? "Gộp an toàn" : "Thay toàn bộ"}
         destructive={restoreMode === "replace"}

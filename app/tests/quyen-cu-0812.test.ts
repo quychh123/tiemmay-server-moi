@@ -115,12 +115,13 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
     }
   });
 
-  it("QC-3: SALES xoa duoc phieu KHONG don lien ket; phieu co don song DA THU tien thi 409 (luat moi 10/12: chan tien truoc chan don song)", async () => {
+  it("QC-3 (luat 30/12): SALES KHONG xoa phieu ke ca khong don; ADMIN xoa phieu chua tien; phieu da thu tien thi 409", async () => {
     const sales = appRouter.createCaller(SALES_CTX);
     const admin = appRouter.createCaller(ADMIN_CTX);
-    // Phiếu không đơn: SALES xóa được.
+    // Phiếu không đơn: SALES bị FORBIDDEN (30/12), ADMIN xóa được.
     const free = await createRepairTicket({ model: `${TAG} IP13`, customerName: TAG, price: 500_000 });
-    const del = await sales.tiemmay.deleteTicket({ ticketId: free.ticket.id });
+    await expect(sales.tiemmay.deleteTicket({ ticketId: free.ticket.id })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const del = await admin.tiemmay.deleteTicket({ ticketId: free.ticket.id });
     expect(del.state.tickets.some((t) => t.id === free.ticket.id)).toBe(false);
     // Phiếu có đơn sống đã thu tiền: SALES bị chặn với lý do TIỀN (chặn
     // tiền chạy trước chặn "đơn thu tiền" cũ).
@@ -132,7 +133,7 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
       method: "tien_mat",
       paidAmount: 500_000,
     });
-    await expect(sales.tiemmay.deleteTicket({ ticketId: tid })).rejects.toThrow("giao dịch tiền");
+    await expect(sales.tiemmay.deleteTicket({ ticketId: tid })).rejects.toMatchObject({ code: "FORBIDDEN" });
     // ADMIN cũng KHÔNG xóa được cụm đã có tiền nữa (luật mới 10/12 — đường
     // LK3 xóa cả cụm chỉ còn cho cụm chưa có tiền); phiếu + đơn còn nguyên.
     await expect(admin.tiemmay.deleteTicket({ ticketId: tid })).rejects.toThrow("giao dịch tiền");
@@ -142,7 +143,7 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
     await stripTestRecords({ ticketIds: [tid], orderIds: [co.order.id] });
   });
 
-  it("QC-4: SALES xoa duoc don CHUA thu tien (DELETE kieu cu); don DA thu tien thi 409 (luat moi 10/12)", async () => {
+  it("QC-4 (luat 30/12): SALES KHONG xoa don ke ca chua thu; ADMIN xoa don chua tien; don DA thu tien thi 409", async () => {
     const sales = appRouter.createCaller(SALES_CTX);
     const admin = appRouter.createCaller(ADMIN_CTX);
     // Đơn chưa thu tiền: SALES xóa được như cũ (quyền xóa đơn giữ nguyên).
@@ -156,7 +157,8 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
       paidAmount: 0,
     });
     const uid = unpaid.order.id;
-    const res = await sales.tiemmay.deleteOrder({ orderId: uid });
+    await expect(sales.tiemmay.deleteOrder({ orderId: uid })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const res = await admin.tiemmay.deleteOrder({ orderId: uid });
     expect(res.state.orders.some((o) => o.id === uid)).toBe(false);
     expect(res.state.cash.some((c) => c.orderId === uid)).toBe(false);
     // Đơn đã thu tiền: SALES bị chặn 409, đơn + dòng tiền còn nguyên.
@@ -167,7 +169,8 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
       paidAmount: 1000,
     });
     const oid = paid.order.id;
-    await expect(sales.tiemmay.deleteOrder({ orderId: oid })).rejects.toThrow("giao dịch tiền");
+    await expect(sales.tiemmay.deleteOrder({ orderId: oid })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admin.tiemmay.deleteOrder({ orderId: oid })).rejects.toThrow("giao dịch tiền");
     const st = await loadStoreState();
     expect(st.orders.some((o) => o.id === oid)).toBe(true);
     expect(st.cash.some((c) => c.orderId === oid)).toBe(true);
@@ -206,10 +209,14 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("QC-6: SALES them + xoa duoc dong thu/chi tay; dong gan don/phieu thi chan", async () => {
+  it("QC-6 (luat 30/12): SALES KHONG ghi/xoa dong quy tay; ADMIN ghi + xoa; dong gan don/phieu thi chan", async () => {
     const sales = appRouter.createCaller(SALES_CTX);
     const admin = appRouter.createCaller(ADMIN_CTX);
-    const added = await sales.tiemmay.addManualCash({
+    await expect(sales.tiemmay.addManualCash({
+      kind: "thu", amount: 1000, method: "tien_mat", category: "other",
+      note: `${TAG} thu tay SALES`, date: "2026-12-08",
+    })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const added = await admin.tiemmay.addManualCash({
       kind: "thu",
       amount: 1000,
       method: "tien_mat",
@@ -218,7 +225,8 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
       date: "2026-12-08",
     });
     const cashId = added.entry.id;
-    const gone = await sales.tiemmay.deleteManualCash({ cashId });
+    await expect(sales.tiemmay.deleteManualCash({ cashId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const gone = await admin.tiemmay.deleteManualCash({ cashId });
     expect(gone.cash.some((c) => c.id === cashId)).toBe(false);
     // Dòng gắn đơn (checkout đã thu) thì SALES không xóa tay được.
     const made = await admin.tiemmay.checkout({
@@ -228,7 +236,8 @@ describe("QUYEN-CU 09/12 — nhan vien y nhu app cu 0749", () => {
       paidAmount: 2000,
     });
     const linkedCash = made.order.cashId!;
-    await expect(sales.tiemmay.deleteManualCash({ cashId: linkedCash })).rejects.toThrow("Không được xóa tay");
+    await expect(sales.tiemmay.deleteManualCash({ cashId: linkedCash })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(admin.tiemmay.deleteManualCash({ cashId: linkedCash })).rejects.toThrow("Không được xóa tay");
     // Don sach (luật mới 10/12: đơn đã thu tiền không xóa hẳn được).
     await stripTestRecords({ orderIds: [made.order.id] });
   });

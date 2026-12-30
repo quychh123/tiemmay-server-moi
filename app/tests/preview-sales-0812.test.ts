@@ -52,6 +52,8 @@ function fakePreview(): BackupReconciliationPreview {
       orders: { label: "Đơn hàng", currentCount: 1, incomingCount: 1, toAddCount: 0, existingSameCount: 1, existingDifferentCount: 0 },
       tickets: { label: "Phiếu sửa chữa", currentCount: 0, incomingCount: 0, toAddCount: 0, existingSameCount: 0, existingDifferentCount: 0 },
       cash: { label: "Dòng sổ quỹ", currentCount: 1, incomingCount: 1, toAddCount: 0, existingSameCount: 1, existingDifferentCount: 0 },
+      botDrafts: { label: "Nháp giỏ Bot", currentCount: 0, incomingCount: 0, toAddCount: 0, existingSameCount: 0, existingDifferentCount: 0 },
+      botTicketDrafts: { label: "Nháp phiếu Bot", currentCount: 0, incomingCount: 0, toAddCount: 0, existingSameCount: 0, existingDifferentCount: 0 },
     },
     replaceGuardTriggered: false,
     incomingFinancials: {

@@ -59,7 +59,9 @@ export function cashbookModeSummariesEqual(a: CashbookSummary, b: CashbookSummar
     a.chiTienLe === b.chiTienLe &&
     a.endBalance === b.endBalance &&
     a.vonBan === b.vonBan &&
-    a.profitNet === b.profitNet
+    a.profitNet === b.profitNet &&
+    a.profitGross === b.profitGross &&
+    a.expenses === b.expenses
   );
 }
 
@@ -91,6 +93,9 @@ export interface CashbookReconcile {
   phatSinh: number;
   endBalance: number;
   profitNet: number;
+  /** Lợi nhuận thực hiện (gross, chưa trừ chi) + chi vận hành: profitNet = profitGross − expenses. */
+  profitGross: number;
+  expenses: number;
   /** Còn nợ toàn thời gian (không lọc kỳ). */
   debtTotal: number;
 }
@@ -109,6 +114,8 @@ export function cashbookReconcile(summary: CashbookSummary): CashbookReconcile {
     phatSinh: summary.thu - chi - hoan,
     endBalance: summary.endBalance,
     profitNet: summary.profitNet,
+    profitGross: summary.profitGross,
+    expenses: summary.expenses,
     debtTotal: summary.debtTotal,
   };
 }
@@ -476,7 +483,7 @@ export default function CashbookScreen() {
                         { label: "CHI TRONG KỲ · CHƯA HOÀN", value: rec.chi > 0 ? `−${formatVnd(rec.chi)}` : formatVnd(0), testID: "cashbook-chi" },
                         { label: "HOÀN TRONG KỲ", value: rec.hoan > 0 ? `−${formatVnd(rec.hoan)}` : formatVnd(0), testID: "cashbook-hoan" },
                         showCost
-                          ? { label: "LỜI RÒNG", value: formatVnd(rec.profitNet), sub: `Còn nợ toàn thời gian ${formatVnd(rec.debtTotal)}`, testID: "cashbook-profit" }
+                          ? { label: "LÃI RÒNG SAU CHI", value: formatVnd(rec.profitNet), sub: `Lợi nhuận thực hiện ${formatVnd(rec.profitGross)} − chi vận hành ${formatVnd(rec.expenses)} · Còn nợ ${formatVnd(rec.debtTotal)}`, testID: "cashbook-profit" }
                           : { label: "CÒN NỢ", value: formatVnd(rec.debtTotal), testID: "cashbook-debt" },
                       ]}
                     />
@@ -988,7 +995,7 @@ export default function CashbookScreen() {
               {summary ? (
                 <>
                   <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontSize: 13, fontWeight: "700" }}>
-                    Lời ròng (số chính xác): {formatVnd(cashbookReconcile(summary).profitNet)}
+                    Lợi nhuận thực hiện (số chính xác): {formatVnd(cashbookReconcile(summary).profitGross)} · Chi vận hành: {formatVnd(cashbookReconcile(summary).expenses)} · Lãi ròng sau chi: {formatVnd(cashbookReconcile(summary).profitNet)}
                   </Text>
                   <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontSize: 13, fontWeight: "700" }}>
                     Còn nợ toàn thời gian (số chính xác): {formatVnd(cashbookReconcile(summary).debtTotal)}

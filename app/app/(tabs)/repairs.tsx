@@ -981,16 +981,18 @@ export default function RepairsScreen() {
   const renderTicketCard = (t: RepairTicket, ti: number, inPipeline = false) => {
             const sum = summarizeTicketPayment(t, dataset?.orders ?? [], dataset?.cash ?? [], linkMap);
             const { linkedOrder, linkedOrderIsTicketOnly, hasDirectTicketCash } = ticketDeleteInfo(t);
-            // Quyền cũ DELETE /api/tickets/:id (server.js:3461 + hàm :2039):
-            // nhân viên được xóa phiếu KHÔNG còn đơn liên kết (có đơn thì
-            // server chặn 409); ADMIN xóa cả cụm đơn thuần phiếu theo LK3.
+            // 30/12 anh chốt: CHỈ ADMIN xóa phiếu (router
+            // internalAdminProcedure + guard store). SALES không xóa
+            // phiếu chưa thu/nợ/lịch sử; ADMIN xóa cả cụm đơn thuần
+            // phiếu theo LK3 sau xác nhận.
             const canDeleteTicket =
+              isAdmin &&
               t.status !== "cancelled" &&
               // 10/12 (kiem-truoc-dang-vc31-1012, điểm 3): phiếu đã phát sinh
               // giao dịch tiền thì ẩn "Xóa phiếu" — dùng Hủy phiếu + Hoàn
               // tiền để giữ lịch sử (server cũng chặn 409).
               !hasTicketMoneyTransaction(t, dataset?.orders ?? [], dataset?.cash ?? []) &&
-              (isAdmin ? linkedOrderIsTicketOnly || !linkedOrder : !linkedOrder);
+              (linkedOrderIsTicketOnly || !linkedOrder);
             const partsCost = ticketPartsCost(t.parts);
             const expectedProfit = t.price - partsCost;
             // 12/12 phiếu nhiều máy: số máy trên thẻ (phiếu cũ = 1 máy).

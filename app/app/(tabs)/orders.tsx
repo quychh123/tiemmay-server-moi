@@ -398,8 +398,9 @@ export default function OrdersScreen() {
   const [returnMethod, setReturnMethod] = useState<PaymentMethod | null>(null);
   const [returnError, setReturnError] = useState("");
 
-  // Modal Xóa hẳn đơn ghi nhầm (LK3) — cả 2 scope (DELETE cũ server.js:3345,
-  // router internalProcedure), KHÔNG chỉ ADMIN — comment cũ ghi sai quyền.
+  // Modal Xóa hẳn đơn ghi nhầm (LK3) — 30/12 anh chốt: CHỈ ADMIN
+  // (router internalAdminProcedure + guard store); SALES không xóa
+  // nợ/lịch sử thanh toán/dữ liệu gốc.
   const [deleteTarget, setDeleteTarget] = useState<Order | null>(null);
 
   // Modal Hóa đơn chỉ-đọc (đợt v2.0): xem mã đầy đủ + chép mã đơn.
@@ -1165,7 +1166,7 @@ export default function OrdersScreen() {
                     {row.status === "partial" && row.ticketRow ? btn("+ Thu thêm", () => { setPayTicketRow(row.ticketRow ?? null); setPayIdemKey(newIdemKey()); setPayAmt(row.balanceDue); setPayMethod(null); setPayError(""); setPayAdjustmentNote(""); }, "#FFFFFF", "#164C39") : null}
                     {order && isAdmin && !isOrderVoided(order) && (row.status === "paid" || row.status === "partial") ? btn("Trả hàng", () => { setReturnTarget(order); setReturnIdemKey(newIdemKey()); setReturnAmount(0); setReturnRefund(0); setReturnReason(""); setReturnItems({}); setReturnMethod(null); setReturnError(""); }, colors.warning) : null}
                     {order && isAdmin && !isOrderVoided(order) && (row.status === "paid" || row.status === "partial") ? btn("Hủy đơn", () => { setCancelTarget(order); setCancelReason(""); }, "#FF8FB4", "rgba(255,92,92,0.14)") : null}
-                    {order && !hasOrderMoneyTransaction(order, dataset?.cash ?? []) ? btn("Xóa hẳn", () => setDeleteTarget(order), "#FF8FB4", "rgba(255,92,92,0.14)") : null}
+                    {order && isAdmin && !hasOrderMoneyTransaction(order, dataset?.cash ?? []) ? btn("Xóa hẳn", () => setDeleteTarget(order), "#FF8FB4", "rgba(255,92,92,0.14)") : null}
                     {order && isAdmin && order.status === "cancelled" && maxRefund > 0 ? btn(`Hoàn tiền ${formatVnd(maxRefund)}`, () => { setRefundTarget(order); setRefundIdemKey(newIdemKey()); setRefundAmt(maxRefund); setRefundMethod(null); setRefundError(""); }) : null}
                     {order && isAdmin && order.status === "refunded" && unrefundCheck?.ok ? btn("Khôi phục", () => setUnrefundTarget(order)) : null}
                   </View>
@@ -1555,9 +1556,8 @@ export default function OrdersScreen() {
                         (cancelOrder/refundOrder/unrefundOrder — không có
                         trong server cũ) nên ẩn với SALES; SALES chỉ thu nốt
                         nợ (đơn qua addOrderPayment, dòng phiếu qua
-                        addTicketPayment) ở trên. Riêng "Xóa hẳn" là DELETE
-                        đơn kiểu cũ (server.js:3345, cả 2 scope) nên
-                        hiện cho cả SALES. */}
+                        addTicketPayment) ở trên. "Xóa hẳn" 30/12 chỉ
+                        ADMIN — SALES không xóa nợ/lịch sử. */}
                     {/* 09/12 (chip 20:04): "Hủy đơn" chỉ đơn sống (stored,
                         như Trả hàng) — đơn hoàn đủ mà thu đủ thì display
                         "paid" nhưng KHÔNG được Hủy nữa. */}
@@ -1582,13 +1582,13 @@ export default function OrdersScreen() {
 
                     {/* LK3 (07/12) — xóa hẳn đơn ghi nhầm: đơn + mọi dòng sổ
                         quỹ của đơn biến mất, phiếu liên kết (nếu có) sống
-                        tiếp và gỡ link. Luật cũ DELETE /api/orders/:id cho
-                        cả 2 scope nên hiện cho cả SALES. 10/12
+                        tiếp và gỡ link. 30/12 anh chốt CHỈ ADMIN xóa
+                        (SALES không xóa nợ/lịch sử thanh toán). 10/12
                         (kiem-truoc-dang-vc31-1012, điểm 3): CHỈ hiện khi đơn
                         CHƯA phát sinh giao dịch tiền — đơn đã thu/hoàn tiền
                         thì ẩn, dùng Hủy đơn + Hoàn tiền để giữ lịch sử
                         (server cũng chặn 409). */}
-                    {order && !hasOrderMoneyTransaction(order, dataset?.cash ?? []) ? (
+                    {order && isAdmin && !hasOrderMoneyTransaction(order, dataset?.cash ?? []) ? (
                       <Pressable
                         onPress={() => setDeleteTarget(order)}
                         style={[

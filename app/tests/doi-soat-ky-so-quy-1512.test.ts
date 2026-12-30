@@ -217,7 +217,7 @@ describe("Đối soát kỳ Sổ quỹ (mockup Manus 15/12)", () => {
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const main = src.slice(start, end);
-    for (const label of ["SỐ DƯ HIỆN TẠI", "THU TRONG KỲ", "CHI TRONG KỲ", "LỜI RÒNG", "CÒN NỢ", "Đối soát kỳ"]) {
+    for (const label of ["SỐ DƯ HIỆN TẠI", "THU TRONG KỲ", "CHI TRONG KỲ", "LÃI RÒNG SAU CHI", "CÒN NỢ", "Đối soát kỳ"]) {
       expect(main).toContain(label);
     }
     for (const tid of [

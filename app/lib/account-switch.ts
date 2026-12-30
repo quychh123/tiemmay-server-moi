@@ -102,6 +102,9 @@ function pinErrorCode(error: unknown): string {
 export function classifyPinError(error: unknown): PinErrorKind {
   const message = pinErrorMessage(error);
   if (/PIN không đúng/i.test(message)) return "wrong-pin";
+  // DB/máy chủ lỗi lúc kiểm phiên (30/12): câu giữ phiên thắng mọi
+  // dấu hiệu khác — không đếm sai PIN, không đá về đăng nhập.
+  if (/máy chủ đang lỗi|vẫn được giữ|chưa kiểm tra được phiên/i.test(message)) return "server";
   if (/login required|đăng nhập lại/i.test(message) || pinErrorCode(error) === "UNAUTHORIZED" || /^UNAUTHORIZED$/i.test(message.trim())) {
     return "session-expired";
   }

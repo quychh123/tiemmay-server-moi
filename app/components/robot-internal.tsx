@@ -149,6 +149,14 @@ export function RobotInternal() {
   const [command, setCommand] = useState("");
   const [force, setForce] = useState<RobotForceIntent>("AUTO");
   const [preview, setPreview] = useState<RobotResult | null>(null);
+  // 30/12 video anh: gõ từng ký tự bị nhấp nháy — nguyên nhân chính là
+  // updateCommand xóa preview (setPreview(null)) mỗi phím, hộp cảnh báo
+  // unmount làm modal co lại, 130ms sau preview mount lại làm modal
+  // giãn ra, nút/chip bị đẩy lên xuống + bóng vẽ lại thành chồng bóng.
+  // Giữ preview cũ tại chỗ (mờ nhẹ = đang đọc lại) tới khi preview mới
+  // về; Thực hiện/Hỏi luôn parse lại câu hiện tại nên không hành động
+  // theo preview cũ.
+  const [previewStale, setPreviewStale] = useState(false);
   const [log, setLog] = useState<string[]>([]);
   const [history, setHistory] = useState<RobotMemoryEntry[]>([]);
   const [notes, setNotes] = useState<RobotMemoryEntry[]>([]);
@@ -206,6 +214,7 @@ export function RobotInternal() {
     setCommand("");
     setForce("AUTO");
     setPreview(null);
+    setPreviewStale(false);
     setLog([]);
     setTicketQuery("");
     setTplCustomer("");
@@ -319,7 +328,16 @@ export function RobotInternal() {
       }
     };
     check();
-    const observer = new MutationObserver(check);
+    // 30/12: gõ phím làm RN-web sửa style liên tục, observer cũ chạy
+    // querySelectorAll toàn DOM mỗi mutation = giật/ghost khi gõ.
+    // Gộp mọi mutation trong 1 frame thành 1 lần check.
+    let queued = false;
+    const schedule = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; check(); });
+    };
+    const observer = new MutationObserver(schedule);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-modal", "style"] });
     return () => observer.disconnect();
   }, []);
@@ -328,10 +346,10 @@ export function RobotInternal() {
   // không ghi gì (parser thuần đọc dataset).
   useEffect(() => {
     // Robot TẮT: không preview/trả lời, chỉ nhãn tắt rõ trong panel.
-    if (!enabled || !open || !ctx || !command.trim()) { setPreview(null); return; }
+    if (!enabled || !open || !ctx || !command.trim()) { setPreview(null); setPreviewStale(false); return; }
     const t = setTimeout(() => {
-      try { setPreview(parseRobotCommand(command, ctx, { forceIntent: force })); }
-      catch { setPreview(null); }
+      try { setPreview(parseRobotCommand(command, ctx, { forceIntent: force })); setPreviewStale(false); }
+      catch { setPreview(null); setPreviewStale(false); }
     }, 130);
     return () => clearTimeout(t);
   }, [enabled, open, ctx, command, force]);
@@ -411,14 +429,17 @@ export function RobotInternal() {
   };
 
   // Lơ lửng nhẹ như demo (robotFloat 3s, -6px -> thu -4px cỡ nhỏ).
+  // 30/12: modal mở thì mascot ẩn sau backdrop — dừng vòng float để
+  // không vẽ lại bóng mỗi frame trong lúc anh gõ (nhấp nháy/ghost).
   useEffect(() => {
+    if (open) { floatY.setValue(0); return; }
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(floatY, { toValue: -4, duration: 1500, useNativeDriver: true }),
       Animated.timing(floatY, { toValue: 0, duration: 1500, useNativeDriver: true }),
     ]));
     loop.start();
     return () => loop.stop();
-  }, [floatY]);
+  }, [floatY, open]);
 
   // Lắc khi dizzy như demo (robotShake 0.45s, ±10deg).
   useEffect(() => {
@@ -549,18 +570,20 @@ export function RobotInternal() {
     AsyncStorage.setItem(key, JSON.stringify(value)).catch(() => {});
   };
 
-  // Lệnh mới (gõ/chip/lịch sử/ghi nhanh dùng lại): về tab Lệnh và
-  // xóa preview cũ ngay, không hiện kết quả lệnh trước trong lúc
-  // debounce 130ms tính preview lệnh mới.
+  // Lệnh mới (gõ/chip/lịch sử/ghi nhanh dùng lại): về tab Lệnh, GIỮ
+  // preview cũ mờ nhẹ trong lúc debounce 130ms tính preview mới —
+  // xóa preview mỗi phím làm modal co/giãn nhấp nháy (video 30/12).
+  // Xóa trắng câu lệnh thì bỏ preview hẳn.
   const updateCommand = (v: string) => {
     resetDuplicateGuard();
     setTab("command");
-    setPreview(null);
+    if (!v.trim()) { setPreview(null); setPreviewStale(false); }
+    else setPreviewStale(true);
     setCommand(v);
   };
   const changeForce = (f: RobotForceIntent) => {
     resetDuplicateGuard();
-    setPreview(null);
+    setPreviewStale(true);
     setForce(f);
   };
 
@@ -597,6 +620,7 @@ export function RobotInternal() {
     setHistory(nextHistory);
     persist(MEMORY_KEY, nextHistory);
     setPreview(result);
+    setPreviewStale(false);
     const logLine = buildRobotLogLine(result, runCommand, dataset);
     setLog((prev) => [logLine, ...prev]);
     speak(result.answer);
@@ -724,6 +748,7 @@ export function RobotInternal() {
     try {
       const result = parseRobotCommand(command, ctx, { forceIntent: force });
       setPreview(result);
+      setPreviewStale(false);
       speak(result.answer);
     } catch { notify("error", "Robot gặp lỗi khi đọc câu lệnh — app chính vẫn thao tác thủ công được."); }
   };
@@ -844,8 +869,11 @@ export function RobotInternal() {
                       <Text style={{ color: "#FFFFFF", fontWeight: "800", fontSize: 12 }}>Hỏi</Text>
                     </Pressable>
                   </View>
-                  {preview ? (
-                    <View testID="robot-preview" style={[styles.preview, { backgroundColor: cardSoft, borderColor: line }]}>
+                  {enabled && command.trim() ? (
+                    <View testID="robot-preview" style={[styles.preview, { backgroundColor: cardSoft, borderColor: line, opacity: previewStale && preview ? 0.55 : 1 }]}>
+                      {!preview ? (
+                        <Text testID="robot-preview-pending" style={{ color: muted, fontSize: 12, lineHeight: 17 }}>Đang đọc câu lệnh…</Text>
+                      ) : (<>
                       {(() => { const st = robotResultState(preview); return (
                         <Text testID="robot-state" style={{
                           color: st.key === "sure" ? (wide ? "#6EE7B7" : "#047857")
@@ -855,10 +883,13 @@ export function RobotInternal() {
                         }}>{st.key === "sure" ? "●" : st.key === "check" ? "◐" : "○"} {st.label} — {st.detail}</Text>
                       ); })()}
                       {preview.answer ? <Text style={{ color: ink, fontSize: 12, lineHeight: 17 }}>{preview.answer}</Text> : null}
-                      {preview.warnings.map((w) => (
+                      {(preview.draft || preview.navigate || !preview.answer ? [...new Set(preview.warnings)].filter((w) => w !== preview.answer) : []).map((w) => (
                         <Text key={w} style={{ color: wide ? "#FDA4AF" : "#C2493E", fontSize: 12, lineHeight: 16 }}>⚠ {w}</Text>
                       ))}
-                      <Text style={{ color: muted, fontSize: 11 }}>Preview chưa ghi gì — bấm Thực hiện mới điền form/đưa giỏ.</Text>
+                      {preview.draft || preview.navigate ? (
+                        <Text style={{ color: muted, fontSize: 11 }}>Chưa ghi gì — Thực hiện mới điền form/đưa giỏ.</Text>
+                      ) : null}
+                      </>)}
                     </View>
                   ) : null}
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
@@ -1261,7 +1292,10 @@ const styles = StyleSheet.create({
   tplInput: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7, minHeight: 38, fontSize: 13, minWidth: 0 },
   tplCard: { borderWidth: 1, borderRadius: 14, padding: 10, gap: 7 },
   searchInput: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, minHeight: 50, fontSize: 15 },
-  preview: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 6 },
+  // minHeight cố định: hộp preview không co/giãn theo số dòng cảnh
+  // báo khi gõ từng ký tự (modal Windows căn giữa nên đổi chiều cao
+  // là cả hộp nhảy = nhấp nháy video 30/12).
+  preview: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 6, minHeight: 104 },
   runBtn: { minHeight: 46, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   askBtn: { width: 58, borderRadius: 16, alignItems: "center", justifyContent: "center", gap: 2 },
   runBtnSmall: { minHeight: 40, borderRadius: 12, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },

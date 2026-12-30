@@ -6087,9 +6087,15 @@ export interface DashboardSummary {
   thuTransfer: number;
   /** Doanh thu thực hiện theo nhóm Sửa chữa/Phụ kiện/Bán máy (đợt v2.0). */
   revenueBreakdown: RevenueBreakdown;
+  /** Lợi nhuận thực hiện (30/12 anh chốt, Android=Windows): doanh thu
+      thực hiện − giá vốn theo tỷ lệ đã thu thật (journal profit).
+      KHÔNG trừ chi vận hành trong nhãn này. */
   grossProfit: number;
   costOfGoods: number;
+  /** Chi vận hành trong kỳ — chỉ trừ ở lãi ròng, nhãn riêng. */
   expenses: number;
+  /** Lãi ròng sau chi = grossProfit − expenses. Nhãn riêng, không
+      bao giờ hiện dưới tên "Lợi nhuận thực hiện". */
   netProfit: number;
   incomeCash: number;
   cashBalance: number;

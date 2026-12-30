@@ -100,7 +100,8 @@ describe("Vua 4: So quy phone gon 4 so + (i) + chip loc Thu/Chi/Hoan", () => {
   it("giai thich + Loi/Can no chinh xac trong (i); chip loc phone khoi phuc", () => {
     const info = section(CASH, 'testID="cashbook-info-sheet"', "Sheet Đối soát kỳ");
     expect(info).toContain("Số dư cuối kỳ = Đầu kỳ + Thu thật − Chi thật − Hoàn tiền thật");
-    expect(info).toContain("Lời ròng (số chính xác)");
+    expect(info).toContain("Lợi nhuận thực hiện (số chính xác)"); // 30/12 nhãn lãi rõ gross/chi/ròng
+    expect(info).toContain("Lãi ròng sau chi");
     expect(info).toContain("Còn nợ toàn thời gian (số chính xác)");
     expect(CASH).toContain("cashbook-filter-${chip.key}");
     expect(CASH).toContain("`Thu (${thuCount})`");

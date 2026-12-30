@@ -48,7 +48,7 @@ import {
   listTransactions,
   matchIncomingTransaction,
 } from "./bankopenapi";
-import { authenticateInternal, changeInternalCredentials, changeInternalUserRole, createInternalUser, createInitialInternalUsers, deleteInternalUser, getInternalUserCount, isAuthConfigured, issueInternalSession, LegacyServerUnreachableError, listInternalUsers, migrateLegacyAccount, revokeInternalSession, switchAccountByPin, WRONG_PIN_MESSAGE } from "./internal-auth";
+import { authenticateInternal, changeInternalCredentials, changeInternalUserRole, createInternalUser, createInitialInternalUsers, deleteInternalUser, getInternalUserCount, isAuthConfigured, issueInternalSession, LegacyServerUnreachableError, listInternalUsers, migrateLegacyAccount, revokeInternalSession, switchAccountByPin, AUTH_UNAVAILABLE_MESSAGE, WRONG_PIN_MESSAGE } from "./internal-auth";
 
 const paymentMethodEnum = z.enum(["tien_mat", "chuyen_khoan"]);
 const productKindEnum = z.enum([
@@ -175,10 +175,21 @@ export const appRouter = router({
       }
     }),
     me: publicProcedure.query(async ({ ctx }) => {
+      if (ctx.internalAuthUnavailable) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: AUTH_UNAVAILABLE_MESSAGE });
+      }
       if (ctx.internalUser) return ctx.internalUser;
       return ctx.user;
     }),
-    meLocal: publicProcedure.query(async ({ ctx }) => ctx.internalUser),
+    // Kiểm phiên lúc mở app (30/12): DB/máy chủ lỗi -> 500 tiếng Việt
+    // (client keep-local + Thử lại), chỉ token hết hạn/thu hồi thật
+    // mới trả null để client xóa phiên.
+    meLocal: publicProcedure.query(async ({ ctx }) => {
+      if (ctx.internalAuthUnavailable) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: AUTH_UNAVAILABLE_MESSAGE });
+      }
+      return ctx.internalUser;
+    }),
     logout: publicProcedure.mutation(async ({ ctx }) => {
       const authHeader = ctx.req.headers.authorization || ctx.req.headers.Authorization;
       const token = typeof authHeader === "string" && authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
@@ -301,11 +312,10 @@ export const appRouter = router({
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), order: stripCostsFromOrder(res.order, ctx.internalUser?.role) };
       }),
 
-    // Quyền cũ DELETE /api/orders/:id (server.js:3345, hàm deleteOrder
-    // :1285): nhân viên (scope ban) ĐƯỢC xóa hẳn đơn — còn
-    // "Hủy đơn" mềm (giữ bản ghi + hoàn kho, cancelOrder) là đường mới
-    // sau 0749, không có luật cũ nên GIỮ ADMIN-only. Hoàn tiền / khôi
-    // phục đơn cũng không có trong server cũ → GIỮ ADMIN-only.
+    // 30/12 anh chốt phân quyền: ADMIN sửa công nợ/xác nhận thanh
+    // toán/hoàn tiền/hủy phiếu/khôi phục/xóa mềm sau xác nhận; SALES
+    // tạo đơn/ghi nhận tiền khách trả thật/xem công nợ, không xóa nợ,
+    // không sửa lịch sử thanh toán, không xóa dữ liệu gốc.
     cancelOrder: internalAdminProcedure
       .input(
         z.object({
@@ -316,17 +326,17 @@ export const appRouter = router({
       .mutation(async ({ input }) => cancelOrder(input)),
 
     // LK3 (07/12) — xóa hẳn đơn ghi nhầm (đơn + dòng tiền của đơn biến
-    // mất; phiếu liên kết sống tiếp, gỡ link). Luật cũ DELETE
-    // /api/orders/:id (server.js:3345): cả 2 scope đều được → mở
-    // cho SALES; state trả về lọc vốn như checkout/addOrderPayment.
-    deleteOrder: internalProcedure
+    // mất; phiếu liên kết sống tiếp, gỡ link). 30/12 anh chốt phân
+    // quyền mới, thay luật cũ cả 2 scope: SALES KHÔNG xóa nợ/lịch sử/
+    // dữ liệu gốc — chỉ ADMIN xóa mềm/xóa hẳn sau xác nhận ở UI.
+    deleteOrder: internalAdminProcedure
       .input(
         z.object({
           orderId: z.string().min(1),
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        const res = await deleteOrder(input);
+        const res = await deleteOrder(input, ctx.internalUser?.role);
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role) };
       }),
 
@@ -555,11 +565,10 @@ export const appRouter = router({
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role), ticket: stripCostsFromTicket(res.ticket, ctx.internalUser?.role) };
       }),
 
-    // Quyền cũ DELETE /api/tickets/:id (server.js:3461 + hàm deleteTicket
-    // :2039): cả 2 scope đều được xóa phiếu, nhưng phiếu đã có đơn
-    // thu tiền còn sống thì chặn 409 — luật chặn nằm trong
-    // deleteRepairTicket theo actorRole, router chỉ truyền role.
-    deleteTicket: internalProcedure
+    // 30/12 anh chốt: SALES không xóa phiếu (kể cả phiếu chưa thu) —
+    // chỉ ADMIN xóa sau xác nhận; phiếu đã có tiền vẫn chặn xóa cứng
+    // trong deleteRepairTicket (dùng Hủy phiếu + Hoàn tiền).
+    deleteTicket: internalAdminProcedure
       .input(z.object({ ticketId: z.string().min(1) }))
       .mutation(async ({ ctx, input }) => {
         const res = await deleteRepairTicket({ ticketId: input.ticketId }, ctx.internalUser?.role);
@@ -628,10 +637,11 @@ export const appRouter = router({
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role) };
       }),
 
-    // Quyền cũ POST /api/cash + DELETE /api/cash/:id (server.js:3475-3490):
-    // cả 2 scope đều được ghi/xóa dòng thu chi TAY; dòng gắn đơn/phiếu
-    // thì chặn xóa — luật chặn nằm sẵn trong deleteManualCashEntry.
-    addManualCash: internalProcedure
+    // 30/12 anh chốt: dòng quỹ tay là lịch sử quỹ — SALES chỉ ghi nhận
+    // tiền khách trả thật qua đơn/phiếu (addOrderPayment/
+    // addTicketPayment/checkout), không ghi/xóa dòng quỹ tay. Chỉ
+    // ADMIN; dòng gắn đơn/phiếu vẫn chặn xóa tay trong store.
+    addManualCash: internalAdminProcedure
       .input(
         z.object({
           kind: z.enum(["thu", "chi"]),
@@ -643,14 +653,14 @@ export const appRouter = router({
         }),
       )
       .mutation(async ({ ctx, input }) => {
-        const res = await addManualCashEntry(input);
+        const res = await addManualCashEntry(input, ctx.internalUser?.role);
         return { ...res, state: filterStateForRole(res.state, ctx.internalUser?.role) };
       }),
 
-    deleteManualCash: internalProcedure
+    deleteManualCash: internalAdminProcedure
       .input(z.object({ cashId: z.string().min(1) }))
       .mutation(async ({ ctx, input }) => {
-        const next = await deleteManualCashEntry(input.cashId);
+        const next = await deleteManualCashEntry(input.cashId, ctx.internalUser?.role);
         return filterStateForRole(next, ctx.internalUser?.role);
       }),
 
