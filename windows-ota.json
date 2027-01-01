@@ -1,7 +1,7 @@
 {
-  "jsVersion": "2026.12.30.1107",
-  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2026.12.30.1107.zip",
-  "sha256": "502e26292e1f20c2e47bb7f5c3b85e50d5b874afbadd634d83c9bea0cad1b303",
-  "size": 1564751,
-  "notes": "Ban 2026.12.30.1107 - Robot dong nhat catalog Android/Windows + Excel gia khach 30/12: mon da co khop SKU cu ke ca ten la, nhieu ung vien liet ke, canh bao lo, tong von lo chia dung; Excel SKU cu thieu gia khach lay gia hien tai, sua gia trong preview. Qua OTA."
+  "jsVersion": "2027.01.01.1834",
+  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2027.01.01.1834.zip",
+  "sha256": "72a9bac6f647a19e24932ef3641f85151286886c0bf8864842683ea6ccb342f6",
+  "size": 1613709,
+  "notes": "Ban 2027.01.01.1834 - Robot nhap kho mapping core phuong an A + nhan thang lam viec/tien vao ket + sort Linh kien: cot la hoi anh xa, khong dao gia, thieu Gia khach vang van nhap, cot gia chua nhan dien do chan. Qua OTA."
 }
