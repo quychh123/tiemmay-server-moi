@@ -36,9 +36,10 @@ describe("Excel nhập kho — 12 test prompt", () => {
     expect(validSkus).toContain("CL-IP13P");
     expect(validSkus).toContain("SIM-VT");
     expect(validSkus).toContain("MH-SS23U");
-    // tồn 0 loại
+    // SL 0 = đỏ theo spec anh chốt 30/12 tối
     const zero = prev.rows.find((r) => r.sku === "OP-IP13");
-    expect(zero?.status).toBe("skipped");
+    expect(zero?.status).toBe("error");
+    expect(zero?.checkStatus).toBe("red");
     // giá gốc 0 cảnh báo không lưu
     const zeroPrice = prev.rows.find((r) => r.sku === "TN-BT");
     expect(zeroPrice?.status).toBe("error");
@@ -70,7 +71,7 @@ describe("Excel nhập kho — 12 test prompt", () => {
     console.log("[EXCEL-XLS]", JSON.stringify(prev.summary));
     expect(prev.summary.totalRows).toBe(10);
     expect(prev.rows.find((r) => r.sku === "CAP-TC")?.importQty).toBe(7);
-    expect(prev.rows.find((r) => r.sku === "OP-IP13")?.status).toBe("skipped");
+    expect(prev.rows.find((r) => r.sku === "OP-IP13")?.status).toBe("error");
   });
 
   it("8+9 hủy/không xác nhận: preview + plan không tự ghi, dataset nguyên vẹn", async () => {
@@ -105,7 +106,7 @@ describe("Excel nhập kho — 12 test prompt", () => {
   it("12 file lỗi: báo tiếng Việt, không crash, app chính vẫn parse lệnh thường", async () => {
     await expect(parseExcelGrid("hong.xlsx", new Uint8Array([1, 2, 3]))).rejects.toThrow(/xlsx|zip/);
     await expect(parseExcelGrid("hong.pdf", new Uint8Array([37, 80, 68, 70]))).rejects.toThrow(/xlsx, .xls hoặc .csv/);
-    expect(() => buildExcelPreview([["A", "B"], ["x", "y"]], products)).toThrow(/thiếu cột/);
+    expect(buildExcelPreview([["A", "B"], ["x", "y"]], products).mappingCore.blocking).toBe(true); // vòng58 hỏi ánh xạ
     const ds: any = { rev: 1, storeId: "c", storeName: "C", bank: { bin: "", account: "", name: "" }, products, orders: [], tickets: [], cash: [], botDrafts: [], botTicketDrafts: [] };
     const r = parseRobotCommand("hỏi tồn kho pin iPhone 13 Pro Max", { dataset: ds, isAdmin: true, period: { year: 2026, month: 12 } });
     expect(r.intent).toBe("query-stock");

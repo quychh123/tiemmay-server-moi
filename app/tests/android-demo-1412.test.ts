@@ -40,7 +40,7 @@ describe("khung Android demo 14/12", () => {
 
   it("Tổng quan demo trắng: hero + đi nhanh 4, không món sắp hết", () => {
     const dash = read("components/dashboard-android.tsx");
-    for (const label of ["Bán nhanh", "Tạo phiếu", "Khách nợ", "Đối soát kỳ"]) {
+    for (const label of ["Bán nhanh", "Tạo phiếu", "Khách nợ", "Đối soát toàn năm"]) {
       expect(dash).toContain(`label: "${label}"`);
     }
     expect(dash).toContain("Xin chào anh"); // demo trắng 16/12

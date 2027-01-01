@@ -25,10 +25,10 @@ describe("Dashboard Windows — demo tổng hợp mới 14/12", () => {
 
   it("đúng bố cục Lumelle gọn: 4 KPI + chart cột + Việc cần làm + Đi nhanh", () => {
     for (const label of [
-      "Đã thu thật",
+      "Đã thu theo tháng làm việc",
       "Mở đối soát kỳ",
-      "Lợi nhuận thực hiện",
-      "Đã thu thật",
+      "Lời theo tháng làm việc",
+      "Đã thu theo tháng làm việc",
       "Còn nợ",
       "Tồn kho sắp hết",
       "Báo cáo kỳ này",
@@ -54,7 +54,7 @@ describe("Dashboard Windows — demo tổng hợp mới 14/12", () => {
   it("không còn bố cục Dashboard cũ: sidebar riêng/biểu đồ/hoạt động/báo cáo", () => {
     for (const old of [
       "Báo cáo tài chính",
-      "Doanh thu theo tháng",
+      "Doanh thu thực hiện",
       "Đối soát lợi nhuận kỳ này",
       "Kiểm soát tồn kho",
       "Giao dịch gần đây",

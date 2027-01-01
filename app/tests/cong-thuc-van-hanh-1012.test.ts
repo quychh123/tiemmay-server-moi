@@ -34,14 +34,18 @@ import {
   normalizeBackupToDataset,
 } from "../shared/backup-codec";
 
-const PERIOD = { year: 2026, month: "all" as const };
+// Vòng 51 động hóa fixture ngày: năm hiện tại (Sài Gòn) —
+// checkout hôm nay + fixture tháng 12 cùng năm, số giữ nguyên.
+const Y51 = Number(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 4));
+const PERIOD = { year: Y51, month: "all" as const };
+const TS51 = Date.parse(`${Y51}-12-09T03:00:00.000Z`);
 
 function mkOrder(over: Partial<Order> = {}): Order {
   return {
     id: "o_ctvh_1",
     ref: "DH-CTVH-0001",
-    date: "2026-12-09",
-    createdAt: 1765248000000,
+    date: `${Y51}-12-09`,
+    createdAt: TS51,
     customerName: "Nguyễn Văn Minh",
     customerPhone: "0900000001",
     items: [
@@ -70,7 +74,7 @@ function mkOrder(over: Partial<Order> = {}): Order {
   };
 }
 
-function mkPay(paymentId: string, orderId: string, amount: number, timestamp = 1796774400000): PaymentEvent {
+function mkPay(paymentId: string, orderId: string, amount: number, timestamp = TS51): PaymentEvent {
   return { paymentId, orderId, amount, paymentMethod: "tien_mat", timestamp };
 }
 
@@ -79,7 +83,7 @@ function mkRefund(
   orderId: string,
   amount: number,
   kind: "cash" | "return" = "cash",
-  timestamp = 1796774400000,
+  timestamp = TS51,
 ): RefundEvent {
   return { refundId, orderId, amount, timestamp, kind, linkedReturnedItemId: null };
 }
@@ -89,7 +93,7 @@ function mkCash(
   orderId: string,
   amount: number,
   kind: "thu" | "chi" = "thu",
-  date = "2026-12-09",
+  date = `${Y51}-12-09`,
 ): CashEntry {
   return {
     id,
@@ -99,7 +103,7 @@ function mkCash(
     note: "",
     date,
     orderId,
-    createdAt: 1796774400000,
+    createdAt: TS51,
     idemKey: kind === "thu" ? `pe:${id}` : `re:${id}`,
   };
 }
@@ -107,8 +111,8 @@ function mkCash(
 function mkTicket(over: Partial<RepairTicket> = {}): RepairTicket {
   return {
     id: "t_ctvh_1",
-    date: "2026-12-09",
-    createdAt: 1765248000000,
+    date: `${Y51}-12-09`,
+    createdAt: TS51,
     status: "da_tra",
     model: "iPhone 12",
     imei: "",
@@ -128,7 +132,7 @@ function mkTicket(over: Partial<RepairTicket> = {}): RepairTicket {
     warrantyMonths: 0,
     warrantyTest7: false,
     warrantyUntil: null,
-    returnDate: "2026-12-09",
+    returnDate: `${Y51}-12-09`,
     paidAt: null,
     method: "tien_mat",
     rev: 1,
@@ -374,14 +378,14 @@ describe("công thức vận hành 10/12 — 10 test bắt buộc của prompt",
 
   it("9. tới ngày hẹn chưa nhập Payment: nợ không tự giảm, chỉ quá hạn hiển thị", () => {
     const o = mkOrder({
-      dueDate: "2026-12-01",
+      dueDate: `${Y51}-12-01`,
       paymentEvents: [mkPay("pe1", "o_ctvh_1", 2_700_000)],
     });
     const cash = [mkCash("c1", "o_ctvh_1", 2_700_000)];
     const cashBefore = cash.length;
     const flow = computeOperatingFlowSummary([], [o], [], cash, PERIOD);
     const row = flow.orders[0];
-    expect(daysOverdue("2026-12-01", "2026-12-10")).toBe(9);
+    expect(daysOverdue(`${Y51}-12-01`, `${Y51}-12-10`)).toBe(9);
     expect(row.daysOverdue).toBeGreaterThanOrEqual(0);
     expect(row.balanceDue).toBe(1_800_000);
     expect(row.status).toBe("partial");
@@ -390,8 +394,8 @@ describe("công thức vận hành 10/12 — 10 test bắt buộc của prompt",
     expect(flow.cashbook.entries.filter((e) => e.sourceId === "o_ctvh_1").length).toBe(1);
     // Biên: chưa hẹn / chưa tới hạn → 0 ngày quá hạn.
     expect(daysOverdue(null)).toBe(0);
-    expect(daysOverdue("2026-12-31", "2026-12-10")).toBe(0);
-    expect(daysOverdue("2026-12-10", "2026-12-10")).toBe(0);
+    expect(daysOverdue(`${Y51}-12-31`, `${Y51}-12-10`)).toBe(0);
+    expect(daysOverdue(`${Y51}-12-10`, `${Y51}-12-10`)).toBe(0);
   });
 
   it("10. backup/restore không nhân đôi Payment/Refund/đơn/phiếu/dòng sổ quỹ", () => {

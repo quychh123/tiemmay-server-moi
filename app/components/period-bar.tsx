@@ -22,7 +22,7 @@ function defaultWeekFor(year: number, month: number): WeekRange {
 }
 
 /**
- * Đổi kỳ giữ đúng mode tuần (đợt v2.0): "Cả năm" thì bỏ mode tuần; đang ở
+ * Đổi kỳ giữ đúng mode tuần (đợt v2.0): "Toàn năm" thì bỏ mode tuần; đang ở
  * mode tuần mà đổi năm/tháng thì tính lại tuần mặc định của (năm, tháng)
  * mới; còn lại giữ nguyên kỳ mới. Dùng chung PeriodBar + WebFilter.
  */
@@ -39,7 +39,7 @@ export function changePeriodKeepingWeek(current: PeriodFilter, next: PeriodFilte
  * Hàng toggle [Tháng | Tuần] + chip tuần (đợt v2.0, lọc Tháng/Tuần 13/12).
  * Dùng chung cho PeriodBar (Android/Sổ quỹ/Tổng quan Android) và Dashboard
  * web (WebFilter có hàng năm/tháng riêng). Tuần = Thứ 2–CN trong tháng đang
- * chọn, cắt gọn trong tháng; "Cả năm" thì không có chế độ tuần.
+ * chọn, cắt gọn trong tháng; "Toàn năm" thì không có chế độ tuần.
  */
 export function WeekModeRow({
   activeColor,
@@ -177,7 +177,7 @@ export function PeriodBar({
   const years = availableFilterYears(dataset?.orders ?? [], dataset?.cash ?? []);
   const liquid = variant === "liquid";
   // Checker 15/12: kỳ gọn như demo — mặc định 1 hàng (seg Tháng/Tuần +
-  // badge kỳ), hàng chips Năm/Cả năm/Thg thu trong badge, bấm badge mới
+  // badge kỳ), hàng chips Năm/Toàn năm/Thg thu trong badge, bấm badge mới
   // mở để đổi năm/tháng. Không mất chức năng chọn kỳ.
   const [expanded, setExpanded] = useState(false);
   const chipsRef = useRef<any>(null);
@@ -196,7 +196,7 @@ export function PeriodBar({
   const inactiveBorderColor = liquid ? OBSIDIAN.fchipRim : (inactiveBorder ?? colors.border);
 
   // Đợt v2.0 (lọc Tháng/Tuần): đang ở mode tuần mà đổi năm/tháng thì tính
-  // lại tuần mặc định của (năm, tháng) mới; "Cả năm" thì bỏ mode tuần.
+  // lại tuần mặc định của (năm, tháng) mới; "Toàn năm" thì bỏ mode tuần.
   const changePeriod = (next: PeriodFilter) => setPeriod(changePeriodKeepingWeek(period, next));
 
   // Windows ADMIN màn rộng đã có thẻ lọc kỳ trong WindowsShell theo demo
@@ -204,10 +204,10 @@ export function PeriodBar({
   if (Platform.OS === "web" && width >= 700 && roleLoaded && isAdmin) return null;
 
   // Demo Android 14/12: thẻ lọc kỳ gọn "Kỳ dữ liệu" + badge kỳ đang chọn,
-  // pill tháng; giữ Năm/Cả năm/12 tháng/Tuần thật bên trong thẻ.
+  // pill tháng; giữ Năm/Toàn năm/12 tháng/Tuần thật bên trong thẻ.
   const periodBadge =
     period.month === "all"
-      ? `Cả năm ${period.year}`
+      ? `Toàn năm ${period.year}`
       : `Tháng ${period.month} / ${period.year}${period.mode === "week" ? " · Tuần" : ""}`;
 
   return (
@@ -302,7 +302,7 @@ export function PeriodBar({
               { color: period.month === "all" ? activeText : inactiveTextColor },
             ]}
           >
-            Cả năm
+            Toàn năm
           </Text>
         </Pressable>
 

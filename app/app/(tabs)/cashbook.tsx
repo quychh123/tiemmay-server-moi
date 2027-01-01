@@ -46,7 +46,7 @@ import {
 } from "@/shared/money-engine";
 
 // Ghi chú khi 2 chế độ tháng Sổ quỹ cho số giống nhau (10/12) — chữ Y NGUYÊN,
-// không sửa 1 từ. Chỉ hiện ở kỳ 1 tháng cụ thể, không hiện ở kỳ "Cả năm".
+// không sửa 1 từ. Chỉ hiện ở kỳ 1 tháng cụ thể, không hiện ở kỳ "Toàn năm".
 export const MODES_EQUAL_NOTE =
   "";
 
@@ -74,7 +74,7 @@ export function shouldShowModesEqualNote(
   return period.month !== "all" && cashbookModeSummariesEqual(a, b);
 }
 
-// Đối soát kỳ (mockup Manus, anh chốt 15/12): thẻ chính gọn Số dư hiện
+// Đối soát (mockup Manus, anh chốt 15/12): thẻ chính gọn Số dư hiện
 // tại/Thu/Chi/Lời/Còn nợ; Đầu kỳ/Cuối kỳ chỉ hiện trong sheet Đối soát
 // kỳ. Mọi số lấy từ computeCashbookSummary sẵn có của kỳ + chế độ đang
 // xem, không tính tiền riêng ở màn. Chi ở thẻ chính + sheet là chi KHÔNG
@@ -93,7 +93,7 @@ export interface CashbookReconcile {
   phatSinh: number;
   endBalance: number;
   profitNet: number;
-  /** Lợi nhuận thực hiện (gross, chưa trừ chi) + chi vận hành: profitNet = profitGross − expenses. */
+  /** Lời (gross, chưa trừ chi) + chi vận hành: profitNet = profitGross − expenses. */
   profitGross: number;
   expenses: number;
   /** Còn nợ toàn thời gian (không lọc kỳ). */
@@ -120,9 +120,9 @@ export function cashbookReconcile(summary: CashbookSummary): CashbookReconcile {
   };
 }
 
-/** Nhãn kỳ đang xem cho đầu sheet Đối soát kỳ. */
+/** Nhãn kỳ đang xem cho đầu sheet Đối soát. */
 export function cashbookPeriodLabel(period: PeriodFilter): string {
-  if (period.month === "all") return `Cả năm ${period.year}`;
+  if (period.month === "all") return `Toàn năm ${period.year}`;
   if (period.mode === "week" && period.weekStart && period.weekEnd) {
     return `${formatDisplayDate(period.weekStart)} – ${formatDisplayDate(period.weekEnd)}`;
   }
@@ -223,7 +223,7 @@ export default function CashbookScreen() {
   // Đợt v2.0 (Giai đoạn 4): lọc Thu/Chi + modal chi tiết giao dịch.
   const [txFilter, setTxFilter] = useState<"all" | "thu" | "chi" | "hoan">("all");
   const [txDetail, setTxDetail] = useState<JournalEntry | null>(null);
-  // Sheet Đối soát kỳ (mockup 15/12): chỉ xem, không chốt/khóa kỳ.
+  // Sheet Đối soát (mockup 15/12): chỉ xem, không chốt/khóa kỳ.
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const [cashInfoOpen, setCashInfoOpen] = useState(false);
   const cashParams = useLocalSearchParams<{ doisoat?: string }>();
@@ -331,7 +331,7 @@ export default function CashbookScreen() {
           <V45Head
             eyebrow="SỔ QUỸ"
             title="Sổ quỹ thu / chi"
-            sub="Màn chính gọn; Đầu kỳ và Cuối kỳ chỉ mở trong Đối soát kỳ."
+            sub="Màn chính gọn; Đầu kỳ và Cuối kỳ chỉ mở trong Đối soát."
             compact={width <= 1500}
             right={null}
           />
@@ -377,7 +377,7 @@ export default function CashbookScreen() {
           />
         ) : null}
 
-        {/* Chuyển đổi 2 chế độ tháng: Tháng thu thật vs Tháng đơn gốc */}
+        {/* Chuyển đổi 2 chế độ tháng: Tiền vào két vs Theo tháng làm việc */}
         <View
           style={[
             styles.modeBar,
@@ -417,7 +417,7 @@ export default function CashbookScreen() {
                 },
               ]}
             >
-              Theo ngày thu tiền thật
+              Tiền vào két
             </Text>
           </Pressable>
           <Pressable
@@ -450,7 +450,7 @@ export default function CashbookScreen() {
                 },
               ]}
             >
-              Theo ngày đơn / phiếu gốc
+              Theo tháng làm việc
             </Text>
           </Pressable>
         </View>
@@ -463,7 +463,7 @@ export default function CashbookScreen() {
 
         {summary ? (
           <>
-            {/* Thẻ chính gọn theo mockup Đối soát kỳ (15/12): 5 số hằng
+            {/* Thẻ chính gọn theo mockup Đối soát (15/12): 5 số hằng
                 ngày; số đối chiếu đầu/cuối kỳ nằm trong sheet, bấm nút
                 dưới thẻ mới mở. Số từ cashbookReconcile(summary) — cùng
                 summary của kỳ + chế độ đang xem. */}
@@ -479,11 +479,11 @@ export default function CashbookScreen() {
                     <V45Kpis
                       items={[
                         { label: "SỐ DƯ HIỆN TẠI", value: formatVnd(rec.currentBalance), sub: summary.reconciled ? "Khớp quỹ" : "Kiểm tra quỹ", testID: "cashbook-current-balance" },
-                        { label: "THU TRONG KỲ · GỘP", value: `+${formatVnd(rec.thu)}`, sub: cashbookMode === "collect" ? "Theo ngày thu thật" : "Theo ngày đơn gốc", testID: "cashbook-thu" },
+                        { label: "THU TRONG KỲ · GỘP", value: `+${formatVnd(rec.thu)}`, sub: cashbookMode === "collect" ? "Tiền vào két" : "Theo tháng làm việc", testID: "cashbook-thu" },
                         { label: "CHI TRONG KỲ · CHƯA HOÀN", value: rec.chi > 0 ? `−${formatVnd(rec.chi)}` : formatVnd(0), testID: "cashbook-chi" },
                         { label: "HOÀN TRONG KỲ", value: rec.hoan > 0 ? `−${formatVnd(rec.hoan)}` : formatVnd(0), testID: "cashbook-hoan" },
                         showCost
-                          ? { label: "LÃI RÒNG SAU CHI", value: formatVnd(rec.profitNet), sub: `Lợi nhuận thực hiện ${formatVnd(rec.profitGross)} − chi vận hành ${formatVnd(rec.expenses)} · Còn nợ ${formatVnd(rec.debtTotal)}`, testID: "cashbook-profit" }
+                          ? { label: "LỜI RÒNG SAU CHI", value: formatVnd(rec.profitNet), sub: `${cashbookMode === "collect" ? "Lời tiền vào két" : "Lời theo tháng làm việc"} ${formatVnd(rec.profitGross)} − chi vận hành ${formatVnd(rec.expenses)} · Còn nợ ${formatVnd(rec.debtTotal)}`, testID: "cashbook-profit" }
                           : { label: "CÒN NỢ", value: formatVnd(rec.debtTotal), testID: "cashbook-debt" },
                       ]}
                     />
@@ -495,7 +495,7 @@ export default function CashbookScreen() {
                         onPress={() => setReconcileOpen(true)}
                         style={{ minHeight: 46, borderRadius: 16, paddingHorizontal: 18, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface2 }}
                       >
-                        <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "800" }}>Đối soát kỳ</Text>
+                        <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "800" }}>{period.month === "all" ? "Đối soát toàn năm" : "Đối soát kỳ"}</Text>
                       </Pressable>
                     </View>
                   </View>
@@ -545,13 +545,13 @@ export default function CashbookScreen() {
                   <View style={[styles.divider, { backgroundColor: DEMO.line }]} />
                   <View style={styles.heroRow}>
                     <View style={styles.heroCell}>
-                      <Text style={[styles.heroLbl, { color: muted }]}>Thu thật trong kỳ</Text>
+                      <Text style={[styles.heroLbl, { color: muted }]}>{cashbookMode === "collect" ? "Tiền vào két trong kỳ" : "Thu theo tháng làm việc"}</Text>
                       <Text testID="cashbook-thu" numberOfLines={1} style={[styles.heroVal, { color: green }]}>
                         +{formatVndRoundedDisplay(rec.thu)}
                       </Text>
                     </View>
                     <View style={styles.heroCell}>
-                      <Text style={[styles.heroLbl, { color: muted }]}>Chi thật trong kỳ</Text>
+                      <Text style={[styles.heroLbl, { color: muted }]}>Chi trong kỳ</Text>
                       <Text testID="cashbook-chi" numberOfLines={1} style={[styles.heroVal, { color: red }]}>
                         {rec.chi > 0 ? `−${formatVndRoundedDisplay(rec.chi)}` : formatVnd(0)}
                       </Text>
@@ -559,7 +559,7 @@ export default function CashbookScreen() {
                   </View>
                   <View style={[styles.heroRow, { alignItems: "center" }]}>
                     <View style={styles.heroCell}>
-                      <Text style={[styles.heroLbl, { color: muted }]}>Hoàn tiền thật</Text>
+                      <Text style={[styles.heroLbl, { color: muted }]}>Hoàn tiền trong kỳ</Text>
                       <Text testID="cashbook-hoan" numberOfLines={1} style={[styles.heroVal, { color: red }]}>
                         {rec.hoan > 0 ? `−${formatVndRoundedDisplay(rec.hoan)}` : formatVnd(0)}
                       </Text>
@@ -569,7 +569,7 @@ export default function CashbookScreen() {
                       onPress={() => setReconcileOpen(true)}
                       style={[styles.reconcileBtn, { flex: 1, borderColor: DEMO.line, backgroundColor: OBSIDIAN.inputBg, minHeight: 48 }]}
                     >
-                      <Text numberOfLines={1} style={[styles.reconcileBtnText, { color: fg }]}>Đối soát kỳ</Text>
+                      <Text numberOfLines={1} style={[styles.reconcileBtnText, { color: fg }]}>{period.month === "all" ? "Đối soát toàn năm" : "Đối soát kỳ"}</Text>
                       <Text style={{ color: DEMO.gold, fontSize: 16, fontWeight: "800" }}>›</Text>
                     </Pressable>
                   </View>
@@ -723,10 +723,10 @@ export default function CashbookScreen() {
                                 ? "Đơn hàng"
                                 : "Thủ công"
                           }`}
-                          {/* Ngày gốc khi khác ngày hiển thị (vd dòng phiếu
+                          {/* Ngày làm việc khi khác ngày hiển thị (vd dòng phiếu
                               thu ở tháng khác tháng trả máy). */}
                           {entry.originYmd && entry.originYmd !== displayYmd
-                            ? ` · Ngày gốc: ${formatDisplayDate(entry.originYmd)}`
+                            ? ` · Ngày làm việc: ${formatDisplayDate(entry.originYmd)}`
                             : ""}
                         </Text>
                       </View>
@@ -921,9 +921,9 @@ export default function CashbookScreen() {
                     </Text>
                   ) : null}
                   <Text style={{ color: colors.muted, fontSize: 13 }}>
-                    Ngày thu/chi: {formatDisplayDate(txDetail.collectYmd)}
+                    Ngày tiền vào két: {formatDisplayDate(txDetail.collectYmd)}
                     {txDetail.originYmd && txDetail.originYmd !== txDetail.collectYmd
-                      ? ` · Ngày gốc: ${formatDisplayDate(txDetail.originYmd)}`
+                      ? ` · Ngày làm việc: ${formatDisplayDate(txDetail.originYmd)}`
                       : ""}
                   </Text>
                   <Text style={{ color: colors.muted, fontSize: 13 }}>
@@ -982,12 +982,12 @@ export default function CashbookScreen() {
             <Text style={[styles.modalTitle, { color: isPhone ? DEMO.text : colors.foreground }]}>Sổ quỹ hoạt động thế nào?</Text>
             <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 8 }}>
               <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 13 }}>
-                Số dư cuối kỳ = Đầu kỳ + Thu thật − Chi thật − Hoàn tiền thật. Card làm tròn 100đ (≈), dòng chi tiết + Đối soát kỳ xem số chính xác.
+                Số dư cuối kỳ = Đầu kỳ + Tiền vào két − Chi − Hoàn tiền. Card làm tròn 100đ (≈), dòng chi tiết + Đối soát xem số chính xác.
               </Text>
               <Text style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 13 }}>
                 {cashbookMode === "collect"
-                  ? "Theo ngày thu tiền thật: tiền vào sổ đúng ngày khách trả. Ngày hẹn trả không tạo dòng thu."
-                  : "Theo ngày đơn / phiếu gốc: tiền đã thu thật gán về tháng của đơn/phiếu gốc, khác tháng thu thật."}
+                  ? "Tiền vào két: tiền vào sổ đúng ngày khách trả. Ngày hẹn trả không tạo dòng thu."
+                  : "Theo tháng làm việc: tiền đã thu gán về tháng làm việc của đơn/phiếu, khác tháng tiền vào két."}
               </Text>
               {showModesEqualNote ? (
                 <Text testID="modes-equal-note" style={{ color: isPhone ? DEMO.muted : colors.muted, fontSize: 13 }}>{MODES_EQUAL_NOTE}</Text>
@@ -995,7 +995,7 @@ export default function CashbookScreen() {
               {summary ? (
                 <>
                   <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontSize: 13, fontWeight: "700" }}>
-                    Lợi nhuận thực hiện (số chính xác): {formatVnd(cashbookReconcile(summary).profitGross)} · Chi vận hành: {formatVnd(cashbookReconcile(summary).expenses)} · Lãi ròng sau chi: {formatVnd(cashbookReconcile(summary).profitNet)}
+                    {cashbookMode === "collect" ? "Lời tiền vào két" : "Lời theo tháng làm việc"} (số chính xác): {formatVnd(cashbookReconcile(summary).profitGross)} · Chi vận hành: {formatVnd(cashbookReconcile(summary).expenses)} · Lời ròng sau chi: {formatVnd(cashbookReconcile(summary).profitNet)}
                   </Text>
                   <Text style={{ color: isPhone ? DEMO.text : colors.foreground, fontSize: 13, fontWeight: "700" }}>
                     Còn nợ toàn thời gian (số chính xác): {formatVnd(cashbookReconcile(summary).debtTotal)}
@@ -1014,7 +1014,7 @@ export default function CashbookScreen() {
           </View>
         </View>
       </Modal>
-      {/* Sheet Đối soát kỳ (mockup Manus 15/12): Đầu kỳ + phát sinh
+      {/* Sheet Đối soát (mockup Manus 15/12): Đầu kỳ + phát sinh
           Thu/Chi/Hoàn + Cuối kỳ của kỳ + chế độ đang xem, công thức tự
           tính từ summary thật. Chỉ xem — không chốt/khóa kỳ, không tạo
           giao dịch. Chi tiết Thu tiền mặt/chuyển khoản, Chi tiền lẻ,
@@ -1095,18 +1095,18 @@ export default function CashbookScreen() {
                     <>
                       <ScrollView style={styles.reconcileScroll} contentContainerStyle={{ gap: 10 }}>
                         <View style={styles.heroTopRow}>
-                          <Text style={[styles.modalTitle, { color: fg }]}>Đối soát kỳ</Text>
+                          <Text style={[styles.modalTitle, { color: fg }]}>{period.month === "all" ? "Đối soát toàn năm" : "Đối soát kỳ"}</Text>
                           <Text style={[styles.balancePill, { color: muted, borderColor: line }]}>
                             {cashbookPeriodLabel(period)}
                           </Text>
                         </View>
                         <Text style={{ color: muted, fontSize: 12 }}>
                           {cashbookMode === "collect"
-                            ? "Theo ngày thu tiền thật · Đầu/cuối kỳ là két thật"
-                            : "Theo ngày đơn / phiếu gốc · Số dư đầu/cuối kỳ theo ngày gốc, không phải két thật"}
+                            ? "Tiền vào két · Đầu/cuối kỳ là tiền trong két"
+                            : "Theo tháng làm việc · Số dư đầu/cuối kỳ theo tháng làm việc, không phải tiền trong két"}
                         </Text>
 
-                        {stepRow("1", cashbookMode === "collect" ? "Số dư đầu kỳ" : "Số dư đầu kỳ (theo ngày gốc)", formatVnd(rec.openingBalance), "cashbook-reconcile-opening", fg)}
+                        {stepRow("1", cashbookMode === "collect" ? "Số dư đầu kỳ" : "Số dư đầu kỳ (tháng làm việc)", formatVnd(rec.openingBalance), "cashbook-reconcile-opening", fg)}
 
                         <View style={[styles.reconcileRowCol, { backgroundColor: rowBg, borderColor: line }]}>
                           <View style={styles.reconcileRowInner}>
@@ -1127,7 +1127,7 @@ export default function CashbookScreen() {
                           {detailRow("HOÀN", neg(rec.hoan), orange, "cashbook-reconcile-hoan")}
                         </View>
 
-                        {stepRow("3", cashbookMode === "collect" ? "Số dư cuối kỳ" : "Số dư cuối kỳ (theo ngày gốc)", formatVnd(rec.endBalance), "cashbook-reconcile-ending", green, true)}
+                        {stepRow("3", cashbookMode === "collect" ? "Số dư cuối kỳ" : "Số dư cuối kỳ (tháng làm việc)", formatVnd(rec.endBalance), "cashbook-reconcile-ending", green, true)}
 
                         <View style={[styles.reconcileFormula, { borderColor: line }]}>
                           <Text style={{ color: fg, fontSize: 13, fontWeight: "800" }}>
@@ -1202,7 +1202,7 @@ const styles = StyleSheet.create({
   heroVal: { fontSize: 17, fontWeight: "500", marginTop: 4, fontVariant: ["tabular-nums"] },
   divider: { height: 1 },
   formulaNote: { fontSize: 11, lineHeight: 16 },
-  // Thẻ chính gọn + sheet Đối soát kỳ (mockup 15/12).
+  // Thẻ chính gọn + sheet Đối soát (mockup 15/12).
   heroTopRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   currentBalance: { fontSize: 36, lineHeight: 42, fontWeight: "500", letterSpacing: -0.7, marginTop: 4, fontVariant: ["tabular-nums"] },
   currentBalanceWide: { fontSize: 28, lineHeight: 34 },

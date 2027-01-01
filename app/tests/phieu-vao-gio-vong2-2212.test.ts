@@ -36,7 +36,9 @@ const STORE = readFileSync(join(ROOT, "server/tiemmay-store.ts"), "utf8");
 const ORDERS = readFileSync(join(ROOT, "app/(tabs)/orders.tsx"), "utf8");
 const CUSTOMERS = readFileSync(join(ROOT, "app/(tabs)/customers.tsx"), "utf8");
 const CASHBOOK = readFileSync(join(ROOT, "app/(tabs)/cashbook.tsx"), "utf8");
-const DEC = { year: 2026, month: 12 } as const;
+// Vòng 51 động hóa fixture ngày: kỳ tháng hiện tại
+// (checkout hôm nay), số kỳ vọng giữ nguyên.
+const DEC = { year: Number(todayYmd().slice(0, 4)), month: Number(todayYmd().slice(5, 7)) };
 
 async function mkTicket(name: string, sale = 600_000, cost = 200_000) {
   const { ticket } = await createRepairTicket({

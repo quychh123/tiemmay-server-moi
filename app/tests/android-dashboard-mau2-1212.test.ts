@@ -104,25 +104,25 @@ describe("Dashboard Android — Mẫu 2 Retail Flow", () => {
     // Header TM + chip Khách nợ/Hệ thống nằm ở android-shell (khung chung).
     expect(ANDROID_SRC).not.toContain("RETAIL WORKSPACE 5.0");
     expect(ANDROID_SRC).not.toContain("DASHBOARD / TỔNG QUAN");
-    // Hero: Doanh thu thực hiện + flow Đã thu/Giá vốn/Lãi ròng.
-    expect(ANDROID_SRC).toContain("2 · Lợi nhuận thực hiện");
+    // Hero: Doanh thu theo tháng làm việc + flow Đã thu/Giá vốn/Lời ròng.
+    expect(ANDROID_SRC).toContain("2 · Lời theo tháng làm việc");
     expect(ANDROID_SRC).toContain("Đã thu");
-    expect(ANDROID_SRC).toContain("1 · Đã thu thật"); // demo trắng 16/12
-    expect(ANDROID_SRC).toContain("Lợi nhuận thực hiện");
+    expect(ANDROID_SRC).toContain("1 · Đã thu theo tháng làm việc"); // demo trắng 16/12
+    expect(ANDROID_SRC).toContain("Lời theo tháng làm việc");
     // Trong hero: Số dư quỹ thực tế / Công nợ chưa thu.
     expect(ANDROID_SRC).toContain("Còn nợ");
     expect(ANDROID_SRC).toContain("4 · Tồn kho sắp hết");
     expect(ANDROID_SRC).toContain("Còn nợ");
     // 6 lối tắt demo.
     expect(ANDROID_SRC).toContain("Xin chào anh"); // demo trắng 16/12
-    for (const label of ["Bán nhanh", "Tạo phiếu", "Khách nợ", "Đối soát kỳ"]) {
+    for (const label of ["Bán nhanh", "Tạo phiếu", "Khách nợ", "Đối soát toàn năm"]) {
       expect(ANDROID_SRC).toContain(label);
     }
     // Hoạt động tài chính (Sổ quỹ): Đầu kỳ / Tổng thu / Chi / Cuối kỳ.
     expect(ANDROID_SRC).toContain("Việc cần làm");
     expect(ANDROID_SRC).toContain("Thu 7 ngày gần nhất");
     expect(ANDROID_SRC).toContain("Tổng quan hôm nay");
-    expect(ANDROID_SRC).toContain("1 · Đã thu thật");
+    expect(ANDROID_SRC).toContain("1 · Đã thu theo tháng làm việc");
     expect(ANDROID_SRC).not.toContain("liquid-progress"); // Obsidian: bo progress gradient, chi 1 arc glow
     // Tình trạng hàng hóa; mục Món sắp hết hàng đã xóa theo anh 15/12.
     expect(ANDROID_SRC).toContain("Bán chạy nhất");

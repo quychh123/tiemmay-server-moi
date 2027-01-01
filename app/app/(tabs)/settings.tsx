@@ -89,12 +89,12 @@ export default function SettingsScreen() {
             </Text>
             {[
               {
-                label: "Đẳng thức Số dư cuối kỳ = Đầu kỳ + Thu − Chi (chế độ Thu thật)",
+                label: "Đẳng thức Số dư cuối kỳ = Đầu kỳ + Thu − Chi (Tiền vào két)",
                 ok: audit.cbCollect.reconciled,
                 detail: `${formatVnd(audit.cbCollect.endBalance)} = ${formatVnd(audit.cbCollect.openingBalance)} + ${formatVnd(audit.cbCollect.thu)} − ${formatVnd(audit.cbCollect.chiCash)}`,
               },
               {
-                label: "Đẳng thức chế độ Tháng đơn gốc (order)",
+                label: "Đẳng thức Theo tháng làm việc",
                 ok: audit.cbOrder.reconciled,
                 detail: `Cuối kỳ ${formatVnd(audit.cbOrder.endBalance)} · Lời ròng ${formatVnd(audit.cbOrder.profitNet)}`,
               },

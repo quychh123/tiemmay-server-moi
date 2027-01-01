@@ -87,12 +87,12 @@ describe("vụ 6tr/vốn 4,5tr/trả trước 3,5tr — lãi tỷ lệ tiền đ
     expect(tl.latestProfitThisPayment).toBe(625_000);
     expect(tl.cumulativeProfit).toBe(1_500_000);
     expect(expectedProfitWhenPaidInFull(tl, 0)).toBeNull();
-    // Dashboard tháng gốc T12 chốt đủ 1,5tr dù thu nốt tháng 1.
+    // Dashboard tháng làm việc T12 chốt đủ 1,5tr dù thu nốt tháng 1.
     const dash = computeDashboardSummary([], [orderFull], [], cashFull, DEC);
     expect(dash.grossProfit).toBe(1_500_000);
     expect(dash.debtTotal).toBe(0);
-    // Sổ quỹ Thu thật: T12 lãi 875k (tỷ lệ phần thu T12), Theo đơn gốc
-    // T12 lãi đủ 1,5tr (cả 2 lần thu gán tháng gốc).
+    // Sổ quỹ Tiền vào két: T12 lãi 875k (tỷ lệ phần thu T12), Theo đơn gốc
+    // T12 lãi đủ 1,5tr (cả 2 lần thu gán tháng làm việc).
     expect(computeCashbookSummary([orderFull], [], cashFull, DEC, "collect").profitNet).toBe(875_000);
     expect(computeCashbookSummary([orderFull], [], cashFull, DEC, "order").profitNet).toBe(1_500_000);
   });

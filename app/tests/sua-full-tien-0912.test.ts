@@ -490,7 +490,7 @@ describe("V5 — merge recompute status, trạng thái kết thúc thắng", () 
 });
 
 // ================================================================ V7
-describe("V7 — nợ khách hiện đủ mọi tháng (không lọc theo tháng gốc)", () => {
+describe("V7 — nợ khách hiện đủ mọi tháng (không lọc theo tháng làm việc)", () => {
   it("đơn partial gốc T11, nợ 2,5tr → Sổ quỹ T12 vẫn thấy đủ 2,5tr", () => {
     const order = mkOrder({
       date: "2026-11-20",
@@ -511,6 +511,10 @@ describe("V4 — phiếu cancelled đóng góp cashCollectedNet = retainedAmount
     const t = mkTicket({
       status: "cancelled",
       price: 1_500_000,
+      // Vòng 51: createdAt neo đúng ngày fixture (trước lấy
+      // Date.now nên qua năm origin phiếu sang năm mới, kỳ
+      // 2026 loại phiếu dù date/cash đều 12/2026).
+      createdAt: Date.parse("2026-12-15T03:00:00.000Z"),
       date: "2026-12-15",
       totalCollected: 1_500_000,
       totalRefunded: 500_000,
@@ -518,8 +522,8 @@ describe("V4 — phiếu cancelled đóng góp cashCollectedNet = retainedAmount
       refundAmount: 500_000,
     });
     const cash = [
-      mkCash({ kind: "thu", amount: 1_500_000, ticketId: t.id, date: "2026-12-15" }),
-      mkCash({ kind: "chi", amount: 500_000, ticketId: t.id, date: "2026-12-20" }),
+      mkCash({ kind: "thu", amount: 1_500_000, ticketId: t.id, date: "2026-12-15", createdAt: Date.parse("2026-12-15T03:00:00.000Z") }),
+      mkCash({ kind: "chi", amount: 500_000, ticketId: t.id, date: "2026-12-20", createdAt: Date.parse("2026-12-20T03:00:00.000Z") }),
     ];
     const r = computeRealizedRevenueTotals([], [t], cash, { year: 2026, month: "all" });
     expect(r.cashCollectedNet).toBe(1_000_000);
@@ -530,7 +534,7 @@ describe("V4 — phiếu cancelled đóng góp cashCollectedNet = retainedAmount
 
 // ================================================================ V8
 describe("V8 — Dashboard: tiền và số đếm cùng 1 tập (realized)", () => {
-  it("luật 15/12 đơn thu 2tr T11 + 2,5tr T12: T12 cash 0, doanh thu+cash ghi tháng gốc T11", () => {
+  it("luật 15/12 đơn thu 2tr T11 + 2,5tr T12: T12 cash 0, doanh thu+cash ghi tháng làm việc T11", () => {
     const order = mkOrder({
       date: "2026-11-20",
       total: 4_500_000,

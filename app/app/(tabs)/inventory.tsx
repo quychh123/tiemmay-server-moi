@@ -31,6 +31,10 @@ import { useIsPhoneFrame } from "@/components/phone-frame";
 import { SchemeColors } from "@/constants/theme";
 import { useStoreData } from "@/lib/store-provider";
 import { subscribeRobotPendingAction, takeRobotPendingAction } from "@/features/ai-bot/robot-draft-store";
+import { ImportPreviewTable } from "@/components/import-preview-table";
+import { IMPORT_DRAFT_LABEL, validateImportRow } from "@/lib/import-validator";
+import { recordImportHistory } from "@/lib/import-history";
+import { sortLinhKienInPlace } from "@/lib/linh-kien-sort";
 import {
   formatVnd,
   generateUniqueShortSku,
@@ -211,8 +215,15 @@ export default function InventoryScreen() {
     // (xem sortAccessoriesInPlace): comparator cặp-đôi cũ trả 0 cho cặp
     // khác loại nên không phải thứ tự toàn phần, kết quả tùy engine.
     const sortAccessories = kindFilter === "all" || kindFilter === "phu_kien";
-    if (!sortAccessories) return list;
-    return sortAccessoriesInPlace(list.slice());
+    // Vòng 38 (file anh gửi sắp xếp tab Linh kiện): một
+    // implementation sortLinhKienInPlace dùng chung Android +
+    // Windows, áp mọi lọc/tìm kiếm — thêm/sửa/nhập Excel xong
+    // dataset đổi là useMemo sắp lại, tải lại app vẫn đúng thứ
+    // tự vì hạng suy từ chính tên/model/SKU. Chỉ thứ tự hiển
+    // thị, không đổi dữ liệu, không gộp SKU.
+    const sorted = sortLinhKienInPlace(list.slice());
+    if (!sortAccessories) return sorted;
+    return sortAccessoriesInPlace(sorted);
   }, [dataset?.products, kindFilter, query, invQuick]);
 
   const totals = useMemo(() => {
@@ -320,7 +331,7 @@ export default function InventoryScreen() {
       setQtyText(String(Math.max(1, d.qty)));
       setFormError(action.warnings.length ? `Robot điền nháp, anh kiểm: ${action.warnings.join(" ")}` : "");
       setEditorOpen(true);
-      notify("success", "Robot đã điền nháp nhập kho — anh kiểm rồi bấm Lưu.");
+      notify("success", "Bản nháp kho đã sẵn ở Kho tổng — anh kiểm rồi bấm Xác nhận nhập kho.");
     };
     consume();
     return subscribeRobotPendingAction(consume);
@@ -388,21 +399,32 @@ export default function InventoryScreen() {
   }
 
   async function handleSave() {
-    // Validate tại chỗ + lỗi hiện TRONG modal (toast đầu màn bị modal che).
-    if (!name.trim()) {
+    // Validator nhập kho DÙNG CHUNG với câu lệnh Robot + Excel
+    // (lib/import-validator) cho nhập mới/nhập thêm tại form Kho:
+    // đỏ chặn (thiếu tên/SKU, SL 0/âm, giá gốc sai), vàng thiếu
+    // giá khách vẫn nhập được. Sửa món (edit) giữ luật cũ.
+    const qtyNum = Number(qtyText);
+    const current = editId ? dataset?.products.find((x) => x.id === editId) : undefined;
+    if (editorMode !== "edit") {
+      const v = validateImportRow({
+        name, kind, sku, imei, existingId: editId ?? null,
+        importQty: Number.isFinite(qtyNum) ? qtyNum : null,
+        // Truyền nguyên số: 0 rõ ràng (dịch vụ vốn 0 thật) khác
+        // trống — validator chung phân biệt, không đổi 0 thành null.
+        cost, price,
+        skuAutoGenerate: editorMode === "new",
+      }, dataset?.products ?? []);
+      if (v.checkStatus === "red") {
+        setFormError(v.errors.join(" "));
+        return;
+      }
+    } else if (!name.trim()) {
       setFormError("Tên sản phẩm không được để trống.");
       return;
-    }
-    const qtyNum = Number(qtyText);
-    if (!Number.isInteger(qtyNum) || qtyNum < 0 || (editorMode === "restock" && qtyNum < 1)) {
-      setFormError(
-        editorMode === "restock"
-          ? "Số lượng nhập thêm phải là số nguyên từ 1 trở lên."
-          : "Số lượng tồn phải là số nguyên từ 0 trở lên.",
-      );
+    } else if (!Number.isInteger(qtyNum) || qtyNum < 0) {
+      setFormError("Số lượng tồn phải là số nguyên từ 0 trở lên.");
       return;
     }
-    const current = editId ? dataset?.products.find((x) => x.id === editId) : undefined;
     const finalQty = editorMode === "restock" ? (current?.qty ?? 0) + qtyNum : qtyNum;
     try {
       await upsertProduct({
@@ -425,6 +447,12 @@ export default function InventoryScreen() {
       return;
     }
     setEditorOpen(false);
+    if (editorMode !== "edit") {
+      await recordImportHistory({
+        at: Date.now(), source: "form", sku: sku.trim(), name: name.trim(),
+        qty: qtyNum, cost, price,
+      });
+    }
     if (editorMode === "restock") notify("success", `Đã nhập +${qtyNum} ${name.trim()} (${sku})`);
   }
 
@@ -1076,10 +1104,10 @@ export default function InventoryScreen() {
                 ]}
               >
                 {editorMode === "restock"
-                  ? `Nhập hàng — ${name}`
+                  ? `${IMPORT_DRAFT_LABEL} — ${name}`
                   : editorMode === "edit"
                     ? "Cập nhật sản phẩm"
-                    : "Nhập hàng mới vào kho"}
+                    : `${IMPORT_DRAFT_LABEL} — nhập hàng mới`}
               </Text>
               {formError ? (
                 <View testID="inventory-form-error" style={[styles.formError, { backgroundColor: colors.errorSoft, borderColor: colors.error }]}>
@@ -1309,6 +1337,24 @@ export default function InventoryScreen() {
                   </View>
                 </View>
               ) : null}
+              {editorMode !== "edit" ? (
+                <View testID="inventory-import-preview" style={{ gap: 4 }}>
+                  <Text style={{ color: phoneUi ? "#0A0B0F" : colors.foreground, fontSize: 12, fontWeight: "800" }}>
+                    {IMPORT_DRAFT_LABEL} — chưa tăng tồn, bấm Xác nhận nhập kho mới cập nhật Kho tổng
+                  </Text>
+                  <ImportPreviewTable
+                    rows={[validateImportRow({
+                      name, kind, sku, existingId: editId ?? null,
+                      importQty: Number.isFinite(Number(qtyText)) ? Number(qtyText) : null,
+                      cost, price,
+                      skuAutoGenerate: editorMode === "new",
+                    }, dataset?.products ?? [])]}
+                    ink={phoneUi ? "#0A0B0F" : colors.foreground}
+                    muted={phoneUi ? DEMO50.muted : colors.muted}
+                    line={phoneUi ? DEMO50.line : colors.border}
+                  />
+                </View>
+              ) : null}
               <View style={styles.modalActions}>
                 {editorMode === "edit" ? (
                   <Pressable
@@ -1354,7 +1400,7 @@ export default function InventoryScreen() {
                   ]}
                 >
                   <Text style={{ color: phoneUi ? DEMO50.goldText : "#FFFFFF", fontWeight: "800" }}>
-                    {editorMode === "restock" ? "Lưu nhập kho" : "Lưu sản phẩm"}
+                    {editorMode === "edit" ? "Lưu sản phẩm" : "Xác nhận nhập kho"}
                   </Text>
                 </Pressable>
               </View>

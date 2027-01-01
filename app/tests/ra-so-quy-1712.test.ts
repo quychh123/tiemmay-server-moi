@@ -96,7 +96,7 @@ describe("L-1 trả trước phiếu qua giỏ", () => {
     expect(summarizeTicketPayment(ticket, [order], cash).paidTotal).toBe(1_700_000);
   });
 
-  it("giỏ chưa thu đồng nào (nợ phần còn lại): doanh thu đủ tháng gốc, Đã thu = trả trước, nợ 1,2tr mọi màn", () => {
+  it("giỏ chưa thu đồng nào (nợ phần còn lại): doanh thu đủ tháng làm việc, Đã thu = trả trước, nợ 1,2tr mọi màn", () => {
     const { ticket, order, cash } = fixtureC(0);
     const dec = computeDashboardSummary([], [order], [ticket], cash, DEC);
     expect(dec.realizedRevenue).toBe(1_700_000);
@@ -259,9 +259,9 @@ describe("Đối chiếu liên màn/liên kỳ T10–T12", () => {
     expect(dec.cashCollectedNet).toBe(1_700_000 + 800_000);
     expect(dec.netProfit).toBe(1_000_000 + 480_000); // I: lãi 600k × đã thu ròng 800/1.000 (tỷ lệ 17/12)
     expect(dec.debtTotal).toBe(200_000);
-    // Biểu đồ = thu gộp ngày gốc: T12 gồm C 1,7 + I thu gộp 1,0.
+    // Biểu đồ = thu gộp ngày làm việc: T12 gồm C 1,7 + I thu gộp 1,0.
     expect(dec.chart.reduce((s, b) => s + b.revenue, 0)).toBe(2_700_000);
-    // Sổ quỹ thu thật nối kỳ; theo gốc đầu T12 không phải két thật T11.
+    // Sổ quỹ thu thật nối kỳ; theo gốc đầu T12 không phải tiền trong két T11.
     const collectNov = computeCashbookSummary(orders, tickets, cash, NOV, "collect");
     const collectDec = computeCashbookSummary(orders, tickets, cash, DEC, "collect");
     const orderDec = computeCashbookSummary(orders, tickets, cash, DEC, "order");
@@ -282,17 +282,17 @@ describe("Nhãn/phạm vi đúng số thật", () => {
     expect(src).toContain("computeDebtSummary(dataset?.orders ?? [], dataset?.tickets ?? [], dataset?.cash ?? []).totalDebt");
     expect(src).not.toContain('sub: "Đã trừ hoàn"');
   });
-  it("Sổ quỹ: Thu gộp / Chi chưa hoàn / Hoàn tách riêng; Đối soát theo gốc không phải két thật", () => {
+  it("Sổ quỹ: Thu gộp / Chi chưa hoàn / Hoàn tách riêng; Đối soát theo gốc không phải tiền trong két", () => {
     const src = read("../app/(tabs)/cashbook.tsx");
     expect(src).toContain("THU TRONG KỲ · GỘP");
     expect(src).toContain("CHI TRONG KỲ · CHƯA HOÀN");
     expect(src).toContain("HOÀN TRONG KỲ");
-    expect(src).toContain("không phải két thật");
+    expect(src).toContain("không phải tiền trong két");
   });
-  it("Biểu đồ: nhãn thu gộp ngày gốc, không ghi doanh thu thực hiện", () => {
+  it("Biểu đồ: nhãn thu gộp ngày làm việc, không ghi doanh thu thực hiện", () => {
     const android = read("../components/dashboard-android.tsx");
-    expect(android).toContain("Thu gộp theo tháng gốc · chưa trừ hoàn");
-    expect(android).toContain("Thu gộp theo ngày gốc · chưa trừ hoàn");
+    expect(android).toContain("Thu gộp theo tháng làm việc · chưa trừ hoàn");
+    expect(android).toContain("Thu gộp theo ngày làm việc · chưa trừ hoàn");
     expect(android).not.toContain("Doanh thu thực hiện theo tháng");
     const web = read("../components/dashboard-web.tsx");
     expect(web).toContain("Thu gộp biểu đồ");
@@ -302,7 +302,7 @@ describe("Nhãn/phạm vi đúng số thật", () => {
     expect(src).toContain("Còn nợ (kỳ lọc)");
     expect(src).toContain("Thu gộp sổ quỹ (kỳ lọc)");
     expect(src).toContain("Chi + hoàn sổ quỹ");
-    expect(src).toContain("Cuối kỳ theo ngày gốc");
+    expect(src).toContain("Cuối kỳ tháng làm việc");
   });
 });
 
@@ -316,7 +316,7 @@ describe("V-2 nhãn kỳ/phạm vi hub Giao dịch Android (checker 17/12)", () 
     // "Kết quả tìm kiếm · mọi kỳ" — số gồm tháng khác không ghi theo kỳ.
     expect(phone).toContain("Theo kỳ và bộ lọc đang hiển thị · ${periodLabel}");
     expect(phone).toContain("Kết quả tìm kiếm · mọi kỳ");
-    // periodLabel tính từ period thật (tháng/cả năm/tuần), không ghi cứng
+    // periodLabel tính từ period thật (tháng/toàn năm/tuần), không ghi cứng
     expect(src).toContain("period.month === \"all\"");
     expect(src).toContain("`Tháng ${period.month}/${period.year}`");
     // nhãn nằm trong nhánh phone (panel thật), không chỉ KPI bản rộng

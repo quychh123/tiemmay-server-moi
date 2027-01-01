@@ -137,7 +137,7 @@ describe("chuyển động giống demo Android 5.0 + Windows Vitrea (15/12)", (
   it("Windows Lumelle gọn: không specular/vệt chéo (N5)", () => {
     const w = read("components/dashboard-web.tsx");
     expect(w).not.toContain("vitrea-card");
-    expect(w).toContain("Đã thu thật");
+    expect(w).toContain("Đã thu theo tháng làm việc");
     const shell = read("components/windows-main-tabs.tsx");
     expect(shell).not.toContain("lumelle-specular");
   });

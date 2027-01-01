@@ -39,7 +39,7 @@ function WindowsPeriodFilter() {
   const { dataset, period, setPeriod } = useStore();
   const [weekIntent, setWeekIntent] = useState(period.mode === "week");
   // Kỳ gọn 1 hàng như demo V45 (demo không có thẻ kỳ
-  // chiếm đầu màn); Năm/Cả năm/T1-T12/tuần thu trong nút Đổi kỳ.
+  // chiếm đầu màn); Năm/Toàn năm/T1-T12/tuần thu trong nút Đổi kỳ.
   const [expanded, setExpanded] = useState(false);
   const chipsRef = React.useRef<any>(null);
   React.useEffect(() => {
@@ -58,7 +58,7 @@ function WindowsPeriodFilter() {
   const selectedWeekIndex = period.mode === "week" ? weeks.findIndex((w) => w.start === period.weekStart) : -1;
   const periodLabel =
     period.month === "all"
-      ? `Cả năm / ${period.year}`
+      ? `Toàn năm / ${period.year}`
       : `Tháng ${period.month} / ${period.year}${selectedWeekIndex >= 0 ? ` · Tuần W${selectedWeekIndex + 1}` : ""}`;
 
   const applyPeriod = (next: PeriodFilter) => {
@@ -137,7 +137,7 @@ function WindowsPeriodFilter() {
           {years.map((y) =>
             pill(`Năm ${y}`, period.year === y, () => applyPeriod({ ...period, year: y }), `windows-period-year-${y}`),
           )}
-          {pill("Cả năm", period.month === "all", () => applyPeriod({ ...period, month: "all" }), "windows-period-all-year")}
+          {pill("Toàn năm", period.month === "all", () => applyPeriod({ ...period, month: "all" }), "windows-period-all-year")}
           {Array.from({ length: 12 }, (_, i) => i + 1).map((m) =>
             pill(`T${m}`, period.month === m, () => applyPeriod({ ...period, month: m }), `windows-period-month-${m}`),
           )}

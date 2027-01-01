@@ -52,7 +52,7 @@ export function chartBarHeights(
  * thật 1812): kỳ Tháng dash.chart là bucket ngày 1..31 của tháng,
  * slice(-7) cũ lấy 25–31 (tương lai, 0đ) nên chart trống. Tháng hiện
  * tại kết thúc ở hôm nay, tháng cũ kết thúc cuối tháng, tháng tương
- * lai lấy 7 ngày đầu; kỳ Tuần chart đã đúng 7 cột; kỳ Cả năm lấy tối
+ * lai lấy 7 ngày đầu; kỳ Tuần chart đã đúng 7 cột; kỳ Toàn năm lấy tối
  * đa 7 tháng kết thúc ở tháng hiện tại (năm cũ: 7 tháng cuối năm).
  * Chỉ cắt bucket thật money-engine đã tính, không đổi công thức tiền.
  */

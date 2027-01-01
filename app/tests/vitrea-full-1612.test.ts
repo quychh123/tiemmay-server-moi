@@ -43,7 +43,7 @@ describe("Vitrea full 16/12: dashboard + hero", () => {
     expect(DASH).not.toContain("vitrea-card");
   });
   it("#17 chart cot gon Lumelle + di nhanh 4 nut, khong 6 the mau day", () => {
-    for (const x of ['testID="dashboard-chart"', "Việc cần làm", "Đi nhanh", "Món bán chạy", "Số dư quỹ", "Đã thu thật"]) expect(DASH).toContain(x);
+    for (const x of ['testID="dashboard-chart"', "Việc cần làm", "Đi nhanh", "Món bán chạy", "Số dư quỹ", "Đã thu theo tháng làm việc"]) expect(DASH).toContain(x);
     expect(DASH).not.toContain("Dashboard{");
   });
   it("#34 bo hero day 6 tab (N5 gon Lumelle), man trong chi bang/form that", () => {
@@ -101,7 +101,7 @@ describe("Hồi quy probe PASS giả + thẻ nhanh cắt đáy (16/12)", () => {
     expect(DASH).toContain("winH <= 960 ? 64 : 82");
     expect(DASH).toContain('testID="windows-hero-title"');
     expect(DASH).toContain('testID="windows-hero-kpis"');
-    expect(DASH).toContain("Đã thu thật ›");
+    expect(DASH).toContain("Đã thu theo tháng làm việc ›");
     expect(DASH).toContain('testID="windows-hero-dashboard"');
   });
   it("hero 6 tab cùng lề trái, Sao lưu/Tài khoản không bị maxWidth 1180 bóp", () => {

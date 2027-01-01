@@ -5,7 +5,7 @@
  * Thẻ chính Sổ quỹ gọn: Số dư hiện tại / Thu / Chi / Lời / Còn nợ, ẩn
  * Đầu kỳ/Cuối kỳ; nút "Đối soát kỳ" mở sheet Đầu kỳ + phát sinh
  * Thu/Chi/Hoàn + Cuối kỳ, công thức tự tính từ computeCashbookSummary
- * sẵn có ở cả 2 chế độ (Thu thật + Theo đơn gốc). Không chép số mẫu
+ * sẵn có ở cả 2 chế độ (Tiền vào két + Theo đơn gốc). Không chép số mẫu
  * mockup, không chốt kỳ/khóa/audit, không tách số dư tiền mặt-CK.
  *
  * Chi trong thẻ chính + sheet = chi KHÔNG gồm hoàn (Hoàn tách riêng như
@@ -153,7 +153,7 @@ function dataset(): { orders: Order[]; cash: CashEntry[] } {
 const src = fs.readFileSync(path.join(__dirname, "../app/(tabs)/cashbook.tsx"), "utf8");
 
 describe("Đối soát kỳ Sổ quỹ (mockup Manus 15/12)", () => {
-  it("Thu thật T12: Đầu + Thu − Chi − Hoàn = Cuối, Chi tách Hoàn không trừ đôi", () => {
+  it("Tiền vào két T12: Đầu + Thu − Chi − Hoàn = Cuối, Chi tách Hoàn không trừ đôi", () => {
     const { orders, cash } = dataset();
     const s = computeCashbookSummary(orders, [], cash, DEC, "collect");
     const r = cashbookReconcile(s);
@@ -172,7 +172,7 @@ describe("Đối soát kỳ Sổ quỹ (mockup Manus 15/12)", () => {
     expect(r.profitNet).toBe(s.profitNet);
   });
 
-  it("Theo đơn gốc T12: hoàn/thu nợ gán tháng gốc, Cuối kỳ vẫn khớp Thu thật", () => {
+  it("Theo đơn gốc T12: hoàn/thu nợ gán tháng làm việc, Cuối kỳ vẫn khớp Tiền vào két", () => {
     const { orders, cash } = dataset();
     const sOrder = computeCashbookSummary(orders, [], cash, DEC, "order");
     const r = cashbookReconcile(sOrder);
@@ -201,9 +201,9 @@ describe("Đối soát kỳ Sổ quỹ (mockup Manus 15/12)", () => {
     }
   });
 
-  it("nhãn kỳ trong sheet đúng kỳ đang xem (tháng / cả năm / tuần)", () => {
+  it("nhãn kỳ trong sheet đúng kỳ đang xem (tháng / toàn năm / tuần)", () => {
     expect(cashbookPeriodLabel(DEC)).toBe("Tháng 12/2026");
-    expect(cashbookPeriodLabel({ year: 2026, month: "all" })).toBe("Cả năm 2026");
+    expect(cashbookPeriodLabel({ year: 2026, month: "all" })).toBe("Toàn năm 2026");
     expect(
       cashbookPeriodLabel({ year: 2026, month: 12, mode: "week", weekStart: "2026-12-14", weekEnd: "2026-12-20" }),
     ).toBe("14/12/2026 – 20/12/2026");
@@ -217,7 +217,7 @@ describe("Đối soát kỳ Sổ quỹ (mockup Manus 15/12)", () => {
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const main = src.slice(start, end);
-    for (const label of ["SỐ DƯ HIỆN TẠI", "THU TRONG KỲ", "CHI TRONG KỲ", "LÃI RÒNG SAU CHI", "CÒN NỢ", "Đối soát kỳ"]) {
+    for (const label of ["SỐ DƯ HIỆN TẠI", "THU TRONG KỲ", "CHI TRONG KỲ", "LỜI RÒNG SAU CHI", "CÒN NỢ", "Đối soát kỳ"]) {
       expect(main).toContain(label);
     }
     for (const tid of [

@@ -10,7 +10,7 @@ import {
   buildRobotQuickReport, buildRobotTicketBoard, buildRobotTicketTemplateText,
   parseRobotCommand, type RobotContext,
 } from "../features/ai-bot/robot-intent";
-import type { Product, StoreDataset } from "../shared/money-engine";
+import { todayYmd, type Product, type StoreDataset } from "../shared/money-engine";
 
 const root = join(__dirname, "..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
@@ -59,6 +59,12 @@ const dataset: StoreDataset = {
   cash: [], botDrafts: [], botTicketDrafts: [],
 };
 const period = { year: 2026, month: 12 };
+// Vòng 51 động hóa fixture ngày: kỳ tương đối theo hôm nay
+// (Sài Gòn) tính từ ngày thật; kỳ theo ctx period giữ nguyên.
+const TODAY51 = todayYmd();
+const Y51 = Number(TODAY51.slice(0, 4)), M51 = Number(TODAY51.slice(5, 7));
+const mmYyyy51 = (y: number, m: number) => `${String(m).padStart(2, "0")}/${y}`;
+const prevHalfEnd51 = M51 <= 6 ? mmYyyy51(Y51 - 1, 12) : mmYyyy51(Y51, 6);
 const admin: RobotContext = { dataset, isAdmin: true, period };
 const sales: RobotContext = { dataset, isAdmin: false, period };
 const counter: RobotContext = { dataset, isAdmin: true, period, showCost: false };
@@ -152,7 +158,7 @@ describe("Họ 4+12 — counterMode/SALES không lộ vốn/lời, cost null", (
     for (const ctx of [counter, sales]) {
       expect(parse("hỏi giá gốc củ sạc 20W", ctx).answer).not.toContain("180.000");
       expect(parse("lãi củ sạc 20W", ctx).answer).not.toContain("170.000");
-      expect(buildRobotQuickReport(ctx)).not.toMatch(/lãi ròng/);
+      expect(buildRobotQuickReport(ctx)).not.toMatch(/lời ròng/);
     }
     expect(parse("hỏi giá củ sạc 20W", counter).answer).toContain("350.000");
     expect(parse("hỏi giá củ sạc 20W", counter).answer).not.toContain("180.000");
@@ -388,11 +394,11 @@ describe("Vòng 2 checker NO-GO audit 28/12 — hồi quy", () => {
     if (sale.draft?.type !== "sale-phone") throw new Error("không phải sale-phone");
     expect(sale.draft.productId).toBe("ph13b");
   });
-  it("doanh thu tháng/năm cụ thể đúng kỳ; quý nói rõ không hỗ trợ; giảm phiếu vượt ok=false", () => {
+  it("doanh thu tháng/năm/quý cụ thể đúng kỳ; giảm phiếu vượt ok=false", () => {
     expect(parse("doanh thu tháng 11").answer).toContain("Tháng 11/2026");
     expect(parse("doanh thu tháng 11/2025").answer).toContain("Tháng 11/2025");
-    expect(parse("doanh thu năm ngoái").answer).toContain("2025");
-    expect(parse("doanh thu quý 4").warnings.join(" ")).toMatch(/chưa hỗ trợ.*quý/);
+    expect(parse("doanh thu năm ngoái").answer).toContain(String(Y51 - 1));
+    expect(parse("doanh thu quý 4").answer).toMatch(/Quý 4\/2026.*tháng làm việc.*tiền vào két/);
     const disc = parse("tạo phiếu thay pin iPhone 13 giảm 900k khách Bình");
     expect(disc.ok).toBe(false);
     expect(disc.warnings.join(" ")).toMatch(/vượt tổng dự kiến.*chặn/);
@@ -463,8 +469,8 @@ describe("Vòng 3 — bù/nộp/đóng, thuộc tính số, SL âm/lẻ, kỳ + 
     expect(JSON.stringify(r.draft ?? ""), cmd).not.toContain("3.5 củ");
   });
   it("doanh thu tháng+năm ngoái / MM/YYYY đúng kỳ; mở màn + nghiệp vụ chặn tách", () => {
-    expect(parse("doanh thu tháng 12 năm ngoái").answer).toContain("Tháng 12/2025");
-    expect(parse("doanh thu tháng 1 năm ngoái").answer).toContain("Tháng 01/2025");
+    expect(parse("doanh thu tháng 12 năm ngoái").answer).toContain(`Tháng 12/${Y51 - 1}`);
+    expect(parse("doanh thu tháng 1 năm ngoái").answer).toContain(`Tháng 01/${Y51 - 1}`);
     expect(parse("doanh thu 11/2026").answer).toContain("Tháng 11/2026");
     expect(parse("doanh thu 11-2026").answer).toContain("Tháng 11/2026");
     expect(parse("doanh thu 13/2026").warnings.join(" ")).toMatch(/không hợp lệ/);
@@ -655,7 +661,7 @@ describe("Vòng 5 — họ checker V4 (2 máy/giỏ sạc/model con/SL khoảng/
       expect(r.answer, cmd).not.toContain("Tháng 06/2026");
     }
     expect(parse5("doanh thu tháng sáu năm 2026").answer).toContain("Tháng 06/2026");
-    expect(parse5("doanh thu từ đầu năm đến nay").answer).toContain("01/2026");
+    expect(parse5("doanh thu từ đầu năm đến nay", { dataset: ds5, isAdmin: true, period: { year: Y51, month: M51 } }).answer).toContain(`01/${Y51}`);
     for (const cmd of [
       "mở Kho và mở Sổ quỹ", "mở Kho rồi mở Đơn hàng",
       "ghi chi tiền điện 500k và tiền nước 200k",
@@ -728,8 +734,15 @@ describe("Vòng 6 — họ checker V5 (tặng/biếu máy, ốp/CL kèm máy tr�
       expect(r.warnings.length, cmd).toBeGreaterThan(0);
     }
   });
-  it("quý này/trước báo chưa hỗ trợ, MM/YY đúng kỳ, không lặng Kỳ đang chọn", () => {
-    for (const cmd of ["doanh thu quý này", "doanh thu quý trước", "doanh thu 13/26", "doanh thu 12/11"]) {
+  it("quý này/trước tính đúng kỳ, MM/YY đúng kỳ, không lặng Kỳ đang chọn", () => {
+    // Vòng 47: quý này/trước tính đúng 3 tháng làm việc nhãn F;
+    // tháng không hợp lệ vẫn báo rõ, không lặng Kỳ đang chọn.
+    for (const cmd of ["doanh thu quý này", "doanh thu quý trước"]) {
+      const r = parse6(cmd);
+      expect(r.answer, cmd).not.toContain("Kỳ đang chọn");
+      expect(r.answer, cmd).toMatch(new RegExp(`Quý \\d/(${Y51}|${Y51 - 1}).*tháng làm việc.*tiền vào két`));
+    }
+    for (const cmd of ["doanh thu 13/26", "doanh thu 12/11"]) {
       const r = parse6(cmd);
       expect(r.answer, cmd).not.toContain("Kỳ đang chọn");
       expect(r.warnings.length, cmd).toBeGreaterThan(0);
@@ -788,11 +801,19 @@ describe("Vòng 7 — họ checker V6 (khuyến mãi/cho/thưởng thêm máy, �
   it("kỳ tháng/năm vừa rồi/rồi đúng kỳ, quý sắp tới/kế/đầu-cuối + tuần báo rõ", () => {
     expect(parse7("doanh thu tháng vừa rồi").answer).toContain("11/2026");
     expect(parse7("doanh thu tháng rồi").answer).toContain("11/2026");
-    expect(parse7("doanh thu năm vừa rồi").answer).toContain("2025");
+    expect(parse7("doanh thu năm vừa rồi").answer).toContain(String(Y51 - 1));
+    // Vòng 47: quý sắp tới/kế + tuần rồi/vừa rồi tính đúng kỳ
+    // (quý cộng 3 tháng làm việc, tuần mode tuần Dashboard/Sổ
+    // quỹ) ra nhãn F; đầu/cuối quý chưa rõ quý nào vẫn báo rõ.
     for (const cmd of [
-      "doanh thu quý sắp tới", "doanh thu quý kế", "doanh thu đầu quý",
-      "doanh thu cuối quý", "doanh thu tuần rồi", "doanh thu tuần vừa rồi",
+      "doanh thu quý sắp tới", "doanh thu quý kế",
+      "doanh thu tuần rồi", "doanh thu tuần vừa rồi",
     ]) {
+      const r = parse7(cmd);
+      expect(r.answer, cmd).not.toContain("Kỳ đang chọn");
+      expect(r.answer, cmd).toMatch(/tháng làm việc|tiền vào két/);
+    }
+    for (const cmd of ["doanh thu đầu quý", "doanh thu cuối quý"]) {
       const r = parse7(cmd);
       expect(r.answer, cmd).not.toContain("Kỳ đang chọn");
       expect(r.warnings.length, cmd).toBeGreaterThan(0);
@@ -868,11 +889,11 @@ describe("Vòng 8 — họ checker V7 (máy trần Oppo/Honor mọi hãng, cho k
   it("kỳ tháng trước/sau nữa, tháng này/cùng kỳ năm ngoái, đầu-cuối năm, ngày mai đúng kỳ", () => {
     expect(parse8("doanh thu tháng trước nữa").answer).toContain("10/2026");
     expect(parse8("doanh thu tháng sau nữa").answer).toContain("02/2027");
-    expect(parse8("doanh thu tháng này năm ngoái").answer).toContain("12/2025");
-    expect(parse8("doanh thu cùng kỳ năm ngoái").answer).toContain("12/2025");
+    expect(parse8("doanh thu tháng này năm ngoái").answer).toContain(mmYyyy51(Y51 - 1, M51));
+    expect(parse8("doanh thu cùng kỳ năm ngoái").answer).toContain(mmYyyy51(Y51 - 1, 12)); // tháng đang chọn (12) của năm ngoái
     expect(parse8("doanh thu tháng đầu năm").answer).toContain("01/2026");
     expect(parse8("doanh thu tháng cuối năm").answer).toContain("12/2026");
-    expect(parse8("doanh thu năm trước nữa").answer).toContain("2024");
+    expect(parse8("doanh thu năm trước nữa").answer).toContain(String(Y51 - 2));
     expect(parse8("doanh thu ngày mai").answer).not.toContain("Kỳ đang chọn");
   });
   it("đa ý ngoài ra chi+chi chặn tách; SL 5 6/gần chục nhập + giảm 50kxyz chặn rõ", () => {
@@ -954,8 +975,8 @@ describe("Robot builder vòng 9 — sửa NO-GO checker V8 theo cấu trúc", ()
     for (const [cmd, expectText] of [
       ["doanh thu 2 tháng trước", "10/2026"], ["doanh thu ba tháng sau", "03/2027"],
       ["doanh thu tháng tiếp theo", "01/2027"], ["doanh thu tháng liền trước", "11/2026"],
-      ["doanh thu năm kia", "2024"], ["doanh thu cùng tháng năm ngoái", "12/2025"],
-      ["doanh thu tháng sau nữa nữa", "03/2027"], ["doanh thu nửa năm trước", "06/2026"],
+      ["doanh thu năm kia", String(Y51 - 2)], ["doanh thu cùng tháng năm ngoái", mmYyyy51(Y51 - 1, 12)],
+      ["doanh thu tháng sau nữa nữa", "03/2027"], ["doanh thu nửa năm trước", prevHalfEnd51],
     ] as const) {
       expect(parse9(cmd).answer, cmd).toContain(expectText);
     }
@@ -1980,12 +2001,20 @@ describe("Robot builder vòng 19 — fail-safe cấu trúc sửa NO-GO checker V
       expect(r.warnings.length, cmd).toBeGreaterThan(0);
     }
   });
-  it("kỳ nửa năm/nửa tháng báo rõ; nhập lấy về/chi ra khớp món sạch; kèm cặp/đôi/số lượng N đúng; tiền sót chặn", () => {
-    for (const cmd of ["doanh thu nửa năm nay", "doanh thu nửa tháng này", "doanh thu nửa năm ngoái"]) {
+  it("kỳ nửa năm này/ngoái tính đúng nửa chứa tháng hiện tại, nửa tháng báo rõ; nhập lấy về/chi ra khớp món sạch; kèm cặp/đôi/số lượng N đúng; tiền sót chặn", () => {
+    // Vòng 48: nửa năm này = nửa năm chứa tháng hiện tại, nửa
+    // năm ngoái = cùng nửa năm ngoái, cộng 6 tháng làm việc
+    // nhãn F (trước báo chưa rõ nửa đầu/cuối); nửa tháng vẫn
+    // báo rõ, không trả cả tháng thay.
+    for (const cmd of ["doanh thu nửa năm nay", "doanh thu nửa năm ngoái"]) {
       const r = parse19(cmd);
-      expect(r.ok, cmd).toBe(false);
-      expect(r.warnings.join(" "), cmd).toMatch(/nửa/);
+      expect(r.ok, cmd).toBe(true);
+      expect(r.answer, cmd).toMatch(/Nửa năm (này|ngoái)/);
+      expect(r.answer, cmd).toMatch(/tháng làm việc|tiền vào két/);
     }
+    const rHalfMonth = parse19("doanh thu nửa tháng này");
+    expect(rHalfMonth.ok).toBe(false);
+    expect(rHalfMonth.warnings.join(" ")).toMatch(/nửa/);
     for (const cmd of [
       "nhập kho 5 củ sạc nhanh 88W đen lấy về 300k",
       "nhập kho 5 củ sạc nhanh 88W đen chi ra 300k",

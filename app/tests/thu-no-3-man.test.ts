@@ -49,7 +49,9 @@ const ADMIN_CTX = {
   internalUser: { id: 91, username: "admin-test", displayName: "Admin Test", role: "ADMIN" as const },
 };
 
-const PERIOD_ALL = { year: 2026, month: "all" as const };
+// Vòng 51 động hóa fixture ngày: kỳ toàn năm hiện tại
+// (thu nợ hôm nay), số kỳ vọng giữ nguyên.
+const PERIOD_ALL = { year: Number(todayYmd().slice(0, 4)), month: "all" as const };
 
 interface CrossScreen {
   ticketSum: ReturnType<typeof summarizeTicketPayment>;

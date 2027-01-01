@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { appRouter } from "../server/routers";
 import {
+  checkoutOrder,
   exportStoreBackupPayload,
   filterPreviewForRole,
   loadStoreState,
   previewStoreBackup,
+  upsertProduct,
 } from "../server/tiemmay-store";
+import { stripTestRecords } from "./strip-test-records";
 import type { BackupReconciliationPreview } from "../shared/backup-codec";
 
 // Lọc previewBackup cho SALES (09/12, đợt preview-sales-0812 — V-1 đợt
@@ -118,6 +121,19 @@ describe("PREVIEW-SALES 09/12 — previewBackup mo cho SALES, loc loi/von/ton", 
   it("PV-2: SALES goi previewBackup qua router — PASS, response loc sach von/loi; ADMIN thay du", async () => {
     // File sao lưu scope kho (đủ vốn) do ADMIN xuất — SALES xem trước file
     // này cũng không được thấy vốn, vì lọc tính trên số đã tính xong.
+    // Vòng 51 động hóa fixture ngày: tạo đơn thu đủ HÔM NAY để
+    // vonBan năm hiện tại > 0 (seed gốc tháng 12/2026 qua năm
+    // không còn vốn năm nay), số lọc SALES giữ nguyên luật.
+    const prod51 = await upsertProduct({
+      name: `TEST-PV51-${Date.now()}`, kind: "phu_kien", cost: 300_000, price: 500_000, qty: 5,
+    });
+    const co51 = await checkoutOrder({
+      customerName: "Khách mẫu",
+      items: [{ productId: prod51.product.id, qty: 1 }],
+      method: "tien_mat",
+      paidAmount: 500_000,
+    });
+    try {
     const state = await loadStoreState();
     const payload = await exportStoreBackupPayload("ADMIN");
     expect(state.products.length).toBeGreaterThan(0);
@@ -161,6 +177,9 @@ describe("PREVIEW-SALES 09/12 — previewBackup mo cho SALES, loc loi/von/ton", 
     expect(salesPreview.incomingFinancials.debtTotal).toBe(adminPreview.incomingFinancials.debtTotal);
     for (const { key, value } of walkNumbers(salesPreview)) {
       if ((ZEROED_KEYS as readonly string[]).includes(key)) expect(value).toBe(0);
+    }
+    } finally {
+      await stripTestRecords({ orderIds: [co51.order.id], productIds: [prod51.product.id] });
     }
   });
 

@@ -111,8 +111,8 @@ describe("4 Lam tron chi hien thi So quy/tong quan", () => {
   });
   it("So quy card + Dashboard tong quan dung ban lam tron, chi tiet chinh xac", () => {
     expect(CASH).toContain("formatVndRoundedDisplay(rec.currentBalance)");
-    expect(CASH).toContain("Thu thật trong kỳ");
-    expect(CASH).toContain("Số dư cuối kỳ = Đầu kỳ + Thu thật − Chi thật − Hoàn tiền thật");
+    expect(CASH).toContain("Tiền vào két trong kỳ");
+    expect(CASH).toContain("Số dư cuối kỳ = Đầu kỳ + Tiền vào két − Chi − Hoàn tiền");
     expect(DASH).toContain("formatVndRoundedDisplay");
   });
 });

@@ -5,7 +5,7 @@
  * Ghi chú (Y NGUYÊN): "Tháng này 2 chế độ giống nhau vì chưa có khoản thu lệch tháng."
  * Chỉ hiện ngay dưới thanh 2 nút chuyển chế độ, khi kỳ là 1 tháng cụ thể và
  * 6 số thẻ tóm tắt (đầu kỳ / thu / chi / cuối kỳ / vốn / lời) của 2 mode
- * (collect + order) giống hệt nhau. Kỳ "Cả năm" không hiện dù 2 mode bằng nhau.
+ * (collect + order) giống hệt nhau. Kỳ "Toàn năm" không hiện dù 2 mode bằng nhau.
  *
  * Fixture: TỔNG HỢP, neo đúng 6 số màn hình thật T12/2026 (PLAN §4: đầu kỳ
  * 11.110.000đ, Thu 1.990.000đ, Chi 0đ, Cuối kỳ 13.100.000đ, Vốn 846.500đ,
@@ -255,14 +255,14 @@ describe("ghi chú 2 chế độ Sổ quỹ giống nhau (10/12)", () => {
     expect(shouldShowModesEqualNote(DEC, collect, order)).toBe(false);
   });
 
-  it("T3 — Kỳ Cả năm: dù 2 mode bằng nhau vẫn ẨN ghi chú (chữ nói Tháng này)", () => {
+  it("T3 — Kỳ Toàn năm: dù 2 mode bằng nhau vẫn ẨN ghi chú (chữ nói Tháng này)", () => {
     const { orders, tickets, cash } = decDataset();
     const collect = computeCashbookSummary(orders, tickets, cash, ALL_YEAR, "collect");
     const order = computeCashbookSummary(orders, tickets, cash, ALL_YEAR, "order");
 
-    // Đối chứng: cả năm 2 mode vốn đã bằng nhau theo luật (tổng toàn thời gian).
+    // Đối chứng: toàn năm 2 mode vốn đã bằng nhau theo luật (tổng toàn thời gian).
     expect(cashbookModeSummariesEqual(collect, order)).toBe(true);
-    // Nhưng cổng kỳ chặn: không hiện ghi chú ở kỳ cả năm.
+    // Nhưng cổng kỳ chặn: không hiện ghi chú ở kỳ toàn năm.
     expect(shouldShowModesEqualNote(ALL_YEAR, collect, order)).toBe(false);
   });
 
@@ -273,11 +273,11 @@ describe("ghi chú 2 chế độ Sổ quỹ giống nhau (10/12)", () => {
     expect(src).not.toContain(NOTE);
     expect(src).toMatch(/MODES_EQUAL_NOTE =\s*"";/);
     expect(src).toContain('testID="modes-equal-note"');
-    // Vị trí render: testID nằm sau nút "Theo ngày đơn / phiếu gốc", trước hero panel.
+    // Vị trí render: testID nằm sau nút "Theo tháng làm việc", trước hero panel.
     // (Chuỗi NOTE chỉ xuất hiện 1 lần ở hằng MODES_EQUAL_NOTE đầu file; JSX
     // render qua hằng đó nên vị trí kiểm bằng testID.)
     const renderIdx = src.indexOf('testID="modes-equal-note"');
-    const modeBtnIdx = src.indexOf("Theo ngày đơn / phiếu gốc");
+    const modeBtnIdx = src.indexOf("Theo tháng làm việc");
     const heroIdx = src.indexOf("{summary ? (");
     expect(modeBtnIdx).toBeGreaterThan(-1);
     expect(heroIdx).toBeGreaterThan(-1);

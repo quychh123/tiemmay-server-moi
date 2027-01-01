@@ -1,6 +1,6 @@
 // Luật mới anh chốt 12:09 15/12/2026: nợ tháng 11 thu đủ 15/12 thì
 // Dashboard doanh thu/đã thu/lời tính tháng GỐC đơn/phiếu (tháng 11),
-// không tính tháng thu (tháng 12). Sổ quỹ giữ 2 chế độ Thu thật/Theo đơn,
+// không tính tháng thu (tháng 12). Sổ quỹ giữ 2 chế độ Tiền vào két/Theo đơn,
 // số dư quỹ = tiền thật toàn thời gian, công nợ còn lại không đổi.
 import { describe, expect, it } from "vitest";
 import {
@@ -64,7 +64,7 @@ const cash = [
   mkCash({ id: "c-dec", amount: 650_000, method: "tien_mat", orderId: "o-dec", orderPaymentId: "pe-dec" }),
 ];
 
-describe("Dashboard tháng gốc 15/12 — nợ T11 thu T12", () => {
+describe("Dashboard tháng làm việc 15/12 — nợ T11 thu T12", () => {
   it("tuần 14–20/12 không tính Ron; chỉ đơn T12", () => {
     const d = computeDashboardSummary([], orders, tickets, cash, WEEK_1420);
     expect(d.realizedRevenue).toBe(650_000);
@@ -95,7 +95,7 @@ describe("Dashboard tháng gốc 15/12 — nợ T11 thu T12", () => {
     expect(collectDec.allTimeBalance).toBe(orderDec.allTimeBalance);
     expect(collectDec.allTimeBalance).toBe(3_650_000);
   });
-  it("trả 1 phần + hoàn: Dashboard gán tháng gốc, Sổ quỹ Thu thật giữ tháng thu/hoàn", () => {
+  it("trả 1 phần + hoàn: Dashboard gán tháng làm việc, Sổ quỹ Tiền vào két giữ tháng thu/hoàn", () => {
     const o = mkOrder({
       id: "o-part", date: "2026-11-10", createdAt: ts(2026, 11, 10), total: 1_000_000, status: "partial",
       items: [{ productId: null, sku: "M", name: "Máy", kind: "dien_thoai", price: 1_000_000, cost: 600_000, qty: 1, imei: "", color: "" }],

@@ -57,7 +57,9 @@ describe("Excel 10 dòng pin giá khách thiếu", () => {
         ["Hàng hóa", "Nhóm", "SKU", "SL nhập", "Giá vốn", header],
         ["Pin iPhone 11", "Pin", "PIN-IP11", 2, 210000, 510000],
       ];
-      const prev = buildExcelPreview(grid, pins);
+      const prev = header === "Đơn giá"
+        ? buildExcelPreview(grid, pins, { 5: "price" } as any)
+        : buildExcelPreview(grid, pins);
       expect(prev.rows[0]).toMatchObject({ status: "valid", cost: 210000, price: 510000 });
       expect(prev.mapping.map((m) => m.header)).toContain(header);
     });
@@ -67,19 +69,22 @@ describe("Excel 10 dòng pin giá khách thiếu", () => {
       ["Hàng hóa", "Nhóm", "SKU", "Tồn", "Đơn giá nhập", "Đơn giá"],
       ["Pin iPhone 11", "Pin", "PIN-IP11", 2, 210000, 510000],
     ];
-    const prev = buildExcelPreview(grid, pins);
+    const prev = buildExcelPreview(grid, pins, { 5: "price" } as any);
     expect(prev.rows[0]).toMatchObject({ status: "valid", cost: 210000, price: 510000 });
   });
 
-  it("mã mới thiếu giá khách: đỏ đúng dòng, sửa ngay preview -> hợp lệ + nhập được, không quét lại file", () => {
+  it("mã mới thiếu giá khách: vẫn hợp lệ + cảnh báo vàng rút gọn, sửa preview điền giá, không quét lại file", () => {
     const grid: ExcelGrid = [
       ["Hàng hóa", "Nhóm", "SKU", "Tồn", "Giá gốc", "Giá khách"],
       ["Pin iPhone 16 Pro Max", "Pin", "PIN-IP16PM", 2, 400000, ""],
       ["Pin iPhone 11", "Pin", "PIN-IP11", 1, 200000, ""],
     ];
     const before = buildExcelPreview(grid, pins);
-    expect(before.rows[0].status).toBe("error");
-    expect(before.rows[0].issues.join(" ")).toMatch(/sửa.*preview|preview.*sửa/);
+    expect(before.rows[0].status).toBe("valid");
+    expect(before.summary).toMatchObject({ validRows: 2, warningRows: 2, errorRows: 0 }); // vòng58 vàng cả SKU cũ
+    expect(before.rows[0].warnings).toEqual(["Thiếu giá khách — vẫn có thể nhập kho"]);
+    expect(planExcelImport(before, pins, { updatePrice: false }).find((x) => x.sku === "PIN-IP16PM"))
+      .toMatchObject({ qty: 2, price: 0 });
     expect(before.rows[1].status).toBe("valid"); // SKU cũ tự điền giá
     const edited = editExcelGridCell(grid, before, before.rows[0].line, "price", "900000");
     const after = buildExcelPreview(edited, pins);

@@ -17,6 +17,7 @@ import {
   summarizeTicketPayment,
   TICKET_STATUS_LABELS,
   todayYmd,
+  currentWeekOfMonth,
   type CashCategory,
   type PaymentMethod,
   type PeriodFilter,
@@ -24,7 +25,23 @@ import {
   type ProductKind,
   type StoreDataset,
 } from "@/shared/money-engine";
+import {
+  plain, stripRobotInvisibles, stripRobotCommandPrefix, hasRobotCommandPrefix, parseMoneyToken, clean,
+} from "./robot/text";
+import {
+  isRobotTicketTemplateText, parseTemplateRaw, templateBlockIsEmpty, templateMoney,
+} from "./robot/ticket-template";
+export {
+  RobotTicketTemplatePart, RobotTicketTemplateHeader, emptyRobotTicketTemplatePart, buildRobotTicketTemplateText, ROBOT_TICKET_TEMPLATE_TEXT, robotTicketTemplateTotal, robotTicketTemplatePricing, RobotResultStateKey, robotResultState, isRobotTicketTemplateText, toggleRobotTicketTemplatePart, appendRobotTicketTemplatePart, removeEmptyRobotTicketTemplateParts,
+} from "./robot/ticket-template";
+export { plain, stripRobotInvisibles, stripRobotCommandPrefix, hasRobotCommandPrefix, parseMoneyToken };
 import { EXCEL_SAFETY_TEXT, isExcelImportCommand } from "./excel-import";
+import { classifySubjectPhrase } from "@/lib/robot-inventory-mapping-core";
+import {
+  IMPORT_DRAFT_LABEL, IMPORT_PRICE_WARNING, validateImportRow, deriveBrandModel,
+  BRAND_TOKEN_CANON, isBrandPairParent,
+  type ValidatedImportRow,
+} from "@/lib/import-validator";
 
 export type RobotIntent =
   | "ticket" | "sale-phone" | "sale-accessory" | "import" | "cash-draft"
@@ -83,7 +100,7 @@ export type RobotDraft =
   | { type: "ticket"; ticket: RobotTicketDraft; total: number; remaining: number }
   | { type: "sale-accessory"; items: RobotSaleItem[]; serviceLines: Array<{ name: string; price: number; cost: number; qty: number }>; total: number; customerName: string; customerPhone: string; discount: number }
   | { type: "sale-phone"; productId: string | null; sku?: string; name: string; model: string; imei: string; customerName: string; customerPhone: string; total: number; paid: number; debt: number; dueDate: string | null; discount: number; items?: RobotSaleItem[]; serviceLines?: Array<{ name: string; price: number; cost: number; qty: number }> }
-  | { type: "import"; kind: ProductKind; name: string; sku: string; model: string; imei: string; color: string; brand: string; qty: number; cost: number | null; price: number | null; existingProductId: string | null }
+  | { type: "import"; kind: ProductKind; name: string; sku: string; model: string; imei: string; color: string; brand: string; qty: number; cost: number | null; price: number | null; existingProductId: string | null; preview: ValidatedImportRow }
   | { type: "cash"; kind: "thu" | "chi"; amount: number; note: string; category: CashCategory; method: PaymentMethod | null };
 
 export interface RobotResult {
@@ -107,7 +124,269 @@ export interface RobotContext {
 }
 const showCostOf = (ctx: RobotContext) => ctx.showCost ?? ctx.isAdmin;
 
-export const plain = (s: unknown) => normalizeText(s).replace(/\s+/g, " ").trim();
+
+// Bảng nhãn tiền sinh theo cấu trúc là hằng số: sinh một lần rồi
+// dùng lại mọi câu lệnh (vòng 36 họ chốt cuối/bán lẻ/trả tiền làm
+// bảng phình, sinh + sắp xếp lại mỗi câu làm parse chậm nhiều lần;
+// cache không đổi thứ tự/nội dung nhãn, không đổi kết quả).
+let importLabelTablesCache: { cost: string[][]; price: string[][] } | null = null;
+let residualLabelSeqsCache: string[][] | null = null;
+let parserLabelTablesCache: { cost: string[]; price: string[] } | null = null;
+// Index nhãn theo token đầu (vòng 37 họ cố định/niêm yết + cuối
+// cùng làm bảng phình): bucket giữ nguyên thứ tự dài-trước của
+// bảng gốc nên kết quả khớp nhãn không đổi, chỉ bỏ quét nhãn
+// khác token đầu ở mọi vị trí.
+const labelIndexCache = new WeakMap<string[][], Map<string, string[][]>>();
+function labelIndex(labels: string[][]): Map<string, string[][]> {
+  let idx = labelIndexCache.get(labels);
+  if (!idx) {
+    idx = new Map();
+    for (const lab of labels) {
+      const bucket = idx.get(lab[0]);
+      if (bucket) bucket.push(lab); else idx.set(lab[0], [lab]);
+    }
+    labelIndexCache.set(labels, idx);
+  }
+  return idx;
+}
+let clusterLabelIndexCache: Map<string, { lab: string[]; kind: "cost" | "price" }[]> | null = null;
+
+/** Nhãn giá khách cấu trúc (vòng 42): đầu (đơn) giá (bán) hoặc
+ * khối lẻ/bán lẻ trần + dãy khối tính chất/cuối MỌI thứ tự —
+ * lẻ/bán lẻ (tối đa 1), niêm yết/cố định/chốt (mỗi tính chất
+ * tối đa 1, ghép nhiều tính chất như "lẻ niêm yết chốt cuối",
+ * "cuối lẻ cố định chốt" là nhãn thật từng residual chặn oan),
+ * cuối/cuối cùng/sau cùng (tối đa 1) — + đuôi (cho) khách/
+ * người mua... tùy chọn. Trả chỉ số token ngay sau nhãn, -1 nếu
+ * không phải nhãn (thiếu tính chất lẫn cuối, trùng khối/tính
+ * chất). Một matcher cấu trúc dùng chung residual/chuẩn hóa/
+ * parser thay liệt kê hoán vị vào bảng nhãn (bảng đã rất lớn);
+ * nhãn chỉ ăn khi tiền đứng ngay sau (hoặc sau mỗi/từng + đơn
+ * vị) ở nơi gọi — chữ lạ/ý hai sau nhãn vẫn chặn như cũ. */
+function priceQualLabelEnd(toks: string[], i: number): number {
+  let j = i;
+  let seenR = false;
+  if (toks[j] === "don" && toks[j + 1] === "gia") j += 2;
+  else if (toks[j] === "gia") j += 1;
+  else if (toks[j] === "ban" && toks[j + 1] === "le") { seenR = true; j += 2; }
+  else if (toks[j] === "le") { seenR = true; j += 1; }
+  else return -1;
+  if (!seenR && toks[j] === "ban" && toks[j + 1] !== "le") j += 1;
+  let seenF = false;
+  const seenB = new Set<string>();
+  let blocks = seenR ? 1 : 0;
+  for (;;) {
+    if (!seenR && toks[j] === "ban" && toks[j + 1] === "le") { seenR = true; j += 2; blocks++; continue; }
+    if (!seenR && toks[j] === "le") { seenR = true; j += 1; blocks++; continue; }
+    if (toks[j] === "co" && toks[j + 1] === "dinh" && !seenB.has("co dinh")) { seenB.add("co dinh"); j += 2; blocks++; continue; }
+    if (toks[j] === "niem" && toks[j + 1] === "yet" && !seenB.has("niem yet")) { seenB.add("niem yet"); j += 2; blocks++; continue; }
+    if (toks[j] === "chot" && !seenB.has("chot")) { seenB.add("chot"); j += 1; blocks++; continue; }
+    if (!seenF && ((toks[j] === "cuoi" && toks[j + 1] === "cung") || (toks[j] === "sau" && toks[j + 1] === "cung"))) { seenF = true; j += 2; blocks++; continue; }
+    if (!seenF && toks[j] === "cuoi") { seenF = true; j += 1; blocks++; continue; }
+    break;
+  }
+  if (!blocks || (!seenB.size && !seenF)) return -1;
+  const whoSeqs = [["khach", "hang", "le"], ["khach", "mua", "le"], ["nguoi", "mua", "le"],
+    ["nguoi", "tieu", "dung", "cuoi"], ["nguoi", "mua", "cuoi"], ["nguoi", "dung", "cuoi"],
+    ["khach", "hang"], ["khach", "mua"], ["nguoi", "tieu", "dung"],
+    ["nguoi", "mua"], ["nguoi", "dung"], ["khach", "le"], ["khach"]];
+  let k = j;
+  // Đuôi "bán cho khách lẻ/người mua cuối" sau dãy tính chất
+  // (vòng 48: "giá lẻ niêm yết bán cho khách lẻ mỗi viên 300k"
+  // chặn residual "niêm yết" vì nhãn dừng trước "bán", tiền sau
+  // đuôi không đọc được, trong khi "giá lẻ bán cho khách lẻ" và
+  // đuôi "(cho) khách lẻ" đã hợp lệ): bán + (cho) + khách/người
+  // mua là đuôi nhãn đúng một đầu giá, ăn trọn đuôi rồi tiền
+  // đứng ngay sau. "bán giá/bán lẻ" sau dãy vẫn lặp chặn ở
+  // hasRepeatedPriceQual, không ăn ở đây.
+  // Đuôi dành cho/tới tay/đến tay + khách lẻ/người dùng cuối/
+  // người tiêu dùng cuối (vòng 49: "giá lẻ niêm yết dành cho
+  // khách lẻ", "giá bán lẻ niêm yết tới tay người dùng cuối",
+  // "đơn giá lẻ chốt cuối bán cho người tiêu dùng cuối" chặn
+  // residual "niêm yết" vì nhãn dừng trước dành/tới, tiền sau
+  // đuôi không đọc được): (bán|dành) + (cho|tới|đến) + (tay)
+  // + khách/người là đuôi nhãn đúng một đầu giá như bán cho
+  // khách lẻ vòng 48, ăn trọn đuôi rồi tiền đứng ngay sau.
+  // Lặp thật (bán giá lẻ dành cho khách lẻ, bán đơn giá niêm
+  // yết dành cho khách lẻ) vẫn chặn ở hasRepeatedPriceQual.
+  if (toks[k] === "ban" && (toks[k + 1] === "cho" || toks[k + 1] === "khach" || toks[k + 1] === "nguoi")) k += 1;
+  else if ((toks[k] === "ban" || toks[k] === "danh")
+    && (toks[k + 1] === "cho" || toks[k + 1] === "toi" || toks[k + 1] === "den")) k += 1;
+  if (toks[k] === "cho" || toks[k] === "toi" || toks[k] === "den") k += 1;
+  if (toks[k] === "tay") k += 1;
+  const who = whoSeqs.find((w) => w.every((x, n) => toks[k + n] === x));
+  if (who) j = k + who.length;
+  return j;
+}
+/** Lặp tính chất trong MỘT nhãn giá (vòng 43): "giá lẻ lẻ niêm
+ * yết chốt cuối", "giá bán lẻ bán lẻ niêm yết..." từng lọt vì
+ * tầng masking/trigger cho phép lặp khối và residual tách thành
+ * hai nhãn ("giá lẻ" + "lẻ niêm yết chốt cuối") nuốt lặng một
+ * "lẻ" thừa, trong khi lặp niêm yết/chốt/cuối/cố định đã chặn.
+ * Quét dãy khối tính chất LIỀN nhau sau đầu nhãn (đơn) giá/
+ * bán lẻ/lẻ: mỗi loại lẻ-bán lẻ, niêm yết, cố định, chốt,
+ * cuối-cuối cùng-sau cùng tối đa một lần, lặp bất kỳ loại nào
+ * mọi thứ tự là câu lỗi gõ/trùng ý — fail-safe chặn hỏi rõ.
+ * Đuôi (cho) khách lẻ/người mua lẻ sau nhãn không tính lặp
+ * (dãy khối dừng trước cho/khách), nhãn đúng một lần mọi hoán
+ * vị và hai nhãn tách nhau bằng tiền/ý khác giữ nguyên. */
+function hasRepeatedPriceQual(p: string): boolean {
+  const toks = p.split(/[^a-z0-9]+/).filter(Boolean);
+  const blockAt = (j: number): { type: string; len: number } | null => {
+    if (toks[j] === "ban" && toks[j + 1] === "le") return { type: "le", len: 2 };
+    if (toks[j] === "le") return { type: "le", len: 1 };
+    if (toks[j] === "co" && toks[j + 1] === "dinh") return { type: "co dinh", len: 2 };
+    if (toks[j] === "niem" && toks[j + 1] === "yet") return { type: "niem yet", len: 2 };
+    if (toks[j] === "chot") return { type: "chot", len: 1 };
+    if ((toks[j] === "cuoi" && toks[j + 1] === "cung")
+      || (toks[j] === "sau" && toks[j + 1] === "cung")) return { type: "cuoi", len: 2 };
+    if (toks[j] === "cuoi") return { type: "cuoi", len: 1 };
+    return null;
+  };
+  for (let i = 0; i < toks.length; i++) {
+    let j = i;
+    let headLe = false;
+    let headBan = false;
+    let headGia = false;
+    if (toks[j] === "don" && toks[j + 1] === "gia") {
+      headGia = true;
+      j += 2;
+      if (toks[j] === "ban" && toks[j + 1] !== "le") { headBan = true; j += 1; }
+    } else if (toks[j] === "gia") {
+      headGia = true;
+      j += 1;
+      if (toks[j] === "ban" && toks[j + 1] !== "le") { headBan = true; j += 1; }
+    } else if (toks[j] === "ban" && toks[j + 1] === "le") headLe = true;
+    else if (toks[j] === "le") headLe = true;
+    // Đầu nhãn "bán" + tính chất ("bán niêm yết bán lẻ chốt
+    // cuối" không "giá"): bán đầu là một lần bán, khối bán lẻ
+    // sau là lần hai — xét như headBan ở vòng lặp dưới.
+    else if (toks[j] === "ban" && blockAt(j + 1)) { headBan = true; j += 1; }
+    // Đầu nhãn "bán" trần kề "bán/bán lẻ" (vòng 44: "giá bán
+    // bán lẻ niêm yết chốt cuối/bán bán lẻ niêm yết..." lặng
+    // nhận vì đầu nhãn nuốt "bán" trần rồi "bán lẻ" tính một
+    // lần): "bán" lặp ở đầu nhãn là cùng họ lỗi gõ/trùng ý,
+    // chặn hỏi rõ như lặp lẻ/bán lẻ/niêm yết/chốt/cuối. Nhãn
+    // đúng "giá bán cuối lẻ/giá bán lẻ/giá lẻ bán cho khách lẻ"
+    // giữ nguyên (bán cho khách là đuôi, không phải lặp).
+    else if (toks[j] === "ban" && toks[j + 1] === "ban") {
+      let k = j + 2;
+      if (toks[k] === "le") k += 1;
+      if (blockAt(k) || toks[k] === "le") return true;
+      continue;
+    }
+    else continue;
+    if (headBan && toks[j] === "ban") return true;
+    const seen = new Set<string>();
+    let blocks = 0;
+    let otherQual = false;
+    for (;;) {
+      // Lặp "bán" KHÔNG kề trong một nhãn (vòng 45: "giá bán
+      // niêm yết bán lẻ chốt cuối" lặng nhận vì đầu nhãn nuốt
+      // "bán" trần rồi "bán lẻ" sau niêm yết tính một lần):
+      // đầu bán + khối bán lẻ ở bất kỳ vị trí nào trong dãy, và
+      // "bán" lạc giữa dãy tính chất rồi tới khối/bán khác, đều
+      // là lặp bán chặn hỏi rõ. Nhãn đúng "giá bán cuối lẻ/giá
+      // bán niêm yết lẻ chốt" (lẻ trần) và đuôi "bán cho khách
+      // lẻ" (bán + cho) giữ nguyên.
+      if (toks[j] === "ban" && toks[j + 1] === "le" && headBan) return true;
+      if (toks[j] === "ban" && toks[j + 1] !== "le"
+        && (blockAt(j + 1) || toks[j + 1] === "ban")) return true;
+      // Lặp "giá" cách bởi "bán" (vòng 47: "giá lẻ bán giá niêm
+      // yết chốt cuối" lặng nhận vì "bán" lạc dừng dãy khối trước
+      // "giá" thứ hai): bán lạc giữa dãy tính chất rồi tới giá/
+      // đơn giá + khối/bán/lẻ là lặp đầu nhãn chặn hỏi rõ, mọi vị
+      // trí (đầu giá/lẻ/bán lẻ trần). Đuôi "bán cho khách lẻ" và
+      // "giá khách" sau bán không tính lặp (sau giá không khối).
+      if (toks[j] === "ban" && (toks[j + 1] === "gia" || (toks[j + 1] === "don" && toks[j + 2] === "gia"))) {
+        const k = toks[j + 1] === "don" ? j + 3 : j + 2;
+        if ((headGia || headLe || blocks > 0)
+          && (blockAt(k) || (toks[k] === "ban" && (blockAt(k + 1) || toks[k + 1] === "le")))) return true;
+      }
+      // Lặp "giá/đơn giá" KHÔNG kề trong một nhãn (vòng 46:
+      // "giá lẻ giá niêm yết chốt cuối" lặng nhận vì dãy khối
+      // dừng ở "giá" thứ hai rồi nhãn sau nuốt phần còn lại):
+      // đầu (đơn) giá + "giá/đơn giá" nữa ở bất kỳ vị trí nào
+      // trong dãy tính chất rồi tới khối/bán là lặp đầu nhãn
+      // chặn hỏi rõ như lặp lẻ/niêm yết/chốt/bán. Đầu lẻ/bán lẻ
+      // trần + "giá lẻ/bán lẻ" nữa là lặp lẻ qua đầu giá. Nhãn
+      // đúng một đầu giá mọi hoán vị, hai nhãn tách nhau bằng
+      // tiền/ý khác ("vốn 150k, giá lẻ niêm yết chốt cuối mỗi
+      // viên 300k, giá khách 320k") và đuôi cho khách lẻ giữ
+      // nguyên (dãy dừng trước tiền/cho/khách).
+      if (toks[j] === "gia" || (toks[j] === "don" && toks[j + 1] === "gia")) {
+        const k = toks[j] === "don" ? j + 2 : j + 1;
+        const nb = blockAt(k);
+        if (headGia && (nb || (toks[k] === "ban" && (blockAt(k + 1) || toks[k + 1] === "le")))) return true;
+        if (headLe && nb?.type === "le") return true;
+        break;
+      }
+      const b = blockAt(j);
+      if (!b) break;
+      if (seen.has(b.type)) {
+        // Đầu lẻ/bán lẻ trần chỉ là nhãn giá khi dãy có tính
+        // chất khác (niêm yết/cố định/chốt/cuối); "lẻ lẻ tẻ"
+        // ngoài nhãn giá không chặn oan.
+        if (!headLe || otherQual || b.type !== "le") return true;
+        // Lẻ lặp trần: nhìn tiếp dãy, có tính chất khác thì chặn.
+        let k = j + b.len;
+        let foundOther = false;
+        for (;;) {
+          const nb = blockAt(k);
+          if (!nb) break;
+          if (nb.type !== "le") { foundOther = true; break; }
+          k += nb.len;
+        }
+        if (foundOther) return true;
+        break;
+      }
+      seen.add(b.type);
+      if (b.type !== "le") otherQual = true;
+      blocks++;
+      j += b.len;
+      // "bán" lạc ngay sau lẻ/bán lẻ rồi tới tính chất khác
+      // ("giá bán lẻ bán niêm yết/giá lẻ bán chốt cuối") là lặp
+      // đầu nhãn; "giá lẻ bán cho khách lẻ" là đuôi hợp lệ nên
+      // chỉ chặn khi sau "bán" là khối tính chất/bán/bán lẻ.
+      if (b.type === "le" && toks[j] === "ban"
+        && (blockAt(j + 1) || toks[j + 1] === "ban")) return true;
+      if (toks[j] === "ban" && toks[j + 1] === "ban") return true;
+    }
+    if (headLe && !otherQual) continue;
+    void blocks;
+  }
+  return false;
+}
+/** Tiền ngay sau nhãn giá cấu trúc trên chuỗi plain (parser nhập
+ * kho không qua chuẩn hóa): bỏ cụm mỗi/từng/một + đơn vị, tiền
+ * hỏng dính hậu tố lạ báo malformed để chặn, không cứu số khác. */
+function priceQualMoneyIn(p: string): { value: number | null; malformed: boolean } {
+  if (hasRepeatedPriceQual(p)) return { value: null, malformed: true };
+  const toks = p.split(/\s+/).filter(Boolean);
+  const units = ["don vi", "vien", "cai", "chiec", "mon", "bo", "tam", "mieng", "soi", "day", "cay", "hop", "con", "may", "cuc"];
+  for (let i = 0; i < toks.length; i++) {
+    const end = priceQualLabelEnd(toks, i);
+    if (end < 0) continue;
+    let k = end;
+    if (toks[k] === "cho" && ["mot", "moi", "tung", "1"].includes(toks[k + 1] || "")) k += 1;
+    if (["mot", "moi", "tung", "1"].includes(toks[k] || "")) {
+      const two = `${toks[k + 1] || ""} ${toks[k + 2] || ""}`;
+      if (units.includes(two)) k += 3;
+      else if (units.includes(toks[k + 1] || "")) k += 2;
+    }
+    const rest = toks.slice(k).join(" ");
+    const mm = rest.match(/^(-?\d+\s*tr\d{1,6}(?![a-z0-9])|-?\d[\d.,]*\s*(?:trieu|tr|k|dong|d|vnd)(?![a-z0-9])|-?\d{1,3}(?:[.,]\d{3})+(?![a-z0-9])|-?\d{4,}(?![a-z0-9])|-?\d{1,3}(?![a-z0-9%]))/);
+    if (mm) {
+      let v = parseMoneyToken(mm[1].replace(/\s/g, ""));
+      if (v != null && /^\d{1,3}$/.test(mm[1].trim())) v *= 1000;
+      return { value: v, malformed: v == null };
+    }
+    if (/^-?\d/.test(rest) && !/^-?\d+(?:[.,]\d+)?%/.test(rest) && !/^\d+\/\d+\b/.test(rest)) {
+      return { value: null, malformed: true };
+    }
+  }
+  return { value: null, malformed: false };
+}
 
 /** Tiền tố bao quanh câu lệnh (prompt 30/12): Nghiệp vụ:/Lệnh:/Yêu
  * cầu:/Nội dung: có dấu hoặc không dấu, lặp nhiều lớp, đều bỏ qua
@@ -115,44 +394,12 @@ export const plain = (s: unknown) => normalizeText(s).replace(/\s+/g, " ").trim(
  * làm hỏng nhận diện SKU/intent hay bị residual gate chặn. Chỉ bóc
  * ở đầu câu; "lệnh" trần (hỏi trợ giúp) không có dấu hai chấm thì
  * giữ nguyên. Sau khi bóc mà trống = chưa có nội dung lệnh. */
-const COMMAND_PREFIX_RE = /^\s*(?:(?:nghiệp\s*vụ|nghiep\s*vu|yêu\s*cầu|yeu\s*cau|nội\s*dung|noi\s*dung)\s*(?:[:：\-–—]\s*|$)|(?:lệnh|lenh)\s*[:：\-–—]\s*)/i;
-export function stripRobotCommandPrefix(text: unknown): string {
-  let out = stripRobotInvisibles(String(text ?? "")).trim();
-  for (let i = 0; i < 6; i++) {
-    const next = out.replace(COMMAND_PREFIX_RE, "").trim();
-    if (next === out) break;
-    out = next;
-  }
-  return out;
-}
-export const hasRobotCommandPrefix = (text: unknown): boolean =>
-  COMMAND_PREFIX_RE.test(stripRobotInvisibles(String(text ?? "")).trim());
-const clean = (s: string) => s.replace(/\s+/g, " ").trim().replace(/^[-:;,.\s]+|[-:;,.\s]+$/g, "");
 const titleName = (s: string) =>
   clean(s).split(" ").filter(Boolean)
     .map((w) => (w === w.toUpperCase() && w.length <= 3 ? w : w[0].toUpperCase() + w.slice(1).toLowerCase()))
     .join(" ");
 
 // --- Tiền: 250.000 / 250000 / 250k / 2tr / 1tr5 / 2 triệu / 2.000.000đ ---
-export function parseMoneyToken(token: string): number | null {
-  if (!token) return null;
-  let t = plain(token).replace(/\s+/g, "");
-  const trDec = t.match(/^(\d+)[.,](\d+)tr(\d*)$/);
-  if (trDec) return Math.round((Number(`${trDec[1]}.${trDec[2]}`) + (trDec[3] ? Number(`0.${"0".repeat(trDec[2].length)}${trDec[3]}`) : 0)) * 1_000_000);
-  const trShort = t.match(/^(\d+)tr(\d{1,6})$/);
-  if (trShort) return Number(trShort[1]) * 1_000_000 + Number(trShort[2]) * 10 ** (6 - trShort[2].length);
-  let mult = 1;
-  if (/(trieu|tr)$/.test(t)) { mult = 1_000_000; t = t.replace(/(trieu|tr)$/, ""); }
-  else if (/k$/.test(t)) { mult = 1000; t = t.replace(/k$/, ""); }
-  else if (/(vnd|dong|d)$/.test(t)) t = t.replace(/(vnd|dong|d)$/, "");
-  // Số nhóm nghìn (1.500 / 550.000) là số thật: 1.500k = 1.500.000,
-  // không đọc thành thập phân 1,5k. Thập phân chỉ khi phần lẻ != 3 số.
-  if (/^\d{1,3}(?:[.,]\d{3})+$/.test(t)) return Number(t.replace(/[.,]/g, "")) * mult;
-  if (mult > 1 && /^\d+[.,]\d+$/.test(t)) return Math.round(parseFloat(t.replace(",", ".")) * mult);
-  const digits = t.replace(/[.,]/g, "");
-  if (!/^\d+$/.test(digits)) return null;
-  return Number(digits) * mult;
-}
 
 // Biên hậu tố tr/k/đ bắt buộc: 60kxyz / 60kk / 1tr5x / 60000d5 không
 // phải tiền hợp lệ, không được nuốt phần đầu thành số tiền.
@@ -361,17 +608,46 @@ const X_QTY_PREV_END = new Set((
 ).split(" "));
 function isQtyXAt(p: string, index: number, tokenLength: number): boolean {
   const before = p.slice(0, index).trimEnd();
-  const prev = before.split(/[\s,;(+]+/).filter(Boolean).pop() || "";
+  const prev = before.split(/[\s,;()[\]{}<>+\-–—]+/).filter(Boolean).pop() || "";
   if (!prev || /^(?:ban|nhap|kem|them|tang|bieu|lay|dua|cho|va|roi)$/.test(prev)) return true;
+  // Nhãn số lượng đứng trước xN ("SL: x2", "số lượng x2") là SL rõ,
+  // không phải token model — từng lặng qty 1 cộng tồn thiếu.
+  if (/^(?:sl|qty|quantity|luong)$/.test(prev)) return true;
   // x0 là số lượng 0 ghi rõ (chặn), không phải token model X0.
   if (/^x\s*0+$/.test(p.slice(index, index + tokenLength))) return true;
   const rest = p.slice(index + tokenLength).trimStart();
   const next = (rest.split(/[\s,;]+/)[0] || "").replace(/[^a-z0-9]/g, "");
+  // xN kèm đơn vị đếm ("pin XS x2 viên", "cáp x2 sợi") là SL khi
+  // đứng sau món/model; sau hãng/dòng con ("POCO X6 viên") là model.
+  if (/^(?:vien|cai|chiec|tam|mieng|soi|bo|mon)$/.test(next)) {
+    if (/^(?:poco|redmi|xiaomi|mi|zte|samsung|galaxy|oppo|vivo|realme|huawei|honor|nokia|tecno|infinix|oneplus|pixel|motorola|nothing|iqoo|asus|sony|lg|htc|nubia|lenovo|meizu|itel|sharp)$/.test(prev)) return false;
+    return X_QTY_PREV_END.has(prev) || /\d/.test(prev)
+      || /^(?:xs|xsm|xr|x|se|prm|pm|pro|max|plus|mini|ultra|fe|lite|air|fold|flip|turbo|prime|neo|promax|xsmax|proplus)$/.test(prev)
+      || /^(?:ban|nhap|kem|them|tang|bieu|lay|dua|cho)$/.test(prev);
+  }
   if (!rest || /^[,.;:)\]]/.test(rest) || /^\d/.test(rest) || X_QTY_FOLLOW.has(next)) {
     // Cuối segment/trước cụm thanh toán: xN sau danh từ món/màu/đơn
     // vị/số là SL (củ sạc x2, ốp đen x2); xN sau token tên model lạ
     // (Fable X7, Arlo K4 kiểu X) là token model, không phải SL.
-    return X_QTY_PREV_END.has(prev) || /\d/.test(prev);
+    if (X_QTY_PREV_END.has(prev) || /\d/.test(prev)) return true;
+    // xN sau model chữ (pin XS/XSM/SE, 13 pro max) rồi dấu phẩy +
+    // cụm tiền/thanh toán ("pin XS x2, vốn 210k") là SL mọi vị trí
+    // dấu phẩy — từng lặng qty 1 cộng tồn thiếu. Model lạ chữ
+    // thường (Fable X7, vốn...) prev không thuộc model iPhone nên
+    // vẫn giữ token model, không nuốt SL lặng.
+    const afterComma = rest.replace(/^[,.;:)\]}>]+\s*/, "");
+    // Hậu tố model chữ mọi họ (FE/Ultra/Lite/Air/Fold/Flip/Turbo/
+    // Prime/Neo như Pro/Max/Plus/Mini/XS/SE): xN sau hậu tố là SL
+    // sau món, không phải token model — vòng 10 "pin Samsung S26
+    // FE => hai viên" canonicalize về x2 rồi isQtyXAt loại vì FE
+    // không nằm trong danh sách prev nên qty 1 lặng tổng sai.
+    // detectModel chèn "Galaxy" (Samsung Galaxy S26 FE) nên gỡ
+    // model khỏi câu trong qtyIn không khớp "samsung s26 fe".
+    if (/^(?:xs|xsm|xr|x|se|prm|pm|pro|max|plus|mini|ultra|fe|lite|air|fold|flip|turbo|prime|neo|promax|xsmax|proplus)$/.test(prev)
+      && (!afterComma || /^(?:von|goc|gia|tra|thu|dua|gui|nhan|ck|chuyen|tien|khach|hen|giam|bot|con no|sl|so luong)\b/.test(afterComma))) {
+      return true;
+    }
+    return false;
   }
   return false;
 }
@@ -380,11 +656,22 @@ function stripQtyXTokens(p: string): string {
   return p.replace(/\bx\s*(\d{1,3})\b/g, (m, _n, offset: number) =>
     isQtyXAt(p, offset, m.length) ? " " : m);
 }
-/** Số lượng xN thật đầu tiên trong segment, null nếu chỉ có xN model. */
-function qtyXIn(p: string): number | null {
-  for (const m of p.matchAll(/(?:^|[\s,;(+])x\s*\(?\s*(\d{1,3})\b/g)) {
+/** Số lượng xN thật đầu tiên trong segment, null nếu chỉ có xN model.
+ * xN là token tên/model/SKU của món catalog thật và token trước
+ * thuộc chính món đó (dây X89) là mã món, không phải SL — vòng
+ * 17 qty 89 lặng sai tồn khi cụm mỗi sợi//sợi đứng sau giá. */
+function qtyXIn(p: string, dataset?: StoreDataset): number | null {
+  for (const m of p.matchAll(/(?:^|[\s,;()[\]{}<>+\-–—])x\s*\(?\s*(\d{1,3})\b/g)) {
     const at = (m.index ?? 0) + m[0].indexOf("x");
-    if (isQtyXAt(p, at, m[0].length - (at - (m.index ?? 0)))) return Number(m[1]);
+    if (!isQtyXAt(p, at, m[0].length - (at - (m.index ?? 0)))) continue;
+    const n = Number(m[1]);
+    const prev = p.slice(0, at).trimEnd().split(/[\s,;()[\]{}<>+\-–—]+/).filter(Boolean).pop() || "";
+    const catalogCode = (dataset?.products ?? []).some((prod) => {
+      const prodToks = plain(`${prod.name} ${prod.model} ${prod.sku}`).split(/[^a-z0-9]+/).filter(Boolean);
+      return prodToks.includes(`x${n}`) && prodToks.includes(prev);
+    });
+    if (catalogCode) continue;
+    return n;
   }
   return null;
 }
@@ -408,11 +695,15 @@ function stripMoneyClauses(p: string): string {
     .replace(/\b(?:bh|bao hanh|bao test)\s*\d+\s*(?:thang|nam|ngay)\b/g, " ")
     .replace(/\b\d+\s*(?:thang|nam|ngay)\b/g, " ")
     .replace(/\bnam\s+20\d{2}\b/g, " ")
-    .replace(new RegExp(`\\b(?:${DISCOUNT_SRC}|don gia thanh nhap|gia thanh nhap|gia thanh mua vao|gia thanh|gia mua vao|don gia mua|chi phi mua vao|chi phi nhap kho|von mua vao|von thanh nhap|gia von mua|gia nhap kho|gia mua si|gia si nhap|don gia nhap|gia von nhap|chi phi nhap|don gia|gia von|gia goc|goc|von|gia nhap|gia mua|gia si|tien nhap kho|tien mua vao|tien nhap|tien mua|con no|khach no|tra truoc|dat coc truoc|coc truoc|tien coc truoc|dat coc|tien coc|coc|ung truoc|tam ung|dat truoc|giu truoc|chot truoc|giu hang|giu cho|tien giu cho|da thu|tien cong|cong)\\s*[:\\-]?\\s*(?:-?\\d+(?:[.,]\\d+)?\\s*(?:trieu|tr|k|dong|vnd|d|%)(?![a-z0-9])|-?\\d{1,3}(?:[.,]\\d{3})+(?![a-z0-9])|-?\\d{4,}(?![a-z0-9])|-?\\d{1,3}(?![a-z0-9%]))`, "g"), " ")
+    // Nhãn tiền lô/đơn giá một+mỗi/từng+đơn vị/đơn giá nhập
+    // kho-bán ra (vòng 28) là cụm tiền đã có vai, bỏ trước khi
+    // tìm số trần giá khách để không đọc thành giá/khoản hai.
+    .replace(/\b(?:(?:tong\s+)?(?:thanh\s+)?(?:tien|gia)(?:\s+hang)?(?:\s+(?:nhap|mua|von|goc)(?:\s+kho)?)?\s+(?:ca\s+)?(?:(?:lo|dot|chuyen|lan)(?:\s+(?:hang|nhap))?(?:\s+nay)?|hang\s+(?:lo|dot|chuyen|lan)(?:\s+nay)?)|(?:tong\s+)?(?:von|goc)\s+(?:ca\s+)?(?:(?:lo|dot|chuyen|lan)(?:\s+(?:hang|nhap))?(?:\s+nay)?|hang\s+(?:lo|dot|chuyen|lan)(?:\s+nay)?)|(?:(?:don\s+)?gia\s+(?:von|goc|nhap|mua|khach|ban)(?:\s+cho\s+khach(?:\s+le)?|\s+le(?:\s+cho\s+khach(?:\s+le)?)?)?|don\s+gia\s+cho\s+khach(?:\s+le)?|gia\s+cho\s+khach(?:\s+le)?|(?:(?:don\s+)?gia\s+(?:le\s+|ban\s+(?:ra\s+|le\s+)?)?(?:toi|den)\s+(?:tay\s+)?(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?))|ban\s+(?:ra\s+|le\s+)?(?:toi|den)\s+tay\s+(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?))|(?:toi|den)\s+tay\s+(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?)))|(?:don\s+)?gia\s+(?:ban\s+)?(?:ban\s+le\s+(?:co\s+dinh|niem\s+yet|chot)\s+(?:cuoi\s+cung|sau\s+cung|cuoi)|ban\s+le\s+(?:cuoi\s+cung|sau\s+cung|cuoi)\s+(?:co\s+dinh|niem\s+yet|chot)|(?:co\s+dinh|niem\s+yet|chot)\s+ban\s+le\s+(?:cuoi\s+cung|sau\s+cung|cuoi)|(?:co\s+dinh|niem\s+yet|chot)\s+(?:cuoi\s+cung|sau\s+cung|cuoi)\s+ban\s+le|(?:cuoi\s+cung|sau\s+cung|cuoi)\s+ban\s+le\s+(?:co\s+dinh|niem\s+yet|chot)|(?:cuoi\s+cung|sau\s+cung|cuoi)\s+(?:co\s+dinh|niem\s+yet|chot)\s+ban\s+le|(?:co\s+dinh|niem\s+yet|chot)\s+(?:cuoi\s+cung|sau\s+cung|cuoi)|(?:cuoi\s+cung|sau\s+cung|cuoi)\s+(?:co\s+dinh|niem\s+yet|chot)|ban\s+le\s+(?:co\s+dinh|niem\s+yet|chot)|(?:co\s+dinh|niem\s+yet|chot)\s+ban\s+le|ban\s+le\s+(?:cuoi\s+cung|sau\s+cung|cuoi)|(?:cuoi\s+cung|sau\s+cung|cuoi)\s+ban\s+le|(?:co\s+dinh|niem\s+yet|chot)|(?:cuoi\s+cung|sau\s+cung|cuoi))(?:\s+(?:(?:ban|danh)\s+)?(?:cho\s+|toi\s+tay\s+|den\s+tay\s+|toi\s+|den\s+)?(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?)))?|(?:tien\s+)?(?:khach(?:\s+hang|\s+mua)?\s+le|nguoi\s+mua\s+(?:le|cuoi)|nguoi\s+dung\s+cuoi)\s+(?:phai\s+)?(?:tra|thanh\s+toan)(?:\s+tien)?|von|goc|dau\s+vao|dau\s+ra|gia\s+vao|gia\s+ra|ban\s+ra|ban\s+le)\s+(?:cho\s+)?(?:mot|moi|tung|1)\s+(?:don vi|vien|cai|chiec|mon|bo|tam|mieng|soi|day|cay|hop|con|may|cuc)|don\s+gia\s+(?:nhap\s+kho|ban\s+ra|ban\s+le|cho\s+khach(?:\s+le)?)|gia\s+(?:nhap\s+kho|ban\s+ra(?:\s+cho\s+khach(?:\s+le)?)?|ban\s+le(?:\s+cho\s+khach(?:\s+le)?)?|ban\s+cho\s+khach(?:\s+le)?|cho\s+khach(?:\s+le)?|khach\s+le|le\s+(?:ban\s+)?cho\s+khach(?:\s+le)?)|ban\s+(?:ra\s+|le\s+)?cho\s+khach(?:\s+le)?|(?:(?:don\s+)?gia\s+(?:le\s+|ban\s+(?:ra\s+|le\s+)?)?(?:toi|den)\s+(?:tay\s+)?(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?))|ban\s+(?:ra\s+|le\s+)?(?:toi|den)\s+tay\s+(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?))|(?:toi|den)\s+tay\s+(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?)))|(?:don\s+)?gia\s+(?:ban\s+)?(?:ban\s+le\s+(?:co\s+dinh|niem\s+yet|chot)\s+(?:cuoi\s+cung|sau\s+cung|cuoi)|ban\s+le\s+(?:cuoi\s+cung|sau\s+cung|cuoi)\s+(?:co\s+dinh|niem\s+yet|chot)|(?:co\s+dinh|niem\s+yet|chot)\s+ban\s+le\s+(?:cuoi\s+cung|sau\s+cung|cuoi)|(?:co\s+dinh|niem\s+yet|chot)\s+(?:cuoi\s+cung|sau\s+cung|cuoi)\s+ban\s+le|(?:cuoi\s+cung|sau\s+cung|cuoi)\s+ban\s+le\s+(?:co\s+dinh|niem\s+yet|chot)|(?:cuoi\s+cung|sau\s+cung|cuoi)\s+(?:co\s+dinh|niem\s+yet|chot)\s+ban\s+le|(?:co\s+dinh|niem\s+yet|chot)\s+(?:cuoi\s+cung|sau\s+cung|cuoi)|(?:cuoi\s+cung|sau\s+cung|cuoi)\s+(?:co\s+dinh|niem\s+yet|chot)|ban\s+le\s+(?:co\s+dinh|niem\s+yet|chot)|(?:co\s+dinh|niem\s+yet|chot)\s+ban\s+le|ban\s+le\s+(?:cuoi\s+cung|sau\s+cung|cuoi)|(?:cuoi\s+cung|sau\s+cung|cuoi)\s+ban\s+le|(?:co\s+dinh|niem\s+yet|chot)|(?:cuoi\s+cung|sau\s+cung|cuoi))(?:\s+(?:(?:ban|danh)\s+)?(?:cho\s+|toi\s+tay\s+|den\s+tay\s+|toi\s+|den\s+)?(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?)))?|(?:tien\s+)?(?:khach(?:\s+hang|\s+mua)?\s+le|nguoi\s+mua\s+(?:le|cuoi)|nguoi\s+dung\s+cuoi)\s+(?:phai\s+)?(?:tra|thanh\s+toan)(?:\s+tien)?)\s*[:\-]?\s*(?:-?\d+(?:[.,]\d+)?\s*(?:trieu|tr|k|dong|vnd|d|%)(?![a-z0-9])|-?\d{1,3}(?:[.,]\d{3})+(?![a-z0-9])|-?\d{4,}(?![a-z0-9])|-?\d{1,3}(?![a-z0-9%]))/g, " ")
+    .replace(new RegExp(`\\b(?:${DISCOUNT_SRC}|don gia mua vao|don gia nhap vao|don gia khach hang|don gia ban hang|gia khach hang|gia ban hang|gia lo|tien von lo|tong gia nhap lo|don gia von|don gia goc|gia von don vi|gia goc don vi|gia nhap don vi|gia mua don vi|von don vi|don gia thanh nhap|gia thanh nhap|gia thanh mua vao|gia thanh|gia mua vao|don gia mua|chi phi mua vao|chi phi nhap kho|von mua vao|von thanh nhap|gia von mua|gia nhap kho|gia mua si|gia si nhap|don gia nhap|gia von nhap|chi phi nhap|don gia|gia von|gia goc|goc|von|gia nhap|gia mua|gia si|tien nhap kho|tien mua vao|tien nhap|tien mua|con no|khach no|tra truoc|dat coc truoc|coc truoc|tien coc truoc|dat coc|tien coc|coc|ung truoc|tam ung|dat truoc|giu truoc|chot truoc|giu hang|giu cho|tien giu cho|da thu|tien cong|cong)\\s*[:\\-]?\\s*(?:-?\\d+(?:[.,]\\d+)?\\s*(?:trieu|tr|k|dong|vnd|d|%)(?![a-z0-9])|-?\\d{1,3}(?:[.,]\\d{3})+(?![a-z0-9])|-?\\d{4,}(?![a-z0-9])|-?\\d{1,3}(?![a-z0-9%]))`, "g"), " ")
     .replace(new RegExp(`\\b(?:da\\s+)?${PAID_VERB}(?:\\s*[:\\-]\\s*|\\s+)${PAID_FILLER}[:\\-]?\\s*-?\\d[^\\s,;]*`, "g"), " ")
     .replace(/\b[a-z]{1,5}(?:[-_][a-z0-9]+)+\b/g, " ")
     .replace(/\bx\s*\d+\b/g, (m, offset, whole) => isQtyXAt(whole, offset, m.length) ? " " : m)
-    .replace(/\b(?:so luong|sl)\s*[:\-]?\s*\d+\b/g, " ")
+    .replace(/\b(?:so luong|sl|qty|quantity)(?:\s+(?:nhap(?:\s+(?:kho|them))?|mua(?:\s+vao)?))?\s*[:\-]?\s*[x×]?\s*(?:\d+|hai|mot|ba|bon|nam|sau|bay|tam|chin|muoi)(?:\s+(?:vien|cai|chiec|bo|mon|pcs|pc))?\b/g, " ")
     .replace(/\bban\s+\d{1,3}(?![\d.,])/g, " ")
     .replace(/\b\d{1,2}\s+(?=(?:day sac|cap sac|cuong luc|sim|tai nghe|cu sac|bo sac|sac du phong)\b)/g, " ")
     .replace(/\b\d+\s*(?:cai|chiec|bo)\b/g, " ");
@@ -514,7 +805,7 @@ function anyMoney(p: string): number | null {
   return m ? parseMoneyToken(m[0].replace(/\s/g, "")) : null;
 }
 
-const QTY_ITEM_NOUN = "(?:den pin|tui chong nuoc|but cam ung|dong ho|thuoc do|so tay|kinh lup|cu sac|day sac|cap sac|bo sac|tai nghe|sac du phong|sac khong day|cuong luc|op lung|bao da|de sac|tui xach|tui chong soc|balo|gia do|loa|the nho|adapter|chuot|pin|man hinh|camera|chan sac|sim|ve sinh|ep kinh|khay dung|gio dung|ke dung|thung dung|tui dung|tay cam|gia treo|moc treo|vong deo|bao tay|gang tay|mu bao hiem|binh giu nhiet|ly giu nhiet|hop dung|bao dung|tui deo|chan de|kep|gay|khay|dien thoai|iphone|ip|samsung|galaxy|xiaomi|redmi|oppo|vivo|realme|huawei|honor|oneplus|nokia|tecno|infinix|asus|sony|google|apple|pixel|motorola|nothing|iqoo|poco|sharp|lg|htc|zte|nubia|redmagic|lenovo|meizu|itel|hmd|vsmart|masstel|mobell|wiko|bphone|kinh lung|vo may|mic|ron|rung|usb|phu kien|linh kien|dich vu|may|o cung|ssd|ram|den|mieng dan|tam dan|tui|day deo|moc khoa|ban phim|ban chai|tivi|quat|loa bluetooth|op|cu|cap|day|1[0-9] (?:pro max|pro|plus|mini))";
+const QTY_ITEM_NOUN = "(?:den pin|tui chong nuoc|but cam ung|dong ho|thuoc do|so tay|kinh lup|cu sac|day sac|cap sac|bo sac|tai nghe|sac du phong|sac khong day|cuong luc|op lung|bao da|de sac|tui xach|tui chong soc|balo|gia do|loa|the nho|adapter|chuot|pin|man hinh|camera|chan sac|sim|ve sinh|ep kinh|khay dung|gio dung|ke dung|thung dung|tui dung|tay cam|gia treo|moc treo|vong deo|bao tay|gang tay|mu bao hiem|binh giu nhiet|ly giu nhiet|hop dung|bao dung|tui deo|chan de|kep|gay|khay|dien thoai|iphone|ip|samsung|galaxy|xiaomi|redmi|oppo|vivo|realme|huawei|honor|oneplus|nokia|tecno|infinix|asus|sony|google|apple|pixel|motorola|nothing|iqoo|poco|mi|sharp|lg|htc|zte|nubia|redmagic|lenovo|meizu|itel|hmd|vsmart|masstel|mobell|wiko|bphone|kinh lung|vo may|mic|ron|rung|usb|phu kien|linh kien|dich vu|may|o cung|ssd|ram|den|mieng dan|tam dan|tui|day deo|moc khoa|ban phim|ban chai|tivi|quat|loa bluetooth|op|cu|cap|day|1[0-9] (?:pro max|pro|plus|mini))";
 // Số đếm chữ tiếng Việt (không dấu sau plain): một..chín mươi chín.
 // Chỉ đọc ở vị trí số lượng rõ (trước tên món / sau nhãn số lượng /
 // sau động từ bán-nhập-kèm + tên món) để "năm 2026", "thứ hai",
@@ -559,21 +850,82 @@ function diacriticInsensitiveSrc(plainSrc: string): string {
   return plainSrc.replace(/ /g, "\\s+")
     .replace(/[aeiouyd]/g, (ch) => DIACRITIC_CLASSES[ch]);
 }
-const QTY_WORD_RE = "(?:(?:chin muoi|tam muoi|bay muoi|sau muoi|nam muoi|bon muoi|ba muoi|hai muoi|muoi)(?: (?:mot|hai|ba|bon|tu|lam|sau|bay|tam|chin))?|mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin)";
+// Số chữ SL mọi bậc trăm/nghìn (vòng 21: "một trăm hộp" chặn
+// oan nhiều ý): một/hai... trăm (lẻ năm/hai mươi...), một...
+// nghìn/ngàn (hai trăm...). "Một trăm nghìn" là TIỀN 100k, không
+// nằm trong mẫu SL này (trăm không nối nghìn) để tiền không bị
+// đọc thành SL; qtyWordValue cấu trúc chặt cùng luật.
+const QTY_DIGIT_SRC = "(?:mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin)";
+const QTY_TENS_SRC = "(?:(?:chin muoi|tam muoi|bay muoi|sau muoi|nam muoi|bon muoi|ba muoi|hai muoi|muoi)(?: (?:mot|hai|ba|bon|tu|lam|sau|bay|tam|chin))?)";
+const QTY_HUNDRED_SRC = `(?:${QTY_DIGIT_SRC} tram(?: (?:le|linh) ${QTY_DIGIT_SRC}| ${QTY_TENS_SRC})?|tram(?: (?:le|linh) ${QTY_DIGIT_SRC}| ${QTY_TENS_SRC})?)`;
+const QTY_WORD_RE = `(?:${QTY_DIGIT_SRC} (?:nghin|ngan)(?: ${QTY_HUNDRED_SRC}| (?:le|linh) ${QTY_DIGIT_SRC}| ${QTY_TENS_SRC})?|${QTY_HUNDRED_SRC}|${QTY_TENS_SRC}|mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin)`;
 /** SL dẫn đầu segment mọi cách ghi: xN, N, N cái/chiếc/bộ/món, số
  * chữ, số chữ + cái — đứng trước danh từ phụ kiện là phụ kiện
  * (ốp/ví da...), không cướp thành máy trần (checker V13). */
 const QTY_LEAD_SRC = `(?:nua\\s+(?:ta|lo|chuc)|(?:${QTY_WORD_RE}\\s+)?(?:ta|lo|chuc)|(?:${QTY_WORD_RE}\\s+)?(?:cap|doi)(?!\\s+sac\\b)|x\\s*\\d{1,3}|\\d{1,3}(?:\\s+(?:cai|chiec|bo|mon))?|${QTY_WORD_RE}(?:\\s+(?:cai|chiec|bo|mon))?)`;
 function qtyWordValue(raw: string): number | null {
-  const tokens = raw.trim().split(/\s+/);
-  if (tokens.length === 1) return QTY_WORD_VALUES[tokens[0]] ?? null;
-  if (tokens[0] === "muoi") return 10 + (QTY_WORD_VALUES[tokens[1]] ?? 0);
-  if (tokens[1] === "muoi") {
-    const tens = QTY_WORD_VALUES[tokens[0]];
-    if (!tens || tens < 2) return null;
-    return tens * 10 + (tokens[2] ? (QTY_WORD_VALUES[tokens[2]] ?? 0) : 0);
+  // Số chữ ghép cấu trúc CHẶT mọi dạng (vòng 20): mười/mười hai/
+  // hai mươi/hai mươi mốt/ba mươi tư... Token thừa không phải số
+  // chữ ("hai mươi sạc", "mười hai hộp") KHÔNG được nuốt thành
+  // phần số lượng rồi để qtyWordAt ăn mất danh từ món/đơn vị —
+  // trước đây qtyWordValue("hai muoi sac") trả 20 len 3 nên
+  // "hai mươi hộp sạc H65" (canonicalize bỏ hộp -> "hai mươi
+  // sạc") chặn oan nhiều ý, trong khi hai mươi mốt/ba mươi hai
+  // hộp lại đúng. Rác/khoảng/ước lượng vẫn cổng riêng chặn.
+  const tokens = raw.trim().split(/\s+/).filter(Boolean);
+  const digit = (t: string) => {
+    const v = QTY_WORD_VALUES[t];
+    return v != null && v >= 1 && v <= 9 ? v : null;
+  };
+  // Dưới 100: đơn vị/mười/mười hai/hai mươi/hai mươi mốt.
+  const under100 = (toks: string[]): number | null => {
+    if (toks.length === 1) return QTY_WORD_VALUES[toks[0]] ?? null;
+    if (toks.length === 2) {
+      if (toks[0] === "muoi") { const d = digit(toks[1]); return d == null ? null : 10 + d; }
+      if (toks[1] === "muoi") { const d = digit(toks[0]); return d != null && d >= 2 ? d * 10 : null; }
+      return null;
+    }
+    if (toks.length === 3 && toks[1] === "muoi") {
+      const tens = digit(toks[0]); const ones = digit(toks[2]);
+      return tens != null && tens >= 2 && ones != null ? tens * 10 + ones : null;
+    }
+    return null;
+  };
+  // Dưới 1000: (một..chín) trăm + lẻ/linh đơn vị | phần chục;
+  // "trăm" trần = 100. "Một trăm năm" mơ hồ 105/150 không đọc.
+  const under1000 = (toks: string[]): number | null => {
+    const tramAt = toks.indexOf("tram");
+    if (tramAt < 0) return under100(toks);
+    if (tramAt > 1) return null;
+    const hundreds = tramAt === 0 ? 1 : digit(toks[0]);
+    if (hundreds == null) return null;
+    const rest = toks.slice(tramAt + 1);
+    if (!rest.length) return hundreds * 100;
+    if ((rest[0] === "le" || rest[0] === "linh") && rest.length === 2) {
+      const d = digit(rest[1]);
+      return d == null ? null : hundreds * 100 + d;
+    }
+    const tail = under100(rest);
+    return tail != null && tail >= 10 ? hundreds * 100 + tail : null;
+  };
+  // Nghìn/ngàn: (một..chín) nghìn + phần trăm/chục/lẻ. Cụm tiền
+  // "một trăm nghìn" (trăm trước nghìn) KHÔNG phải SL, trả null
+  // để tiền trăm nghìn không bị nuốt thành số lượng.
+  const nghinAt = tokens.findIndex((t) => t === "nghin" || t === "ngan");
+  if (nghinAt >= 0) {
+    if (nghinAt !== 1) return null;
+    const thousands = digit(tokens[0]);
+    if (thousands == null) return null;
+    const rest = tokens.slice(2);
+    if (!rest.length) return thousands * 1000;
+    if ((rest[0] === "le" || rest[0] === "linh") && rest.length === 2) {
+      const d = digit(rest[1]);
+      return d == null ? null : thousands * 1000 + d;
+    }
+    const tail = under1000(rest);
+    return tail != null && tail >= 10 ? thousands * 1000 + tail : null;
   }
-  return null;
+  return under1000(tokens);
 }
 /** Số lượng âm/lẻ ghi rõ ở vị trí số lượng (nhập/bán/phiếu/giỏ/kèm):
  * "-5 dây sạc", "x(-2)", "qty -2", "số lượng = -2", "–2 củ sạc"
@@ -595,7 +947,7 @@ function invalidQuantityValue(p: string): string | null {
     .replace(new RegExp(`\\b${DISCOUNT_SRC}\\b`, "g"), " xnoi ")
     .replace(/\bthem\s+(?:nua|tiep)\b/g, " xnoi ");
   const bad = "(-\\s*\\d+(?:[.,]\\d+)?|\\d+[.,]\\d+)";
-  const label = "(?:so luong|sl|qty|quantity)";
+  const label = "(?:so luong|sl|qty|quantity)(?:\\s+(?:nhap(?:\\s+(?:kho|them))?|mua(?:\\s+vao)?))?";
   const patterns = [
     new RegExp(`\\b${label}\\s*[:=]?\\s*\\(?\\s*${bad}(?![a-z0-9])`),
     new RegExp(`(?:^|[\\s,;(+])x\\s*\\(?\\s*${bad}(?![a-z0-9])`),
@@ -726,14 +1078,25 @@ function qtyIn(p: string, rawForModel = "", dataset?: StoreDataset): number {
   // Cụm giảm (giảm thêm 10%/90k) không phải số lượng "thêm N món":
   // bỏ cụm giảm trước khi quét qty, "bán thêm 2 củ" vẫn qty 2.
   s = s.replace(new RegExp(`\\b${DISCOUNT_SRC}\\b\\s*[:\\-]?\\s*(?:-?\\d+(?:[.,]\\d+)?\\s*(?:trieu|tr|k|dong|vnd|d|%)(?![a-z0-9])|-?\\d{1,3}(?:[.,]\\d{3})+(?![a-z0-9])|-?\\d{4,}(?![a-z0-9])|-?\\d{1,3}(?![a-z0-9%]))`, "g"), " ");
-  const xQty = qtyXIn(s) ?? trailingQtyX(p, dataset);
+  let xQty = qtyXIn(s, dataset) ?? trailingQtyX(p, dataset);
+  // SL rõ đầu câu thắng số trong mã món: "nhập kho 3 dây X89 vốn
+  // 35k" (món chưa có catalog) x89 sau danh từ dây là mã món,
+  // không đè SL 3 đã ghi rõ. xN sau model/hậu tố (pin XS x2) và
+  // xN không kèm SL rõ giữ luật cũ.
+  const explicitQtyM = s.match(/\b(?:ban|nhap|them|kem|tang|bieu|lay|mua)(?:\s+(?:kho|hang|them|vao))?\s+(\d{1,3})\b(?!\s*(?:trieu|tr|k|dong|vnd|d)\b)/)
+    || s.match(new RegExp(`(?<![\\d/])(\\d{1,3})\\s+(?:soi|day|cay|hop|vien|cai|chiec|tam|mieng)\\s+${QTY_ITEM_NOUN}\\b`))
+    || s.match(new RegExp(`(?<![\\d/])(\\d{1,3})\\s+${QTY_ITEM_NOUN}\\b`));
+  if (xQty != null && explicitQtyM && Number(explicitQtyM[1]) !== xQty
+    && new RegExp(`\\b(?:day|cap|cu|op|pin|man|loa|camera|sim|tai|sac|cuong|kinh|mic|rung|adapter|chuot|the|usb|bao|tui|den|moc|khay|hop)\\s+x\\s*${xQty}\\b`).test(s)) {
+    xQty = null;
+  }
   // SL dạng Nx ("bao da 2x", "2x bao da") là số lượng như xN mọi
   // flow phụ kiện/nhập — không lặng ×1, không thành token tên món.
   const nxQtyM = s.match(/(?:^|[\s,;(+])(\d{1,3})x\b/);
   const nxQty = nxQtyM && !(dataset && dataset.products.some((prod) =>
     plain(`${prod.name} ${prod.model} ${prod.sku}`).split(/[^a-z0-9]+/).includes(`${nxQtyM[1]}x`)))
     ? Number(nxQtyM[1]) : null;
-  const m = s.match(/\b(?:so luong|sl|qty|quantity)\s*[:=]?\s*\(?\s*(\d+)\b/)
+  const m = s.match(/\b(?:so luong|sl|qty|quantity)(?:\s+(?:nhap(?:\s+(?:kho|them))?|mua(?:\s+vao)?))?\s*[:=]?\s*\(?\s*[x×]?\s*(\d+)\b/)
     || (xQty != null ? [String(xQty), String(xQty)] : null)
     || (nxQty != null ? [String(nxQty), String(nxQty)] : null)
     || s.match(/[×*]\s*\(?\s*(\d+)\b/)
@@ -747,12 +1110,12 @@ function qtyIn(p: string, rawForModel = "", dataset?: StoreDataset): number {
     || s.match(new RegExp(`(?<![\\d/])(\\d{1,3})\\s+${QTY_ITEM_NOUN}\\b`))
     || s.match(/^\s*(\d{1,3})\s+(?:vi da|vi|de sac|de|bao da|tui)\b/)
     || s.match(/\b(\d{1,3})\s+(?:von|goc|gia ban|gia khach)\b/)
-    || s.match(/\b(\d+)\s*(?:cai|chiec|bo|mon)\b/);
-  if (m) return Math.min(999, Number(m[1]));
+    || s.match(/\b(\d+)\s*(?:cai|chiec|vien|bo|mon|tam|mieng|soi|cay|hop|pcs|pc|pieces|piece)\b/);
+  if (m) return Math.min(99999, Number(m[1]));
   // SL đơn vị chính xác: một đôi/một cặp=2, nửa chục=5, (một..chín)
   // chục=×10, tá=×12 — không lặng ×1, ước lượng gần chục đã chặn trên.
   const UNIT_SRC = `(?:nua\\s+(?:chuc|ta|lo)|(?:mot\\s+)?(?:doi|cap)|(?:${QTY_WORD_RE}\\s+)?(?:chuc|ta|lo))`;
-  const unitQty = s.match(new RegExp(`\\b(?:so luong|sl|qty|quantity)\\s*[:=]?\\s*(${UNIT_SRC})\\b`))
+  const unitQty = s.match(new RegExp(`\\b(?:so luong|sl|qty|quantity)(?:\\s+(?:nhap(?:\\s+(?:kho|them))?|mua(?:\\s+vao)?))?\\s*[:=]?\\s*(${UNIT_SRC})\\b`))
     || s.match(new RegExp(`\\b(?:ban|nhap|them|kem)(?:\\s+(?:kho|hang|them))?\\s+(${UNIT_SRC})\\s+${QTY_ITEM_NOUN}\\b`))
     || s.match(new RegExp(`(?:^\\s*|[,;]\\s*)(${UNIT_SRC})\\s+${QTY_ITEM_NOUN}\\b`))
     // Đơn vị đứng sau tên món ("đèn pin một tá", "bao da nửa tá",
@@ -761,7 +1124,7 @@ function qtyIn(p: string, rawForModel = "", dataset?: StoreDataset): number {
   const pairTrail = !unitQty
     ? s.match(new RegExp(`\\b${QTY_ITEM_NOUN}\\b[^,;]{0,28}?\\b(?:(${QTY_WORD_RE})\\s+)?(cap|doi)\\b(?!\\s+sac\\b)`))
     : null;
-  if (pairTrail) return Math.min(999, (pairTrail[1] ? (qtyWordValue(pairTrail[1]) ?? 1) : 1) * 2);
+  if (pairTrail) return Math.min(99999, (pairTrail[1] ? (qtyWordValue(pairTrail[1]) ?? 1) : 1) * 2);
   if (unitQty) {
     const u = unitQty[1].trim();
     if (/doi|cap/.test(u)) return 2;
@@ -770,19 +1133,23 @@ function qtyIn(p: string, rawForModel = "", dataset?: StoreDataset): number {
     const um = u.match(new RegExp(`^(?:(\\d{1,3}|${QTY_WORD_RE})\\s+)?(chuc|ta|lo)$`));
     if (um) {
       const n = um[1] ? (/^\d+$/.test(um[1]) ? Number(um[1]) : (qtyWordValue(um[1]) ?? 1)) : 1;
-      return Math.min(999, n * (um[2] === "chuc" ? 10 : 12));
+      return Math.min(99999, n * (um[2] === "chuc" ? 10 : 12));
     }
   }
   // SL chữ ở vị trí số lượng rõ: "bán ba củ sạc" = 3, "số lượng
   // năm" = 5, "hai cái" = 2 — không lặng thành ×1 (checker V3).
-  const word = s.match(new RegExp(`\\b(?:so luong|sl|qty|quantity)\\s*[:=]?\\s*(${QTY_WORD_RE})\\b(?!\\s*(?:nam|thang|ngay|tuoi)\\b)`))
-    || s.match(new RegExp(`\\b(?:ban|nhap|them|kem)(?:\\s+(?:kho|hang|them))?\\s+(${QTY_WORD_RE})\\s+${QTY_ITEM_NOUN}\\b`))
-    || s.match(new RegExp(`(?:^\\s*|[,;]\\s*)(${QTY_WORD_RE})\\s+${QTY_ITEM_NOUN}\\b`))
-    || s.match(new RegExp(`(?:^\\s*|\\b(?:ban|nhap|them|kem|tang|bieu)\\s+)(${QTY_WORD_RE})\\s+(?:vi da|vi|de sac|de|bao da|tui)\\b`))
-    || s.match(new RegExp(`\\b(${QTY_WORD_RE})\\s+(?:cai|chiec|bo|mon)\\b`));
+  // Đơn vị đếm giữa số chữ và danh từ ("hai viên pin XS", "ba cái
+  // ốp", "một chiếc màn hình") là SL rõ mọi vị trí — từng tạo nháp
+  // mới "hai viên pin XS" qty 1 SKU tự sinh trùng.
+  const QTY_UNIT = "(?:vien|cai|chiec|tam|mieng|soi|bo|mon|pcs|pc|pieces|piece)";
+  const word = s.match(new RegExp(`\\b(?:so luong|sl|qty|quantity)(?:\\s+(?:nhap(?:\\s+(?:kho|them))?|mua(?:\\s+vao)?))?\\s*[:=]?\\s*[x×]?\\s*(${QTY_WORD_RE})\\b(?!\\s*(?:nam|thang|ngay|tuoi)\\b)`))
+    || s.match(new RegExp(`\\b(?:ban|nhap|them|kem)(?:\\s+(?:kho|hang|them))?\\s+(${QTY_WORD_RE})(?:\\s+${QTY_UNIT})?\\s+${QTY_ITEM_NOUN}\\b`))
+    || s.match(new RegExp(`(?:^\\s*|[,;]\\s*)(${QTY_WORD_RE})(?:\\s+${QTY_UNIT})?\\s+${QTY_ITEM_NOUN}\\b`))
+    || s.match(new RegExp(`(?:^\\s*|\\b(?:ban|nhap|them|kem|tang|bieu)\\s+)(${QTY_WORD_RE})(?:\\s+${QTY_UNIT})?\\s+(?:vi da|vi|de sac|de|bao da|tui)\\b`))
+    || s.match(new RegExp(`\\b(${QTY_WORD_RE})\\s+${QTY_UNIT}\\b`));
   if (word) {
     const v = qtyWordValue(word[1]);
-    if (v != null) return Math.min(999, v);
+    if (v != null) return Math.min(99999, v);
   }
   // SL trước đầu tên món trong catalog thật (lead lạ ngoài danh sách
   // cố định: "2 vòng tay X", "hai vòng tay X"): số/số chữ đứng ngay
@@ -796,9 +1163,9 @@ function qtyIn(p: string, rawForModel = "", dataset?: StoreDataset): number {
       for (let i = 1; i + head.length <= toks.length; i++) {
         if (!head.every((t, j) => toks[i + j] === t)) continue;
         const prev = toks[i - 1];
-        if (/^\d{1,3}$/.test(prev) && Number(prev) > 0) return Math.min(999, Number(prev));
+        if (/^\d{1,3}$/.test(prev) && Number(prev) > 0) return Math.min(99999, Number(prev));
         const wv = qtyWordValue(prev);
-        if (wv != null && i - 1 <= 2) return Math.min(999, wv);
+        if (wv != null && i - 1 <= 2) return Math.min(99999, wv);
       }
      }
     }
@@ -848,7 +1215,8 @@ const MODEL_BRANDS: Record<string, string> = {
   vivo: "Vivo", realme: "Realme", huawei: "Huawei", honor: "Honor",
   oneplus: "OnePlus", nokia: "Nokia", tecno: "Tecno", infinix: "Infinix",
   asus: "Asus", sony: "Sony", google: "Google", motorola: "Motorola",
-  nothing: "Nothing", iqoo: "iQOO", poco: "Poco", sharp: "Sharp",
+  nothing: "Nothing", iqoo: "iQOO", poco: "Poco", mi: "Xiaomi", sharp: "Sharp",
+  pixel: "Google Pixel", galaxy: "Samsung Galaxy", moto: "Motorola",
   lg: "LG", htc: "HTC", zte: "ZTE", nubia: "Nubia", redmagic: "RedMagic",
   lenovo: "Lenovo", meizu: "Meizu", itel: "Itel", hmd: "HMD",
   vsmart: "Vsmart", masstel: "Masstel", mobell: "Mobell", wiko: "Wiko",
@@ -860,12 +1228,18 @@ const MODEL_SERIES = new Set([
   "rog", "phone", "xperia", "pixel", "redmi", "poco", "narzo", "camon",
   "nova", "pura", "ace", "nord", "edge", "moto", "zenfone", "fold", "flip",
   "pova", "zero", "aquos", "blade", "legion", "joy", "live", "active",
-  "star", "aris", "gt", "neo", "ultra", "pro", "max", "plus", "mini",
-  "lite", "turbo", "prime", "fe", "se", "signature",
+  "star", "aris", "gt", "neo", "razr", "smart", "ultra", "pro", "max", "plus", "mini",
+  "lite", "turbo", "prime", "fe", "se", "signature", "mix", "air", "xl",
+  // Series model thật mọi hãng (Phantom/Focus/Axon/Pop/Lucky/
+  // Pulse/Civi/Razr/Vibe/Throne...): thiếu từng làm phiếu
+  // "pin Tecno Phantom V Fold" residual "phantom"/thiếu model
+  // dù kho có đúng SKU, nhập/hỏi giá khớp mà phiếu chặn.
+  "phantom", "focus", "axon", "pop", "lucky", "pulse", "civi", "smart",
+  "razr", "vibe", "throne", "find", "reno",
 ]);
 const MODEL_SUFFIX = new Set([
   "pro", "max", "plus", "ultra", "mini", "fe", "lite", "note", "turbo",
-  "prime", "neo", "se", "a", "s", "v", "x", "flip", "fold",
+  "prime", "neo", "se", "a", "s", "v", "x", "flip", "fold", "air", "xl",
 ]);
 const modelTokenTitle = (t: string) =>
   /^\d+$/.test(t) ? t
@@ -887,6 +1261,10 @@ const APPLE_MODEL_CODES: Record<string, string> = {
 
 export function detectModel(text: string): string {
   const p = plain(stripRobotInvisibles(text))
+    // Hậu tố + là Plus trong model (Realme 12 Pro+ = 12 Pro Plus,
+    // 8+ = 8 Plus): mở thành chữ plus trước khi nhận diện, không
+    // để model rút còn "Realme 12" rồi khớp/trượt sai SKU đã có.
+    .replace(/([a-z0-9])\+(?=[\s,;]|$)/g, "$1 plus")
     // Model dính hậu tố/series (Magic6Pro, Reno12Pro, FindX7, MotoG84,
     // PocoX6, RedmiNote13) tách về dạng chuẩn trước khi nhận diện.
     .replace(/\b([a-z]+\d+)(pro|max|plus|ultra|mini|lite|turbo|prime|neo|fe)\b/g, "$1 $2")
@@ -907,7 +1285,10 @@ export function detectModel(text: string): string {
     return `iPhone ${v.replace("xsm", "xs max").replace("xsmax", "xs max").toUpperCase().replace("XS MAX", "XS Max")}`;
   }
   const explicitIp = p.match(/\b(?:iphone|ip)\s*(1[0-9]|[5-9])(?:e)?[\s-]*(?:pro[-\s]*max|promax|pro|plus|mini|pm|\+)?(?![a-z0-9])/);
-  const prm = p.match(/\b(?:iphone|ip)\s*(1[0-9])\s*(?:prm|pm)\b/) || p.match(/\b(1[0-9])\s*(?:prm|pm)\b/);
+  const prm = p.match(/\b(?:iphone|ip)\s*(1[0-9])\s*(?:prm|pm)\b/)
+    || (() => { const mm = p.match(/\b(1[0-9])\s*(?:prm|pm)\b/);
+      // "Note 13 prm" là model hãng khác có series đứng trước, không phải iPhone.
+      return mm && !MODEL_SERIES.has((p.slice(0, mm.index).trim().split(/\s+/).pop() || "")) ? mm : null; })();
   // Model trần đoạn kèm/sau ("ốp 13 Pro Max") không cướp máy chính
   // ghi rõ hãng đoạn trước ("iPhone 13 kèm ốp 13 Pro Max").
   if (prm && !(explicitIp && /^\d/.test(prm[0]) && (explicitIp.index ?? 0) < (prm.index ?? 0))) {
@@ -916,7 +1297,13 @@ export function detectModel(text: string): string {
   // Model trần không hãng "13 Pro Max" (bán máy/phiếu/cường lực):
   // bắt buộc hậu tố Pro/Plus/Mini để số trần/passcode không thành model.
   const bareGen = p.match(/\b(1[0-9])\s+(pro\s+max|promax|pro|plus|mini)\b/);
-  if (bareGen && !Object.keys(MODEL_BRANDS).some((b) => new RegExp(`\\b${b}\\b`).test(p))
+  // Series hãng khác đứng trước số ("Note 13 Pro", "Magic 6 Pro",
+  // "Reno 11 Pro") là model hãng đó, không nuốt thành iPhone trần —
+  // kho tên ngắn "Note 13 Pro"/PIN-XMNOTE13PRO từng trượt mọi câu
+  // ghi Xiaomi/Redmi vì khóa model hai phía lệch nhau.
+  const barePrev = bareGen ? (p.slice(0, bareGen.index).trim().split(/\s+/).pop() || "") : "";
+  if (bareGen && !MODEL_SERIES.has(barePrev)
+    && !Object.keys(MODEL_BRANDS).some((b) => new RegExp(`\\b${b}\\b`).test(p))
     && !(explicitIp && (explicitIp.index ?? 0) < (bareGen.index ?? 0))) {
     return `iPhone ${bareGen[1]} ${/promax|pro\s+max/.test(bareGen[2]) ? "Pro Max" : titleName(bareGen[2])}`;
   }
@@ -928,13 +1315,17 @@ export function detectModel(text: string): string {
     // Bắt buộc hậu tố (Plus/Pro/Max/Mini/+) hoặc zin/chuẩn: "pin 12 34"
     // là passcode cặp, tuyệt đối không thành iPhone 12.
     m = p.match(/\bpin\s*(1[0-9]|[5-9])[\s-]*(pro\s*max|promax|pro|plus|mini|\+)(?![a-z0-9])/)
-      || p.match(/\bpin\s*(1[0-9]|[5-9])\s+(?:zin|chuan|dung luong|mah)\b/);
+      || p.match(/\bpin\s*(1[0-9]|[5-9])\s+(?:zin|chuan|dung luong|mah|thuong)\b(?!\s+(?:pro|max|plus|mini)\b)/);
     if (m) return `iPhone ${m[1]}${m[2] ? ` ${/promax|pro.max/.test(m[2]) ? "Pro Max" : m[2] === "+" ? "Plus" : titleName(m[2])}` : ""}`;
   }
   m = p.match(/\biphone\s+(xs\s*max|xsm|xr|xs)\b/) || p.match(/\b(xs\s*max|xsm|xr|xs)\b/);
   if (m) return `iPhone ${m[1].replace(/\s+/g, "").toUpperCase().replace("XSMAX", "XS Max")}`;
-  m = p.match(/\b(?:google\s+pixel|pixel)\s+(\d+(?:\s*(?:pro|xl|a))?)\b/);
-  if (m) return `Google Pixel ${titleName(m[1])}`;
+  // Model chữ iPhone/Pixel (iPhone Air, Pixel Fold): không có số
+  // vẫn là model thật, khóa phải chứa chữ Air/Fold/Flip.
+  m = p.match(/\b(?:iphone|ip)\s+(air|fold|flip)\b/) || p.match(/\bip(air|fold|flip)\b/);
+  if (m) return `iPhone ${titleName(m[1])}`;
+  m = p.match(/\b(?:google\s+pixel|pixel)\s+(\d+(?:\s+(?:pro|xl|a|plus|fold|flip))*|fold|flip|air)\b/);
+  if (m) return `Google Pixel ${m[1].split(/\s+/).map((t) => /^\d+$/.test(t) ? t : titleName(t)).join(" ")}`;
   m = p.match(/\b(?:samsung\s+(?:galaxy\s+)?)?z\s+(fold|flip)(\s*)(\d)\b/);
   if (m) return `Samsung Galaxy Z ${titleName(m[1])}${m[2] ? " " : ""}${m[3]}`;
   m = p.match(/\bsamsung\s+(?:galaxy\s+)?([a-z]\d{1,3})(?:\s+(ultra|plus|fe))?\b/)
@@ -964,16 +1355,33 @@ export function detectModel(text: string): string {
     // (Magic6/Reno12 từng bị ốp cùng model cướp máy trần).
     const firstHasDigit = /\d/.test(first) && /^[a-z]{0,10}\d{1,4}[a-z]{0,2}$/.test(first)
       && !/^\d+(?:w|mah|gb|tb|mm|cm|km|m|inch|hz|khz|mhz|ghz|v|a|kg|mg|g|ml|lit|l|mp|fps|dpi)$/.test(first);
-    const firstSeries = MODEL_SERIES.has(first) && tokens.length > 1 && /\d/.test(tokens[1]);
+    // Series + hậu tố chữ (Mix Flip, Magic V Flip, Note Ultra...)
+    // là model chữ thật dù không token số nào.
+    const firstSeries = MODEL_SERIES.has(first) && tokens.length > 1
+      && (/\d/.test(tokens[1]) || MODEL_SUFFIX.has(tokens[1]) || MODEL_SERIES.has(tokens[1])
+        // Series + chữ model ngắn + số (Nord CE 4, GT Neo 5):
+        // chữ ngắn trước số vẫn là một phần model.
+        || (/^[a-z]{1,5}$/.test(tokens[1]) && tokens.slice(2).some((t) => /\d/.test(t))));
+    // Hãng chính + dòng con ("Xiaomi Redmi Note 13 Pro"): token
+    // đầu là hãng/dòng con khác thì bỏ hit hãng chính, hit dòng
+    // con phía sau mới là model đúng tên khách gọi.
+    if (MODEL_BRANDS[first]) continue;
     if (!firstHasDigit && !firstSeries) continue;
     const taken = [first];
-    for (const t of tokens.slice(1)) {
+    for (let ti = 1; ti < tokens.length; ti++) {
+      const t = tokens[ti];
       if (taken.length >= 4) break;
       if (/\d/.test(t) && taken.some((x) => /\d/.test(x))) break;
       if (MODEL_SUFFIX.has(t) || MODEL_SERIES.has(t) || /^[a-z]{0,10}\d{1,4}[a-z]{0,2}$/.test(t)) taken.push(t);
+      // Chữ model ngắn đứng trước số (CE trong Nord CE 4) là
+      // một phần model, không dừng cụm model tại series.
+      else if (/^[a-z]{1,5}$/.test(t) && !taken.some((x) => /\d/.test(x))
+        && /\d/.test(tokens[ti + 1] || "")) taken.push(t);
       else break;
     }
-    if (!taken.some((t) => /\d/.test(t))) continue;
+    if (!taken.some((t) => /\d/.test(t))
+      && !taken.some((t) => ["fold", "flip", "air", "mix", "ultra", "note",
+        "phantom", "focus", "axon", "pop", "lucky", "pulse", "civi", "razr", "vibe", "throne"].includes(t))) continue;
     // Dung lượng (128/256/512) đứng cuối không phải một phần model.
     while (taken.length > 1 && ["128", "256", "512", "1024"].includes(taken[taken.length - 1])) taken.pop();
     return `${brand} ${taken.map(modelTokenTitle).join(" ")}`;
@@ -1064,7 +1472,11 @@ function dueDateIn(text: string): string | null {
 // --- Tra kho thật ---
 const productText = (p: Product) => plain(`${p.name} ${p.sku} ${p.model} ${p.brand}`);
 /** Khóa so model: "Samsung Galaxy S23 Ultra" ≡ "Samsung S23 Ultra". */
-const modelKey = (s: string) => plain(s).replace(/\bgalaxy\b/g, " ").replace(/\s+/g, " ").trim();
+const modelKey = (s: string) => plain(s)
+  .replace(/\bgalaxy\b/g, " ")
+  // Dòng con Xiaomi một khóa: Redmi/POCO/Mi Note 13 ≡ Xiaomi Note 13.
+  .replace(/\b(?:redmi|poco|mi)\b/g, "xiaomi")
+  .replace(/\s+/g, " ").trim();
 const productTextKey = (p: Product) => modelKey(productText(p));
 
 function findBySku(dataset: StoreDataset, sku: string): Product | null {
@@ -1142,25 +1554,59 @@ const CONDITIONS: Array<[string, string]> = [
 // (8 Plus/8plus/8+/Plus, dấu/không dấu, thứ tự chữ, SKU tắt) về
 // khóa model rồi so chính xác: 8 ≠ 8 Plus, 13 ≠ 13 Pro ≠ 13 Pro Max.
 function normalizeVariantText(text: string): string {
-  let t = plain(text).replace(/\+/g, " plus ");
+  // Model "thường" là bản base (pin 11 thường = iPhone 11, A04
+  // thường = A04): bỏ "thuong" ngay sau token model, trừ khi theo
+  // sau là hậu tố biến thể (11 thường pro là ghi mâu thuẫn, giữ để
+  // chặn hỏi rõ, không nuốt Pro/Max/Plus).
+  let t = plain(text).replace(/\+/g, " plus ")
+    .replace(/\b(\d{1,2}|[a-z]\d{1,3}|xs|xr|se)\s+thuong\b(?!\s+(?:pro|max|plus|mini|ultra)\b)/g, "$1");
   const code = t.match(/\b(a\d{4})\b/);
   if (code && APPLE_MODEL_CODES[code[1]]) t = `${t} ${plain(APPLE_MODEL_CODES[code[1]])}`;
-  t = t.replace(/\bip(xsmax|xsm|xr|xs|x)\b/g, "iphone $1")
+  // SE đời viết tắt dính số: SE2 = SE 2020, SE3 = SE 2022 (cả
+  // ipse2/ipse3, tên kho "SE2", SKU PIN-IPSE2) — khóa đời chuẩn
+  // hóa về năm để khớp đúng đời, không tự sinh SKU trùng.
+  t = t.replace(/\bipse(2020|2022)\b/g, "iphone se $1")
+    .replace(/\bipse([23])\b/g, (_, g) => `iphone se ${g === "2" ? "2020" : "2022"}`)
+    .replace(/\bse([23])\b/g, (_, g) => `se ${g === "2" ? "2020" : "2022"}`)
+    // SE đời ghi tách sau iphone/ip/pin ("iPhone SE 2") hoặc cả
+    // đoạn là tên model ("SE 2"): chuẩn hóa về năm như SE2.
+    .replace(/\b(iphone|ip|pin)\s+se\s+([23])\b/g,
+      (_, pre, g) => `${pre} se ${g === "2" ? "2020" : "2022"}`)
+    .replace(/^se\s+([23])$/, (_, g) => `se ${g === "2" ? "2020" : "2022"}`)
+    .replace(/\bip(xsmax|xsm|xr|xs|se|x)\b/g, "iphone $1")
     .replace(/\biphone\s+x\s+s\s+max\b/g, "iphone xs max")
     .replace(/\biphone\s+x\s+s\b/g, "iphone xs")
+    // Khoảng trắng trong model: "xs m"/"x s max"/"x s" = XS Max/XS.
+    .replace(/\bx\s+s\s+max\b/g, "xs max")
+    .replace(/\bxs\s+m\b/g, "xs max")
+    .replace(/\bx\s+s\b/g, "xs")
     .replace(/\bxsmax\b/g, "xs max").replace(/\bxsm\b/g, "xs max");
   t = t.replace(/(\d)(?:prm|pm)\b/g, "$1 pro max").replace(/\bprm\b/g, "pro max");
-  t = t.replace(/(\d)promax\b/g, "$1 pro max").replace(/\bpromax\b/g, "pro max");
-  t = t.replace(/(\d)(plus|pro|max|mini)\b/g, "$1 $2");
+  t = t.replace(/(\d)promax\b/g, "$1 pro max").replace(/\bpromax\b/g, "pro max")
+    .replace(/(\d)proplus\b/g, "$1 pro plus").replace(/\bproplus\b/g, "pro plus")
+    .replace(/(\d)proxl\b/g, "$1 pro xl").replace(/\bproxl\b/g, "pro xl");
+  // Hậu tố dính số/chữ s: 8plus/6splus/6s+ (plus đã mở ở trên).
+  t = t.replace(/(\ds)(plus|pro|max|mini)\b/g, "$1 $2")
+    .replace(/(\d)(plus|pro|max|mini)\b/g, "$1 $2");
   t = t.replace(/\biphone(\d)/g, "iphone $1").replace(/\bip(\d)/g, "iphone $1")
-    .replace(/\bip\s+(?=\d|xs|xr|x\b)/g, "iphone ");
+    .replace(/\bip\s+(?=\d|xs|xr|se|x\b)/g, "iphone ");
   // Series dính số (Magic6/Reno12/Mate60/Spark20...) tách hai phía
   // câu lệnh + tên kho về cùng khóa; FindX7/MotoG84/PocoX6 tương tự.
-  t = t.replace(/\b(magic|reno|mate|spark|hot|camon|narzo|zenfone|xperia|nord|ace|edge|nova|pura|note|pova|zero|aquos|blade|legion|joy|live|active|star|aris|pixel|galaxy|flip|fold)(\d)/g, "$1 $2")
+  t = t.replace(/\b(magic|reno|mate|spark|hot|camon|narzo|zenfone|xperia|nord|ace|edge|nova|pura|note|pova|zero|aquos|blade|legion|joy|live|active|star|aris|pixel|galaxy|flip|fold|mix|neo|razr|gt|smart|rog|phone|pulse|civi)(?=\d|[a-z]{1,5}\d)/g, "$1 ")
     .replace(/\b(find)([a-z]\d)/g, "$1 $2")
     .replace(/\b(moto)([a-z]\d)/g, "$1 $2")
     .replace(/\b(poco)([a-z]\d)/g, "$1 $2")
     .replace(/\b(redmi)(note\d)/g, "$1 $2");
+  // Model chữ-số dính mọi hãng về cùng khóa hai phía câu lệnh +
+  // tên kho: CE4 ≡ CE 4 (Nord CE4 kho, câu Nord CE 4 từng rớt
+  // số tự sinh trùng), Redmi14C ≡ Redmi 14C, GalaxyA04 ≡
+  // Galaxy A04; model toàn chữ dính hậu tố PulsePro ≡ Pulse
+  // Pro. Mã một chữ+số (A04/X89/S23/Y19s) giữ nguyên.
+  t = t.replace(/\b([a-z]{3,})(\d{1,3}[a-z])\b/g, "$1 $2")
+    .replace(/\b([a-z]{2,})(\d{1,3})\b/g, "$1 $2")
+    .replace(/\b([a-z]{3,}?)(ultra|plus|mini|lite|turbo|prime|pro|max|neo|air|fold|flip)\b/g,
+      // Token hãng dính hậu tố (OnePlus) không tách thành one+plus.
+      (m, pre, suf) => (m === "oneplus" ? m : `${pre} ${suf}`));
   return t.replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
@@ -1176,16 +1622,54 @@ function iphoneVariantKeys(text: string): string[] {
     const tokens = t.split(" ").filter(Boolean);
     const suffixOf = (gen: string, skuSuffix: string): string => {
       if (skuSuffix === "pm") return " pro max";
-      if (skuSuffix === "p") return Number(gen) <= 8 ? " plus" : " pro";
-      if (tokens.includes("plus")) return " plus";
+      if (skuSuffix === "p") return parseInt(gen, 10) <= 8 ? " plus" : " pro";
+      // Hậu tố chữ vào khóa model đầy đủ: Pro+ là "pro plus" (không
+      // rút thành plus), Ultra/FE/Lite/Air/XL phân biệt bản máy —
+      // thiếu hậu tố khi kho chỉ có bản cao hơn không khớp lặng.
       if (tokens.includes("pro") && tokens.includes("max")) return " pro max";
+      if (tokens.includes("pro") && tokens.includes("plus")) return " pro plus";
+      if (tokens.includes("pro") && tokens.includes("xl")) return " pro xl";
       if (tokens.includes("pro")) return " pro";
+      if (tokens.includes("plus")) return " plus";
+      if (tokens.includes("ultra")) return " ultra";
       if (tokens.includes("mini")) return " mini";
+      if (tokens.includes("fe")) return " fe";
+      if (tokens.includes("lite")) return " lite";
+      if (tokens.includes("air")) return " air";
       return "";
     };
-    const withBrand = t.match(/\biphone\s*(1[0-9]|[5-9])(pm|p)?\b/);
+    // Model chữ iPhone (Air/Fold/Flip, SKU PIN-IPAIR): khóa chứa
+    // chữ model, tên trần "Air" + SKU ipair cũng ra cùng khóa.
+    const wordModel = t.match(/\biphone\s+(air|fold|flip)\b/)
+      || t.match(/\bip(air|fold|flip)\b/);
+    if (wordModel) { keys.add(`iphone ${wordModel[1]}`); continue; }
+    // Đời có chữ s (6s/6s Plus, ip6splus): gen giữ "6s" phân biệt
+    // 6 ≠ 6s ≠ 6 Plus ≠ 6s Plus.
+    const withBrand = t.match(/\biphone\s*(1[0-9]|[5-9])(s)?(pm|p)?\b/);
     if (withBrand) {
-      keys.add(`iphone ${withBrand[1]}${suffixOf(withBrand[1], withBrand[2] || "")}`);
+      const gen = `${withBrand[1]}${withBrand[2] || ""}`;
+      keys.add(`iphone ${gen}${suffixOf(gen, withBrand[3] || "")}`);
+      continue;
+    }
+    // iPhone SE (mọi đời): "iPhone SE", "SE 2020/2022", "SE2/SE3",
+    // tên kho trần "SE", SKU PIN-IPSE (normalize đã mở ipse ->
+    // iphone se). "se" trần trong câu thường là "sẽ" nên chỉ nhận
+    // khi dính iphone/ip, đứng sau danh từ pin, hoặc cả đoạn chỉ là
+    // tên model — không nuốt "khách sẽ trả" thành model SE. Món có
+    // đời rõ (SE 2022) mang cả khóa họ + khóa đời: hỏi "SE" trần
+    // liệt kê ứng viên các đời, hỏi đúng đời chỉ khớp đúng đời;
+    // SE không khớp XS/X và ngược lại.
+    const se = t.match(/\biphone\s*se\s*(2020|2022|[23])?\b/)
+      || t.match(/^(?:pin\s+)?se\s*(2020|2022|[23])?$/)
+      || t.match(/\bpin\s+se\s*(2020|2022|[23])?\b/)
+      // Tên+model+SKU ghép ("SE 2022 PIN-IPSE2022"): SE kèm năm đời
+      // là model, không phải "sẽ".
+      || t.match(/\bse\s+(2020|2022)\b/);
+    if (se) {
+      keys.add("iphone se");
+      // SE2/SE3 (kể cả ghi tách "SE 2") là đời 2020/2022.
+      const year = se[1] === "2" ? "2020" : se[1] === "3" ? "2022" : se[1];
+      if (year) keys.add(`iphone se ${year}`);
       continue;
     }
     const xs = t.match(/\biphone\s*(xs\s*max|xsm|xr|xs|x)\b/)
@@ -1196,10 +1680,21 @@ function iphoneVariantKeys(text: string): string[] {
     }
     // Tên trần không hãng "Pin 8 Plus" / "Pin 13 Pro Max": chỉ nhận khi
     // không có hãng khác, tránh nuốt model Samsung/Xiaomi.
-    if (!Object.keys(MODEL_BRANDS).some((b) => tokens.includes(b))) {
-      const bare = t.match(/\b(1[0-9]|[5-9])\s+(plus|pro max|pro|mini)\b/)
-        || t.match(/\bpin\s+(1[0-9]|[5-9])\b/);
-      if (bare) keys.add(`iphone ${bare[1]}${suffixOf(bare[1], "")}`);
+    // Tên trần "9 Pro" kèm SKU Pixel trong cùng đoạn là Pixel,
+    // không phải iPhone 9 Pro: hãng/dòng con/series hãng khác
+    // (pixel/galaxy/moto/note/magic...) ở bất kỳ đâu trong đoạn
+    // đều chặn khóa iPhone trần — trước đây chỉ xét token đứng
+    // trước số nên "9 Pro PIN-PIXEL9PRO" bị khóa iPhone cướp.
+    if (!Object.keys(MODEL_BRANDS).some((b) => tokens.includes(b))
+      && !tokens.some((x) => MODEL_SERIES.has(x) && !["pro", "max", "plus", "mini", "ultra", "lite", "turbo", "prime", "fe", "se", "air", "xl"].includes(x))) {
+      const bare0 = t.match(/\b(1[0-9]|[5-9])(s)?\s+(plus|pro max|pro plus|pro|mini|ultra|fe|lite|air)\b/)
+        || t.match(/\bpin\s+(1[0-9]|[5-9])(s)?\b/);
+      const barePrevTok = bare0 ? (t.slice(0, bare0.index).trim().split(/\s+/).pop() || "") : "";
+      const bare = bare0 && !MODEL_SERIES.has(barePrevTok) ? bare0 : null;
+      if (bare) {
+        const gen = `${bare[1]}${bare[2] || ""}`;
+        keys.add(`iphone ${gen}${suffixOf(gen, "")}`);
+      }
     }
   }
   return [...keys];
@@ -1211,8 +1706,63 @@ function modelVariantKeys(text: string): string[] {
   const model = detectModel(text);
   return model ? [modelKey(model)] : [];
 }
+/** Khóa đời SE chính xác (SE 2020/2022, SE2/SE3): câu lệnh ghi rõ
+ * đời thì món kho phải có đúng khóa đời đó, khóa họ "iphone se"
+ * không đủ — không lấy SE trần thay SE 2022. */
+const exactSeKeys = (keys: string[]) => keys.filter((k) => /^iphone se \d+$/.test(k));
 
-const VARIANT_SUFFIX_TOKENS = ["plus", "pro", "max", "mini", "ultra", "fe", "se", "fold", "flip"];
+/** Mọi dạng viết tắt/tách/dính của một khóa model iPhone để residual
+ * gate miễn đúng slot model của chính nháp: "12mini", "ip xs",
+ * "11prm", "xsm", "8plus", "ipse", "ip12mini"... Sinh từ khóa model
+ * của món đã khớp (không liệt kê tay từng ca): rest trần, iphone/ip
+ * + rest, rest dính, ip/iphone + rest dính, hậu tố tắt prm/pm/xsm. */
+function modelAbbrevSeqs(key: string): string[][] {
+  const toks = key.split(" ").filter(Boolean);
+  if (toks[0] !== "iphone" || toks.length < 2) return [toks];
+  const rest = toks.slice(1);
+  const variants = (r: string[]): string[][] => {
+    const joined = r.join(" ");
+    const out = [r];
+    if (joined.endsWith("pro max")) out.push([...r.slice(0, -2), "prm"], [...r.slice(0, -2), "pm"]);
+    if (joined === "xs max") out.push(["xsm"], ["xs", "m"], ["x", "s", "max"]);
+    if (joined === "se 2020") out.push(["se2"], ["se", "2"]);
+    if (joined === "se 2022") out.push(["se3"], ["se", "3"]);
+    return out;
+  };
+  const seqs = new Map<string, string[]>();
+  const add = (s: string[]) => { if (s.length) seqs.set(s.join(" "), s); };
+  for (const r of variants(rest)) {
+    add(r);
+    // Bản base ghi "11 thường" là slot model của món base.
+    if (!r.some((x) => ["pro", "max", "plus", "mini"].includes(x))) {
+      add([...r, "thuong"]);
+      add(["iphone", ...r, "thuong"]);
+      add(["ip", ...r, "thuong"]);
+    }
+    add(["iphone", ...r]);
+    add(["ip", ...r]);
+    add([r.join("")]);
+    add([`ip${r.join("")}`]);
+    add([`iphone${r.join("")}`]);
+    // "7+"/"8+"/"6s+"/"ip8+" là dạng plus viết tắt dính số/ip.
+    if (r[r.length - 1] === "plus" && r.length >= 2) {
+      const base = r.slice(0, -1).join("");
+      add([`${base}+`]);
+      add(["iphone", `${base}+`]);
+      add(["ip", `${base}+`]);
+      add([`ip${base}+`]);
+      add([`iphone${base}+`]);
+    }
+  }
+  return [...seqs.values()];
+}
+
+const VARIANT_SUFFIX_TOKENS = ["plus", "pro", "max", "mini", "ultra", "fe", "se", "fold", "flip", "lite", "turbo", "prime", "neo", "air", "xl"];
+/** Hậu tố model toàn chữ phân biệt biến thể (G86 Power ≠ G86,
+ * Play/Civi/Star...): chỉ dùng ở cổng thừa hậu tố, không đưa vào
+ * VARIANT_SUFFIX_TOKENS toàn cục (đưa vào từng làm ca ghi đủ
+ * "G86 Power" trượt khớp SKU thật). */
+const MODEL_WORD_SUFFIX_TOKENS = ["power", "play", "civi", "star", "active", "live", "joy", "zero", "mix", "slim", "fusion", "stylus"];
 /** Token đứng ngay sau cụm model trong tên/ô model mà KHÔNG phải hậu
  * tố biến thể: dung lượng, màu, kết nối, mô tả tình trạng/phụ kiện.
  * Mọi token chữ/chữ-số khác đứng sau cụm model exact đều là hậu tố
@@ -1228,11 +1778,17 @@ const isModelFollowAllow = (t: string) =>
 function productMatchesModel(product: Product, model: string): boolean {
   if (!model) return false;
   const wanted = modelVariantKeys(model);
+  const exactSe = exactSeKeys(wanted);
   for (const source of [product.model, product.name, product.sku, `${product.brand} ${product.model}`]) {
     if (!source) continue;
     const keys = modelVariantKeys(source);
+    if (exactSe.length) {
+      if (keys.some((k) => exactSe.includes(k))) return true;
+      continue;
+    }
     if (wanted.length && keys.some((k) => wanted.includes(k))) return true;
   }
+  if (exactSe.length) return false;
   const modelTokens = normalizeVariantText(model).split(" ").filter((x) => x && x !== "galaxy");
   if (!modelTokens.length) return false;
   const tokensOf = (raw: string) =>
@@ -1261,8 +1817,21 @@ function productMatchesModel(product: Product, model: string): boolean {
   const productTokens = new Set(
     normalizeVariantText(`${product.name} ${product.model} ${product.brand}`).split(" ").filter(Boolean),
   );
+  for (const t of deriveBrandModel(product).tokens) productTokens.add(t);
   if (!modelTokens.every((x) => productTokens.has(x))) return false;
-  return ![...VARIANT_SUFFIX_TOKENS, "air", "xl"].some((x) => productTokens.has(x) && !modelTokens.includes(x));
+  return ![...VARIANT_SUFFIX_TOKENS, "note"].some((x) => productTokens.has(x) && !modelTokens.includes(x));
+}
+
+/** Text loại linh kiện của món: tên/SKU/model/hãng + danh từ theo
+ * kind/tiền tố SKU (màn tên ngắn A04/MH-SSA04 vẫn là màn hình,
+ * pin A04/PIN-SSA04 vẫn là pin) để phiếu khớp đúng loại mọi hãng. */
+function partTypeText(p: Product): string {
+  const prefix = plain(p.sku || "").split(/[^a-z0-9]+/).filter(Boolean)[0] || "";
+  const noun: Record<string, string> = {
+    pin: "pin", mh: "man hinh", loa: "loa", cam: "camera", rung: "rung",
+    face: "face id", cs: "chan sac",
+  };
+  return `${productText(p)} ${p.kind === "pin" ? "pin" : ""} ${noun[prefix] || ""}`;
 }
 
 function exactWarehouseParts(
@@ -1275,11 +1844,27 @@ function exactWarehouseParts(
     (p) => (p.kind === "pin" || p.kind === "linh_kien") && p.qty > 0 && p.status !== "da_ban",
   );
   const candidates = pool.filter((p) => {
-    const t = productText(p);
+    const t = partTypeText(p);
     if (type.pin && p.kind !== "pin" && !/\bpin\b/.test(t)) return false;
     return type.keywords.some((k) => t.includes(k));
   });
   return candidates.filter((p) => productMatchesModel(p, model) && productHasAttributes(p, attrPairs));
+}
+
+/** Món đúng loại + đúng model nhưng hết tồn (kho thật pin tên ngắn
+ * "XS" tồn 0, giá bán chưa đặt): phiếu phải báo đúng SKU + Hết
+ * hàng, không rơi "Chờ khớp mã kho" như món chưa có. */
+function matchWarehousePartOutOfStock(dataset: StoreDataset, type: (typeof PART_TYPES)[number], model: string, attrPairs: string[] = []): Product | null {
+  const pool = dataset.products.filter(
+    (p) => (p.kind === "pin" || p.kind === "linh_kien") && (p.qty <= 0 || p.status === "da_ban"),
+  );
+  const hit = pool.find((p) => {
+    const t = partTypeText(p);
+    if (type.pin && p.kind !== "pin" && !/\bpin\b/.test(t)) return false;
+    return type.keywords.some((k) => t.includes(k))
+      && productMatchesModel(p, model) && productHasAttributes(p, attrPairs);
+  });
+  return hit ?? null;
 }
 
 function matchWarehousePart(dataset: StoreDataset, type: (typeof PART_TYPES)[number], model: string, attrPairs: string[] = []): Product | null {
@@ -1292,10 +1877,13 @@ function matchWarehousePart(dataset: StoreDataset, type: (typeof PART_TYPES)[num
     (p) => (p.kind === "pin" || p.kind === "linh_kien") && p.qty > 0 && p.status !== "da_ban",
   );
   const generic = pool.find((p) => {
-    const t = productText(p);
+    const t = partTypeText(p);
     return type.keywords.some((k) => t.includes(k))
       && productHasAttributes(p, attrPairs)
-      && !plain(p.model) && modelVariantKeys(p.name).length === 0;
+      && !plain(p.model) && modelVariantKeys(p.name).length === 0
+      // Món tên ngắn hãng khác (màn A04/MH-SSA04) có model suy từ
+      // SKU: không phải generic dùng chung mọi model.
+      && ![...deriveBrandModel(p).tokens].some((x) => /\d/.test(x));
   });
   return generic ?? null;
 }
@@ -1387,7 +1975,7 @@ export function resolveRobotTicketTemplatePart(
     // Khớp model nhưng hết tồn: trả để hiện Hết hàng + mã/giá rõ.
     const outPool = pool.filter((x) => !(x.qty > 0 && x.status !== "da_ban"));
     const out = outPool.filter((x) => {
-      const t = productText(x);
+      const t = partTypeText(x);
       if (type.pin && x.kind !== "pin" && !/\bpin\b/.test(t)) return false;
       return type.keywords.some((k) => t.includes(k)) && productMatchesModel(x, model)
         && productHasAttributes(x, attributePairs(`${nameRaw} ${requestRaw}`));
@@ -1631,6 +2219,16 @@ function parseTicketDraft(text: string, ctx: RobotContext): { draft: RobotTicket
         if (qty > matched.qty) warnings.push(`${matched.name}: cần ${qty} nhưng kho còn ${matched.qty} — vượt tồn, Robot chặn xác nhận.`);
       } else if (explicitOutside) {
         parts.push({ name: partName, where: "ngoài kho", productId: null, sku: "", qty, cost: costOf(segCost), sale: segSale, stock: null });
+      } else if (matchWarehousePartOutOfStock(ctx.dataset, type, model, attributePairs(seg))) {
+        const out = matchWarehousePartOutOfStock(ctx.dataset, type, model, attributePairs(seg))!;
+        if (!parts.some((x) => x.name === out.name)) {
+          parts.push({
+            name: out.name, where: "chờ khớp mã kho", productId: null, sku: "",
+            qty, cost: costOf(segCost ?? out.cost), sale: type.pin ? out.price : (segSale ?? out.price),
+            stock: Math.max(0, out.qty),
+          });
+          warnings.push(`${out.name} (${out.sku}): Hết hàng · tồn ${Math.max(0, out.qty)} — Chờ khớp mã kho, chưa xuất kho/ghi tiền.`);
+        }
       } else {
         // Không khớp mã + không nói ngoài kho = Chờ khớp mã kho, tuyệt đối
         // không tự suy thành Ngoài kho (prompt Manus mục 4). Pin hết tồn
@@ -1698,288 +2296,6 @@ function parseTicketDraft(text: string, ctx: RobotContext): { draft: RobotTicket
 // mẫu vào ô lệnh cũng nhận). Khối trống bỏ qua; chưa khớp mã kho =
 // Chờ khớp mã kho, không tự xuất kho; giá gốc chỉ ADMIN; tổng =
 // giá khách + tiền công − giảm giá nếu có. Luật pin/kho giữ nguyên.
-export interface RobotTicketTemplatePart {
-  enabled: boolean;
-  name: string;
-  request: string;
-  source: "" | "trong kho" | "ngoài kho";
-  sku: string;
-  cost: string;
-  sale: string;
-  status: string;
-}
-export interface RobotTicketTemplateHeader {
-  customer: string;
-  phone: string;
-  imei: string;
-  device: string;
-}
-export const emptyRobotTicketTemplatePart = (): RobotTicketTemplatePart => ({
-  enabled: true, name: "", request: "", source: "", sku: "", cost: "", sale: "", status: "",
-});
-
-export function buildRobotTicketTemplateText(
-  header: RobotTicketTemplateHeader,
-  parts: RobotTicketTemplatePart[],
-  labor = "",
-  discount = "",
-): string {
-  const lines = [
-    "THÔNG TIN PHIẾU",
-    `Khách: ${header.customer}`.trimEnd(),
-    `SĐT: ${header.phone}`.trimEnd(),
-    `IMEI: ${header.imei}`.trimEnd(),
-    `Thiết bị: ${header.device}`.trimEnd(),
-  ];
-  if (labor.trim()) lines.push(`Tiền công: ${labor.trim()}`);
-  if (discount.trim()) lines.push(`Giảm giá: ${discount.trim()}`);
-  parts.forEach((part, i) => {
-    lines.push(
-      "",
-      `Linh kiện ${i + 1}${part.enabled ? "" : " [TẮT]"}`,
-      `Tên linh kiện: ${part.name}`.trimEnd(),
-      `Yêu cầu thay: ${part.request}`.trimEnd(),
-      `Nguồn: ${part.source === "trong kho" ? "Trong kho" : part.source === "ngoài kho" ? "Ngoài kho" : "[Trong kho / Ngoài kho]"}`,
-      // Ngoài kho không mang mã kho/giá gốc kho cũ vào mẫu gửi phiếu.
-      `Mã kho: ${part.source === "ngoài kho" ? "" : part.sku}`.trimEnd(),
-      `Giá gốc: ${part.source === "ngoài kho" ? "" : part.cost}`.trimEnd(),
-      `Giá khách: ${part.sale}`.trimEnd(),
-      `Trạng thái: ${part.status}`.trimEnd(),
-    );
-  });
-  lines.push("", "[+ Thêm linh kiện]");
-  return lines.join("\n");
-}
-
-export const ROBOT_TICKET_TEMPLATE_TEXT = buildRobotTicketTemplateText(
-  { customer: "", phone: "", imei: "", device: "" },
-  [1, 2, 3, 4].map(() => emptyRobotTicketTemplatePart()),
-);
-
-/** Tiền trong ô mẫu: 550 = 550.000 (shorthand như nhãn giá), số nhóm
- * nghìn/hậu tố là số thật; trống/hỏng/âm = null. */
-function templateMoney(raw: string): number | null {
-  const t = String(raw || "").trim().replace(/\s+/g, "");
-  if (!t || t.startsWith("-")) return null;
-  const v = parseMoneyToken(t);
-  if (v == null) return null;
-  return /^\d{1,3}$/.test(t) ? v * 1000 : v;
-}
-
-/** Tổng mẫu hiển thị ở tab Phiếu: chỉ khối BẬT, giá khách + công − giảm. */
-export function robotTicketTemplateTotal(
-  parts: RobotTicketTemplatePart[],
-  labor = "",
-  discount = "",
-): number {
-  return robotTicketTemplatePricing(parts, labor, discount).total;
-}
-
-/** Tính tiền phiếu hướng 2: thiếu giá khách thì KHÔNG bịa giá — tổng
- * chỉ là tạm tính phần đã có giá, liệt kê khối thiếu giá/thiếu nguồn
- * để UI chặn xác nhận tạo phiếu chính (vẫn lưu bản nháp được). */
-export function robotTicketTemplatePricing(
-  parts: RobotTicketTemplatePart[],
-  labor = "",
-  discount = "",
-): {
-  total: number;
-  complete: boolean;
-  missingPriceParts: number[];
-  missingSourceParts: number[];
-} {
-  const missingPriceParts: number[] = [];
-  const missingSourceParts: number[] = [];
-  let subtotal = templateMoney(labor) ?? 0;
-  parts.forEach((part, i) => {
-    if (!part.enabled) return;
-    const named = Boolean(part.name.trim() || part.request.trim() || part.sku.trim());
-    if (!named) return;
-    const sale = templateMoney(part.sale);
-    if (sale == null) missingPriceParts.push(i + 1);
-    else subtotal += sale;
-    if (!part.source) missingSourceParts.push(i + 1);
-  });
-  const total = Math.max(0, subtotal - Math.min(templateMoney(discount) ?? 0, subtotal));
-  return {
-    total,
-    complete: missingPriceParts.length === 0 && missingSourceParts.length === 0,
-    missingPriceParts,
-    missingSourceParts,
-  };
-}
-
-/** Robot 3 trạng thái (Manus hướng 2): chắc chắn / cần kiểm tra /
- * chưa rõ. Chỉ là nhãn hiển thị suy từ kết quả parser hiện tại,
- * không đổi logic fail-safe/nháp. */
-export type RobotResultStateKey = "sure" | "check" | "blocked";
-export function robotResultState(result: RobotResult): {
-  key: RobotResultStateKey;
-  label: string;
-  detail: string;
-} {
-  // Nhãn preview prompt 30/12: Đã nhận diện / Cần kiểm tra / Chưa rõ
-  // — hỏi lại / Chưa khớp mã kho. Cảnh báo thông tin (món đã có,
-  // nhập thêm vào SKU cũ) không hạ nhãn; cảnh báo thiếu/chưa khớp/
-  // vượt tồn/lỗ mới là Cần kiểm tra.
-  const warnText = result.warnings.join(" ");
-  if (/chưa khớp mã kho|chờ khớp mã kho/i.test(warnText + " " + result.answer)
-    && (result.draft?.type === "ticket" || !result.draft)) {
-    return {
-      key: "check",
-      label: "Chưa khớp mã kho",
-      detail: "Chọn đúng mã trong kho hoặc ghi rõ ngoài kho — chưa ghi sổ / chưa trừ kho.",
-    };
-  }
-  if (!result.draft && !result.navigate) {
-    if (result.ok && result.answer && result.warnings.length === 0) {
-      return { key: "sure", label: "Đã nhận diện", detail: "Đã trả lời rõ, không tạo nháp." };
-    }
-    return {
-      key: "blocked",
-      label: "Chưa rõ — hỏi lại",
-      detail: "Chưa tạo nháp, anh nói rõ lại một ý.",
-    };
-  }
-  if (!result.draft && result.navigate && result.ok) {
-    return { key: "sure", label: "Đã nhận diện", detail: "Preview/điều hướng — chưa ghi sổ / chưa trừ kho." };
-  }
-  const serious = /thiếu|chưa có giá|chưa ghi|chưa chọn|hết hàng|vượt|âm|lỗ|chặn|không hợp lệ|sai hậu tố|mâu thuẫn/i.test(warnText);
-  if (result.ok && !serious) {
-    return {
-      key: "sure",
-      label: "Đã nhận diện",
-      detail: "Có nháp — anh kiểm rồi xác nhận mới ghi thật. Chưa ghi sổ / chưa trừ kho.",
-    };
-  }
-  return {
-    key: "check",
-    label: "Cần kiểm tra",
-    detail: "Có nháp, còn cảnh báo — kiểm kỹ trước khi xác nhận.",
-  };
-}
-
-export function isRobotTicketTemplateText(text: string): boolean {
-  const p = plain(stripRobotInvisibles(text));
-  return p.includes("thong tin phieu")
-    || (/\blinh kien\s*1\b/.test(p) && p.includes("ten linh kien") && p.includes("yeu cau thay"));
-}
-
-interface RawTemplateBlock {
-  n: number;
-  enabled: boolean;
-  fields: Record<string, string>;
-}
-const TEMPLATE_HEADER_LABELS: Record<string, string> = {
-  "khach": "customer", "khach hang": "customer", "ten khach": "customer",
-  "sdt": "phone", "so dien thoai": "phone",
-  "imei": "imei",
-  "thiet bi": "device", "model": "device", "may": "device",
-  "tien cong": "labor", "cong sua": "labor", "cong": "labor",
-  "giam gia": "discount", "giam": "discount",
-  "tra truoc": "paidBefore", "da thu": "paidBefore",
-  "ghi chu": "note", "tinh trang": "condition", "loi": "fault",
-};
-const TEMPLATE_PART_LABELS: Record<string, string> = {
-  "ten linh kien": "name", "ten": "name",
-  "yeu cau thay": "request", "yeu cau": "request",
-  "nguon": "source",
-  "ma kho": "sku", "ma sku": "sku", "sku": "sku", "ma": "sku",
-  "gia goc": "cost", "goc": "cost", "von": "cost",
-  "gia khach": "sale", "gia ban": "sale", "gia thay": "sale", "khach": "sale", "gia": "sale",
-  "trang thai": "status",
-};
-
-function parseTemplateRaw(text: string): { header: Record<string, string>; blocks: RawTemplateBlock[] } {
-  const header: Record<string, string> = {};
-  const blocks: RawTemplateBlock[] = [];
-  let current: RawTemplateBlock | null = null;
-  for (const rawLine of String(text || "").split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || /^\[\+\s*thêm linh kiện\]$/i.test(line) || plain(line) === "[+ them linh kien]") continue;
-    const blockHead = plain(line).match(/^linh kien\s*(\d+)\b(.*)$/);
-    if (blockHead) {
-      current = {
-        n: Number(blockHead[1]),
-        enabled: !/\b(tat|off)\b/.test(blockHead[2] || ""),
-        fields: {},
-      };
-      blocks.push(current);
-      continue;
-    }
-    const colon = line.indexOf(":");
-    if (colon < 0) continue;
-    const label = plain(line.slice(0, colon));
-    const value = line.slice(colon + 1).trim();
-    if (current) {
-      const key = TEMPLATE_PART_LABELS[label];
-      if (key) current.fields[key] = value;
-    } else {
-      const key = TEMPLATE_HEADER_LABELS[label];
-      if (key) header[key] = value;
-    }
-  }
-  return { header, blocks };
-}
-
-function templateBlockIsEmpty(block: RawTemplateBlock): boolean {
-  const f = block.fields;
-  const source = plain(f.source || "").replace(/[\[\]]/g, "").trim();
-  return !clean(f.name || "") && !clean(f.request || "") && !clean(f.sku || "")
-    && !clean(f.cost || "") && !clean(f.sale || "") && !clean(f.status || "")
-    && (!source || source === "trong kho / ngoai kho");
-}
-
-/** Bật/tắt một khối trong mẫu text: chỉ đổi dấu [TẮT] ở tiêu đề khối,
- * nội dung đã điền giữ nguyên để mở lại. */
-export function toggleRobotTicketTemplatePart(text: string, partNumber: number): string {
-  return String(text || "").split(/\r?\n/).map((line) => {
-    const m = plain(line).match(/^linh kien\s*(\d+)\b/);
-    if (!m || Number(m[1]) !== partNumber) return line;
-    return /\[\s*TẮT\s*\]/i.test(line) || /\btắt\b/i.test(line)
-      ? line.replace(/\s*\[\s*TẮT\s*\]/i, "").replace(/\s*\(tắt\)/i, "")
-      : `${line.trimEnd()} [TẮT]`;
-  }).join("\n");
-}
-
-/** [+ Thêm linh kiện]: thêm khối trống số tiếp theo trước dòng nút. */
-export function appendRobotTicketTemplatePart(text: string): string {
-  const { blocks } = parseTemplateRaw(text);
-  const next = (blocks.length ? Math.max(...blocks.map((b) => b.n)) : 0) + 1;
-  const block = [
-    `Linh kiện ${next}`,
-    "Tên linh kiện:", "Yêu cầu thay:", "Nguồn: [Trong kho / Ngoài kho]",
-    "Mã kho:", "Giá gốc:", "Giá khách:", "Trạng thái:",
-  ].join("\n");
-  const body = String(text || "").replace(/\n?\[\+\s*Thêm linh kiện\]\s*$/i, "").trimEnd();
-  return `${body}\n\n${block}\n\n[+ Thêm linh kiện]`;
-}
-
-/** Bớt khối trống/thừa: bỏ khối chưa điền gì (giữ tối thiểu 1 khối),
- * khối đã điền/tắt giữ nguyên nội dung, đánh số lại theo thứ tự. */
-export function removeEmptyRobotTicketTemplateParts(text: string): string {
-  const { header, blocks } = parseTemplateRaw(text);
-  const kept = blocks.filter((b) => !templateBlockIsEmpty(b));
-  const use = kept.length ? kept : blocks.slice(0, 1);
-  const parts: RobotTicketTemplatePart[] = use.map((b) => ({
-    enabled: b.enabled,
-    name: b.fields.name || "",
-    request: b.fields.request || "",
-    source: plain(b.fields.source || "").includes("ngoai kho") && !plain(b.fields.source || "").includes("trong kho")
-      ? "ngoài kho"
-      : plain(b.fields.source || "").trim() === "trong kho" ? "trong kho" : "",
-    sku: b.fields.sku || "",
-    cost: b.fields.cost || "",
-    sale: b.fields.sale || "",
-    status: b.fields.status || "",
-  }));
-  return buildRobotTicketTemplateText(
-    { customer: header.customer || "", phone: header.phone || "", imei: header.imei || "", device: header.device || "" },
-    parts.length ? parts : [emptyRobotTicketTemplatePart()],
-    header.labor || "",
-    header.discount || "",
-  );
-}
 
 function parseTicketTemplateDraft(
   text: string,
@@ -2151,7 +2467,7 @@ const SALE_RULES: Array<{ re: RegExp; kinds: ProductKind[]; words: string[]; ser
 // thái để báo rõ, tuyệt đối không lấy món cùng họ khác thay.
 const CATALOG_STOP = new Set((
   "ban hoi gia ton con bao nhieu cho khach them lay mua vao gio cua la va roi di nhe oi " +
-  "hang san pham mon cai chiec bo x sl so luong ma sku anh chi em co chu bac dien thoai " +
+  "hang san pham mon cai chiec bo sl so luong ma sku anh chi em co chu bac dien thoai " +
   "khach hang tra truoc sau no hen dua gui nhan chuyen khoan ck tien mat giam cong von goc may khong du het " +
   // Động từ/cụm lệnh + thanh toán/khách/hẹn lọt vào segment món không
   // phải thuộc tính món: thay/sửa/lắp/dán/mở/xem/tìm/nhập/kèm/cọc/
@@ -2160,7 +2476,7 @@ const CATALOG_STOP = new Set((
   // nghĩa anh ghi mà món kho không có thì không khớp (checker V3:
   // SIM Hàn Quốc/Thái Lan từng nạp SIM Nhật Bản).
   "thay sua lap dan nhap kho kem tang bieu qua dat coc hom nay mai ngay thang tuan giup minh luon dich vu phu kien linh robot mien phi uu dai combo theo duoc bot ca lan ngoai them nua ben canh tiep sau xong voi " +
-  "tot dep xin moi ben chuan chinh caocap re gon tien loi danang vua nho lon dai ngan khoang tam chung manh han"
+  "tot dep xin moi ben chuan chinh caocap re gon tien loi danang vua nho lon dai ngan khoang tam chung manh han nhanh"
 ).split(" "));
 const CATALOG_DISC = new Set((
   "pin lightning bluetooth micro usb type magsafe chong nhin trom viettel mobifone vinaphone " +
@@ -2317,16 +2633,77 @@ function catalogHasXToken(dataset: StoreDataset, n: number): boolean {
   return dataset.products.some((prod) =>
     plain(`${prod.name} ${prod.model} ${prod.sku}`).split(/[^a-z0-9]+/).includes(want));
 }
+/** Token ngay trước xN có phải token model/tên của một món thật
+ * trong kho mà xN không thuộc tên/model/SKU của chính món đó
+ * không: model toàn chữ bất kỳ suy từ dữ liệu món/SKU (Win trong
+ * PIN-HNWIN tên "Win", chữ lạ kế tiếp) đều là bằng chứng xN sau
+ * nó là cụm SL, không dựa danh sách hậu tố FE/Ultra/Lite/Air rồi
+ * sót model chữ khác. xN là token model của chính món mang token
+ * trước (ốp Fable X7, POCO X6) thì không phải SL. */
+function catalogQtyXEvidence(dataset: StoreDataset, plainSeg: string, xIndex: number, n: number): boolean {
+  const before = plainSeg.slice(0, xIndex).trimEnd();
+  const toks = before.split(/[\s,;()[\]{}<>+\-–—]+/).filter(Boolean);
+  const prev = toks[toks.length - 1] || "";
+  const prevPrev = toks[toks.length - 2] || "";
+  if (!prev) return false;
+  // xN ngay sau hãng/dòng con là token model (POCO X6, Vivo X43).
+  if (BRAND_TOKEN_CANON[prev]) return false;
+  const xTok = `x${n}`;
+  // xN sau danh từ món khi câu đã có SL rõ là mã món chưa có
+  // catalog (dây X99 số lượng 3), không phải SL: gỡ x99 khỏi
+  // query từng khớp lặng vào dây X89 đã có.
+  if (/^(?:day|cap|cu|op|pin|man|loa|camera|sim|tai|sac|cuong|kinh|mic|rung|adapter|chuot|the|usb|bao|tui|den|moc|khay|hop)$/.test(prev)
+    && /\b(?:so luong|sl|qty)\s*[:=]?\s*\d+\b|\b\d{1,4}\s+(?:soi|day|cay|hop|vien|cai|chiec|tam|mieng)\b|\b(?:nhap|them|ban|kem|lay|mua)(?:\s+(?:kho|hang|them))?\s+\d{1,4}\b/.test(plainSeg)) return false;
+  let evidence = false;
+  for (const prod of dataset.products) {
+    const prodToks = new Set(plain(`${prod.name} ${prod.model} ${prod.brand}`).split(/[^a-z0-9]+/).filter(Boolean));
+    const derived = deriveBrandModel(prod);
+    for (const t of derived.tokens) prodToks.add(t);
+    if (prodToks.has(xTok)) {
+      // xN thuộc chính món mang token trước/hãng trước: model.
+      if (prodToks.has(prev) || (prevPrev && derived.brand && BRAND_TOKEN_CANON[prevPrev] === derived.brand)) {
+        return false;
+      }
+      continue;
+    }
+    if (prodToks.has(prev)) evidence = true;
+  }
+  if (evidence) return true;
+  // Cấu trúc hãng + model chữ + xN (pin Honor Win x2 kể cả món
+  // chưa có trong kho): token chữ sau hãng là model, xN sau nó
+  // là SL. Token lạ sau danh từ món (Fable X7) không có hãng
+  // đứng trước nên vẫn giữ token model, không nuốt SL lặng.
+  if (prevPrev && BRAND_TOKEN_CANON[prevPrev] && /^[a-z]{2,}$/.test(prev)) return true;
+  return false;
+}
 /** xN cuối segment phụ kiện (sau danh từ đầu món, trước cụm thanh
  * toán/khách/vốn hoặc cuối câu) là SL khi catalog không có token
  * model xN đó (checker V14: bao da Meridian Sol x2 / túi Quartzine
- * x2 / đế sạc Quartzine x2 từng không tìm thấy món). */
+ * x2 / đế sạc Quartzine x2 từng không tìm thấy món). Cụm SL sau
+ * món mọi model chữ: "pin Honor Win => hai viên, vốn 390k"
+ * canonicalize về "win x2, von..." — dấu phẩy trước cụm tiền
+ * không được chặn đọc SL, và token model chữ suy từ món/SKU
+ * (catalogQtyXEvidence) thay danh sách hậu tố cứng. */
 function trailingQtyX(plainSeg: string, dataset?: StoreDataset): number | null {
   if (!dataset || !headCanonical(plainSeg)) return null;
-  const m = plainSeg.match(/\bx\s*(\d{1,3})\b((?:\s+(?:tra|thu|dua|gui|nhan|ck|chuyen khoan|tien mat|du|het|cho|khach|anh|chi|em|co|chu|bac|con no|hen|giam|bot|von|goc|gia|khach|truoc|sau|ngay|mai|hom nay|don|chi|phi|nhap)\b[^,;]*)?)$/);
+  const m = plainSeg.match(/\bx\s*(\d{1,3})\b((?:\s*[,;]?\s+(?:tra|thu|dua|gui|nhan|ck|chuyen khoan|tien mat|du|het|cho|khach|anh|chi|em|co|chu|bac|con no|hen|giam|bot|von|goc|gia|truoc|sau|ngay|mai|hom nay|don|chi|phi|nhap)\b[^,;]*)?)$/);
   if (!m) return null;
   const n = Number(m[1]);
-  if (n <= 0 || catalogHasXToken(dataset, n)) return null;
+  if (n <= 0) return null;
+  const xIndex = plainSeg.lastIndexOf(m[0]);
+  if (catalogQtyXEvidence(dataset, plainSeg, xIndex, n)) return n;
+  if (catalogHasXToken(dataset, n)) return null;
+  const prevTok = plainSeg.slice(0, xIndex).trimEnd().split(/[\s,;()[\]{}<>+\-–—]+/).filter(Boolean).pop() || "";
+  if (BRAND_TOKEN_CANON[prevTok]) return null;
+  // Dạng mới mở: xN + dấu phẩy + cụm tiền chỉ đọc SL khi có bằng
+  // chứng món ở trên hoặc token trước là hậu tố/danh từ cuối món
+  // đã biết (isQtyXAt) — "pin POCO X6, vốn" / "ốp Fable X7, vốn"
+  // khi món chưa có trong kho vẫn qty 1, không nuốt model thành
+  // SL. Dạng không phẩy giữ nguyên luật cũ (lead lạ x2 cuối
+  // segment là SL).
+  if (/^\s*[,;]/.test(m[2] || "") && !isQtyXAt(plainSeg, xIndex, (m[0].match(/^x\s*\d+/) || [m[0]])[0].length)) {
+    return null;
+  }
   return n;
 }
 
@@ -2355,7 +2732,8 @@ function matchCatalogCandidates(
   // Bỏ số lượng/tiền/ngày hẹn khỏi token món: "bán 99 củ sạc 20W",
   // "vệ sinh máy 100k", "củ sạc hẹn trả 30/12" vẫn khớp đúng món.
   const queryPlain = plain(rawQuery)
-    .replace(new RegExp(`^(?:ban|kem|tang|bieu|them|nhap(?: kho| them)?)?\\s*(?:${QTY_WORD_RE}|\\d{1,3})\\s+(?=[a-z])`), " ")
+    .replace(/[×✕✖]\s*(\d{1,3})\b/g, " x$1 ")
+    .replace(new RegExp(`^(?:ban|kem|tang|bieu|them|nhap(?: kho| them)?)?\\s*(?:${QTY_WORD_RE}|\\d{1,3})(?:\\s+(?:vien|cai|chiec|tam|mieng|soi))?\\s+(?=[a-z])`), " ")
     .replace(/\b(?:khoang|tam|chung)\s+(?=\d)/g, " ")
     .replace(/^(?:mo|xem|tim|hoi|kiem tra)\s+/, " ")
     // Cụm khách/thanh toán/hẹn không phải thuộc tính món ("bán dây
@@ -2369,11 +2747,11 @@ function matchCatalogCandidates(
     .replace(/\b0\d{9}\b|\b\d{15}\b/g, " ")
     // Số lượng trần trước tên món ("cho khách 1 dây sạc") không phải
     // thuộc tính; số thuộc tính có đơn vị/model giữ nguyên.
-    .replace(/\b\d{1,3}\s+(?:cai|chiec|bo|mon)\b/g, " ")
-    .replace(new RegExp(`\\b${QTY_WORD_RE}\\s+(?:cai|chiec|bo|mon)\\b`, "g"), " ")
+    .replace(/\b\d{1,3}\s*(?:cai|chiec|vien|bo|mon|tam|mieng|soi|pcs|pc|pieces|piece)\b/g, " ")
+    .replace(new RegExp(`\\b${QTY_WORD_RE}\\s+(?:cai|chiec|vien|bo|mon|tam|mieng|soi|pcs|pc)\\b`, "g"), " ")
     .replace(/\b\d{1,3}\s+(?=(?:but cam ung|dong ho|thuoc do|so tay|kinh lup|cu sac|day sac|cap sac|bo sac|tai nghe|sac du phong|sac khong day|cuong luc|op lung|bao da|vi da|de sac|tui xach|tui chong soc|balo|gia do|loa|the nho|adapter|chuot|sim|ve sinh|ep kinh|mieng dan|tam dan|tui|den|day deo|moc khoa|khay dung|gio dung|ke dung|thung dung|tui dung|tay cam|gia treo|moc treo|vong deo|bao tay|gang tay|mu bao hiem|binh giu nhiet|ly giu nhiet|hop dung|bao dung|tui deo|chan de|\b(?:kep|gay|khay)\b|op|cu|cap|day)\b)/g, " ")
     .replace(/(?:^|\b(?:ban|kem|tang|bieu|them|nhap)\s+)\d{1,3}\s+(?=(?:vi da|vi)\b)/g, " ")
-    .replace(new RegExp(`\\b(?:so luong|sl|qty|quantity)\\s*[:=]?\\s*(?:\\d{1,3}|${QTY_WORD_RE})\\b`, "g"), " ")
+    .replace(new RegExp(`\\b(?:so luong|sl|qty|quantity)(?:\\s+(?:nhap(?:\\s+(?:kho|them))?|mua(?:\\s+vao)?))?\\s*[:=]?\\s*[x×]?\\s*(?:\\d{1,3}|${QTY_WORD_RE})(?:\\s+(?:vien|cai|chiec|bo|mon|pcs|pc))?\\b`, "g"), " ")
     .replace(/\b(?:nua\s+)?(?:mot|hai|ba|bon|nam|sau|bay|tam|chin)?\s*(?:cap|doi|ta|lo|chuc)\s+(?=(?:den|tui|bao da|op lung|cu sac|cap sac|day sac|tai nghe|sac du phong|cuong luc|sim|loa|the nho|adapter|chuot|vi da|de sac|balo|gia do|moc khoa|day deo|ban phim|ban chai|tivi|quat|op|cu|day|de|vi)\b)/g, " ")
     .replace(/\s+(?:nua\s+)?(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|\d{1,3})?\s*(?:ta|lo|chuc)\b(?=\s+(?:tra|thu|dua|gui|nhan|ck|chuyen|tien|mat|khach|cho|hen|giam|bot|con|no)\b|\s*$)/g, " ")
     .replace(/\s+(?:(mot|hai|ba)\s+)?(?:cap|doi)\b(?=\s+(?:tra|thu|dua|gui|nhan|ck|chuyen|tien|mat|khach|cho|hen|giam|bot|con|no)\b|\s*$)/g,
@@ -2394,7 +2772,20 @@ function matchCatalogCandidates(
     .replace(/\b\d+(?:[.,]\d+)?%/g, " ")
     .replace(/\b\d+(?:[.,]\d+)?(?:tr|k|dong|vnd|d)[a-z0-9]+\b/g, (m) =>
       /^\d+(?:[.,]\d+)?(?:kg|kw|g|lit|l|ml|mg)$/.test(m) ? ` ${m} ` : " ")
-    .replace(/\bx\d+\b/g, (m, offset, whole) => isQtyXAt(whole, offset, m.length) ? " " : m)
+    .replace(/\bx(\d+)\b/g, (m, n, offset, whole) => {
+      // Họ mã món xN trong catalog (dây X89/cáp X100): xN khác
+      // sau cùng danh từ (dây X99 chưa có) là mã phân biệt, giữ
+      // token — gỡ thành SL từng khớp lặng vào X89 đã có.
+      const prev = whole.slice(0, offset).trimEnd().split(/[\s,;]+/).filter(Boolean).pop() || "";
+      const codeFamily = /^(?:day|cap|cu|op|pin|man|loa|camera|sim|tai|sac|cuong|kinh|mic|rung|adapter|chuot|the|usb|bao|tui|den|moc|khay|hop)$/.test(prev)
+        && dataset.products.some((prod) => {
+          const prodToks = plain(`${prod.name} ${prod.model} ${prod.sku}`).split(/[^a-z0-9]+/).filter(Boolean);
+          return prodToks.includes(prev) && prodToks.some((t) => /^x\d+$/.test(t) && t !== `x${n}`);
+        });
+      if (codeFamily) return m;
+      return isQtyXAt(whole, offset, m.length)
+        || catalogQtyXEvidence(dataset, whole, offset, Number(n)) ? " " : m;
+    })
     // SL Nx/quantity là số lượng, không phải thuộc tính món (trừ khi
     // catalog thật có token Nx trong tên/model/SKU).
     .replace(/\b(\d{1,3})x\b/g, (m, n) => dataset.products.some((prod) =>
@@ -2412,6 +2803,9 @@ function matchCatalogCandidates(
   const sig = [...new Set(queryTokens.filter((t, i) => {
     if (CATALOG_STOP.has(t)) return false;
     if (!/^\d{4,}$/.test(t)) return true;
+    // Năm đời SE (SE 2020/2022) là token model phân biệt, không
+    // phải số tiền/năm trần bị lọc.
+    if (/^(2020|2022)$/.test(t) && queryTokens[i - 1] === "se") return true;
     const next = queryTokens[i + 1] || "";
     const prev = queryTokens[i - 1] || "";
     if (CATALOG_UNITS.has(next)) return true;
@@ -2431,14 +2825,71 @@ function matchCatalogCandidates(
     if (kinds && !kinds.includes(product.kind)) continue;
     const nameTokens = catalogTokens(product.name);
     const allTokens = new Set(catalogTokens(`${product.name} ${product.model} ${product.brand}`));
-    if (iphoneVariantKeys(`${product.name} ${product.model} ${product.sku}`).length) allTokens.add("iphone");
-    if (disc.some((t) => !allTokens.has(t))) continue;
+    // Tên kho ngắn chỉ ghi model (kho thật 30/12: pin tên "XS",
+    // "XSM", "8 plus", "11 prm", kind pin, ô model trống, giá bán
+    // chưa đặt) không chứa danh từ món/hãng trong câu lệnh ("pin
+    // iPhone XS") nên từng khớp trượt -> nháp SKU tự sinh + đòi giá
+    // bán, hỏi giá/bán/phiếu cũng không thấy món. Bổ sung token từ
+    // chính dữ liệu món đã có: danh từ theo kind thật, khóa model
+    // suy từ tên/model/SKU (XS/XSM/11 prm -> iphone xs/xs max/11
+    // pro max) và token SKU (PIN-IPXS -> pin iphone xs). Chỉ thêm
+    // token của đúng món đó, không nới thuộc tính anh ghi rõ: pin
+    // XS vẫn không khớp XSM, ốp "XS" kind phu_kien không khớp pin.
+    const KIND_NOUN_TOKENS: Partial<Record<ProductKind, string[]>> = {
+      pin: ["pin"], cuong_luc: ["cuong", "luc"], sim: ["sim"],
+      linh_kien: ["linh", "kien"], phu_kien: ["phu", "kien"], dich_vu: ["dich", "vu"],
+    };
+    for (const t of KIND_NOUN_TOKENS[product.kind] ?? []) allTokens.add(t);
+    for (const key of iphoneVariantKeys(`${product.name} ${product.model} ${product.sku}`)) {
+      for (const t of key.split(" ")) allTokens.add(t);
+    }
+    // Hãng ngoài iPhone tên ngắn (A04/PIN-SSA04, A16/PIN-OPA16,
+    // Note 13/PIN-XMNOTE13): token hãng/model suy từ chính tên/
+    // model/brand/SKU của món — "pin Samsung Galaxy A04" khớp
+    // PIN-SSA04, "pin Oppo A04" (lệch hãng) và "pin Samsung A05"
+    // (lệch model) vẫn không khớp, không tự sinh trùng.
+    const derivedProd = deriveBrandModel(product);
+    for (const t of derivedProd.tokens) allTokens.add(t);
+    // Chuỗi hãng mẹ-con ghi đủ cả hai ("pin Oppo OnePlus Ace 5",
+    // "pin Huawei Honor Magic 6"): hãng mẹ là token kèm khi hãng
+    // con cũng ghi rõ trong câu — hãng mẹ một mình với model
+    // hãng con ("pin Oppo Ace 5/Nord 5") vẫn lệch, không khớp.
+    const childStated = Boolean(derivedProd.brand)
+      && sig.some((t) => BRAND_TOKEN_CANON[t] === derivedProd.brand);
+    const tokenOk = (t: string) => allTokens.has(t)
+      || (childStated && isBrandPairParent(BRAND_TOKEN_CANON[t], derivedProd.brand));
+    for (const t of catalogTokens(product.sku || "")) allTokens.add(t);
+    // Tiền tố SKU là danh từ món theo quy ước kho (OP/CL/CAP/CU/
+    // SDP/TN/MH...): tên ngắn "13 prm" (ốp), "Type-C" (cáp), "20W"
+    // (củ sạc), "10000mAh" (sạc dự phòng), "Màn 12" vẫn khớp câu
+    // lệnh ghi đầy đủ danh từ. Chỉ mở rộng từ chính SKU của món.
+    const SKU_PREFIX_TOKENS: Record<string, string[]> = {
+      pin: ["pin"], op: ["op", "lung"], cl: ["cuong", "luc"], cap: ["cap", "sac"],
+      cu: ["cu", "sac"], sdp: ["sac", "du", "phong"], tn: ["tai", "nghe"],
+      mh: ["man", "hinh"], loa: ["loa"], cam: ["camera"], rung: ["rung"],
+      face: ["face", "id"], cs: ["chan", "sac"], sim: ["sim"], ppf: ["dan", "ppf"],
+      dv: ["dich", "vu"], dt: ["dien", "thoai"],
+    };
+    const skuPrefix = plain(product.sku || "").split(/[^a-z0-9]+/).filter(Boolean)[0] || "";
+    for (const t of SKU_PREFIX_TOKENS[skuPrefix] ?? []) allTokens.add(t);
+    if (disc.some((t) => !tokenOk(t))) continue;
     if (wantedModelKeys.length) {
-      const prodKeys = [...modelVariantKeys(product.model), ...modelVariantKeys(product.name)];
-      if (prodKeys.length && !prodKeys.some((k) => wantedModelKeys.includes(k))) continue;
+      const prodKeys = [...modelVariantKeys(product.model), ...modelVariantKeys(product.name),
+        ...modelVariantKeys(`${product.name} ${product.model} ${product.sku}`)];
+      const exactSe = exactSeKeys(wantedModelKeys);
+      if (exactSe.length) {
+        if (!prodKeys.some((k) => exactSe.includes(k))) continue;
+      } else if (!prodKeys.some((k) => wantedModelKeys.includes(k))
+        // Dòng con tự đứng (Pixel 9 Pro không ghi Google, Realme
+        // 12 Pro+): khóa tên trần của món ("9 Pro") từng bị khóa
+        // iPhone cướp làm cổng loại món đúng; đối chiếu model đầy
+        // đủ qua productMatchesModel (token hãng/model suy từ
+        // SKU/tên món + thừa hậu tố Pro/Plus là sai model) quyết
+        // định — POCO M6 không vào M6 Pro, Pixel 9 Pro vào đúng.
+        && !productMatchesModel(product, detectModel(rawQuery))) continue;
     }
     if (!productHasAttributes(product, attributePairs(rawQuery))) continue;
-    const matched = sig.filter((t) => allTokens.has(t));
+    const matched = sig.filter((t) => tokenOk(t));
     if (!matched.length) continue;
     // MỌI token ý nghĩa anh ghi rõ (quốc gia/hãng/dòng/màu/kiểu
     // dáng/chất liệu + token chữ-số DPI/GB/W/mAh/mm...) bắt buộc có
@@ -2449,6 +2900,62 @@ function matchCatalogCandidates(
     // hóa trong catalogTokens.
     if (matched.length < sig.length) continue;
     const exactName = nameTokens.length > 0 && nameTokens.every((t) => queryTokens.includes(t));
+    // Thừa series model trong tên/model kho mà câu không ghi
+    // ("pin Redmi 13" vs kho "Note 13", "pin Oppo 11" vs "Reno
+    // 11") là model khác/mơ hồ: không tính khớp đủ câu để nhập
+    // lặng vào SKU đó. Galaxy/Pixel là tên hãng, không phải series
+    // phân biệt nên không chặn ("pin Samsung A04" ≡ Galaxy A04).
+    // Series/dòng con hãng con (ROG/CMF/iQOO/Black Shark/
+    // RedMagic/Vibe/Throne/GT) cũng là series phân biệt: câu
+    // thiếu series ("pin Phone 9" vs kho "ROG Phone 9") hoặc
+    // thiếu số đời ("pin Asus ROG Phone" vs ROG Phone 9 từng
+    // lặng vào SKU có số) không khớp đủ câu. "phone" không vào
+    // extraSeries (ROG 9 ghi tắt vẫn khớp), chỉ kích cổng số
+    // đời ở queryHasModelSeries dưới.
+    const SERIES_TOKENS = ["note", "reno", "find", "mate", "magic", "spark", "hot", "camon", "narzo", "nord", "ace", "edge", "nova", "pura", "pova", "aquos", "blade", "zenfone", "xperia", "fold", "flip", "zero", "joy", "live", "active", "star", "aris", "legion", "phantom", "focus", "axon", "pop", "lucky", "pulse", "civi", "mix", "smart", "neo", "razr", "rog", "cmf", "iqoo", "blackshark", "redmagic", "vibe", "throne", "gt"];
+    const extraSeries = [...new Set(catalogTokens(`${product.name} ${product.model}`))]
+      .some((t) => SERIES_TOKENS.includes(t) && !sig.includes(t));
+    // Thừa hậu tố biến thể trong tên/model kho mà câu không ghi
+    // (pin POCO M6 vs kho M6 Pro, pin Pixel 9 vs 9 Pro, Realme
+    // 12 Pro vs 12 Pro+): model khác, không khớp đủ câu để nhập/
+    // bán lặng vào bản cao hơn — như Excel tên lệch đã đỏ. Câu
+    // ghi đủ hậu tố (M6 Pro/12 Pro+) thì sig chứa hậu tố, khớp.
+    // Hậu tố chữ (Power/Play...) bị CATALOG_STOP lọc khỏi sig nên
+    // phải soi token thô câu lệnh: ghi đủ "G86 Power" thì khớp,
+    // ghi "G86" trần thì thừa Power là model khác.
+    const rawQueryToks = new Set(plain(rawQuery).split(/[^a-z0-9]+/).filter(Boolean));
+    const extraVariant = [...new Set(catalogTokens(`${product.name} ${product.model}`))]
+      .some((t) => (VARIANT_SUFFIX_TOKENS.includes(t) && !sig.includes(t))
+        || (MODEL_WORD_SUFFIX_TOKENS.includes(t) && !rawQueryToks.has(t)));
+    // Thừa SỐ ĐỜI model trong tên/model kho mà câu không ghi
+    // (Vivo X Fold vs kho X Fold5, iQOO/Nubia Neo vs Neo 3,
+    // Meizu Note vs 21 Note, TCL XE vs 60 XE): đời khác/mơ hồ,
+    // không khớp đủ câu để nhập lặng vào SKU đời cao hơn — như
+    // thừa series/hậu tố ở trên. Câu ghi đủ số đời thì khớp.
+    const queryHasModelSeries = sig.some((t) => SERIES_TOKENS.includes(t)
+      || ["neo", "xe", "ce", "gt", "x", "z", "phone", "black", "shark", "red", "magic"].includes(t)
+      || /^[a-z]\d/.test(t) || /^\d+[a-z]$/.test(t));
+    const prodTokSeq = catalogTokens(`${product.name} ${product.model}`);
+    // Số đời đứng sau token model chữ (XR21 -> xr 21, Nord 4,
+    // Neo 10) mà câu chỉ ghi phần chữ/hãng (màn HMD Nokia XR,
+    // màn Nokia trần) là subset thiếu số đời: không khớp đủ câu
+    // lặng vào SKU có số. Số thuộc tính kèm đơn vị (20W/10000mAh)
+    // không phải số đời model.
+    const GROUP_NOUN_TOKS = new Set(["pin", "man", "hinh", "op", "lung", "cuong", "luc", "cap", "cu", "sac", "day", "tai", "nghe", "loa", "camera", "sim", "linh", "phu", "kien", "dich", "vu", "kinh", "chan", "rung", "mic", "ron", "vo", "may"]);
+    const brandStated = Boolean(derivedProd.brand)
+      && sig.some((t) => BRAND_TOKEN_CANON[t] === derivedProd.brand
+        || isBrandPairParent(BRAND_TOKEN_CANON[t], derivedProd.brand));
+    const normQueryToks = new Set(catalogTokens(rawQuery));
+    const extraModelNumber = prodTokSeq.some((t, i) => {
+      if (!/^\d+$/.test(t) || normQueryToks.has(t)) return false;
+      if (/^(?:w|mah|wh|gb|tb|mm|cm|km|kg|mg|ml|lit|inch|hz|dpi|mp|fps|v|a|g|l|m)$/.test(prodTokSeq[i + 1] || "")) return false;
+      const prev = prodTokSeq[i - 1] || "";
+      return (/^[a-z]{2,}$/.test(prev) && !GROUP_NOUN_TOKS.has(prev) && sig.includes(prev))
+        || brandStated;
+    });
+    const extraGeneration = extraModelNumber || (queryHasModelSeries
+      && [...new Set(prodTokSeq)]
+        .some((t) => /^\d+$/.test(t) && !rawQueryToks.has(t)));
     const extraDiscTokens = [...allTokens].filter((t) => isCatalogDisc(t) && !sig.includes(t));
     // Thừa hậu tố biến thể (Pro/Max/Plus/Ultra/Mini) là sai biến thể:
     // trừ nặng để "pin iPhone 13" không lấy pin 13 Pro đứng trước.
@@ -2460,7 +2967,7 @@ function matchCatalogCandidates(
     const headBonus = queryHead && headCanonical(plain(product.name)) === queryHead ? 30 : 0;
     const score = matched.length * 10 - extraDisc - extraSig * 0.5
       + (exactName ? 100 : 0) + (inStock ? 2 : 0) + headBonus;
-    candidates.push({ product, score, exactName, fullQuery: matched.length === sig.length });
+    candidates.push({ product, score: extraSeries || extraVariant || extraGeneration ? score - 50 : score, exactName, fullQuery: matched.length === sig.length && !extraSeries && !extraVariant && !extraGeneration });
   }
   candidates.sort((a, b) => b.score - a.score);
   return candidates;
@@ -2482,10 +2989,11 @@ function displayCandidates(
 ): RobotCatalogMatch[] {
   const all = matchCatalogCandidates(dataset, rawQuery, kinds);
   if (all.length <= 1) return all;
-  const queryToks = new Set(catalogTokens(plain(rawQuery)));
+  const queryToks = new Set([...catalogTokens(plain(rawQuery)),
+    ...plain(rawQuery).split(/[^a-z0-9]+/).filter(Boolean)]);
   const sameVariant = all.filter((c) => {
     const toks = new Set(catalogTokens(`${c.product.name} ${c.product.model}`));
-    return !VARIANT_SUFFIX_TOKENS.some((t) => toks.has(t) && !queryToks.has(t));
+    return ![...VARIANT_SUFFIX_TOKENS, ...MODEL_WORD_SUFFIX_TOKENS].some((t) => toks.has(t) && !queryToks.has(t));
   });
   const pool = sameVariant.length ? sameVariant : all;
   const top = pool[0].score;
@@ -2506,12 +3014,23 @@ function displayCandidates(
  * món đó; nhiều món cùng cụm -> liệt kê ứng viên, không tự chọn. */
 const CATALOG_SPAN_SUFFIX = new Set((
   "iphone ip samsung galaxy xiaomi redmi oppo vivo realme huawei honor oneplus nokia tecno infinix asus sony google pixel motorola nothing iqoo poco sharp lg htc zte nubia redmagic lenovo meizu itel vsmart bphone apple " +
-  "pro max plus ultra mini fe lite se fold flip note reno find mate magic spark hot camon narzo zenfone xperia nord ace edge nova pura pova aquos blade " +
+  "pro max plus ultra mini fe lite se fold flip note reno find mate magic spark hot camon narzo zenfone xperia nord ace edge nova pura pova aquos blade phantom focus axon pop lucky pulse civi mix smart neo razr " +
   "zin boc may clone loai tot chinh hang cao cap xs xr x gb tb mah wh mm cm inch hz w v a kg g ml l " +
   "den trang xanh do vang hong tim xam bac nau black white blue red green gold silver gray grey pink purple yellow brown"
 ).split(" "));
 const catalogSpanTokens = (text: unknown): string[] =>
-  plain(String(text ?? "")).split(/[^a-z0-9]+/).filter(Boolean);
+  plain(String(text ?? "")).split(/[^a-z0-9]+/).filter(Boolean)
+    // Token model dính chữ-số/hậu tố tách cùng khóa hai phía tên
+    // kho + câu lệnh: CE4 ≡ CE 4, PulsePro ≡ Pulse Pro, Smart9
+    // ≡ Smart 9 — span tên kho từng không khớp câu ghi tách nên
+    // "bán 90k" bị đọc ý bán thứ hai chặn nhiều ý oan. Mã một
+    // chữ+số (A04/X89) và token hãng OnePlus giữ nguyên.
+    .flatMap((tok) => {
+      const m = tok.match(/^([a-z]{2,})(\d+)$/);
+      if (m) return [m[1], m[2]];
+      const suf = tok.match(/^([a-z]{3,}?)(ultra|plus|mini|lite|turbo|prime|pro|max|neo|air|fold|flip)$/);
+      return suf && tok !== "oneplus" ? [suf[1], suf[2]] : [tok];
+    });
 interface CatalogSpan { product: Product; start: number; end: number; full: boolean; text: string }
 function catalogSpansIn(dataset: StoreDataset | undefined, plainText: string): CatalogSpan[] {
   if (!dataset?.products?.length) return [];
@@ -2627,7 +3146,23 @@ function warehouseModelEntries(dataset: StoreDataset): WarehouseModelEntry[] {
         .replace(/^(?:điện thoại|dien thoai|máy|may)\s+/i, "")
         .replace(/\s+(?:đen|den|trắng|trang|xanh|đỏ|do|vàng|vang|hồng|hong|tím|tim|xám|xam|bạc|bac|nâu|nau|kem)\s*$/i, ""));
     }
-    if (!modelRaw) continue;
+    let derivedWordModel = false;
+    if (!modelRaw) {
+      // Model toàn chữ suy từ chính dữ liệu món/SKU (pin tên
+      // "Win" SKU PIN-HNWIN, ô model/brand trống): hãng + token
+      // model chữ phân biệt là model máy thật cho phiếu/hỏi giá/
+      // tab Phiếu, không dựa danh sách hậu tố/series cứng rồi
+      // sót Win/chữ lạ kế tiếp. Model có số detectModel đã nhận
+      // theo hãng+số nên không thêm entry suy để tránh đổi model
+      // đang đúng; token generic (Type C/Sạc Nhanh) không nhận.
+      const derived = deriveBrandModel(product);
+      const mt = derived.modelTokens;
+      if (derived.brand && mt.length && mt.every((t) => /^[a-z]{2,}$/.test(t))
+        && mt.some((t) => t.length >= 3 && !GENERIC_MODEL_TOKENS.has(t))) {
+        modelRaw = `${derived.brand} ${mt.join(" ")}`;
+        derivedWordModel = true;
+      } else continue;
+    }
     const tokens = normalizeVariantText(modelRaw).split(" ").filter(Boolean);
     const hasDigit = tokens.some((t) => /\d/.test(t));
     const distinctive = tokens.some((t) => t.length >= 3 && !GENERIC_MODEL_TOKENS.has(t));
@@ -2640,7 +3175,8 @@ function warehouseModelEntries(dataset: StoreDataset): WarehouseModelEntry[] {
     } else continue;
     entries.push({
       model: modelRaw, tokens, product,
-      score: tokens.length * 10 + (isPhoneKind(product.kind) ? 5 : 0) + (product.model ? 2 : 0),
+      score: tokens.length * 10 + (isPhoneKind(product.kind) ? 5 : 0) + (product.model ? 2 : 0)
+        - (derivedWordModel ? 3 : 0),
     });
   }
   warehouseModelCache.set(dataset, entries);
@@ -3736,7 +4272,9 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
     }
     if (/^[a-z]{3,}-[a-z]{2,}$/.test(w) && !/\d/.test(w) && !catalogTokenSet.has(w)
       && !["type-c", "wi-fi", "e-sim", "usb-c", "face-id"].includes(w)) bad[i] = true;
-    if (w.includes("+") && !/^\d+\+$/.test(w) && !catalogTokenSet.has(w)) bad[i] = true;
+    // Dấu + là Plus trong model (8+/6s+/ip8+/iphone6s+), không
+    // phải dấu lựa chọn/cộng khoản thứ hai.
+    if (w.includes("+") && !/^(?:ip|iphone)?\d+s?\+$/.test(w) && !catalogTokenSet.has(w)) bad[i] = true;
   });
   // Cụm không thuộc slot: dự kiến/đồng ý; cộng chỉ là connector giỏ
   // (cộng thêm/cả/với...) hoặc tổng cộng, cộng + tiền sau giảm là
@@ -3825,6 +4363,42 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
     consumePhraseText(prod.name); consumePhraseText(prod.model);
     consumePhraseText(prod.sku); consumePhraseText(prod.brand); consumePhraseText(prod.color);
     consumePhraseText(prod.imei);
+    // Dạng viết tắt model của chính món đã khớp là slot model, không
+    // phải residual: "pin 12mini"/"pin ip xs"/"pin 11prm" khớp đúng
+    // SKU mà từng bị chặn chữ "12mini"/"ip". Chỉ miễn dạng của khóa
+    // model món trong nháp — model/món thứ hai ngoài nháp vẫn residual.
+    for (const key of iphoneVariantKeys(`${prod.name} ${prod.model} ${prod.sku}`)) {
+      for (const seq of modelAbbrevSeqs(key)) consumeSeq(seq);
+    }
+    // Token hãng/model suy từ SKU/tên/model của chính món trong
+    // nháp (pin Samsung Galaxy A04 -> PIN-SSA04 tên "A04") là slot
+    // model, không residual "samsung/galaxy".
+    const derivedDraft = deriveBrandModel(prod);
+    for (const t of derivedDraft.tokens) consumeSeq([t]);
+    // Chuỗi hãng mẹ-con ghi đủ cả hai ("pin Oppo OnePlus Ace 5"
+    // khớp SKU Ace 5): token hãng mẹ là slot kèm của chính món
+    // trong nháp khi hãng con cũng ghi rõ, không residual "oppo".
+    if (derivedDraft.brand
+      && p.some((t) => BRAND_TOKEN_CANON[t] === derivedDraft.brand)) {
+      for (const t of p) {
+        if (isBrandPairParent(BRAND_TOKEN_CANON[t], derivedDraft.brand)) consumeSeq([t]);
+      }
+    }
+    // Mã món chứa số của chính món trong nháp (H65/X89/A04) là
+    // slot mã, không residual — tên catalog không contiguous
+    // trong câu chuẩn ("sạc H65" vs tên "Hộp sạc H65") từng
+    // chặn "h65" oan dù đã khớp đúng SKU.
+    for (const t of plain(`${prod.name} ${prod.model} ${prod.sku}`).split(/[^a-z0-9]+/).filter(Boolean)) {
+      if (/^[a-z]+\d+[a-z]*$/.test(t) || /^\d+[a-z]+$/.test(t)) consumeSeq([t]);
+    }
+  }
+  // Nháp món mới chưa có trong kho: dạng ip/iphone + model và dạng
+  // dính viết tắt trong tên/model nháp là slot model (pin ip 16 prm),
+  // không tự miễn chữ tên tự do còn lại.
+  for (const key of iphoneVariantKeys(`${draft.name || ""} ${draft.model || ""}`)) {
+    for (const seq of modelAbbrevSeqs(key)) {
+      if (seq[0] === "ip" || seq[0] === "iphone" || seq.length === 1) consumeSeq(seq);
+    }
   }
   // Màu/dung lượng thừa ngoài nháp: lựa chọn đen, trắng / 128GB 256GB
   // không bán lặng một biến thể.
@@ -3909,12 +4483,27 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
   // Nhập món mới: tên là slot tự do ĐÚNG VỊ TRÍ (sau SL/động từ, trước
   // nhãn tiền), không dấu lựa chọn/tiền/động từ nghiệp vụ trong tên.
   if (draft.type === "import" && !draft.existingProductId) {
-    let moneyLabelAt = p.findIndex((w) => ["von", "gia", "goc"].includes(w));
-    const soLuongAt = p.findIndex((w, i) => w === "so" && p[i + 1] === "luong");
-    if (soLuongAt >= 0 && (moneyLabelAt < 0 || soLuongAt < moneyLabelAt)) moneyLabelAt = soLuongAt;
     const verbAt = p.findIndex((w) => ["nhap", "mua", "them"].includes(w));
     let start = verbAt >= 0 ? verbAt + 1 : 0;
     while (["kho", "them", "hang"].includes(p[start] || "")) start++;
+    // Tên dịch vụ/món chứa chữ nhãn tiền (khôi phục cài đặt gốc,
+    // định giá máy, chăm sóc khách hàng): "gốc/giá/khách" trong
+    // cụm tên nháp đã trích ở đúng vị trí tên không phải nhãn
+    // tiền — trước đây moneyLabelAt trỏ vào "gốc" trong tên nên
+    // slot tên cắt cụt và "vốn 0 giá khách 100k" thành residual
+    // chặn oan dịch vụ vốn 0. Nhãn tiền thật tìm từ sau hết tên.
+    const draftNameSeq = plain(String(draft.name || "")).split(/[^a-z0-9]+/).filter(Boolean);
+    let nameSpanEnd = -1;
+    if (draftNameSeq.length >= 2) {
+      for (let i = start; i + draftNameSeq.length <= p.length && i <= start + 3; i++) {
+        if (draftNameSeq.every((w, j) => p[i + j] === w)) { nameSpanEnd = i + draftNameSeq.length; break; }
+      }
+    }
+    const labelFrom = nameSpanEnd > 0 ? nameSpanEnd : 0;
+    let moneyLabelAt = p.findIndex((w, i) => i >= labelFrom
+      && ["von", "gia", "goc"].includes(w) && !(w === "gia" && p[i + 1] === "han"));
+    const soLuongAt = p.findIndex((w, i) => i >= labelFrom && w === "so" && p[i + 1] === "luong");
+    if (soLuongAt >= 0 && (moneyLabelAt < 0 || soLuongAt < moneyLabelAt)) moneyLabelAt = soLuongAt;
     let end = moneyLabelAt >= 0 ? moneyLabelAt : p.length;
     // Tên món đã có trong catalog xuất hiện trong câu: slot tên chỉ tới
     // hết tên catalog, đuôi sau nó (nợ/nhãn lạ) là residual.
@@ -3988,6 +4577,30 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
     addRole(draft.name); addRole(draft.model);
     addRole(draft.customerName ?? draft.ticket?.customerName);
   }
+  // Cụm tên món/dịch vụ của chính nháp xuất hiện nguyên văn trong
+  // câu: chữ nhãn tiền nằm TRONG tên (cài đặt gốc, định giá máy,
+  // chăm sóc khách hàng, vệ sinh cổng sạc) là chữ tên đã trích,
+  // không phải nhãn tiền/khung tiền — sub-gate nào đọc nhãn tiền
+  // cũng phải bỏ qua token trong cụm tên, không thì cặp
+  // "gốc vốn" qua biên tên biến giá khách thành khoản vốn thứ hai và
+  // "gốc ... 0 giá" thành bổ ngữ lạ, chặn oan dịch vụ vốn 0.
+  const draftNameSpans: Array<[number, number]> = [];
+  {
+    const nameTexts: unknown[] = [draft.name,
+      ...(draft.items ?? []).map((it: any) => it.name),
+      ...(draft.serviceLines ?? []).map((sl: any) => sl.name),
+      ...(draft.ticket?.parts ?? []).map((part: any) => part.name),
+      ...draftProducts.filter(Boolean).map((prod: any) => prod.name)];
+    for (const text of nameTexts) {
+      const seq = plain(String(text || "")).split(/[^a-z0-9]+/).filter(Boolean);
+      if (seq.length < 2) continue;
+      for (let i = 0; i + seq.length <= p.length; i++) {
+        if (seq.every((w, j) => p[i + j] === w)) draftNameSpans.push([i, i + seq.length]);
+      }
+    }
+  }
+  const inDraftNameSpan = (i: number) =>
+    draftNameSpans.some(([a, b]) => i >= a && i < b);
   // Bổ ngữ giảm: chữ giữa động từ giảm và tiền/% là slot bổ ngữ giảm
   // (giảm kịch sàn/xả hàng/thu hồi vốn/tới bến...), tối đa 6 token,
   // không chứa tiền/động từ nghiệp vụ khác.
@@ -4018,6 +4631,8 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
   // tiền là slot bổ ngữ (vốn liếng/giá thanh...), không mốc tương lai.
   for (let i = 0; i < p.length; i++) {
     if (!["von", "gia", "goc", "tien", "cong", "coc"].includes(p[i])) continue;
+    // "gia hạn" là tên dịch vụ (extend), không phải nhãn giá.
+    if (p[i] === "gia" && p[i + 1] === "han") continue;
     if (p[i] === "gia" && ["giam", "bot", "ha", "xa", "sale"].includes(p[i - 1] || "")) continue;
     const spanEnd = (() => {
       for (let j = i + 1; j < Math.min(p.length, i + 5); j++) {
@@ -4199,7 +4814,7 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
         || /^\d+$/.test(prev(i)) || ["mot", "hai", "ba", "bon", "nam", "sau", "bay", "tam", "chin", "muoi"].includes(prev(i)),
       hoan: (i) => ["tien", "thanh", "toan", "kho", "may"].includes(next(i)) || moneyTokRe.test(next(i)),
       toi: (i) => ["nay", "mai"].includes(next(i)),
-      gia: (i) => ["ban", "khach", "goc", "von", "nhap", "mua", "si", "le", "thanh", "tot", "mem", "cao", "thap", "khoang", "tam", "re", "dat"].includes(next(i))
+      gia: (i) => ["ban", "khach", "goc", "von", "nhap", "mua", "si", "le", "thanh", "tot", "mem", "cao", "thap", "khoang", "tam", "re", "dat", "han"].includes(next(i))
         || moneyTokRe.test(next(i)) || /^\d+$/.test(next(i)) || ["giam", "ha", "bot", "nua", "sale"].includes(prev(i)),
       tam: (i) => next(i) === "ung" || ["tram", "trieu", "nghin", "muoi"].includes(next(i)) || prev(i) === "thang"
         || ["bao", "op", "cu", "day", "cap", "tai", "pin", "may", "bo"].includes(next(i)),
@@ -4241,7 +4856,15 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
     p.forEach((w, i) => { if (w === "bao" && p[i + 1] === "hanh") bhAt.push(i); });
     if (bhAt.length > 1) bhAt.forEach((i) => { bad[i] = true; bad[i + 1] = true; });
     if ((draft.type === "cash" || draft.type === "import") && bhAt.length) {
+      // Bảo hành + thời hạn trong slot tên dịch vụ nhập kho
+      // (gia hạn bảo hành 12 tháng) là tên dịch vụ, không phải
+      // slot BH đuôi món khác; sau nhãn tiền vẫn chặn.
+      const moneyAt23 = p.findIndex((w, j) => !inDraftNameSpan(j) && (w === "von"
+        || (w === "gia" && ["khach", "ban"].includes(p[j + 1] || ""))));
       for (const i of bhAt) {
+        if (draft.type === "import" && draft.kind === "dich_vu"
+          && draftRoleToks.has("bao") && draftRoleToks.has("hanh")
+          && (moneyAt23 < 0 || i < moneyAt23)) continue;
         const tail = p.slice(i + 2, i + 6);
         if (tail.some((w) => /^\d+$/.test(w) || ["tron", "vinh", "suot"].includes(w))
           && tail.some((w) => ["thang", "nam", "ngay", "doi", "vien"].includes(w))) {
@@ -4562,7 +5185,14 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
       }
       if (draft.type === "import") {
         for (let i = 0; i < p.length; i++) {
-          if (p[i] === "khach" && !draftRoleToks.has("khach")) bad[i] = true;
+          if (p[i] !== "khach" || draftRoleToks.has("khach")) continue;
+          // Nhãn "giá khách + tiền" (hoặc "khách + tiền") là slot
+          // giá khách đã trích vào nháp nhập, không phải chủ ngữ
+          // khách — spec gọi đúng tên "Giá khách". Khách nợ/quen/
+          // sỉ/lẻ (token sau không phải tiền) vẫn residual như cũ.
+          const nextIsMoney = /^\d[\d.,]*(k|tr\d*|trieu|dong|vnd|d)$/.test(next(i)) || /^\d{5,}$/.test(next(i));
+          if (nextIsMoney && draft.price != null) continue;
+          bad[i] = true;
         }
       }
     }
@@ -4579,7 +5209,16 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
       if (markers.length > 1) for (const m of markers) for (const j of m) bad[j] = true;
       if (testMarkers.length > 1) for (const m of testMarkers) for (const j of m) bad[j] = true;
       if ((draft.type === "cash" || draft.type === "import") && markers.length) {
+        // Marker bảo hành trong slot tên dịch vụ nhập kho (gia
+        // hạn bảo hành 12 tháng, vòng 15) là tên + thời hạn của
+        // chính dịch vụ, không phải slot BH đuôi món khác; marker
+        // sau nhãn tiền vẫn chặn như cũ.
+        const moneyAtBh = p.findIndex((w, i) => !inDraftNameSpan(i) && (w === "von"
+          || (w === "gia" && ["khach", "ban"].includes(p[i + 1] || ""))));
         for (const m of markers) {
+          if (draft.type === "import" && draft.kind === "dich_vu"
+            && draftRoleToks.has("bao") && draftRoleToks.has("hanh")
+            && (moneyAtBh < 0 || m[0] < moneyAtBh)) continue;
           const tail = p.slice(m[m.length - 1] + 1, m[m.length - 1] + 5);
           if (/^bh\d{1,2}$/.test(p[m[0]])
             || (tail.some((w) => /^\d+$/.test(w) || ["mot", "hai", "ba", "bon", "nam", "sau", "bay", "tam", "chin", "muoi", "tron", "vinh", "suot"].includes(w))
@@ -4645,6 +5284,7 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
       }
       const labelOf = (a: Amt2): string => {
         for (let j = a.at - 1; j >= Math.max(0, a.at - 4); j--) {
+          if (inDraftNameSpan(j)) continue;
           const w = p[j];
           if (amounts2.some((x) => x !== a && x.at <= j && j < x.end)) break;
           if (w === "truoc" && ["tra", "dat", "ung", "coc"].includes(prev(j))) return "prepaid";
@@ -4858,6 +5498,14 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
         if (["tem", "phieu", "the", "giay", "nhan"].includes(prev(i))) continue;
         if (noteAt >= 0 && i > noteAt) continue;
         if (draft.existingProductId && draftRoleToks.has("bao") && draftRoleToks.has(next(i))) continue;
+        // Tên dịch vụ bảo hành mới trong slot tên đầu nháp nhập
+        // (bảo hành gia hạn/gia hạn bảo hành, vòng 15) là tên
+        // Bản nháp kho; bảo hành sau nhãn tiền vẫn residual.
+        const moneyAt25 = p.findIndex((w, j) => !inDraftNameSpan(j) && (w === "von"
+          || (w === "gia" && ["khach", "ban"].includes(p[j + 1] || ""))));
+        if (draft.type === "import" && draft.kind === "dich_vu"
+          && draftRoleToks.has("bao") && draftRoleToks.has(next(i))
+          && (moneyAt25 < 0 || i < moneyAt25)) continue;
         bad[i] = true; bad[i + 1] = true;
       }
       // Khung giam gia/khuyen mai trong ten nhap: duoi dieu kien
@@ -4924,7 +5572,8 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
           .reduce((m, x) => Math.max(m, x.end), 0);
         const winStart = Math.max(0, a.at - 5, prevAmtEnd);
         const win = p.slice(winStart, a.at);
-        const pair = (x: string, ys: string[]) => win.some((w, j) => w === x && ys.includes(win[j + 1] || ""));
+        const pair = (x: string, ys: string[]) => win.some((w, j) => w === x
+          && !inDraftNameSpan(winStart + j) && ys.includes(win[j + 1] || ""));
         const hasDiscountVerb = win.some((w) => ["giam", "bot", "ha", "xa", "sale", "off"].includes(w));
         if (hasDiscountVerb && discount3 > 0 && Math.abs(a.value - discount3) <= 1) continue;
         const costFrame = pair("gia", ["nhap", "mua", "goc", "von", "lay", "bo", "thanh"])
@@ -4934,14 +5583,16 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
           || pair("mua", ["ve", "vao"]) || pair("lay", ["ve", "vao"])
           || pair("nhap", ["ve", "vao"]) || pair("bo", ["ra"])
           || pair("phi", ["mua", "nhap"]) || pair("chi", ["phi"])
-          || win.slice(-2).some((w) => w === "von" || w === "goc");
+          || win.slice(-2).some((w, j) => (w === "von" || w === "goc")
+            && !inDraftNameSpan(a.at - 2 + j));
         const feeFrame = !costFrame && (win.slice(-4).includes("phi")
           || pair("phu", ["thu"]) || pair("hoa", ["hong"])
           || win.slice(-3).some((w) => ["ship", "cuoc", "vat", "thue"].includes(w)));
         if (!costFrame && !feeFrame) continue;
         // Nhan von parser that su trich: gia goc/von (phieu/nhap),
         // gia nhap/phi mua/chi phi nhap (nhap), von don.
-        const extracting = pair("gia", ["goc", "von"]) || win.slice(-2).some((w) => w === "von" || w === "goc")
+        const extracting = pair("gia", ["goc", "von"]) || win.slice(-2).some((w, j) => (w === "von" || w === "goc")
+            && !inDraftNameSpan(a.at - 2 + j))
           || draft.type === "import";
         let okAmt = false;
         if (feeFrame) {
@@ -5035,9 +5686,15 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
       while (["robot", "oi", "lam", "on", "nhap", "kho", "hang", "them"].includes(p[nameStart] || "")) nameStart++;
       if (/^\d{1,3}$/.test(p[nameStart] || "")
         || ["mot", "hai", "ba", "bon", "nam", "sau", "bay", "tam", "chin", "muoi"].includes(p[nameStart] || "")) nameStart++;
+      // Nháp nhập dịch vụ mới: cụm dịch vụ trong slot tên đầu nháp
+      // ("dịch vụ bảo trì máy") là tên Bản nháp kho, không phải bổ
+      // ngữ đuôi tên; cụm ngoài slot tên vẫn residual.
+      const svcNameEnd26 = draft.kind === "dich_vu"
+        ? nameStart + plain(String(draft.name || "")).split(/[^a-z0-9]+/).filter(Boolean).length
+        : -1;
       for (let i = 0; i < p.length; i++) {
         if (!bizAt(i) || inNote26(i)) continue;
-        if (i <= nameStart + 1) continue;
+        if (i <= nameStart + 1 || i <= svcNameEnd26) continue;
         if (nameHasBiz(i)) continue;
         for (let j = i; j < i + bizLen(i); j++) bad[j] = true;
       }
@@ -5175,9 +5832,15 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
       while (["robot", "oi", "lam", "on", "nhap", "kho", "hang", "them"].includes(p[nameStart] || "")) nameStart++;
       if (/^\d{1,3}$/.test(p[nameStart] || "")
         || ["mot", "hai", "ba", "bon", "nam", "sau", "bay", "tam", "chin", "muoi"].includes(p[nameStart] || "")) nameStart++;
+      // Nháp nhập dịch vụ mới: cụm dịch vụ trong slot tên đầu nháp
+      // ("dịch vụ vệ sinh loa") là tên Bản nháp kho, không phải bổ
+      // ngữ đuôi tên; cụm thứ hai ngoài slot tên vẫn residual.
+      const svcNameEnd27 = draft.kind === "dich_vu"
+        ? nameStart + plain(String(draft.name || "")).split(/[^a-z0-9]+/).filter(Boolean).length
+        : -1;
       for (let i = 0; i < p.length; i++) {
         const len = bizLen27(i);
-        if (!len || inNote27(i) || i <= nameStart + 1 || nameHas27(i, len)) continue;
+        if (!len || inNote27(i) || i <= nameStart + 1 || i <= svcNameEnd27 || nameHas27(i, len)) continue;
         markBiz27(i, len);
       }
     }
@@ -5400,7 +6063,7 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
       const catFrom28 = cashVerb28 >= 0 ? cashVerb28 + 1 : 0;
       for (const seq of CASH_CAT28) {
         for (let i = catFrom28; i + seq.length <= firstMoney28; i++) {
-          if (!seq.every((w, j) => p[i + j] === w)) continue;
+          if (seq[0] !== p[i] || !seq.every((w, j) => p[i + j] === w)) continue;
           const before = p.slice(catFrom28, i);
           if (!before.every((w) => ["tien", "phi", "mua"].includes(w))) continue;
           for (let j = i; j < i + seq.length; j++) {
@@ -5608,7 +6271,15 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
         }
         mark28(i, i + len - 1); continue;
       }
+      // Nháp nhập DỊCH VỤ bảo hành (gia hạn/mở rộng bảo hành,
+      // vòng 15): cụm bảo hành trong slot tên đầu nháp là tên
+      // Bản nháp kho, không phải bổ ngữ bảo hành của món khác;
+      // cụm bảo hành thứ hai ngoài slot tên vẫn residual.
+      const svcSlot28 = draft.type === "import" && draft.kind === "dich_vu"
+        && i <= importStart28 + Math.max(1,
+          plain(String(draft.name || "")).split(/[^a-z0-9]+/).filter(Boolean).length);
       if (kind === "warranty") {
+        if (svcSlot28) continue;
         if (draft.type === "sale-phone" || draft.type === "sale-accessory"
           || draft.type === "ticket") {
           const tail = p.slice(i + len, i + len + 4);
@@ -5619,6 +6290,7 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
         mark28(i, i + len - 1); continue;
       }
       if (kind === "warrantyMod") {
+        if (svcSlot28) continue;
         if ((draft.type === "sale-phone" || draft.type === "ticket")
           && durationAfter28(i, len)) continue;
         mark28(i, i + len - 1); continue;
@@ -5634,6 +6306,16 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
         }
         if (draft.type === "import" && i <= importStart28 + 1
           && HEAD_NOUN28.has(prev28(i))) continue;
+        // Nháp nhập DỊCH VỤ (mới hoặc đã có): danh từ dịch vụ trong
+        // slot tên đầu nháp ("dịch vụ vệ sinh loa" dịch vụ mới,
+        // "vệ sinh máy" đã có) là tên Bản nháp kho, không phải bổ
+        // ngữ dịch vụ đuôi lệnh. Cụm dịch vụ thứ hai ngoài slot tên
+        // vẫn residual.
+        if (draft.type === "import" && draft.kind === "dich_vu") {
+          const nameTokCount = plain(String(draft.name || ""))
+            .split(/[^a-z0-9]+/).filter(Boolean).length;
+          if (i <= importStart28 + Math.max(1, nameTokCount)) continue;
+        }
         mark28(i, i + len - 1); continue;
       }
       if (kind === "free") {
@@ -5679,8 +6361,12 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
       };
       for (let i = 0; i < p.length; i++) {
         const mod = LABEL_MOD28[p[i]];
-        if (!mod || inNote28(i)) continue;
+        if (!mod || inNote28(i) || inDraftNameSpan(i)) continue;
         if (p[i] === "gia" && ["giam", "bot", "ha", "xa", "sale"].includes(prev28(i))) continue;
+        // Nhãn tiền + số trần ngay sau là slot tiền đã ghi rõ, kể cả
+        // vốn 0 dịch vụ ("vốn 0, giá khách 100k"): số 0 không phải
+        // bổ ngữ lạ trước khoản tiền kế tiếp.
+        if (/^\d[\d.,]*$/.test(p[i + 1] || "")) continue;
         let moneyAt = -1;
         for (let j = i + 1; j < Math.min(p.length, i + 6); j++) {
           if (moneyRe28.test(p[j]) || /^\d{5,}$/.test(p[j])) { moneyAt = j; break; }
@@ -5821,7 +6507,7 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
           ["ky", "no"], ["cong", "no"],
         ];
         for (const seq of DEBT_BOOK28) {
-          if (!seq.every((w, j) => p[i + j] === w)) continue;
+          if (seq[0] !== p[i] || !seq.every((w, j) => p[i + j] === w)) continue;
           if (isCashCat28(i)) continue;
           const debtSlotOk = draft.type === "sale-phone" && debt28 > 0
             && hasCust28 && !paidFull28;
@@ -5896,7 +6582,7 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
       const catFrom29 = cashVerb29 >= 0 ? cashVerb29 + 1 : 0;
       for (const seq of CASH_CAT29) {
         for (let i = catFrom29; i + seq.length <= firstMoney29; i++) {
-          if (!seq.every((w, j) => p[i + j] === w)) continue;
+          if (seq[0] !== p[i] || !seq.every((w, j) => p[i + j] === w)) continue;
           const before = p.slice(catFrom29, i);
           if (!before.every((w) => ["tien", "phi", "mua"].includes(w))) continue;
           for (let j = i; j < i + seq.length; j++) {
@@ -5952,7 +6638,9 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
       "delivery", "best", "price", "promo", "promotion", "discount", "points",
       "point", "reward", "rewards", "loyalty", "member", "voucher", "coupon",
       "deal", "sale", "flash", "combo", "off", "refund", "freeship"]);
-    const GIA_OK29 = new Set(("ban khach goc von nhap mua si le thanh lay ve vao mem tot cao thap that chuan khoang tam re dat uu khuyen may mon hang dien thoai nuoc nha xang dau vang ca").split(" "));
+    // "han" trong "gia hạn" (extend) không phải bổ ngữ nhãn giá;
+    // khung gia hạn nợ/bảo hành đuôi lệnh vẫn bị cổng V28/V41 xét.
+    const GIA_OK29 = new Set(("ban khach goc von nhap mua si le thanh lay ve vao mem tot cao thap that chuan khoang tam re dat uu khuyen may mon hang dien thoai nuoc nha xang dau vang ca han").split(" "));
     const QTY29: Record<string, number> = {
       mot: 1, hai: 2, ba: 3, bon: 4, nam: 5, sau: 6, bay: 7, tam: 8,
       chin: 9, muoi: 10,
@@ -6151,7 +6839,7 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
     // catalog) la bo ngu nghiep vu duoi, residual khong thanh ten
     // mon ban tao mon trung.
     if (draft.type === "import" && !draft.existingProductId) {
-      let end29 = p.findIndex((w) => ["von", "gia", "goc"].includes(w));
+      let end29 = p.findIndex((w, i) => ["von", "gia", "goc"].includes(w) && !(w === "gia" && p[i + 1] === "han"));
       const soLuongAt29 = p.findIndex((w, i) => w === "so" && p[i + 1] === "luong");
       if (soLuongAt29 >= 0 && (end29 < 0 || soLuongAt29 < end29)) end29 = soLuongAt29;
       const costLabelAt29 = p.findIndex((w, i) =>
@@ -6205,10 +6893,16 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
         "gb tb mah wh kw mm cm inch hz khz mhz ghz dpi mp fps lm px bit mb kbps ohm v a k " +
         "dien thoai may mon san pham phu kien linh dich vu pin camera loa mic ron lung vo rung nut nguon am khay anten cam bien main mach ic cap face id ma sku imei"
       ).split(/\s+/).filter(Boolean));
+      // Tên dịch vụ mới ("dịch vụ bảo trì máy"): token tên dịch vụ
+      // là slot tên Bản nháp kho, không phải bổ ngữ đuôi tên nhập.
+      const svcNameToks29 = draft.kind === "dich_vu"
+        ? new Set(plain(String(draft.name || "")).split(/[^a-z0-9]+/).filter(Boolean))
+        : new Set<string>();
       for (let j = start29; j < end29; j++) {
         if (j < headEnd29) continue;
         const w = p[j];
         if (bad[j]) continue;
+        if (svcNameToks29.has(w)) continue;
         if (isCap(j) || catalogTokenSet.has(w) || ATTR29.has(w)) continue;
         if (/^\d/.test(w) || /^[a-z]+-[a-z0-9]+$/.test(w) || /^[a-z]+\d+[a-z]*$/.test(w)) continue;
         if (/^[a-z]$/.test(w)) continue;
@@ -6309,7 +7003,7 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
     // Vi tri ten mon nhap de xet thuoc tinh (lo hang, mieng rut, vien).
     let importNameEnd30 = -1;
     if (draft.type === "import") {
-      importNameEnd30 = p.findIndex((w) => ["von", "gia", "goc"].includes(w));
+      importNameEnd30 = p.findIndex((w, i) => ["von", "gia", "goc"].includes(w) && !(w === "gia" && p[i + 1] === "han"));
       if (importNameEnd30 < 0) importNameEnd30 = p.length;
     }
     const inImportName30 = (i: number) => draft.type === "import" && i < importNameEnd30;
@@ -6327,7 +7021,13 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
     // day), khong co loi (raw loi = fault), phieu nhan may/hen tra
     // may, giay in/so tay mon nhap, vien kim loai (V30).
     const exempt31 = (i: number, len: number) =>
-      !(draft.type === "import" && !draft.existingProductId) && nameHas30(i, len);
+      // Cụm trong slot tên dịch vụ nhập kho (gia hạn bảo hành
+      // 12 tháng/bảo hành gia hạn, vòng 15) là tên Bản nháp kho,
+      // không phải khung gia hạn nợ/đuôi bảo hành của món khác;
+      // cụm ngoài slot tên (sau nhãn tiền) vẫn residual.
+      (draft.type === "import" && draft.kind === "dich_vu"
+        && i + len <= importNameEnd30 && nameHas30(i, len))
+      || (!(draft.type === "import" && !draft.existingProductId) && nameHas30(i, len));
     const discountSlot31 = (i: number, len: number) => {
       if (!["sale-phone", "sale-accessory", "ticket"].includes(draft.type) || discount30 <= 0) return false;
       if (amountNear30(i, len)) return true;
@@ -9281,7 +9981,9 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
     for (const name of draftNames) {
       const nameToks = plain(String(name || "")).split(/[^a-z0-9]+/).filter(Boolean);
       if (!nameToks.length) continue;
-      const variants: string[][] = [nameToks];
+      // Tên kho ghi tách/dính hai chiều đều là slot tên của nháp:
+      // Pulse Pro ≡ PulsePro, Nord CE4 ≡ Nord CE 4.
+      const variants: string[][] = [nameToks, catalogSpanTokens(name), [nameToks.join("")]];
       for (let len = nameToks.length - 1; len >= 1; len--) {
         const suffix = nameToks.slice(len);
         if (suffix.every((t) => CATALOG_SPAN_SUFFIX.has(t) || /\d/.test(t))) {
@@ -9307,6 +10009,21 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
           if (i > 0 && SLOT_LABEL.has(p[i - 1])) {
             bad[i - 1] = false; consumed[i - 1] = true;
           }
+        }
+      }
+    }
+  }
+  // Zin ≡ bóc máy một khóa hai phía cả ở residual: món kho tên
+  // ngắn "12 zin" + câu "pin iPhone 12 Zin bóc máy" đã khớp SKU
+  // thật thì "bóc máy" không phải phần chưa rõ.
+  {
+    const draftPlain = draftProducts.filter(Boolean)
+      .map((prod) => plain(`${prod.name} ${prod.sku}`)).join(" ");
+    if (/\bzin\b/.test(draftPlain)) {
+      for (let i = 0; i + 1 < p.length; i++) {
+        if (p[i] === "boc" && p[i + 1] === "may") {
+          bad[i] = false; consumed[i] = true;
+          bad[i + 1] = false; consumed[i + 1] = true;
         }
       }
     }
@@ -9338,6 +10055,189 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
       }
     }
   }
+  // Slot tên dịch vụ đầu nháp nhập (dịch vụ cài đặt phần mềm/cài
+  // đặt ứng dụng/kiểm tra ứng dụng...): chữ trong tên dịch vụ
+  // (đặt phần = khung đặt phần, ứng = ứng tiền, cài đặt = màn Hệ
+  // thống) là tên Bản nháp kho, không phải khung nghiệp vụ thứ
+  // hai. Chỉ xóa bad đúng cụm tên dịch vụ ở vị trí đầu nháp nhập;
+  // cụm giống vậy ngoài slot tên vẫn residual chặn như cũ.
+  if (draft.type === "import" && draft.kind === "dich_vu" && draft.name) {
+    const nameToks = plain(String(draft.name)).split(/[^a-z0-9]+/).filter(Boolean);
+    if (nameToks.length >= 2 && nameToks.length <= 12) {
+      for (let i = 0; i <= 6 && i + nameToks.length <= p.length; i++) {
+        if (!nameToks.every((t, j) => p[i + j] === t)) continue;
+        const beforeOk = p.slice(0, i).every((w) =>
+          ["robot", "oi", "nhap", "kho", "hang", "them", "mot", "hai", "ba", "bon", "nam",
+            "sau", "bay", "tam", "chin", "muoi"].includes(w) || /^\d{1,3}$/.test(w));
+        if (!beforeOk) continue;
+        for (let j = i; j < i + nameToks.length; j++) {
+          bad[j] = false; consumed[j] = true;
+        }
+        break;
+      }
+    }
+  }
+  // Slot tên món MỚI đầu nháp nhập (demo tên chưa có SKU: ốp lưng
+  // iPhone 16 Pro màu đen): chữ trong tên món mới (iPhone/model/
+  // màu) là tên Bản nháp kho chờ anh xác nhận tạo mới, SKU tự
+  // sinh khi lưu — không residual "iphone" chặn oan, không lấy
+  // SKU món gần. Chỉ đúng cụm tên nháp ở slot đầu lệnh nhập;
+  // khung/ý thứ hai ngoài slot tên vẫn residual chặn như cũ.
+  if (draft.type === "import" && !draft.existingProductId && draft.name) {
+    const nameToks = plain(String(draft.name)).split(/[^a-z0-9]+/).filter(Boolean);
+    const namePlain16 = nameToks.join(" ");
+    const kindNouns16 = namePlain16
+      .replace(/\bman hinh\b/g, "manhinh").replace(/\bop lung\b/g, "oplung")
+      .replace(/\bcuong luc\b/g, "cuongluc").replace(/\bcap sac\b/g, "capsac")
+      .replace(/\bday sac\b/g, "daysac").replace(/\bcu sac\b/g, "cusac")
+      .replace(/\btai nghe\b/g, "tainghe").replace(/\bsac du phong\b/g, "sacduphong")
+      .replace(/\bkinh lung\b/g, "kinhlung")
+      .split(" ").filter((t) =>
+        ["pin", "man", "manhinh", "oplung", "cuongluc", "capsac", "daysac", "cusac", "tainghe", "sacduphong", "sim", "loa", "camera", "rung", "mic", "kinhlung", "cap", "day", "cu", "sac", "op", "kinh"].includes(t)).length;
+    const nameSlotOk16 = kindNouns16 <= 1
+      && !/\bthuong\b.*\b(?:pro|max|plus|mini|ultra)\b/.test(namePlain16)
+      && !/\b(?:voi|va|ban|gia|von|khach|no|thu|chi)\b/.test(namePlain16)
+      && !nameToks.some((t) => ["x", "sl", "qty", "quantity", "mot", "hai", "ba", "bon", "nam", "sau", "bay", "tam", "chin", "muoi"].includes(t));
+    if (nameSlotOk16 && nameToks.length >= 2 && nameToks.length <= 8) {
+      for (let i = 0; i <= 6 && i + nameToks.length <= p.length; i++) {
+        if (!nameToks.every((t, j) => p[i + j] === t)) continue;
+        const beforeOk = p.slice(0, i).every((w) =>
+          ["robot", "oi", "nhap", "kho", "hang", "them", "bo", "sung", "cho", "lay",
+            "vua", "moi", "minh", "toi", "mot", "hai", "ba", "bon", "nam",
+            "sau", "bay", "tam", "chin", "muoi"].includes(w) || /^\d{1,3}$/.test(w));
+        if (!beforeOk) continue;
+        // Chỉ token hãng/model/màu trong tên mới được miễn —
+        // khung nghiệp vụ đuôi tên (bảo hành/bảo trì/cuối mùa/
+        // ký gửi...) parser lỡ gộp vào tên vẫn residual chặn.
+        const allowed16 = new Set(("iphone ip samsung galaxy xiaomi redmi poco mi oppo vivo realme huawei honor nokia tecno infinix oneplus pixel google motorola moto nothing iqoo asus sony lg htc zte nubia apple mau den trang xanh do vang hong tim xam bac nau suot trong pro max plus mini ultra fe lite air fold flip note reno find mate magic spark hot camon narzo zenfone xperia nord ace edge nova pura pova aquos blade phantom focus axon pop lucky pulse civi mix smart neo razr").split(" "));
+        for (let j = i; j < i + nameToks.length; j++) {
+          if (allowed16.has(p[j]) || /\d/.test(p[j])) {
+            bad[j] = false; consumed[j] = true;
+          }
+        }
+        break;
+      }
+    }
+  }
+  // Slot SL rõ của chính nháp nhập ("số lượng 1" sau tên dịch
+  // vụ vệ sinh cổng sạc): "cổng" plain cong bị sub-gate đọc nhãn
+  // tiền công rồi đánh bad cả cụm số lượng sau tên — SL khớp
+  // đúng qty nháp là slot đã trích, không residual. SL khác qty
+  // nháp vẫn chặn như cũ.
+  if (draft.type === "import" && draft.qty != null) {
+    for (let i = 0; i + 2 < p.length; i++) {
+      if (p[i] === "so" && p[i + 1] === "luong" && Number(p[i + 2]) === draft.qty) {
+        for (let j = i; j <= i + 2; j++) { bad[j] = false; consumed[j] = true; }
+      }
+      if ((p[i] === "sl" || p[i] === "qty") && Number(p[i + 1]) === draft.qty) {
+        bad[i] = false; consumed[i] = true;
+        bad[i + 1] = false; consumed[i + 1] = true;
+      }
+    }
+  }
+  // Slot nhãn giá khách đã trích của nháp nhập (vòng 34: "giá
+  // đến tay người dùng cuối mỗi viên 300k" residual "giá đến
+  // người" vì den/nguoi ngoài từ vựng cổng, trong khi parser
+  // đã trích đúng giá khách 300.000): họ nhãn tới/đến tay
+  // người dùng cuối/người mua lẻ/khách mua lẻ, giá cuối/cuối
+  // cùng/chốt/niêm yết (cho) khách lẻ, khách lẻ (phải) trả chỉ
+  // miễn khi tiền đứng ngay sau nhãn (hoặc sau mỗi/từng/một +
+  // đơn vị) — nhãn + chữ lạ không tiền ("giá cuối cho khách
+  // lẻ abc") và ý thứ hai sau tiền vẫn residual chặn như cũ.
+  if (draft.type === "import") {
+    const labelSeqs34 = residualLabelSeqsCache ?? (residualLabelSeqsCache = (() => {
+      const who34 = [["khach"], ["khach", "le"], ["khach", "hang"], ["khach", "hang", "le"],
+        ["khach", "mua"], ["khach", "mua", "le"], ["nguoi", "mua"], ["nguoi", "mua", "le"],
+        ["nguoi", "mua", "cuoi"], ["nguoi", "dung"], ["nguoi", "dung", "cuoi"]];
+      const labelSeqs34: string[][] = [];
+      for (const head of [["don", "gia"], ["gia"], ["gia", "le"], ["gia", "ban"], ["gia", "ban", "ra"],
+        ["gia", "ban", "le"], ["ban"], ["ban", "ra"], ["ban", "le"], []]) {
+        // Vòng 35: "giá đến/tới người mua cuối" không "tay" cùng họ
+        // tới/đến tay — chỉ đầu nhãn giá, bán/trần vẫn cần "tay".
+        const dirs34 = head.includes("gia")
+          ? [["toi", "tay"], ["den", "tay"], ["toi"], ["den"]] : [["toi", "tay"], ["den", "tay"]];
+        for (const dir of dirs34) {
+          for (const who of who34) labelSeqs34.push([...head, ...dir, ...who]);
+        }
+      }
+      // Vòng 35: tính chất giá sau cùng/cố định/bán chốt/niêm yết
+      // bán lẻ cùng họ cuối/chốt/niêm yết (đầu "giá bán" + chốt...).
+      for (const head of [["don", "gia"], ["gia"], ["gia", "ban"], ["don", "gia", "ban"]]) {
+        // Vòng 38: mọi thứ tự khối bán lẻ × tính chất
+        // (cố định/niêm yết/chốt) × cuối cùng/sau cùng/cuối,
+        // gồm tập con có tính chất/cuối (bán lẻ cố định cuối
+        // cùng, cuối cùng cố định, sau cùng niêm yết, bán lẻ
+        // cuối cùng...) — nhãn chỉ ăn khi tiền đứng ngay sau
+        // (hoặc sau mỗi/từng + đơn vị), ý hai vẫn chặn.
+        for (const qual of (() => {
+          const quals: string[][] = [];
+          // Vòng 39: khối lẻ trần ("giá lẻ cố định cuối cùng")
+          // cùng họ bán lẻ — mọi thứ tự lẻ/bán lẻ × tính chất × cuối.
+          for (const R of [["ban", "le"], ["le"]]) {
+            for (const b of [["co", "dinh"], ["chot"], ["niem", "yet"]]) {
+              for (const f of [["cuoi"], ["cuoi", "cung"], ["sau", "cung"]]) {
+                quals.push([...R, ...b, ...f], [...R, ...f, ...b], [...b, ...R, ...f],
+                  [...b, ...f, ...R], [...f, ...R, ...b], [...f, ...b, ...R],
+                  [...b, ...f], [...f, ...b]);
+              }
+              quals.push(b, [...R, ...b], [...b, ...R]);
+            }
+            for (const f of [["cuoi"], ["cuoi", "cung"], ["sau", "cung"]]) {
+              quals.push(f, [...R, ...f], [...f, ...R]);
+            }
+          }
+          return quals;
+        })()) {
+          labelSeqs34.push([...head, ...qual]);
+          for (const who of who34) {
+            labelSeqs34.push([...head, ...qual, ...who], [...head, ...qual, "cho", ...who]);
+          }
+        }
+      }
+      for (const who of [["khach", "le"], ["khach", "hang", "le"], ["khach", "mua", "le"],
+        ["nguoi", "mua", "le"], ["nguoi", "mua", "cuoi"], ["nguoi", "dung", "cuoi"]]) {
+        for (const head of [[], ["tien"]]) {
+          // Vòng 35: "khách lẻ thanh toán mỗi viên" cùng họ khách lẻ trả.
+          for (const verb of [["tra"], ["phai", "tra"], ["thanh", "toan"], ["phai", "thanh", "toan"]].flatMap((v) => [v, [...v, "tien"]])) {
+            labelSeqs34.push([...head, ...who, ...verb]);
+          }
+        }
+      }
+      labelSeqs34.sort((a, b) => b.length - a.length);
+    return labelSeqs34; })());
+    const unit34 = ["vien", "cai", "chiec", "mon", "bo", "tam", "mieng", "soi", "day", "cay", "hop", "con", "may", "cuc"];
+    const labelSeqs34Index = labelIndex(labelSeqs34);
+    for (let i = 0; i < p.length; i++) {
+      for (const seq of labelSeqs34Index.get(p[i]) ?? []) {
+        if (!seq.every((w, j) => p[i + j] === w)) continue;
+        let k = i + seq.length;
+        if (p[k] === "cho" && ["mot", "moi", "tung", "1"].includes(p[k + 1] || "")) k++;
+        const quantAt = ["mot", "moi", "tung", "1"].includes(p[k] || "")
+          && p[k + 1] === "don" && p[k + 2] === "vi" ? k + 3
+          : ["mot", "moi", "tung", "1"].includes(p[k] || "") && unit34.includes(p[k + 1] || "")
+            ? k + 2 : k;
+        if (!/^\d/.test(p[quantAt] || "")) continue;
+        for (let j = i; j < quantAt; j++) { bad[j] = false; consumed[j] = true; }
+        break;
+      }
+    }
+    // Vòng 42: nhãn giá nhiều tính chất (lẻ niêm yết chốt cuối,
+    // cuối lẻ cố định chốt) qua matcher cấu trúc chung — chỉ
+    // miễn khi tiền đứng ngay sau nhãn/mỗi-từng + đơn vị, chữ
+    // lạ/ý hai sau tiền vẫn residual chặn như họ trên.
+    for (let i = 0; i < p.length; i++) {
+      const end = priceQualLabelEnd(p, i);
+      if (end < 0) continue;
+      let k = end;
+      if (p[k] === "cho" && ["mot", "moi", "tung", "1"].includes(p[k + 1] || "")) k++;
+      const quantAt = ["mot", "moi", "tung", "1"].includes(p[k] || "")
+        && p[k + 1] === "don" && p[k + 2] === "vi" ? k + 3
+        : ["mot", "moi", "tung", "1"].includes(p[k] || "") && unit34.includes(p[k + 1] || "")
+          ? k + 2 : k;
+      if (!/^\d/.test(p[quantAt] || "")) continue;
+      for (let j = i; j < quantAt; j++) { bad[j] = false; consumed[j] = true; }
+    }
+  }
   const residual = toks.filter((t, i) => bad[i] || (!consumed[i] && /[a-z0-9]/.test(t.plain)));
   if (!residual.length) return result;
   const shown = [...new Set(residual.map((t) => t.raw))].slice(0, 8).join(" ");
@@ -9364,11 +10264,35 @@ function residualGate(rawInput: string, ctx: RobotContext, result: RobotResult):
 // Kho anh xác nhận mới lưu. Câu có ý thứ hai thật (bán cho khách,
 // thu/chi, phiếu, hủy/hoàn/xóa, nợ khách, giảm giá, hỏi giá/tồn)
 // KHÔNG chuẩn hóa: rơi về parser + fail-safe cũ chặn hỏi rõ.
-const IMPORT_SIGNAL_RE = /\bnhap(?:\s+(?:kho|hang|them|vao\s+kho))?\b|\bthem\s+(?:hang|vao\s+kho|kho)\b|\b(?:cho|dua|bo|cat|de)\s+vao\s+kho\b|\bvao\s+kho\b|\bhang\s+ve\b|\bve\s+kho\b|\bmua\s+(?:ve|vao)\b|\bmua\b[^.;]*\bve\s+ban\b|\bbo\s+sung(?:\s+(?:kho|hang))?\b|\bnap\s+kho\b|\bkho\s+them\b|^nk\b|\blay\s+them\b[^.;]*\bkho\b/;
+// Họ câu lệnh tự nhiên demo Random Command (vòng 16, anh gửi
+// bổ sung): "lấy thêm cho tôi ... đầu vào/bán ra", "mình vừa
+// lấy/tôi mới lấy ... giá vốn/để giá bán/mỗi cái" là nhập kho
+// khi kèm nhãn tiền nhập rõ — không kèm tiền vẫn hỏi giá/tồn
+// như cũ, không lặng đoán nhập. Chỉ chuẩn hóa về câu nhập kho
+// chung + validator chung, không parser/đường ghi riêng demo.
+const IMPORT_SIGNAL_RE = /\bnhap(?:\s+(?:kho|hang|them|vao\s+kho))?\b|\bthem\s+(?:hang|vao\s+kho|kho)\b|\b(?:cho|dua|bo|cat|de)\s+vao\s+kho\b|\bvao\s+kho\b|\bhang\s+ve\b|\bve\s+kho\b|\bmua\s+(?:ve|vao)\b|\bmua\b[^.;]*\bve\s+ban\b|\bbo\s+sung(?:\s+(?:kho|hang))?\b|\bnap\s+kho\b|\bkho\s+them\b|^nk\b|\blay\s+them\b[^.;]*\b(?:kho|von|gia\s+nhap|gia\s+von|dau\s+vao|gia\s+vao|gia\s+mua)\b|\b(?:von|gia\s+nhap|gia\s+von|dau\s+vao|gia\s+vao|gia\s+mua)\b[^.;]*\blay\s+them\b|\b(?:vua|moi)\s+lay\b[^.;]*\b(?:von|gia\s+nhap|gia\s+von|gia\s+ban|dau\s+vao|gia\s+vao|gia\s+mua|moi\s+(?:cai|chiec|vien|soi|day|cay|hop)|\d+\s*(?:k|nghin|ngan|trieu|tr)\b|\bban\s+\d)|\b(?:minh|toi|em|anh|chi)\s+(?:vua\s+|moi\s+)?lay\b[^.;]*\b(?:von|gia\s+nhap|gia\s+von|gia\s+ban|dau\s+vao|gia\s+vao|gia\s+mua|ban\s+ra|moi\s+(?:cai|chiec|vien|soi|day|cay|hop)|\d+\s*(?:k|nghin|ngan|trieu|tr)\b)|\blay\s+(?:them\s+)?cho\s+(?:minh|toi|em|anh|chi)\b[^.;]*\b(?:von|gia\s+nhap|gia\s+von|gia\s+ban|dau\s+vao|gia\s+vao|gia\s+mua|ban\s+ra|moi\s+(?:cai|chiec|vien|soi|day|cay|hop)|\d+\s*(?:k|nghin|ngan|trieu|tr)\b)|\b(?:lay\s+them|lay|nhap\s+them|nhap)\s+(?:gium|dum|giup|ho)\s+(?:minh|toi|em|anh|chi|shop|tiem|cua\s+hang)\b[^.;]*\b(?:von|gia\s+nhap|gia\s+von|gia\s+ban|dau\s+vao|gia\s+vao|gia\s+mua|ban\s+ra|moi\s+(?:cai|chiec|vien|soi|day|cay|hop)|\d+\s*(?:k|nghin|ngan|trieu|tr)\b)|\b(?:shop|tiem|cua\s+hang)\s+(?:vua|moi)\s+(?:nhap|lay)\b[^.;]*\b(?:von|gia\s+nhap|gia\s+von|gia\s+ban|dau\s+vao|gia\s+vao|gia\s+mua|ban\s+ra|moi\s+(?:cai|chiec|vien|soi|day|cay|hop)|\d+\s*(?:k|nghin|ngan|trieu|tr)\b)|\b(?:(?:(?:dot|chuyen|lan|lo)(?:\s+(?:hang|nhap))?(?:\s+nay)?|(?:dot|chuyen|lan|lo)\s+nay\s+hang|hang\s+(?:dot|chuyen|lan|lo)(?:\s+nay)?|hang(?:\s+(?:nay|do))?|kho|shop|tiem|cua\s+hang|ben\s+(?:minh|em|anh|chi|toi)|minh|toi|em|anh|chi)\s+(?:(?:vua|moi|da)\s+)?(?:ve\s+(?:kho|hang|them)|cap\s+(?:ben|kho)|ve(?!\s+sinh\b)|nhap\s+ve|lay\s+ve)|(?:vua|moi|da)\s+(?:ve\s+(?:kho|hang|them)|cap\s+(?:ben|kho)|ve(?!\s+sinh\b))|ve\s+them|cap\s+(?:ben|kho))(?:\s+roi)?\b[^.;]*\b(?:von|gia\s+nhap|gia\s+von|gia\s+ban|dau\s+vao|gia\s+vao|gia\s+mua|ban\s+ra|moi\s+(?:cai|chiec|vien|soi|day|cay|hop)|\d+\s*(?:k|nghin|ngan|trieu|tr)\b)/;
+// Họ tên dịch vụ bảo hành (vòng 15): gia hạn/mở rộng/kéo dài/
+// nâng cấp + (gói) bảo hành, bảo hành/gói bảo hành + mở rộng/
+// gia hạn..., extended warranty — dịch vụ thật của tiệm, vào
+// Bản nháp kho như mọi dịch vụ khi ở slot tên đầu lệnh nhập +
+// vốn/giá. Ngoài slot nhập (tra bảo hành sắp hết/còn không)
+// vẫn là lệnh bảo hành hệ thống, chặn/hướng như cũ.
+const WARRANTY_SERVICE_SRC = "(?:(?:gia han|mo rong|keo dai|nang cap|tang them|mua them|dang ky|kich hoat)\\s+(?:goi\\s+)?bao hanh|(?:goi\\s+)?bao hanh\\s+(?:mo rong|gia han|keo dai|nang cap)|extended warranty|warranty extension)";
+const WARRANTY_SERVICE_RE = new RegExp(`\\b${WARRANTY_SERVICE_SRC}\\b`);
+const SERVICE_IMPORT_NAME_RE = new RegExp(`^(?:nhap|them)(?:\\s+(?:kho|hang|them))?\\s+(?:(?:\\d{1,3}|mot|hai|ba|bon|nam)\\s+)?(?:dich vu\\s+)?(?:mo khoa|be khoa|pha khoa|go khoa|unlock|bao gia|tu van|kiem dinh|tham dinh|danh gia|cai dat|cai phan mem|cai ung dung|cai app|cai esim|cap nhat (?:phan mem|ung dung|ios|android|he dieu hanh)|kiem tra (?:may|pin|loi|tinh trang|gia)|khoi phuc|sao luu|chuyen du lieu|chuyen danh ba|cuu du lieu|kich hoat|nang cap phan mem|chay lai phan mem|xoa du lieu|xoa may|dat lai|reset|format|dinh gia|cham soc khach|dong bo|cap nhat|doi mat khau|${WARRANTY_SERVICE_SRC})\\b`);
+const isServiceImportName = (plainText: string) =>
+  SERVICE_IMPORT_NAME_RE.test(plainText)
+  && /\b(?:von|goc|gia khach|gia ban)\b/.test(plainText);
 const IMPORT_SECOND_INTENT_RE = /\btao\s+phieu\b|\blap\s+phieu\b|\bsua\s+may\b|\bthay\s+(?:pin|man)\b|\bghi\s+(?:thu|chi)\b|\bthu\s+tien\b|\bchi\s+tien\b|\bhoan\s+tien\b|\bhuy\b|\bxoa\b|\btra\s+may\b|\bban\s+cho\b|\broi\s+ban\b|\bva\s+ban\b|\bkem\b|\bkhach\s+no\b|\bcon\s+no\b|\bdat\s+coc\b|\btra\s+truoc\b|\bhen\s+tra\b|\bbao\s+hanh\b|\bgiam\b|\bchiet\s+khau\b|\bbao\s+nhieu\b|\bcon\s+bao\b|\bkiem\s+tra\b|\bno\s+nha\s+cung\s+cap\b|\bchua\s+tra\b|\bthanh\s+toan\b|\bqua\s+vi\b|\bquet\s+the\b/;
-const IMPORT_MONEY_TOKEN_RE = /^-?\d+(?:[.,]\d+)?(?:trieu|tr|k|nghin|ngan|dong|vnd|d)?(?:\/(?:cai|chiec|vien|bo))?$/;
+const IMPORT_MONEY_TOKEN_RE = /^-?\d+(?:[.,]\d+)?(?:trieu|tr|k|nghin|ngan|dong|vnd|d)?(?:\/(?:cai|chiec|vien|bo|soi|day|cay|hop|tam|mieng|con|may))?$/;
 function importMoneyValue(tok: string, unitTok?: string): number | null {
-  const t = tok.replace(/\/(?:cai|chiec|vien|bo)$/, "");
+  const t = tok.replace(/\/(?:cai|chiec|vien|bo|soi|day|cay|hop|tam|mieng|con|may)$/, "");
+  // Tiền thập phân + đơn vị riêng (1,8 triệu/1.8 triệu/1,5
+  // nghìn): phần lẻ 1-2 số là thập phân thật, không bỏ dấu
+  // thành 18 triệu nhân mười lặng.
+  if (unitTok && /^(?:trieu|nghin|ngan)$/.test(unitTok) && /^\d+[.,]\d{1,2}$/.test(t)) {
+    return Math.round(parseFloat(t.replace(",", ".")) * (unitTok === "trieu" ? 1_000_000 : 1000));
+  }
   if (/(nghin|ngan)$/.test(t)) {
     const n = parseMoneyToken(t.replace(/(nghin|ngan)$/, "k"));
     return n;
@@ -9387,42 +10311,148 @@ function isImportMoneyTok(tok: string): boolean {
   return importMoneyValue(tok) != null && (importMoneyValue(tok) as number) > 0;
 }
 const IMPORT_NAME_VOCAB = new Set((
-  "day cap cu bo sac tai nghe bluetooth khongday coday du phong cuong luc op lung bao da vi de tui xach chong soc balo khay dung gio ke thung tay cam gia treo moc khoa vong deo bao tay gang mu hiem binh giu nhiet ly hop chan kep gay dan mieng tam loa mini the nho usb adapter chuot pin man hinh camera mic ron rung vo may kinh chan sim viettel mobifone vinaphone vietnamobile gmobile iphone ip samsung galaxy xiaomi redmi oppo vivo realme huawei honor oneplus nokia tecno infinix asus sony google pixel motorola nothing iqoo poco sharp lg htc zte nubia redmagic lenovo meizu itel vsmart bphone apple pro max plus ultra mini fe lite zin oled trong ngoai truoc sau selfie lightning type magsafe nhanh trang den xanh do vang hong tim xam bac nau suot carbon kim loai aramid nhua da vai mem cung mong nhe ben tot dep xin moi chuan chinh hang quoc te han thai nhat my trung viet linh kien phu dien thoai may but cam ung dong ho thuoc so tay lup den pin sac " +
+  "day cap cu bo sac tai nghe bluetooth khongday coday du phong cuong luc op lung bao da vi de tui xach chong soc balo khay dung gio ke thung tay cam gia treo moc khoa vong deo bao tay gang mu hiem binh giu nhiet ly hop chan kep gay dan mieng tam loa mini the nho usb adapter chuot pin man hinh camera mic ron rung vo may kinh chan sim viettel mobifone vinaphone vietnamobile gmobile iphone ip samsung galaxy xiaomi redmi oppo vivo realme huawei honor oneplus nokia tecno infinix asus sony google pixel motorola nothing iqoo poco mi sharp lg htc zte nubia redmagic lenovo meizu itel vsmart bphone apple pro max plus ultra mini fe lite zin oled trong ngoai truoc sau selfie lightning type magsafe nhanh trang den xanh do vang hong tim xam bac nau suot carbon kim loai aramid nhua da vai mem cung mong nhe ben tot dep xin moi chuan chinh hang quoc te han thai nhat my trung viet linh kien phu dien thoai may but cam ung dong ho thuoc so tay lup den pin sac " +
   "pro max plus ultra note reno find mate magic spark hot camon narzo zenfone xperia nord ace edge nova pura pova aquos blade boc clone loai c " +
-  "face id faceid van tay nut phim nguon am luong home ang ten anten khung vien nap mat ep gioang flash wifi ic main mach cam bien luoi oc vit cum duoi cong nghe micro selfie"
+  "face id faceid van tay nut phim nguon am luong home ang ten anten khung vien nap mat ep gioang flash wifi ic main mach cam bien luoi oc vit cum duoi cong nghe micro selfie " +
+  // Tên dịch vụ là tên món Bản nháp kho khi chuẩn hóa đồng nghĩa
+  // nhập (hàng về dịch vụ gia hạn bảo hành...): token dịch vụ/
+  // bảo hành thuộc vocab tên, không rơi fail-safe chặn oan.
+  "dich vu gia han bao hanh mo rong keo dai nang cap goi extended warranty ve sinh unlock khoa thay sua"
 ).split(" "));
+for (const t of [
+  ...Object.keys(BRAND_TOKEN_CANON), ...Object.values(BRAND_TOKEN_CANON),
+  "black", "shark", "gt", "neo", "phantom", "focus", "axon", "pop", "lucky",
+  "vibe", "throne", "pulse", "civi", "mix", "smart", "razr", "legion",
+  "velvet", "wing", "desire", "turbo", "power", "play", "stylus", "slim",
+  "fusion", "open", "aris", "zero", "joy", "live", "active", "star",
+  "linh", "kien", "phu", "man", "hinh", "op", "lung",
+]) IMPORT_NAME_VOCAB.add(t);
 export function normalizeImportSentence(
   raw: string,
   force?: RobotForceIntent,
   dataset?: StoreDataset,
 ): { canonical: string } | { missing: string[] } | null {
   raw = stripRobotCommandPrefix(raw);
+  // Tiền thập phân phẩy (1,8 triệu) và nhóm nghìn phẩy
+  // (1,800,000đ) không phải dấu ngăn segment: chuẩn hóa dấu
+  // phẩy trong số tiền trước khi tách token, phẩy ngăn câu
+  // giữ nguyên biên segment.
+  raw = raw
+    .replace(/(?<![\d.,])(\d{1,3}(?:,\d{3}){2,})(?![\d.]|,\d)/g, (m) => m.replace(/,/g, "."))
+    .replace(/(?<![\d.,])(\d{1,3},\d{3})(?=\s*(?:đ|vnđ|vnd|đồng|dong)\b)/gi, (m) => m.replace(/,/g, "."))
+    .replace(/(\d),(\d{1,2})(?=\s*(?:triệu|trieu|nghìn|nghin|ngàn|ngan)\b|(?:tr|k)\b)/gi, "$1.$2");
   const p = plain(raw);
   if (!p || isRobotTicketTemplateText(raw)) return null;
+  // Lặp tính chất nhãn giá (giá lẻ lẻ/bán lẻ bán lẻ...): không
+  // chuẩn hóa/masking nuốt lặng khối lặp — rơi về parser +
+  // fail-safe chặn hỏi rõ như lặp niêm yết/chốt/cuối/cố định.
+  if (hasRepeatedPriceQual(p)) return null;
   if (force && force !== "AUTO" && force !== "inventory") return null;
   const forced = force === "inventory";
   if (!forced && !IMPORT_SIGNAL_RE.test(p)) return null;
-  if (IMPORT_SECOND_INTENT_RE.test(p)) return null;
+  // "Bảo hành" trong tên dịch vụ gia hạn/mở rộng bảo hành ở slot
+  // nhập + vốn/giá không phải ý bảo hành hệ thống thứ hai; bỏ
+  // đúng cụm tên dịch vụ rồi xét ý thứ hai còn lại (bán/thu nợ/
+  // giảm... ngoài slot vẫn chặn chuẩn hóa như cũ).
+  // Slot tên dịch vụ tới nhãn tiền thật (vốn/gốc/giá khách/giá
+  // bán + số): chữ trong tên (báo giá khách/tư vấn/thay pin/
+  // sửa máy/thu mua) là tên Bản nháp kho, không phải ý thứ
+  // hai/khung lạ — che đúng slot rồi xét phần còn lại, ý thật
+  // ngoài slot (bán cho khách/rồi bán/kèm/nợ/giảm) vẫn chặn.
+  const pServiceMasked = p.replace(
+    /\bdich vu\b[^,;]*?(?=[,;]\s*(?:von|goc|gia khach|gia ban|gia)\s+-?\d|\s+(?:von|goc|gia khach|gia ban|gia)\s+-?\d)/g,
+    "dich vu xmon");
+  const pSecond0 = WARRANTY_SERVICE_RE.test(p) && /\b(?:von|goc|gia khach|gia ban)\b/.test(p)
+    ? pServiceMasked.replace(new RegExp(`\\b${WARRANTY_SERVICE_SRC}\\b`, "g"), " xmon ")
+    : pServiceMasked;
+  const pSecond = pSecond0.replace(/\b(?:(?:don\s+)?gia\s+(?:le\s+)?(?:ban|danh)\s+(?:ra\s+|le\s+)?(?:cho|toi\s+tay|den\s+tay)\s+(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?))|(?:don\s+)?gia\s+le\s+cho\s+khach(?:\s+le)?|(?:don\s+)?gia\s+cho\s+khach(?:\s+le)?|(?:ban|danh)\s+(?:ra\s+|le\s+)?(?:cho|toi\s+tay|den\s+tay)\s+(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?))|(?:(?:don\s+)?gia\s+(?:le\s+|ban\s+(?:ra\s+|le\s+)?)?(?:toi|den)\s+(?:tay\s+)?(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?))|ban\s+(?:ra\s+|le\s+)?(?:toi|den)\s+tay\s+(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?))|(?:toi|den)\s+tay\s+(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?)))|(?:don\s+)?gia\s+(?:ban\s+)?(?:ban\s+le\s+(?:co\s+dinh|niem\s+yet|chot)\s+(?:cuoi\s+cung|sau\s+cung|cuoi)|ban\s+le\s+(?:cuoi\s+cung|sau\s+cung|cuoi)\s+(?:co\s+dinh|niem\s+yet|chot)|(?:co\s+dinh|niem\s+yet|chot)\s+ban\s+le\s+(?:cuoi\s+cung|sau\s+cung|cuoi)|(?:co\s+dinh|niem\s+yet|chot)\s+(?:cuoi\s+cung|sau\s+cung|cuoi)\s+ban\s+le|(?:cuoi\s+cung|sau\s+cung|cuoi)\s+ban\s+le\s+(?:co\s+dinh|niem\s+yet|chot)|(?:cuoi\s+cung|sau\s+cung|cuoi)\s+(?:co\s+dinh|niem\s+yet|chot)\s+ban\s+le|(?:co\s+dinh|niem\s+yet|chot)\s+(?:cuoi\s+cung|sau\s+cung|cuoi)|(?:cuoi\s+cung|sau\s+cung|cuoi)\s+(?:co\s+dinh|niem\s+yet|chot)|ban\s+le\s+(?:co\s+dinh|niem\s+yet|chot)|(?:co\s+dinh|niem\s+yet|chot)\s+ban\s+le|ban\s+le\s+(?:cuoi\s+cung|sau\s+cung|cuoi)|(?:cuoi\s+cung|sau\s+cung|cuoi)\s+ban\s+le|(?:co\s+dinh|niem\s+yet|chot)|(?:cuoi\s+cung|sau\s+cung|cuoi))(?:\s+(?:(?:ban|danh)\s+)?(?:cho\s+|toi\s+tay\s+|den\s+tay\s+|toi\s+|den\s+)?(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?)))?|(?:tien\s+)?(?:khach(?:\s+hang|\s+mua)?\s+le|nguoi\s+mua\s+(?:le|cuoi)|nguoi\s+dung\s+cuoi)\s+(?:phai\s+)?(?:tra|thanh\s+toan)(?:\s+tien)?)\s+(?:(?:cho\s+)?(?:mot|moi|tung|1)\s+(?:don vi|vien|cai|chiec|mon|bo|tam|mieng|soi|day|cay|hop|con|may|cuc)\s+)?-?\d/g, "gia khach 1");
+  if (IMPORT_SECOND_INTENT_RE.test(pSecond)) return null;
   // Hỏi cách/guide/phủ định/khung lạ: không chuẩn hóa, parser cũ +
   // fail-safe 41 vòng xử lý (chuẩn hóa chỉ cho lệnh nhập trực tiếp).
-  if (/\b(?:hoi|cach|huong dan|lam sao|tu van|tim hieu|thac mac|viec|chuyen|dung|chua|so|lo|ngai|tiec|uong|khi|quai)\b/.test(p)) return null;
-  if (/\bkhong\b(?!\s+day\b)/.test(p)) return null;
-  if (/\bthu\b/.test(p)) return null;
-  if (/\bchi\b(?!\s+ra\s+-?\d)/.test(p)) return null;
-  if (/\b\d+[.,]\d+\b(?!\s*(?:k|tr|trieu)\b)/.test(p)) return null; // SL lẻ 3.5
+  // Nhãn SL "số lượng" (plain "so luong") là slot số lượng, không
+  // phải chữ "sợ" khung lạ (vòng 20: "số lượng hai mươi mốt"
+  // không đơn vị bị gate \bso\b chặn chuẩn hóa oan, rồi "bán
+  // 450k" thành ý bán thứ hai chặn nhiều ý; SL: mười hai đã đúng).
+  // "cả lô/tiền lô/lô hàng" là danh từ lô hàng, không phải
+  // "lo" lo lắng khung lạ (vòng 25: tổng vốn 2 triệu 7 cả lô
+  // bị gate \blo\b chặn chuẩn hóa rồi đa ý oan); "lo" trần
+  // ngoài cụm lô vẫn gate như cũ. Slot dịch vụ đã che ở trên
+  // nên "tư vấn/báo giá" trong tên dịch vụ không gate oan.
+  // "người dùng cuối/người tiêu dùng cuối" là đuôi nhãn giá
+  // khách (vòng 49), không phải "đừng" khung lạ gate dung.
+  const pGate = pServiceMasked.replace(/\bnguoi (?:tieu )?dung(?: cuoi)?\b/g, "khach le")
+    .replace(/\bso luong\b/g, "sl").replace(/\bso dien thoai\b/g, "sdt")
+    .replace(/\b(?:bo sung|nhap|them)(?:\s+(?:kho|hang))?\s+(?:dot|chuyen|lan|ky|thang|tuan)\s+nay\b/g, "xmon")
+    .replace(/\b(?:dot|chuyen|lan|ky)\s+nay\b/g, "xmon")
+    .replace(/\b(?:ca lo|tien lo|lo hang|hang lo|theo lo|ban lo|tong lo)\b/g, "xmon")
+    // Tiền tố lô/hàng về kho (vòng 28: "Lô mới về kho, lấy thêm
+    // 10 dây X89..." chặn khung lạ vì gate chữ "lo", trong khi
+    // lô hàng mới cập kho/hàng mới cập bến đã đúng): chủ thể
+    // lô hàng/hàng/lô + mới/vừa/đã + về kho/hàng/thêm/cập kho/
+    // cập bến/đến kho/tới kho/về là khung nhập, không phải
+    // "lo" lo lắng. "Lô" trần ngoài cụm này vẫn gate như cũ,
+    // nợ/ý thứ hai sau tiền tố vẫn chặn ở cổng đa ý/residual.
+    .replace(/\b(?:(?:dot|chuyen|lan|lo)(?:\s+(?:hang|nhap))?(?:\s+nay)?|(?:dot|chuyen|lan|lo)\s+nay\s+hang|hang\s+(?:dot|chuyen|lan|lo)(?:\s+nay)?)(?:\s+(?:moi|vua|da))?\s+(?:ve kho|ve hang|ve them|cap kho|cap ben|den kho|toi kho|ve(?!\s+sinh\b))(?:\s+roi)?\b/g, "xmon")
+    .replace(/\b(?:lo hang|hang(?:\s+(?:nay|do))?|lo)(?:\s+(?:moi|vua|da))?\s+(?:ve kho|ve hang|ve them|cap kho|cap ben|den kho|toi kho|ve(?!\s+sinh\b))(?:\s+roi)?\b/g, "xmon")
+    // "tổng vốn lô/vốn lô/tổng tiền lô/lô + tiền" là cụm tiền lô,
+    // không phải "lo" khung lạ (vòng 26: tổng vốn lô chặn residual;
+    // vòng 28: thành tiền lô/tiền nhập cả lô cùng họ).
+    .replace(/\b(?:tong|tien|gia|von|goc|nhap|mua|cong|thanh)(?:\s+(?:tien|gia|von|goc|nhap|mua|cong|thanh|hang|kho))*\s+(?:ca\s+)?(?:(?:lo|dot|chuyen|lan)(?:\s+(?:hang|nhap))?(?:\s+nay)?|hang\s+(?:lo|dot|chuyen|lan)(?:\s+nay)?)\b/g, "xmon")
+    .replace(/\blo\s+(?:von|tien)\b/g, "xmon")
+    // Hậu tố scope sau tiền ("vốn 1,8 triệu cả chuyến nhập/lô
+    // này"): scope tiền tổng, không phải "chuyến/lo" khung lạ.
+    .replace(/\d\s*(?:trieu|tr|k|dong|nghin|ngan)?\s+(?:cho\s+)?(?:ca\s+)?(?:lo|dot|chuyen|lan)(?:\s+(?:hang|nhap))?(?:\s+nay)?\b/g, "xmon")
+    .replace(/\bca\s+(?:lo|dot|chuyen|lan)(?:\s+(?:hang|nhap))?(?:\s+nay)?\b/g, "xmon")
+    .replace(/\b(?:mot|1|ca mot|ca 1|cho mot|cho 1)\s+lo\b/g, "xmon")
+    .replace(/\blo\b(?=\s+-?\d)/g, "xmon");
+  if (/\b(?:hoi|cach|huong dan|lam sao|tu van|tim hieu|thac mac|viec|chuyen|dung|chua|so|lo|ngai|tiec|uong|khi|quai)\b/.test(pGate)) return null;
+  if (/\bkhong\b(?!\s+day\b)/.test(pServiceMasked)) return null;
+  if (/\bthu\b/.test(pServiceMasked)) return null;
+  // "chị" đại từ (nhập giùm chị/lấy cho chị/chị mới lấy) không
+  // phải ý chi tiền — chỉ "chi" còn lại ngoài khung đại từ mới
+  // chặn chuẩn hóa như cũ.
+  if (/\bchi\b(?!\s+ra\s+-?\d)/.test(pServiceMasked
+    .replace(/\b(?:giup|gium|dum|ho|cho)\s+chi\b/g, " ")
+    .replace(/\bchi\s+(?:vua\s+|moi\s+)?(?:lay|nhap)\b/g, " "))) return null;
+  // SL lẻ 3.5 không chuẩn hóa; tiền nghìn 210.000/1.250.000 là
+  // tiền đầy đủ (demo parsePriceVND), không phải SL lẻ — guard cũ
+  // chặn chuẩn hóa làm "vốn 210.000 giá khách 450.000" residual.
+  if ([...p.matchAll(/\b\d+[.,](\d+)\b(?!\s*(?:k|tr|trieu)\b)/g)].some((m) => m[1].length !== 3)) return null;
   // Câu đã chuẩn "nhập kho/hàng ..." và không có "bán <tiền>"/viết tắt
   // thì parser cũ xử lý đúng cả fail-safe khung lạ — không chuẩn hóa.
   const needsNormalize = forced
     // Đồng nghĩa nhập kho.
-    || /\b(?:cho|dua|bo|cat|de|them)\s+vao\s+kho\b|\bvao\s+kho\b|\bhang\s+ve\b|\bve\s+kho\b|\bmua\s+(?:ve|vao)\b|\bmua\b[^.;]*\bve\s+ban\b|\bbo\s+sung\b|\bnap\s+kho\b|\bkho\s+them\b|^nk\b|\blay\s+them\b[^.;]*\bkho\b/.test(p)
+    || /\b(?:cho|dua|bo|cat|de|them)\s+vao\s+kho\b|\bvao\s+kho\b|\bhang\s+(?:(?:vua|moi)\s+)?ve(?!\s+sinh\b)|\b(?:vua|moi)\s+ve(?!\s+sinh\b)|\bve\s+kho\b|\bmua\s+(?:ve|vao)\b|\bmua\b[^.;]*\bve\s+ban\b|\bbo\s+sung\b|\bnap\s+kho\b|\bkho\s+them\b|^nk\b|\blay\s+them\b|\b(?:vua|moi)\s+lay\b|\bnhap\s+hang\b|\bthem\s+(?:hang|kho)\b|\b(?:dau\s+vao|dau\s+ra|gia\s+vao|gia\s+ra)\b|\btrieu\s+\d\b|\b\d+[.,]\d{3}\b/.test(p)
     // Đảo thứ tự: không mở đầu bằng động từ nhập/thêm.
     || !/^(?:nhap|them)\b/.test(p)
     // Giá bán viết tắt, đơn vị đếm lạ, mỗi cái/tổng/nghìn, viết tắt.
     || /(?<!gia )\bban\s+-?\d|(?<!gia )\bban\s+(?:ra|le)\b|\bve\s+ban\b/.test(p)
-    || /\b\d+\s+(?:cai|chiec|cuc|vien|tam|mieng|soi)\b|\bmoi\s+(?:cai|chiec)\b|\btong\s+-?\d|\b\d+\s+(?:nghin|ngan)\b/.test(p)
+    // Tiền chữ trăm/nghìn/triệu sau nhãn vốn/bán/giá ("vốn một
+    // trăm năm mươi nghìn, bán hai trăm nghìn") là slot tiền,
+    // không phải SL/ý bán thứ hai chặn nhiều ý oan.
+    || /\b(?:von|goc|gia ban|gia khach|gia|ban|dau vao|dau ra)\s+(?:mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin|muoi|tram)\b[^.;]*\b(?:nghin|ngan|trieu|ty)\b/.test(p)
+    || /\bmoi\s+(?:cai|chiec|vien|soi|day|cay|hop|tam|mieng|con|may)\s+-?\d/.test(p)
+    || /\b(?:von|goc|gia von|gia goc|gia nhap|gia mua|dau vao|gia vao|gia ban|gia khach|dau ra|gia ra)\s+cho\s+-?\d/.test(p)
+    // Tiền trần đơn giá + nhãn giá bán riêng (canonicalize đã bỏ
+    // "mỗi hộp" thành tiền trần): chuẩn hóa gán vốn trần, không
+    // để inner thiếu vốn oan.
+    || (/\d+(?:[.,]\d+)?(?:k|trieu|tr)\b[^.;]*\bgia (?:ban|khach)\b/.test(p)
+      && !/\b(?:von|goc|dau vao|gia vao|gia von|gia goc|gia nhap|gia mua)\b/.test(p))
+    || /\b\d+\s*(?:cai|chiec|cuc|vien|tam|mieng|soi|hop|cay|day|pcs|pc)\b|\b\d+(?:vien|cai|chiec|tam|mieng|soi|pcs|pc)\b|\b\d+v\s+(?:pin|man|op|cuong|cap|day|cu|tai|sac|sim|loa|camera|iphone|samsung|xiaomi|redmi|poco|mi|zte|oppo|vivo|realme|xs|xsm|xr|se)\b|\b(?:xs|xsm|xr|se)\s+\d+v\b|\bmoi\s+(?:cai|chiec)\b|\btong\s+-?\d|\b\d+\s+(?:nghin|ngan)\b/.test(p)
     || /\b(?:cl|ip\d|sl)\b/.test(p)
     // "Nhập kho giúp em." — chỉ từ đệm, thiếu trường: hỏi đúng trường.
-    || /\b(?:giup|dum)\b/.test(p)
+    || /\b(?:giup|dum|gium)\b/.test(p)
+    || /\b(?:shop|tiem|cua hang)\s+(?:vua|moi)\s+(?:nhap|lay)\b/.test(p)
+    // Dịch vụ + vốn/giá (kể cả vốn 0 ghi rõ): chuẩn hóa về câu
+    // chuẩn vốn 0d để residual không chặn "vốn" oan (vệ sinh
+    // cổng sạc vốn 0 từng chặn dù dịch vụ vốn 0 hợp lệ).
+    || (/\bdich vu\b/.test(p) && /\b(?:von|goc|gia khach|gia ban)\b/.test(p))
+    // Tiền lô mọi khung (tổng vốn/tổng tiền lô/vốn cả lô/cả lô
+    // + tiền, tiền + cả lô/tất cả): chuẩn hóa chia theo SL về
+    // vốn/món, không để "bán <giá>" thành ý bán thứ hai đa ý
+    // oan và không nhân đôi tổng thành vốn/món.
+    || /\b(?:(?:tong|tien|gia|von|goc|nhap|mua|cong|thanh)(?:\s+(?:tien|gia|von|goc|nhap|mua|cong|thanh|hang|kho))*\s+(?:ca\s+)?lo|don gia cho khach(?: le)?|gia (?:ban )?cho khach(?: le)?|gia khach le|tong\s+(?:tien\s+)?(?:von|lo|gia von|gia goc|nhap|mua|cong)(?:\s+(?:ca\s+)?lo)?|tien lo|von lo|gia von lo|von ca lo|ca lo von|ca lo|tong cong|don gia (?:von|goc|nhap|mua|khach|ban)(?:\s+(?:vao|hang|kho|ra|le|don vi))?|gia (?:von|goc|nhap|mua|khach|ban)\s+(?:don vi|hang|kho|ra|le)|von don vi|(?:gia (?:von|goc|nhap|mua|khach|ban)(?: cho khach(?: le)?| le(?: cho khach(?: le)?)?)?|don gia (?:von|goc|nhap|mua|khach|ban)(?: cho khach(?: le)?| le(?: cho khach(?: le)?)?)?|gia le ban cho khach(?: le)?|don gia le ban cho khach(?: le)?|ban (?:ra |le )?cho khach(?: le)?|don gia cho khach(?: le)?|gia cho khach(?: le)?|von|goc|dau vao|dau ra|gia vao|gia ra|ban ra|ban le)\s+(?:cho\s+)?(?:mot|moi|tung|1)\s+(?:don vi|vien|cai|chiec|mon|bo|tam|mieng|soi|day|cay|hop|con|may|cuc)|(?:(?:dot|chuyen|lan|lo)(?: (?:hang|nhap))?(?: nay)?|(?:dot|chuyen|lan|lo) nay hang|hang (?:dot|chuyen|lan|lo)(?: nay)?|hang|lo)(?:\s+(?:moi|vua|da))?\s+(?:ve kho|ve hang|ve them|cap kho|cap ben|den kho|toi kho|ve(?!\s+sinh\b))|cap kho|(?:tong|tien|gia|von|goc)(?:\s+(?:tien|gia|von|goc|nhap|mua|hang|kho))*\s+(?:ca\s+)?(?:(?:lo|dot|chuyen|lan)(?: (?:hang|nhap))?(?: nay)?|hang (?:lo|dot|chuyen|lan)(?: nay)?)|(?:don )?gia (?:le )?ban (?:ra |le )?cho khach(?: le)?|ban (?:ra |le )?cho khach(?: le)?|gia le cho khach(?: le)?|(?:don )?gia cho khach(?: le)?|(?:(?:don )?gia (?:le |ban (?:ra |le )?)?(?:toi|den) (?:tay )?(?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?))|ban (?:ra |le )?(?:toi|den) tay (?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?))|(?:toi|den) tay (?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?)))|(?:don )?gia (?:ban )?(?:(?:ban le|le|co dinh|niem yet|chot|cuoi cung|sau cung|cuoi)(?: (?:ban le|le|co dinh|niem yet|chot|cuoi cung|sau cung|cuoi)){0,5})(?: (?:(?:ban|danh) )?(?:cho |toi tay |den tay |toi |den )?(?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?)))?|(?:tien )?(?:khach(?: hang| mua)? le|nguoi mua (?:le|cuoi)|nguoi dung cuoi) (?:phai )?(?:tra|thanh toan)(?: tien)?)\b/.test(p)
+    || /\b(?:von|goc|gia von|gia goc)\s+-?\d[^.;]*\b(?:ca lo|tat ca|ca hai|ca ba)\b/.test(p)
     || (/\b(?:day sac|cap sac|cu sac|cuong luc|op lung|man hinh|sac du phong)\b/.test(p) && !/[àáâãèéêìíòóôõùúýăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(raw));
   if (!needsNormalize) return null;
   // Khớp catalog thắng chuẩn hóa (vòng 3): đơn vị đếm nằm trong tên
@@ -9432,35 +10462,130 @@ export function normalizeImportSentence(
   if (dataset) {
     const toksN = catalogSpanTokens(p);
     const unitAt = toksN.findIndex((t, i) => i > 0 && /^\d{1,4}$/.test(toksN[i - 1])
-      && ["cai", "chiec", "cuc", "vien", "tam", "mieng", "soi"].includes(t));
+      && ["cai", "chiec", "cuc", "vien", "tam", "mieng", "soi", "pcs", "pc"].includes(t));
     if (unitAt >= 0 && catalogSpansIn(dataset, p).some((x) =>
       !isPhoneKind(x.product.kind) && unitAt >= x.start && unitAt < x.end)) return null;
   }
-  if (/\bva\b/.test(p)) return null; // nhiều món/ý: fail-safe cũ tách lệnh
-  // "bán" chỉ được là giá bán: gia ban/ban ra/ban le/ve ban/de ban/ban <tiền>.
-  for (const m of p.matchAll(/\bban\b/g)) {
-    const before = p.slice(Math.max(0, (m.index ?? 0) - 10), m.index);
-    const after = p.slice((m.index ?? 0) + 3).trim();
+  if (/\bva\b/.test(pServiceMasked)) return null; // nhiều món/ý: fail-safe cũ tách lệnh
+  // Nhiều món ngăn ;/với/sau đó (demo tách nhiều dòng): Bản nháp
+  // kho câu lệnh là một món/lệnh, fail-safe chặn hỏi rõ tách từng
+  // món — không chuẩn hóa gộp món thứ hai vào tên/vốn món đầu.
+  if (/\bvoi\s+\d+\s+(?:pin|man|op|cuong|cap|day|cu|tai|sac|sim|loa|camera)\b/.test(p)
+    || /\b(?:sau do|roi them|tiep theo)\b/.test(p)
+    || raw.split(";").slice(1).some((seg) =>
+      /\b(?:pin|man|op|cuong|cap|day|cu|tai|sac|sim|loa|camera|iphone|samsung|xiaomi|redmi|poco)\b/.test(plain(seg))
+      && /\d/.test(seg))) return null;
+  // "bán" chỉ được là giá bán: gia ban/ban ra/ban le/ve ban/de
+  // ban/ban <tiền số hoặc tiền chữ trăm-nghìn-triệu>.
+  for (const m of pServiceMasked.matchAll(/\bban\b/g)) {
+    const before = pServiceMasked.slice(Math.max(0, (m.index ?? 0) - 10), m.index);
+    const after = pServiceMasked.slice((m.index ?? 0) + 3).trim();
     if (/\bgia\s*$/.test(before)) continue;
     if (/^(ra|le)\b/.test(after)) continue;
+    if (/^(?:ra\s+|le\s+)?(?:cho|toi tay|den tay)\s+(?:khach(?:\s+hang)?(?:\s+mua)?(?:\s+le)?|nguoi\s+(?:tieu\s+dung(?:\s+cuoi)?|mua(?:\s+(?:le|cuoi))?|dung(?:\s+cuoi)?))\s+(?:(?:cho\s+)?(?:mot|moi|tung|1)\s+(?:don vi|vien|cai|chiec|mon|bo|tam|mieng|soi|day|cay|hop|con|may|cuc)\s+)?-?\d/.test(after)) continue;
     if (/\b(?:ve|de)\s*$/.test(before)) continue;
     if (/^-?\d/.test(after)) continue;
+    if (/^(?:mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin|muoi|tram)(?:\s+(?:mot|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin|muoi|tram|le|linh))*\s+(?:nghin|ngan|trieu|ty)\b/.test(after)) continue;
     return null;
   }
   if (/-\d/.test(p)) return null; // tiền âm: parser cũ chặn rõ
-  const rawToks = raw.split(/[\s,;]+/).filter(Boolean);
+  const rawTokMatches = [...raw.matchAll(/[^\s,;]+/g)];
+  const rawToks = rawTokMatches.map((m) => m[0]);
+  // Biên segment phẩy/chấm phẩy giữa token: cụm tiền+nhãn không
+  // ghép qua biên — "35k/sợi, bán ra 65k" nhãn bán ra thuộc tiền
+  // SAU nó, ghép mù qua phẩy từng đảo vốn 65k/giá 35k lặng.
+  const tokBoundaryBefore = rawTokMatches.map((m, i) => i > 0
+    && /[,;]/.test(raw.slice((rawTokMatches[i - 1].index ?? 0) + rawToks[i - 1].length, m.index ?? 0)));
   const toks = rawToks.map((t) => plain(t).replace(/[.:;!?]+$/, ""));
   const used = new Array(toks.length).fill(false);
   const mark = (i: number, n = 1) => { for (let j = i; j < Math.min(toks.length, i + n); j++) used[j] = true; };
   const moneyAt = (i: number): { value: number; len: number } | null => {
     if (i >= toks.length) return null;
+    // IMEI 15 số/SĐT 10 số không phải tiền — cụm tiền+nhãn từng
+    // nuốt IMEI làm vốn khi nhãn vốn đứng ngay sau IMEI.
+    if (/^\d{10,}$/.test(toks[i])) return null;
+    // Tiền triệu lẻ demo: "8tr2" dính, "2 triệu 5" tách — phần
+    // lẻ là trăm nghìn (2 triệu 5 = 2.500.000), không đọc thành
+    // SL 5 hay vốn 2.000.000 lặng sai.
+    const trGlued = toks[i].match(/^(\d+(?:[.,]\d+)?)tr(\d)$/);
+    if (trGlued) return { value: Math.round(Number(trGlued[1].replace(",", ".")) * 1_000_000 + Number(trGlued[2]) * 100_000), len: 1 };
+    if (/^\d+(?:[.,]\d+)?$/.test(toks[i]) && toks[i + 1] === "trieu" && /^\d$/.test(toks[i + 2] || "")) {
+      return { value: Math.round(Number(toks[i].replace(",", ".")) * 1_000_000 + Number(toks[i + 2]) * 100_000), len: 3 };
+    }
     // "60 nghìn" / "2 triệu": số nhỏ + đơn vị tiền đứng riêng.
     if (/^\d+(?:[.,]\d+)?$/.test(toks[i]) && /^(nghin|ngan|trieu|dong)$/.test(toks[i + 1] || "")) {
       const v = importMoneyValue(toks[i], toks[i + 1]);
       return v == null ? null : { value: v, len: 2 };
     }
+    // Tiền chữ sau nhãn vốn/giá/bán ("vốn một trăm năm mươi
+    // nghìn" = 150.000, "bán hai trăm nghìn" = 200.000, "vốn một
+    // triệu hai trăm nghìn"): mỗi cụm số chữ trước đơn vị lớn
+    // nghìn/triệu/tỷ đọc bằng qtyWordValue cấu trúc chặt rồi
+    // nhân đơn vị — cộng dồn token từng đọc "một trăm năm mươi"
+    // thành 1050 rồi nhân nghìn sai tiền lặng. Không đơn vị lớn
+    // thì không phải tiền (SL một trăm hộp giữ nguyên SL).
+    {
+      const NUMW = new Set(["mot", "hai", "ba", "bon", "tu", "nam", "lam", "sau", "bay", "tam", "chin", "muoi", "tram"]);
+      if (NUMW.has(toks[i])) {
+        const BIG: Record<string, number> = { nghin: 1000, ngan: 1000, trieu: 1000000, ty: 1000000000 };
+        let j = i; let value = 0; let sawBig = false; let lastBig = 0;
+        let chunk: string[] = [];
+        let valid = true;
+        while (j < toks.length) {
+          const w = toks[j];
+          // "một + đơn vị đếm" ngay sau tiền chữ là đơn giá mỗi
+          // món, không phải đuôi lẻ của tiền ("một trăm năm mươi
+          // nghìn một viên" = 150.000/viên; "hai triệu năm một
+          // viên" = 2.500.000/viên): dừng cụm tiền trước "một",
+          // cụm đơn giá được đánh dấu ở vòng SL dưới, SL rõ đầu
+          // câu (hai mươi/20) không bị nuốt thành 1.
+          if (w === "mot" && sawBig
+            && /^(?:vien|cai|chiec|mon|bo|tam|mieng|soi|day|cay|hop|con|may)$/.test(toks[j + 1] || "")) break;
+          if (NUMW.has(w) || w === "le" || w === "linh") { chunk.push(w); j++; continue; }
+          const big = BIG[w];
+          if (big) {
+            if (sawBig && big >= lastBig) { valid = false; break; }
+            const chunkVal = chunk.length ? qtyWordValue(chunk.join(" ")) : null;
+            if (chunkVal == null || chunkVal <= 0) { valid = false; break; }
+            value += chunkVal * big;
+            chunk = []; sawBig = true; lastBig = big; j++;
+            if (toks[j] === "ruoi") { value += big / 2; j++; }
+            continue;
+          }
+          break;
+        }
+        if (valid && sawBig) {
+          if (chunk.length) {
+            const tail = qtyWordValue(chunk.join(" "));
+            if (tail == null || tail <= 0) valid = false;
+            else if (lastBig >= 1000000) {
+              // "hai triệu năm" = 2,5 triệu; "hai triệu năm mươi/
+              // năm trăm" = +50/+500 nghìn.
+              value += chunk.length === 1 && tail < 10 ? tail * (lastBig / 10) : tail * (lastBig / 1000);
+            } else value += tail;
+          }
+          if (valid && value > 0) {
+            if (toks[j] === "dong") j++;
+            return { value, len: j - i };
+          }
+        }
+      }
+    }
+    // Tiền nhóm nghìn đầy đủ (2.700.000/1.250.000) là tiền
+    // thật mọi nhãn, không phải SL lẻ/model.
+    if (/^\d{1,3}(?:[.,]\d{3})+(?:dong|vnd|d|k|trieu|tr)?$/.test(toks[i])) {
+      const v = parseMoneyToken(toks[i]);
+      if (v == null) return null;
+      // Hậu tố tiền đứng riêng (1.800.000 vnđ / 150.000 đồng):
+      // thuộc cụm tiền, không sót vào tên món chặn vocab oan.
+      return { value: v, len: /^(?:dong|vnd|d)$/.test(toks[i + 1] || "") ? 2 : 1 };
+    }
     if (!isImportMoneyTok(toks[i])) return null;
     const unit = toks[i + 1];
+    if (unit && /^(?:dong|vnd|d)$/.test(unit)) {
+      const v0 = importMoneyValue(toks[i]);
+      return v0 == null ? null : { value: v0, len: 2 };
+    }
     if (unit && /^(nghin|ngan|trieu|dong)$/.test(unit) && /^\d+(?:[.,]\d+)?$/.test(toks[i])) {
       const v = importMoneyValue(toks[i], unit);
       return v == null ? null : { value: v, len: 2 };
@@ -9475,20 +10600,458 @@ export function normalizeImportSentence(
   let sku = "";
   let imei = "";
   let color = "";
-  const COST_LABELS_N = [["don", "gia", "nhap"], ["gia", "thanh", "nhap"], ["tien", "nhap", "kho"], ["gia", "von", "nhap"], ["chi", "phi", "nhap"], ["xuat", "tien"], ["gia", "von"], ["gia", "goc"], ["gia", "nhap"], ["gia", "mua"], ["gia", "si"], ["gia", "thanh"], ["don", "gia"], ["chi", "phi"], ["tien", "von"], ["tien", "nhap"], ["moi", "cai"], ["moi", "chiec"], ["chi", "ra"], ["bo", "ra"], ["lay", "ve"], ["von"], ["goc"]];
-  const PRICE_LABELS_N = [["gia", "ban"], ["gia", "khach"], ["gia", "le"], ["ban", "ra"], ["ban", "le"], ["khach"], ["gia"]];
+  // Nhãn tiền demo: đầu vào/giá vào = vốn, đầu ra/giá ra/bán ra/
+  // để giá bán = giá khách — cùng slot vốn/giá validator chung,
+  // không hai parser. "mỗi cái/chiếc/viên <tiền>" là đơn giá vốn.
+  // Nhãn đơn giá sinh theo cấu trúc vai tiền (vòng 27: đơn giá
+  // mua vào/nhập vào, giá nhập/mua đơn vị từng sót token vào tên
+  // chặn nhiều ý/residual): đơn giá + vốn/gốc/nhập/mua (+ vào/
+  // kho), giá + vai + đơn vị/vào, tiền + vai + vào — một bảng
+  // sinh đủ tổ hợp, không liệt kê tay sót dạng.
+  // Đơn vị đếm của nhãn đơn giá một/mỗi/từng + đơn vị (vòng 28:
+  // "giá mua một viên/giá bán một viên/vốn một cái" chặn residual
+  // "một viên 300k"/nhiều ý vì nhãn chỉ khớp cụt "giá mua/vốn",
+  // tiền sau "một viên" không thuộc cụm): sinh đủ vai vốn/khách
+  // × một/mỗi/từng/1 × đơn vị, không liệt kê tay sót dạng. Nhãn
+  // chỉ ăn khi tiền đứng ngay sau đơn vị — "một viên pin XS"
+  // (SL + tên món, không tiền sau đơn vị) không bị nuốt.
+  const { cost: COST_LABELS_N, price: PRICE_LABELS_N } = importLabelTablesCache ?? (importLabelTablesCache = (() => {
+    const UNIT_PRICE_UNITS = [["don", "vi"], ["vien"], ["cai"], ["chiec"], ["mon"], ["bo"], ["tam"], ["mieng"], ["soi"], ["day"], ["cay"], ["hop"], ["con"], ["may"], ["cuc"]];
+    const UNIT_PRICE_QUANTS = ["mot", "moi", "tung", "1"];
+    const COST_LABELS_N: string[][] = [];
+    for (const role of ["von", "goc", "nhap", "mua"]) {
+      COST_LABELS_N.push(["don", "gia", role, "vao"], ["don", "gia", role, "kho"],
+        ["gia", role, "don", "vi"], ["gia", role, "vao"], ["gia", role, "kho"],
+        ["don", "gia", role], ["tien", role, "vao"], ["tien", role, "kho"],
+        ["gia", role], ["tien", role]);
+      for (const q of UNIT_PRICE_QUANTS) {
+        for (const u of UNIT_PRICE_UNITS) {
+          COST_LABELS_N.push(["gia", role, q, ...u], ["don", "gia", role, q, ...u],
+            ["gia", role, "cho", q, ...u], ["don", "gia", role, "cho", q, ...u]);
+          if (role === "von" || role === "goc") COST_LABELS_N.push([role, q, ...u], [role, "cho", q, ...u]);
+        }
+      }
+    }
+    COST_LABELS_N.push(["von", "don", "vi"], ["goc", "don", "vi"], ["gia", "thanh", "nhap"],
+      ["tien", "nhap", "kho"], ["gia", "von", "nhap"], ["chi", "phi", "nhap"], ["xuat", "tien"],
+      ["dau", "vao"], ["gia", "vao"], ["gia", "si"], ["gia", "thanh"], ["don", "gia"],
+      ["chi", "phi"], ["chi", "ra"], ["bo", "ra"], ["lay", "ve"], ["von"], ["goc"]);
+    for (const base of [["dau", "vao"], ["gia", "vao"], ["gia", "si"], ["chi", "phi"], ["gia", "thanh"]]) {
+      for (const q of UNIT_PRICE_QUANTS) {
+        for (const u of UNIT_PRICE_UNITS) COST_LABELS_N.push([...base, q, ...u], [...base, "cho", q, ...u]);
+      }
+    }
+    for (const q of UNIT_PRICE_QUANTS) {
+      for (const u of UNIT_PRICE_UNITS) COST_LABELS_N.push([q, ...u]);
+    }
+    // Nhãn giá khách sinh theo cấu trúc (vòng 27: đơn giá khách
+    // hàng/bán hàng sót "đơn khách" residual; vòng 28: đơn giá
+    // bán ra sót "300k", giá bán một viên sót "một viên 300k"):
+    // đơn giá/giá + bán/khách (+ hàng/đơn vị/ra/lẻ/một+mỗi/từng
+    // + đơn vị) mọi tổ hợp.
+    const PRICE_LABELS_N: string[][] = [];
+    for (const role of ["ban", "khach"]) {
+      PRICE_LABELS_N.push(["don", "gia", role, "hang"], ["gia", role, "hang"],
+        ["gia", role, "don", "vi"], ["don", "gia", role, "ra"], ["gia", role, "ra"],
+        ["don", "gia", role, "le"], ["gia", role, "le"],
+        ["don", "gia", role], ["gia", role]);
+      for (const q of UNIT_PRICE_QUANTS) {
+        for (const u of UNIT_PRICE_UNITS) {
+          PRICE_LABELS_N.push(["gia", role, q, ...u], ["don", "gia", role, q, ...u],
+            ["gia", role, "le", q, ...u], ["don", "gia", role, "le", q, ...u]);
+        }
+      }
+    }
+    // Họ nhãn giá khách cho khách (lẻ) sinh đủ tổ hợp (vòng 31:
+    // "bán cho khách lẻ/giá lẻ bán cho khách/bán ra cho khách lẻ"
+    // chặn nhiều ý oan trong khi bán lẻ cho khách/giá bán cho
+    // khách lẻ đã đúng): (đơn) giá (lẻ) bán (ra/lẻ) cho khách
+    // (lẻ), bán (ra/lẻ) cho khách (lẻ) — nhãn chỉ ăn khi tiền
+    // đứng ngay sau (hoặc sau mỗi/từng + đơn vị), "bán cho khách
+    // Lan" không tiền vẫn là ý bán thứ hai chặn như cũ.
+    for (const base0 of [["don", "gia", "cho", "khach"], ["gia", "cho", "khach"],
+      ["gia", "ban", "cho", "khach"], ["don", "gia", "ban", "cho", "khach"], ["ban", "cho", "khach"],
+      ["gia", "ban", "le", "cho", "khach"], ["don", "gia", "ban", "le", "cho", "khach"],
+      ["gia", "le", "cho", "khach"], ["don", "gia", "le", "cho", "khach"],
+      ["ban", "le", "cho", "khach"], ["gia", "ban", "cho", "khach", "le"],
+      ["don", "gia", "ban", "cho", "khach", "le"],
+      ["ban", "cho", "khach", "le"], ["ban", "ra", "cho", "khach"],
+      ["ban", "ra", "cho", "khach", "le"], ["ban", "le", "cho", "khach", "le"],
+      ["gia", "le", "ban", "cho", "khach"], ["don", "gia", "le", "ban", "cho", "khach"],
+      ["gia", "le", "ban", "cho", "khach", "le"], ["don", "gia", "le", "ban", "cho", "khach", "le"],
+      ["gia", "ban", "le", "cho", "khach", "le"], ["don", "gia", "ban", "le", "cho", "khach", "le"],
+      ["gia", "le", "cho", "khach", "le"], ["gia", "ban", "ra", "cho", "khach"],
+      ["gia", "ban", "ra", "cho", "khach", "le"]]) {
+      // Vòng 32: họ "(đơn) giá cho khách lẻ" (+ mỗi/từng/một +
+      // đơn vị) sót vì bảng tay thiếu biến thể "le" sau "khach"
+      // (giá cho khách mỗi viên đúng, giá cho khách lẻ mỗi viên
+      // chặn residual "giá cho"). Sinh biến thể le cho MỌI nhãn
+      // kết thúc "khach" thay vì liệt kê tay từng dạng; nhãn chỉ
+      // ăn khi tiền đứng ngay sau (hoặc sau mỗi/từng + đơn vị),
+      // "bán cho khách Lan" không tiền vẫn chặn ý hai như cũ.
+      for (const base of base0[base0.length - 1] === "khach"
+        ? [base0, [...base0, "le"]] : [base0]) {
+        PRICE_LABELS_N.push(base);
+        for (const q of UNIT_PRICE_QUANTS) {
+          for (const u of UNIT_PRICE_UNITS) PRICE_LABELS_N.push([...base, q, ...u], [...base, "cho", q, ...u]);
+        }
+      }
+    }
+    // Họ nhãn giá tới/đến tay khách (lẻ)/người mua sinh đủ tổ hợp
+    // (vòng 33: "giá tới tay khách lẻ" chặn residual + thiếu giá
+    // khách oan trong khi giá cho khách lẻ đã đúng): (đơn) giá
+    // (lẻ/bán ra-lẻ) tới/đến tay khách (hàng) (lẻ)/người mua, bán
+    // (ra/lẻ) tới tay..., tới/đến tay trần — nhãn chỉ ăn khi tiền
+    // đứng ngay sau (hoặc sau mỗi/từng/một + đơn vị), residual/ý
+    // hai thật không tiền vẫn chặn như họ cho-khách.
+    for (const head of [["don", "gia"], ["gia"], ["ban"], ["ban", "ra"], ["ban", "le"], []]) {
+      for (const mid of head[head.length - 1] === "gia"
+        ? [[], ["le"], ["ban"], ["ban", "ra"], ["ban", "le"]] : [[]]) {
+        for (const dir of ["toi", "den"]) {
+          for (const who of [["khach"], ["khach", "le"], ["khach", "hang"], ["khach", "hang", "le"], ["khach", "mua"], ["khach", "mua", "le"], ["nguoi", "mua"], ["nguoi", "mua", "le"], ["nguoi", "mua", "cuoi"], ["nguoi", "dung"], ["nguoi", "dung", "cuoi"]]) {
+            const base = [...head, ...mid, dir, "tay", ...who];
+            PRICE_LABELS_N.push(base);
+            for (const q of UNIT_PRICE_QUANTS) {
+              for (const u of UNIT_PRICE_UNITS) PRICE_LABELS_N.push([...base, q, ...u], [...base, "cho", q, ...u]);
+            }
+          }
+        }
+      }
+    }
+    // Vòng 35: "giá đến/tới người mua cuối" không "tay" cùng họ
+    // tới/đến tay — chỉ đầu nhãn (đơn) giá, nhãn chỉ ăn khi tiền
+    // đứng ngay sau (hoặc sau mỗi/từng + đơn vị) như họ trên.
+    for (const head of [["don", "gia"], ["gia"]]) {
+      for (const mid of [[], ["le"], ["ban"], ["ban", "ra"], ["ban", "le"]]) {
+        for (const dir of ["toi", "den"]) {
+          for (const who of [["khach"], ["khach", "le"], ["khach", "hang"], ["khach", "hang", "le"], ["khach", "mua"], ["khach", "mua", "le"], ["nguoi", "mua"], ["nguoi", "mua", "le"], ["nguoi", "mua", "cuoi"], ["nguoi", "dung"], ["nguoi", "dung", "cuoi"]]) {
+            const base = [...head, ...mid, dir, ...who];
+            PRICE_LABELS_N.push(base);
+            for (const q of UNIT_PRICE_QUANTS) {
+              for (const u of UNIT_PRICE_UNITS) PRICE_LABELS_N.push([...base, q, ...u], [...base, "cho", q, ...u]);
+            }
+          }
+        }
+      }
+    }
+    // Họ nhãn giá cuối/cuối cùng/chốt/niêm yết (cho) khách lẻ +
+    // khách lẻ (phải) trả (vòng 34: "giá cuối cho khách lẻ mỗi
+    // viên/khách lẻ trả mỗi viên/tiền khách lẻ phải trả" chặn
+    // residual + thiếu giá khách oan): sinh đủ tổ hợp đầu nhãn ×
+    // tính chất giá × người nhận (có/không "cho") + mỗi/từng/một
+    // + đơn vị; nhãn chỉ ăn khi tiền đứng ngay sau (hoặc sau
+    // mỗi/từng + đơn vị) — "giá cuối cho khách lẻ abc"/ý hai
+    // thật không tiền vẫn chặn, tổng lô chia SL không nhân đôi.
+    // Vòng 35: sau cùng/cố định/bán chốt/niêm yết bán lẻ cùng họ
+    // (đầu "giá bán" + chốt/sau cùng/cố định...), người mua cuối.
+    for (const head of [["don", "gia"], ["gia"], ["gia", "ban"], ["don", "gia", "ban"]]) {
+      // Vòng 38: mọi thứ tự khối bán lẻ × tính chất
+      // (cố định/niêm yết/chốt) × cuối cùng/sau cùng/cuối,
+      // gồm tập con có tính chất/cuối (bán lẻ cố định cuối
+      // cùng, cuối cùng cố định, sau cùng niêm yết, bán lẻ
+      // cuối cùng...) — nhãn chỉ ăn khi tiền đứng ngay sau
+      // (hoặc sau mỗi/từng + đơn vị), ý hai vẫn chặn.
+      for (const qual of (() => {
+        const quals: string[][] = [];
+        // Vòng 39: khối lẻ trần ("giá lẻ cố định cuối cùng")
+        // cùng họ bán lẻ — mọi thứ tự lẻ/bán lẻ × tính chất × cuối.
+        for (const R of [["ban", "le"], ["le"]]) {
+          for (const b of [["co", "dinh"], ["chot"], ["niem", "yet"]]) {
+            for (const f of [["cuoi"], ["cuoi", "cung"], ["sau", "cung"]]) {
+              quals.push([...R, ...b, ...f], [...R, ...f, ...b], [...b, ...R, ...f],
+                [...b, ...f, ...R], [...f, ...R, ...b], [...f, ...b, ...R],
+                [...b, ...f], [...f, ...b]);
+            }
+            quals.push(b, [...R, ...b], [...b, ...R]);
+          }
+          for (const f of [["cuoi"], ["cuoi", "cung"], ["sau", "cung"]]) {
+            quals.push(f, [...R, ...f], [...f, ...R]);
+          }
+        }
+        return quals;
+      })()) {
+        for (const tail of [[], ["khach"], ["khach", "le"], ["khach", "hang"], ["khach", "hang", "le"],
+          ["khach", "mua"], ["khach", "mua", "le"], ["nguoi", "mua"], ["nguoi", "mua", "le"],
+          ["nguoi", "mua", "cuoi"], ["nguoi", "dung"], ["nguoi", "dung", "cuoi"],
+          ["cho", "khach"], ["cho", "khach", "le"], ["cho", "khach", "hang"], ["cho", "khach", "hang", "le"],
+          ["cho", "khach", "mua"], ["cho", "khach", "mua", "le"], ["cho", "nguoi", "mua"],
+          ["cho", "nguoi", "mua", "le"], ["cho", "nguoi", "mua", "cuoi"],
+          ["cho", "nguoi", "dung"], ["cho", "nguoi", "dung", "cuoi"]]) {
+          const base = [...head, ...qual, ...tail];
+          PRICE_LABELS_N.push(base);
+          for (const q of UNIT_PRICE_QUANTS) {
+            for (const u of UNIT_PRICE_UNITS) PRICE_LABELS_N.push([...base, q, ...u], [...base, "cho", q, ...u]);
+          }
+        }
+      }
+    }
+    for (const who of [["khach", "le"], ["khach", "hang", "le"], ["khach", "mua", "le"],
+      ["nguoi", "mua", "le"], ["nguoi", "mua", "cuoi"], ["nguoi", "dung", "cuoi"]]) {
+      for (const head of [[], ["tien"]]) {
+        // Vòng 35: "khách lẻ thanh toán mỗi đơn vị" cùng họ trả.
+        for (const verb of [["tra"], ["phai", "tra"], ["thanh", "toan"], ["phai", "thanh", "toan"]].flatMap((v) => [v, [...v, "tien"]])) {
+          const base = [...head, ...who, ...verb];
+          PRICE_LABELS_N.push(base);
+          for (const q of UNIT_PRICE_QUANTS) {
+            for (const u of UNIT_PRICE_UNITS) PRICE_LABELS_N.push([...base, q, ...u], [...base, "cho", q, ...u]);
+          }
+        }
+      }
+    }
+    PRICE_LABELS_N.push(["de", "gia", "ban"], ["gia", "le"], ["dau", "ra"], ["gia", "ra"],
+      ["ban", "ra"], ["ban", "le"], ["de", "ban"], ["ve", "ban"], ["khach"], ["ra"], ["gia"]);
+    for (const base of [["dau", "ra"], ["gia", "ra"], ["ban", "ra"], ["ban", "le"], ["de", "gia", "ban"]]) {
+      for (const q of UNIT_PRICE_QUANTS) {
+        for (const u of UNIT_PRICE_UNITS) PRICE_LABELS_N.push([...base, q, ...u], [...base, "cho", q, ...u]);
+      }
+    }
+    // Nhãn dài thắng nhãn cụt cùng vị trí (giá mua một viên thắng
+    // giá mua, vốn một cái thắng vốn) ở cả cluster lẫn scanLabels.
+    COST_LABELS_N.sort((a, b) => b.length - a.length);
+    PRICE_LABELS_N.sort((a, b) => b.length - a.length);
+  return { cost: COST_LABELS_N, price: PRICE_LABELS_N }; })());
   const scanLabels = (labels: string[][], set: (v: number) => void) => {
+    const idx = labelIndex(labels);
     for (let i = 0; i < toks.length; i++) {
       if (used[i]) continue;
-      for (const lab of labels) {
+      for (const lab of idx.get(toks[i]) ?? []) {
         if (lab.every((w, j) => toks[i + j] === w && !used[i + j])) {
+          // Vốn/giá 0 ghi rõ sau nhãn là tiền 0 thật (dịch vụ
+          // vốn 0): ăn cả nhãn + 0, không để "von" dính tên món
+          // làm chuẩn hóa đồng nghĩa nhập rơi fail-safe.
+          if (toks[i + lab.length] === "0") { set(0); mark(i, lab.length + 1); break; }
           const m = moneyAt(i + lab.length);
           if (m) { set(m.value); mark(i, lab.length + m.len); break; }
+          // Nhãn + "cho" + tiền ("vốn cho 150k" sau khi cụm đơn
+          // giá mỗi cái được canonicalize bỏ): cho thuộc nhãn.
+          if (toks[i + lab.length] === "cho" && !used[i + lab.length]) {
+            const m2 = moneyAt(i + lab.length + 1);
+            if (m2) { set(m2.value); mark(i, lab.length + 1 + m2.len); break; }
+          }
         }
       }
     }
   };
+  // TIỀN LÔ trích TRƯỚC cluster nhãn vốn/giá (vòng 25): nhãn
+  // tổng/cả lô đứng trước tiền (tổng vốn/tổng tiền lô/vốn cả
+  // lô/cả lô + tiền) hoặc hậu tố cả lô/tất cả/cả hai sau tiền
+  // (vốn 2 triệu 7 cả lô, 160k cả lô) đều là TỔNG tiền lô,
+  // chia theo SL ở đuôi hàm — cluster vốn thường từng ăn
+  // "vốn 2 triệu 7" thành vốn/món nhân đôi, "tổng/cả lô" sót
+  // vào tên làm chuẩn hóa trả null rồi đa ý oan. Đơn giá
+  // mỗi/một/từng + đơn vị không phải tiền lô (không hậu tố
+  // cả lô), tiền ý thứ hai đã bị cổng đa ý/va/ban-cho chặn
+  // trước chuẩn hóa nên không nuốt vào tổng.
+  {
+    // Nhãn tiền lô sinh theo cấu trúc (vòng 27: giá lô/tiền vốn
+    // lô/tổng giá nhập lô chặn oan): (tổng/tiền/giá) + (tiền/giá)
+    // + vốn/gốc/nhập/mua/cộng + lô, giá/tiền/tổng + lô — tổng lô
+    // chia SL, không nhân đôi thành vốn/món.
+    const TOTAL_LABELS_N: string[][] = [];
+    // Đầu nhãn tổng/thành tiền/tiền/giá × vai vốn/gốc/nhập/mua/
+    // cộng × lô/cả lô (vòng 28: "thành tiền lô" sót "thành" vào
+    // tên, "tiền nhập cả lô" không khớp nhãn nào vì "cả" chen
+    // giữa vai và lô): sinh đủ tổ hợp, tổng chia SL, không nhân
+    // đôi thành vốn/món. Thiếu SL/không chia hết/lệch tổng-đơn
+    // giá vẫn chặn ở đuôi hàm như cũ.
+    for (const head of [["tong", "thanh", "tien"], ["tong", "thanh", "gia"], ["thanh", "tien"], ["thanh", "gia"], ["tong"], ["tong", "tien"], ["tong", "gia"], ["tien"], ["gia"], ["thanh"], []]) {
+      for (const role of ["von", "goc", "nhap", "mua", "cong"]) {
+        TOTAL_LABELS_N.push([...head, role, "lo"], [...head, role, "ca", "lo"],
+          [...head, "gia", role, "lo"], [...head, "gia", role, "ca", "lo"],
+          [...head, "tien", role, "lo"], [...head, "tien", role, "ca", "lo"],
+          [...head, role, "kho", "lo"], [...head, role, "kho", "ca", "lo"],
+          [...head, role, "hang", "lo"], [...head, role, "hang", "ca", "lo"],
+          [...head, "hang", role, "lo"], [...head, "hang", role, "ca", "lo"],
+          [...head, "hang", role, "kho", "lo"], [...head, "hang", role, "kho", "ca", "lo"]);
+      }
+      if (head.length) TOTAL_LABELS_N.push([...head, "lo"], [...head, "ca", "lo"],
+        [...head, "hang", "lo"], [...head, "hang", "ca", "lo"],
+        [...head, "lo", "hang"], [...head, "ca", "lo", "hang"],
+        [...head, "hang", "lo", "hang"]);
+    }
+    // Scope lô/đợt/chuyến/lần (vòng 30: "tổng tiền cả đợt nhập",
+    // "tiền hàng cả đợt", "tổng vốn lô hàng" chặn oan vì scope
+    // chỉ có lô/cả lô): cùng họ tiền tổng chia SL, sinh đủ tổ
+    // hợp đầu nhãn × vai × scope, không nhân đôi vốn/món.
+    // Scope sinh đủ tổ hợp (vòng 31: "tổng tiền lô này/vốn cả
+    // chuyến nhập" chặn oan vì scope thiếu lô này/cả chuyến
+    // nhập): (cả) lô/đợt/chuyến/lần (hàng/nhập) (này) + hàng
+    // lô/đợt/chuyến/lần (này) — cùng họ tiền tổng chia SL.
+    const BATCH_SCOPES: string[][] = [];
+    for (const base of ["lo", "dot", "chuyen", "lan"]) {
+      for (const ca of [[], ["ca"]]) {
+        for (const mid of [[], ["hang"], ["nhap"]]) {
+          for (const nay of [[], ["nay"]]) {
+            if (!ca.length && !mid.length && !nay.length) continue;
+            BATCH_SCOPES.push([...ca, base, ...mid, ...nay]);
+          }
+        }
+      }
+      BATCH_SCOPES.push(["hang", base], ["hang", base, "nay"], ["ca", "hang", base], ["ca", "hang", base, "nay"]);
+    }
+    for (const head of [["tong", "thanh", "tien"], ["tong", "thanh", "gia"], ["thanh", "tien"], ["thanh", "gia"], ["tong"], ["tong", "tien"], ["tong", "gia"], ["tien"], ["gia"], ["thanh"], []]) {
+      for (const scope of BATCH_SCOPES) {
+        for (const role of ["von", "goc", "nhap", "mua", "cong"]) {
+          TOTAL_LABELS_N.push([...head, role, ...scope],
+            [...head, "gia", role, ...scope],
+            [...head, "hang", role, ...scope]);
+        }
+        if (head.length) TOTAL_LABELS_N.push([...head, ...scope], [...head, "hang", ...scope]);
+      }
+    }
+    TOTAL_LABELS_N.push(
+      ["tong", "tien", "von"], ["tong", "von", "ca", "lo"], ["tong", "ca", "lo"],
+      ["tong", "gia", "von"], ["tong", "gia", "goc"], ["tong", "tien", "nhap", "kho"],
+      ["tong", "tien", "nhap"], ["tong", "nhap", "kho"], ["tong", "cong", "von"],
+      ["tong", "tien", "mua"], ["von", "ca", "lo"], ["ca", "lo", "von"],
+      ["tong", "von"], ["tong", "nhap"], ["tong", "mua"], ["tong", "cong"],
+      ["tong", "tien"], ["tong", "gia"], ["tien", "lo"], ["ca", "lo"], ["tong"],
+    );
+    TOTAL_LABELS_N.sort((a, b) => b.length - a.length);
+    const totalSuffixLen = (i: number): number => {
+      if (toks[i] === "ca" && ["lo", "hai", "ba", "bon", "nam"].includes(toks[i + 1] || "")) return 2;
+      if (toks[i] === "ca" && /^\d{1,4}$/.test(toks[i + 1] || "")) return 2;
+      if (toks[i] === "tat" && toks[i + 1] === "ca") return 2;
+      if (toks[i] === "cho" && toks[i + 1] === "ca" && toks[i + 2] === "lo") return 3;
+      if (toks[i] === "cho" && toks[i + 1] === "tat" && toks[i + 2] === "ca") return 3;
+      if ((toks[i] === "mot" || toks[i] === "1") && toks[i + 1] === "lo") return 2;
+      if (toks[i] === "ca" && (toks[i + 1] === "mot" || toks[i + 1] === "1") && toks[i + 2] === "lo") return 3;
+      if (toks[i] === "cho" && (toks[i + 1] === "mot" || toks[i + 1] === "1") && toks[i + 2] === "lo") return 3;
+      const scopeTail = toks.slice(i, i + 5).join(" ");
+      const scopeM = scopeTail.match(/^(?:cho )?(?:ca )?(?:(?:lo|dot|chuyen|lan)(?: (?:hang|nhap))?(?: nay)?|hang (?:lo|dot|chuyen|lan)(?: nay)?)(?: |$)/);
+      if (scopeM) return scopeM[0].trim().split(" ").length;
+      return 0;
+    };
+    for (let i = 0; i < toks.length && total == null; i++) {
+      if (used[i]) continue;
+      for (const lab of TOTAL_LABELS_N) {
+        if (lab[0] !== toks[i] || !lab.every((w, j) => toks[i + j] === w && !used[i + j])) continue;
+        const m = moneyAt(i + lab.length);
+        if (!m) continue;
+        total = m.value;
+        mark(i, lab.length + m.len + totalSuffixLen(i + lab.length + m.len));
+        break;
+      }
+    }
+    if (total == null) {
+      for (let i = 0; i < toks.length; i++) {
+        if (used[i]) continue;
+        const m = moneyAt(i);
+        if (!m) continue;
+        const suf = totalSuffixLen(i + m.len);
+        if (!suf) continue;
+        // Nhãn vốn/gốc ngay trước tiền thuộc cụm tổng, ăn luôn
+        // để không sót vào tên; tiền trần + cả lô cũng là tổng.
+        const prevLab = [["gia", "von"], ["gia", "goc"], ["von"], ["goc"]]
+          .find((lab) => lab.every((w, j) => toks[i - lab.length + j] === w && !used[i - lab.length + j]));
+        total = m.value;
+        if (prevLab) mark(i - prevLab.length, prevLab.length);
+        mark(i, m.len + suf);
+        break;
+      }
+    }
+  }
+  // Đảo thứ tự tiền/nhãn (câu lệnh lộn xộn demo): cụm tiền+nhãn
+  // liền nhau ghép theo pha đầu cụm — "450k giá bán, 210k đầu
+  // vào" tiền trước thì nhãn sau là vai của tiền đó; "giá bán
+  // 450k, đầu vào 210k" nhãn trước thì tiền sau là vai. Không
+  // ghép pha sẽ đảo vốn/giá lặng. Nhãn "giá" trần để scan riêng.
+  {
+    const clusterIndex = clusterLabelIndexCache ?? (clusterLabelIndexCache = (() => {
+      const all = [
+        ...COST_LABELS_N.map((lab) => ({ lab, kind: "cost" as const })),
+        ...PRICE_LABELS_N.filter((lab) => !(lab.length === 1 && lab[0] === "gia")).map((lab) => ({ lab, kind: "price" as const })),
+      ].sort((a, b) => b.lab.length - a.lab.length);
+      const idx = new Map<string, { lab: string[]; kind: "cost" | "price" }[]>();
+      for (const item of all) {
+        const bucket = idx.get(item.lab[0]);
+        if (bucket) bucket.push(item); else idx.set(item.lab[0], [item]);
+      }
+      return idx;
+    })());
+    type Span = { start: number; end: number; kind: "cost" | "price" | "money"; value?: number; lab?: string };
+    const spans: Span[] = [];
+    for (let i = 0; i < toks.length;) {
+      // Token đã thuộc cụm tiền lô/nhãn đã trích không vào
+      // cluster nữa — ăn lại "vốn 2 triệu 7" của tổng lô
+      // thành vốn/món là nhân đôi tiền lặng.
+      if (used[i]) { i++; continue; }
+      const hit = (clusterIndex.get(toks[i]) ?? []).find(({ lab }) => lab.every((w, j) => toks[i + j] === w && !used[i + j]));
+      if (hit) { spans.push({ start: i, end: i + hit.lab.length, kind: hit.kind, lab: hit.lab.join(" ") }); i += hit.lab.length; continue; }
+      const m = moneyAt(i);
+      if (m) { spans.push({ start: i, end: i + m.len, kind: "money", value: m.value }); i += m.len; continue; }
+      i++;
+    }
+    for (let s = 0; s < spans.length;) {
+      let e = s;
+      while (e + 1 < spans.length && spans[e + 1].start === spans[e].end
+        && !tokBoundaryBefore[spans[e + 1].start]) e++;
+      const cluster = spans.slice(s, e + 1);
+      if (cluster.some((x) => x.kind === "money") && cluster.some((x) => x.kind !== "money")) {
+        // Nhãn chỉ đứng trước tiền ("về bán 150k", "mỗi cái 60k"):
+        // "60k/cái về bán 150k" nhãn thuộc tiền SAU, tiền trước là
+        // đơn giá trần — ghép pha mù sẽ đảo vốn/giá.
+        const PREFIX_ONLY = new Set(["ve ban", "de ban", "de gia ban", "ban ra", "ban le", "dau ra", "gia ra", "moi cai", "moi chiec", "moi vien", "moi soi", "moi day", "moi cay", "moi hop", "moi tam", "moi mieng", "moi con", "moi may"]);
+        for (let k = 0; k + 1 < cluster.length;) {
+          const a = cluster[k], b = cluster[k + 1];
+          if (a.kind === "money" && b.kind !== "money" && PREFIX_ONLY.has(b.lab || "")
+            && cluster[k + 2]?.kind === "money") {
+            const money = cluster[k + 2];
+            if (money.value != null) {
+              if (b.kind === "cost" && cost == null) cost = money.value;
+              if (b.kind === "price" && price == null) price = money.value;
+              mark(b.start, b.end - b.start);
+              mark(money.start, money.end - money.start);
+            }
+            k += 3;
+            continue;
+          }
+          const money = a.kind === "money" ? a : b.kind === "money" ? b : null;
+          const label = a.kind !== "money" ? a : b.kind !== "money" ? b : null;
+          if (money && label && money.value != null) {
+            if (label.kind === "cost" && cost == null) cost = money.value;
+            if (label.kind === "price" && price == null) price = money.value;
+            mark(a.start, a.end - a.start);
+            mark(b.start, b.end - b.start);
+          }
+          k += 2;
+        }
+      }
+      s = e + 1;
+    }
+  }
   scanLabels(COST_LABELS_N, (v) => { if (cost == null) cost = v; });
+  // "giá 180 nghìn một viên, bán 350 nghìn" (demo): giá trần là
+  // đơn giá nhập khi câu đã có nhãn giá bán riêng và chưa có vốn
+  // — không gán giá trần thành giá khách rồi bỏ bán riêng lặng.
+  // Giá trần một mình giữ luật cũ (giá bán) ở scan dưới.
+  if (cost == null && /\b(?:gia ban|gia khach|dau ra|gia ra|ban ra|ban le|de gia ban)\b|\bban\s+-?\d/.test(p)) {
+    for (let i = 0; i < toks.length; i++) {
+      if (used[i] || toks[i] !== "gia") continue;
+      if (["ban", "khach", "le", "ra", "vao", "von", "goc", "nhap", "mua", "si", "thanh"].includes(toks[i + 1] || "")) continue;
+      const m = moneyAt(i + 1);
+      if (m) { cost = m.value; mark(i, 1 + m.len); break; }
+    }
+  }
+  // Vòng 42: nhãn giá nhiều tính chất mọi thứ tự (lẻ niêm yết
+  // chốt cuối/cuối lẻ cố định chốt mỗi viên 300k) qua matcher
+  // cấu trúc chung — trích đúng giá khách 300.000, không đảo
+  // vốn/giá, đánh dấu cả nhãn + mỗi/từng + đơn vị + tiền đã ăn.
+  for (let i = 0; i < toks.length; i++) {
+    if (used[i]) continue;
+    const end = priceQualLabelEnd(toks, i);
+    if (end < 0) continue;
+    let k = end;
+    if (toks[k] === "cho" && ["mot", "moi", "tung", "1"].includes(toks[k + 1] || "")) k++;
+    if (["mot", "moi", "tung", "1"].includes(toks[k] || "")) {
+      if (toks[k + 1] === "don" && toks[k + 2] === "vi") k += 3;
+      else if (["vien", "cai", "chiec", "mon", "bo", "tam", "mieng", "soi", "day", "cay", "hop", "con", "may", "cuc"].includes(toks[k + 1] || "")) k += 2;
+    }
+    const m = moneyAt(k);
+    if (!m) continue;
+    if (price == null) price = m.value;
+    mark(i, k - i + m.len);
+  }
   scanLabels(PRICE_LABELS_N, (v) => { if (price == null) price = v; });
   // ban <tiền> / ve ban <tiền> = giá bán.
   for (let i = 0; i < toks.length; i++) {
@@ -9503,6 +11066,99 @@ export function normalizeImportSentence(
     const m = moneyAt(start);
     if (m) { total = m.value; mark(i, start - i + m.len); }
   }
+  // SL rõ thắng số trong mã món (vòng 17): "3 dây X89 mỗi sợi
+  // 35k", "4 dây X89 35k/sợi" từng qty 89 vì xN trong tên/mã món
+  // bị nuốt làm SL khi cụm mỗi sợi//sợi xuất hiện. Quét SL rõ
+  // (số/số chữ + đơn vị sợi/dây/cây/hộp/viên/cái... + tên/mã món,
+  // động từ nhập + số) TRƯỚC vòng xN dưới; xN sau danh từ món
+  // khi đã có SL rõ hoặc xN là token catalog thật là mã món,
+  // giữ trong tên để khớp SKU thật, không bao giờ làm SL.
+  {
+    const UNIT_QTY_TOKS = ["soi", "day", "cay", "hop", "vien", "cai", "chiec", "tam", "mieng", "bo", "con", "may", "cuc", "pcs", "pc"];
+    // Số chữ ghép (mười hai/hai mươi lăm/chín mươi chín) là MỘT
+    // số lượng: đọc cả cụm 2-3 token trước đơn vị/danh từ món,
+    // không đọc token cuối rồi để "mười/hai mươi" dính tên món
+    // chặn oan khung câu (vòng 19: mười hai hộp cường lực).
+    const qtyWordAt = (i: number): { v: number; len: number } | null => {
+      // Cấu trúc chặt: 3 token chỉ "hai mươi lăm", 2 token chỉ
+      // "mười hai"/"hai mươi" — "mười lăm pin" là 15 + tên món,
+      // không ăn token tên thành số lượng.
+      // qtyWordValue cấu trúc chặt tự loại token thừa (mười hai
+      // hộp/hai mươi sạc/một trăm nghìn tiền đều null ở len dài),
+      // đọc cụm dài nhất tới "một nghìn hai trăm ba mươi bốn".
+      for (let len = 7; len >= 1; len--) {
+        if (i + len > toks.length) continue;
+        if (toks.slice(i, i + len).some((t, j) => used[i + j])) continue;
+        const v = len === 1 && /^\d{1,4}$/.test(toks[i]) ? Number(toks[i])
+          : qtyWordValue(toks.slice(i, i + len).join(" "));
+        if (v != null && v > 0) return { v, len };
+      }
+      return null;
+    };
+    for (let i = 0; i + 1 < toks.length && qty == null; i++) {
+      if (used[i]) continue;
+      const qw = qtyWordAt(i);
+      if (!qw) continue;
+      const unitAt = i + qw.len;
+      if (used[unitAt] || !UNIT_QTY_TOKS.includes(toks[unitAt] || "")) continue;
+      const v = qw.v;
+      const next = toks[unitAt + 1] || "";
+      const prev = toks[i - 1] || "";
+      // "180 nghìn một viên"/tiền chữ + một viên là đơn giá,
+      // không phải SL một viên: đánh dấu cụm đơn giá đã dùng để
+      // không dính tên món, SL rõ khác trong câu vẫn thắng.
+      if (toks[i] === "mot" && qw.len === 1
+        && (/^(?:nghin|ngan|trieu|ty|k|dong)$/.test(prev) || used[i - 1])) { mark(i, 2); continue; }
+      const nextIsItem = !next || used[unitAt + 1]
+        || IMPORT_NAME_VOCAB.has(next) || /^[a-z]{1,4}\d/.test(next)
+        || /^(?:von|goc|gia|ban|dau|moi)$/.test(next);
+      // SL cuối segment sau món ("pin XS 2 viên, vốn") next là
+      // nhãn tiền/hết câu vẫn là SL rõ.
+      if (!nextIsItem) continue;
+      qty = v;
+      mark(i, qw.len);
+      // "dây" vừa đơn vị vừa danh từ tên món ("3 dây X89"): giữ
+      // trong tên; đơn vị còn lại (sợi/cây/hộp/viên) là slot SL.
+      // Đơn vị là đầu tên món catalog thật ("7 hộp sạc H65" tên
+      // "Hộp sạc H65") cũng giữ trong tên khớp SKU thật, không
+      // cắt thành "sạc H65" rồi residual chặn mã món.
+      const unitHeadOfCatalog = (dataset?.products ?? []).some((prod) => {
+        const nameToks = plain(prod.name).split(/[^a-z0-9]+/).filter(Boolean);
+        return nameToks.length > 1 && nameToks[0] === toks[unitAt]
+          && nameToks.slice(1).every((w, j) => toks[unitAt + 1 + j] === w);
+      });
+      if (toks[unitAt] !== "day" && !unitHeadOfCatalog) mark(unitAt);
+    }
+    // SL số chữ/số đứng trước danh từ món sau khi canonicalize
+    // bỏ đơn vị ("ba hộp cường lực" -> "ba cường lực", "bảy hộp
+    // sạc H65" -> "bảy sạc H65", "7 hộp sạc" -> "7 sạc"): số
+    // lượng rõ vị trí sau động từ nhập, không phải model — model
+    // số đứng sau danh từ/hãng, không đứng trước danh từ món.
+    for (let i = 0; i + 1 < toks.length && qty == null; i++) {
+      if (used[i]) continue;
+      const qw = qtyWordAt(i);
+      if (!qw) continue;
+      if (used[i + qw.len] || !IMPORT_NAME_VOCAB.has(toks[i + qw.len] || "")) continue;
+      const prev = toks[i - 1] || "";
+      if (i > 0 && !["nhap", "kho", "them", "hang", "lay", "mua", "minh", "toi", "em", "anh", "chi", "gium", "dum", "giup", "ho", "cho", "shop", "tiem"].includes(prev) && !used[i - 1]) continue;
+      qty = qw.v;
+      mark(i, qw.len);
+    }
+    for (let i = 0; i < toks.length && qty == null; i++) {
+      if (used[i] || !["nhap", "them", "nk", "lay", "mua"].includes(toks[i])) continue;
+      let j = i + 1;
+      if (["kho", "hang", "them", "vao"].includes(toks[j] || "")) j++;
+      if (/^\d{1,4}$/.test(toks[j] || "") && !used[j]) { qty = Number(toks[j]); mark(j); }
+    }
+  }
+  // Cụm đơn giá một/mỗi/từng + đơn vị sau tiền đã dùng (kể cả
+  // khi SL rõ đầu câu đã chốt trước vòng quét): đánh dấu đã
+  // dùng, không dính tên món/không đè SL.
+  for (let i = 1; i + 1 < toks.length; i++) {
+    if (!used[i] && /^(?:mot|moi|tung)$/.test(toks[i])
+      && /^(?:vien|cai|chiec|mon|bo|tam|mieng|soi|day|cay|hop|con|may)$/.test(toks[i + 1] || "")
+      && (used[i - 1] || /^(?:nghin|ngan|trieu|ty|k|dong)$/.test(toks[i - 1]))) mark(i, 2);
+  }
   // IMEI / SKU / màu / SL nhãn.
   for (let i = 0; i < toks.length; i++) {
     if (used[i]) continue;
@@ -9511,10 +11167,64 @@ export function normalizeImportSentence(
     if ((toks[i] === "ma" || toks[i] === "sku") && rawToks[i + 1]) { sku = rawToks[i + 1]; mark(i, 2); continue; }
     if (/^[A-Za-z]{2,}-[A-Za-z0-9][A-Za-z0-9-]*$/.test(rawToks[i]) && (rawToks[i] === rawToks[i].toUpperCase() || /\d/.test(rawToks[i]))) { sku = rawToks[i]; mark(i); continue; }
     if (toks[i] === "mau" && rawToks[i + 1]) { color = rawToks[i + 1]; mark(i, 2); continue; }
-    if ((toks[i] === "sl" || toks[i] === "soluong") && /^\d+$/.test(toks[i + 1] || "")) { qty = Number(toks[i + 1]); mark(i, 2); continue; }
-    if (toks[i] === "so" && toks[i + 1] === "luong" && /^\d+$/.test(toks[i + 2] || "")) { qty = Number(toks[i + 2]); mark(i, 3); continue; }
-    const xm = toks[i].match(/^x(\d{1,4})$/);
-    if (xm) { qty = Number(xm[1]); mark(i); continue; }
+    // Nhãn SL có/không hai chấm + xN + đơn vị đếm: ăn cả đơn vị
+    // ("SL 2 viên"/"SL x2 viên"/"số lượng: 2 cái") — để lại "viên"
+    // từng dính tên món "pin XS viên" tự sinh SKU trùng.
+    const QTY_UNITS_N = ["cai", "chiec", "vien", "cuc", "bo", "hop", "may", "con", "tam", "mieng", "soi", "cay", "day", "pcs", "pc", "pieces", "piece"];
+    // Nhãn "số lượng nhập/SL nhập kho/số lượng mua vào 2": chữ
+    // nhập/mua là một phần nhãn SL, không phải ý nhập thứ hai.
+    let labelLen = (toks[i] === "sl" || toks[i] === "soluong" || toks[i] === "qty" || toks[i] === "quantity") ? 1
+      : (toks[i] === "so" && toks[i + 1] === "luong") ? 2 : 0;
+    if (labelLen && (toks[i + labelLen] === "nhap" || toks[i + labelLen] === "mua")) {
+      labelLen++;
+      if (["kho", "them", "vao"].includes(toks[i + labelLen] || "")) labelLen++;
+    }
+    if (labelLen) {
+      const rest = toks.slice(i + labelLen);
+      const numM = (rest[0] || "").match(/^(?:x)?(\d{1,4})(?:vien|cai|chiec|tam|mieng|soi|pcs|pc|v)?$/);
+      if (numM) {
+        qty = Number(numM[1]);
+        mark(i, labelLen + 1 + (QTY_UNITS_N.includes(rest[1] || "") ? 1 : 0));
+        continue;
+      }
+      // Nhãn SL + số chữ ghép mọi dạng ("SL: mười hai hộp",
+      // "số lượng hai mươi lăm viên", "SL mười hai"): cả cụm là
+      // SL, đơn vị sau cụm ăn luôn, không để sót token số chữ.
+      for (let len = 7; len >= 1; len--) {
+        const wordV = qtyWordValue(rest.slice(0, len).join(" "));
+        if (wordV == null || wordV <= 0) continue;
+        qty = wordV;
+        mark(i, labelLen + len + (QTY_UNITS_N.includes(rest[len] || "") ? 1 : 0));
+        break;
+      }
+      if (qty != null && used[i]) continue;
+    }
+    const xm = toks[i].match(/^x(\d{1,4})(?:vien|cai|chiec|tam|mieng|soi|pcs|pc|v)?$/);
+    // xN sau hãng/dòng con/series là token model (POCO X6, Vivo
+    // X43), không phải SL — chuẩn hóa không được ăn mất model.
+    // xN là mã món (dây X89/cáp X100/ốp X7) cũng vậy: token xN
+    // thuộc tên/model/SKU catalog thật, hoặc đứng sau danh từ món
+    // khi câu đã có SL rõ, thì giữ trong tên khớp SKU thật.
+    const xmPrev = toks[i - 1] || "";
+    const xmNounPrev = /^(?:day|cap|cu|op|pin|man|loa|camera|sim|tai|sac|cuong|kinh|mic|rung|adapter|chuot|the|usb|bao|tui|den|moc|khay|gio|ke|thung|hop)$/.test(xmPrev);
+    const xmCatalogCode = !!xm && (dataset?.products ?? []).some((prod) => {
+      const prodToks = plain(`${prod.name} ${prod.model} ${prod.sku}`).split(/[^a-z0-9]+/).filter(Boolean);
+      return prodToks.includes(`x${xm[1]}`) && (prodToks.includes(xmPrev) || xmNounPrev);
+    });
+    if (xm && !xmCatalogCode && !(qty != null && xmNounPrev)
+      && !/^(?:poco|redmi|xiaomi|mi|zte|samsung|galaxy|oppo|vivo|realme|huawei|honor|nokia|tecno|infinix|oneplus|pixel|google|motorola|moto|nothing|iqoo|asus|sony|lg|htc|nubia|lenovo|meizu|itel|sharp|hmd|vsmart|bphone|note|reno|find|mate|magic|spark|hot|camon|narzo|nord|ace|edge|nova|pura|pova|aquos|blade|zenfone|xperia|fold|flip)$/.test(xmPrev)) {
+      qty = Number(xm[1]);
+      mark(i, 1 + (QTY_UNITS_N.includes(toks[i + 1] || "") ? 1 : 0));
+      continue;
+    }
+    // Số dính đơn vị ("2viên", "2v pin XS", "pin XS 2v"): SL rõ vị
+    // trí; điện áp ("củ sạc 5v") prev là danh từ sạc thì giữ tên.
+    const glued = toks[i].match(/^(\d{1,3})(vien|cai|chiec|tam|mieng|soi|pcs|pc)$/)
+      || ((toks[i].match(/^(\d{1,3})v$/) && !/^(?:sac|cu|cap|day)$/.test(xmPrev)
+        && (IMPORT_NAME_VOCAB.has(toks[i + 1] || "") || /^(?:xs|xsm|xr|se)$/.test(toks[i + 1] || "")
+          || /^(?:xs|xsm|xr|se|pro|max|plus|mini|ultra|fe|lite|air|fold|flip|turbo|prime|neo|promax|xsmax|proplus)$/.test(xmPrev) || /\d/.test(xmPrev)))
+        ? toks[i].match(/^(\d{1,3})v$/) : null);
+    if (glued) { qty = Number(glued[1]); mark(i); continue; }
   }
   // SL ngay sau động từ nhập ("pin ip13 nhập 3", "nhập kho 5 dây").
   for (let i = 0; i < toks.length; i++) {
@@ -9524,11 +11234,11 @@ export function normalizeImportSentence(
     if (/^\d{1,4}$/.test(toks[j] || "") && !used[j]) {
       if (qty == null) qty = Number(toks[j]);
       mark(j);
-      if (["cai", "chiec", "vien", "cuc", "bo", "hop", "may", "con", "tam", "mieng", "soi"].includes(toks[j + 1] || "")) mark(j + 1);
+      if (["cai", "chiec", "vien", "cuc", "bo", "hop", "may", "con", "tam", "mieng", "soi", "pcs", "pc"].includes(toks[j + 1] || "")) mark(j + 1);
     }
   }
   // SL <số> <đơn vị đếm>.
-  const UNITS = new Set(["cai", "chiec", "vien", "cuc", "bo", "hop", "may", "con", "tam", "mieng", "soi"]);
+  const UNITS = new Set(["cai", "chiec", "vien", "cuc", "bo", "hop", "may", "con", "tam", "mieng", "soi", "cay", "pcs", "pc", "pieces", "piece"]);
   for (let i = 0; i < toks.length - 1; i++) {
     if (used[i] || used[i + 1]) continue;
     if (/^\d{1,4}$/.test(toks[i]) && UNITS.has(toks[i + 1])) {
@@ -9547,16 +11257,95 @@ export function normalizeImportSentence(
   if (price == null && bare.length) price = bare.shift() as number;
   if (bare.length) return null; // thừa số tiền không rõ vai: fail-safe cũ
   // Cụm động từ nhập + từ đệm không thuộc tên món.
-  const PHRASES = [["nhap", "vao", "kho"], ["cho", "vao", "kho"], ["dua", "vao", "kho"], ["bo", "vao", "kho"], ["cat", "vao", "kho"], ["de", "vao", "kho"], ["them", "vao", "kho"], ["nhap", "kho"], ["nhap", "hang"], ["nhap", "them"], ["them", "hang"], ["them", "kho"], ["hang", "ve"], ["ve", "kho"], ["mua", "ve"], ["mua", "vao"], ["bo", "sung", "kho"], ["bo", "sung", "hang"], ["bo", "sung"], ["nap", "kho"], ["kho", "them"], ["lay", "them"], ["vao", "kho"], ["nhap"], ["mua"], ["nk"]];
+  // Tiền tố tự nhiên demo mọi đại từ/vị trí (vòng 17: "lấy thêm
+  // cho mình", "mình mới lấy" từng chặn oan khung câu trong khi
+  // cho tôi/mình vừa lấy đã đúng): đại từ + vừa/mới + lấy,
+  // lấy (thêm) cho + đại từ đều là khung nhập kèm tiền rõ.
+  // Họ tiền tố giúp/giùm/dùm/hộ + mọi đại từ sinh từ một bảng
+  // (vòng 19: liệt kê tay sót "lấy giúp mình" chặn oan trong khi
+  // giùm/dùm đã đúng — sinh đủ lay/lay them/nhap/nhap them +
+  // giup/gium/dum/ho + minh/toi/em/anh/chi, không sót tổ hợp).
+  const HELP_PHRASES: string[][] = [];
+  for (const verb of [["lay", "them"], ["lay"], ["nhap", "them"], ["nhap"]]) {
+    for (const help of ["giup", "gium", "dum", "ho"]) {
+      // Người nhận giúp gồm shop/tiệm/cửa hàng (vòng 20: "lấy
+      // giúp shop" chặn oan khung câu trong khi giúp mình/anh/
+      // chị đã đúng) — sinh đủ tổ hợp từ một bảng như đại từ.
+      for (const pron of [["minh"], ["toi"], ["em"], ["anh"], ["chi"], ["shop"], ["tiem"], ["cua", "hang"]]) {
+        HELP_PHRASES.push([...verb, help, ...pron]);
+      }
+    }
+  }
+  // Khung hàng về tự nhiên (vòng 20: "hàng mới về:", "bên mình
+  // vừa về" chặn oan khung câu trong khi hàng về/bổ sung đã
+  // đúng): hàng + vừa/mới + về (kho), chủ thể (bên mình/shop/
+  // tiệm/cửa hàng/đại từ) + vừa/mới + về/nhập về/lấy về đều là
+  // khung nhập kèm tiền rõ ở IMPORT_SIGNAL_RE — sinh đủ tổ hợp
+  // từ một bảng, không liệt kê tay sót dạng. "Về sinh" (vệ
+  // sinh) không phải khung này vì token sau ve là sinh, phrase
+  // ve/vua ve không khớp vệ sinh khi không có vua/moi trước ve
+  // trong tên dịch vụ; dịch vụ vệ sinh vẫn qua đường dịch vụ.
+  // Sinh đủ tổ hợp chủ thể (hàng/kho/shop/tiệm/cửa hàng/bên
+  // mình/đại từ/trống) × vừa/mới/đã/trống × về/về kho/về hàng/
+  // về thêm/cập bến/nhập về/lấy về × rồi/trống — liệt kê tay
+  // từng sót "đã về thêm/hàng cập bến rồi/hàng về rồi" chặn oan
+  // khung câu (vòng 22). "Về" trần chỉ khi có chủ thể/thời điểm
+  // đứng trước, không ăn "vệ sinh".
+  // Chủ thể tiền tố sinh đủ tổ hợp (vòng 31: "đợt hàng này mới
+  // về kho/hàng chuyến này mới về kho" chặn chưa rõ khung trong
+  // khi hàng đợt này/đợt nhập đã đúng): đợt/chuyến/lần/lô
+  // (hàng/nhập) (này), đợt/chuyến/lần này hàng, hàng
+  // đợt/chuyến/lần/lô (này) — X89 trong tên món không thành SL.
+  const BATCH_SUBJECTS: string[][] = [];
+  for (const base of ["dot", "chuyen", "lan", "lo"]) {
+    BATCH_SUBJECTS.push([base], [base, "nay"], [base, "hang"], [base, "hang", "nay"],
+      [base, "nay", "hang"], [base, "nhap"], [base, "nhap", "nay"],
+      ["hang", base], ["hang", base, "nay"]);
+  }
+  const VE_PHRASES: string[][] = [];
+  for (const subj of [[], ...BATCH_SUBJECTS, ["hang"], ["hang", "nay"], ["hang", "do"], ["kho"], ["ben", "minh"], ["ben", "em"], ["ben", "anh"], ["ben", "chi"], ["ben", "toi"], ["shop"], ["tiem"], ["cua", "hang"], ["minh"], ["toi"], ["em"], ["anh"], ["chi"]]) {
+    for (const when of [[], ["vua"], ["moi"], ["da"]]) {
+      for (const tail of [["ve", "kho"], ["ve", "hang"], ["ve", "them"], ["cap", "ben"], ["cap", "kho"], ["nhap", "ve"], ["lay", "ve"], ["ve"]]) {
+        if (!subj.length && !when.length && tail.length === 1) continue;
+        if (!subj.length && !when.length && (tail[0] === "nhap" || tail[0] === "lay")) continue;
+        VE_PHRASES.push([...subj, ...when, ...tail]);
+        VE_PHRASES.push([...subj, ...when, ...tail, "roi"]);
+      }
+    }
+  }
+  // Cụm dài nhất mark trước: "hàng cập bến rồi" không bị cụm
+  // ngắn "hàng cập bến" ăn trước để sót "rồi" dính tên món.
+  VE_PHRASES.sort((a, b) => b.length - a.length);
+  const PREFIX_PHRASES: string[][] = [];
+  for (const subj of [...BATCH_SUBJECTS, ["hang"], ["hang", "nay"], ["hang", "do"]]) {
+    for (const when of [[], ["moi"], ["vua"], ["da"]]) {
+      for (const tail of [["cap", "kho"], ["cap", "ben"], ["ve", "kho"], ["ve", "hang"], ["ve", "them"], ["den", "kho"], ["toi", "kho"]]) {
+        PREFIX_PHRASES.push([...subj, ...when, ...tail]);
+        PREFIX_PHRASES.push([...subj, ...when, ...tail, "roi"]);
+      }
+    }
+  }
+  for (const verb of [["bo", "sung", "kho"], ["bo", "sung", "hang"], ["bo", "sung"], ["nhap", "kho"], ["nhap", "hang"], ["them", "kho"], ["them", "hang"]]) {
+    for (const when of [["dot", "nay"], ["chuyen", "nay"], ["lan", "nay"], ["ky", "nay"], ["thang", "nay"], ["tuan", "nay"], ["hom", "nay"]]) {
+      PREFIX_PHRASES.push([...verb, ...when]);
+    }
+  }
+  PREFIX_PHRASES.sort((a, b) => b.length - a.length);
+  const PHRASES = [...HELP_PHRASES, ...VE_PHRASES, ...PREFIX_PHRASES, ["shop", "moi", "nhap"], ["shop", "vua", "nhap"], ["shop", "moi", "lay"], ["shop", "vua", "lay"], ["tiem", "moi", "nhap"], ["tiem", "vua", "nhap"], ["tiem", "moi", "lay"], ["tiem", "vua", "lay"], ["cua", "hang", "moi", "nhap"], ["cua", "hang", "vua", "nhap"], ["cua", "hang", "moi", "lay"], ["cua", "hang", "vua", "lay"], ["minh", "vua", "lay"], ["minh", "moi", "lay"], ["toi", "vua", "lay"], ["toi", "moi", "lay"], ["em", "vua", "lay"], ["em", "moi", "lay"], ["anh", "vua", "lay"], ["anh", "moi", "lay"], ["chi", "vua", "lay"], ["chi", "moi", "lay"], ["minh", "lay", "them"], ["toi", "lay", "them"], ["em", "lay", "them"], ["anh", "lay", "them"], ["chi", "lay", "them"], ["minh", "lay"], ["toi", "lay"], ["em", "lay"], ["anh", "lay"], ["chi", "lay"], ["lay", "them", "cho", "toi"], ["lay", "them", "cho", "minh"], ["lay", "them", "cho", "em"], ["lay", "them", "cho", "anh"], ["lay", "them", "cho", "chi"], ["lay", "cho", "toi"], ["lay", "cho", "minh"], ["lay", "cho", "em"], ["lay", "cho", "anh"], ["lay", "cho", "chi"], ["nhap", "vao", "kho"], ["cho", "vao", "kho"], ["dua", "vao", "kho"], ["bo", "vao", "kho"], ["cat", "vao", "kho"], ["de", "vao", "kho"], ["them", "vao", "kho"], ["nhap", "kho"], ["nhap", "hang"], ["nhap", "them"], ["them", "hang"], ["them", "kho"], ["hang", "ve"], ["ve", "kho"], ["mua", "ve"], ["mua", "vao"], ["bo", "sung", "kho"], ["bo", "sung", "hang"], ["bo", "sung"], ["nap", "kho"], ["kho", "them"], ["vua", "lay"], ["moi", "lay"], ["lay", "them"], ["vao", "kho"], ["nhap"], ["mua"], ["nk"]];
   for (const ph of PHRASES) {
     for (let i = 0; i + ph.length <= toks.length; i++) {
       if (ph.every((w, j) => toks[i + j] === w && !used[i + j])) mark(i, ph.length);
     }
   }
-  const FILLER = new Set(["toi", "cho", "giup", "em", "anh", "chi", "a", "voi", "nhe", "nha", "oi", "luon", "ngay", "them", "vao", "kho", "ve", "hang", "mon", "do"]);
+  // "ve" không filler: vệ sinh là tên dịch vụ, cụm về kho/hàng
+  // về đã mark ở PHRASES — bỏ ve từng cắt tên thành "sinh cổng sạc".
+  const FILLER = new Set(["toi", "minh", "cho", "giup", "gium", "dum", "ho", "em", "anh", "chi", "a", "voi", "nhe", "nha", "oi", "luon", "ngay", "them", "vao", "kho", "hang", "mon", "do", "shop", "tiem", "ben", "cua"]);
   const nameToks: string[] = [];
   for (let i = 0; i < toks.length; i++) {
-    if (used[i] || FILLER.has(toks[i])) continue;
+    // "khách hàng" trong tên dịch vụ (chăm sóc khách hàng)
+    // là tên nguyên văn: hàng sau khách không phải filler
+    // khung nhập hàng, cắt từng làm tên rớt "hàng".
+    if (used[i] || (FILLER.has(toks[i]) && !(toks[i] === "hang" && toks[i - 1] === "khach"))) continue;
     nameToks.push(rawToks[i]);
   }
   // Viết tắt tên món/model.
@@ -9612,7 +11401,17 @@ export function normalizeImportSentence(
       expanded[i + 2] = expanded[i + 2].toUpperCase();
     }
   }
-  const name = expanded.join(" ").trim();
+  let name = expanded.join(" ").trim();
+  if (dataset && name) {
+    const namePlainFull = plain(name).replace(/\s+/g, " ").trim();
+    const suffixMatches = dataset.products.filter((prod) => {
+      const prodPlain = plain(prod.name).replace(/\s+/g, " ").trim();
+      return prodPlain.length > namePlainFull.length
+        && prodPlain.endsWith(` ${namePlainFull}`)
+        && /^(?:hop|cay|soi|vien|cai|chiec|tam|mieng|bo|con|may|cuc)$/.test(prodPlain.split(" ")[0]);
+    });
+    if (suffixMatches.length === 1) name = suffixMatches[0].name;
+  }
   const namePlain = plain(name).replace(/\b\d{1,4}\b/g, " ").replace(/\s+/g, " ").trim();
   const nameToksPlain = namePlain.split(" ").filter(Boolean);
   const nameKnown = namePlain.length >= 3
@@ -9624,7 +11423,23 @@ export function normalizeImportSentence(
   if (total != null && cost == null) {
     const q = qty ?? Number((name.match(/^(\d{1,4})\b/) || [])[1] || 0);
     if (q > 0 && total % q === 0) cost = total / q;
-    else return { missing: ["giá vốn/món (tổng tiền chưa chia rõ theo số lượng)"] };
+    else return { missing: ["giá vốn/món (tổng vốn cả lô chưa chia rõ theo số lượng)"] };
+  }
+  // Nhãn vốn + chữ không phải tiền (vốn xyz) là vốn rác:
+  // chặn rõ, không nuốt vào tên món rồi để vốn 0/thiếu lặng.
+  // Cụm tên dịch vụ vốn lưu động/vốn hóa là tên thật.
+  if (cost == null && total == null
+    && /\bvon\s+(?!luu\s+dong\b|hoa\b|phuc\b|lo\b|ca\s+lo\b|don\s+vi\b|(?:nhap|mua)\s+-?\d)[a-z]{2,}\b/.test(p)
+    && !/\bvon\s+(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)\b/.test(p)) {
+    return { missing: ["vốn (ghi số tiền rõ)"] };
+  }
+  if (total != null && cost != null) {
+    // Ghi cả tổng lô lẫn vốn/món mà lệch nhau: chặn hỏi rõ,
+    // không tự chọn một phía nhân đôi/chia sai lặng.
+    const q = qty ?? Number((name.match(/^(\d{1,4})\b/) || [])[1] || 0);
+    if (!(q > 0 && cost * q === total)) {
+      return { missing: ["giá vốn/món (tổng vốn cả lô lệch vốn/món đã ghi)"] };
+    }
   }
   if (!nameKnown && !sku && !imei) {
     const missing = ["tên món/máy"];
@@ -9637,15 +11452,31 @@ export function normalizeImportSentence(
   // rơi về fail-safe cũ chặn hỏi rõ.
   const catalogVocab = new Set<string>();
   for (const prod of dataset?.products ?? []) {
-    for (const t of plain(`${prod.name} ${prod.model} ${prod.sku} ${prod.brand}`).split(/[\s-]+/)) catalogVocab.add(t);
+    // Token catalog tách chữ-số/hậu tố cùng khóa tên câu lệnh:
+    // kho "Nord CE4" cho vocab ce/4, câu "Nord CE 4" không lạ.
+    for (const t of catalogSpanTokens(`${prod.name} ${prod.model} ${prod.sku} ${prod.brand}`)) catalogVocab.add(t);
+    const derivedVocab = deriveBrandModel(prod);
+    if (derivedVocab.brand) catalogVocab.add(derivedVocab.brand);
+    for (const t of derivedVocab.tokens) catalogVocab.add(t);
   }
   const nameCheckToks = plain(name).split(/[\s-]+/).filter((t) => t && !/^\d+$/.test(t) && !/\d/.test(t));
-  if (nameKnown && nameCheckToks.some((t) => !IMPORT_NAME_VOCAB.has(t) && !catalogVocab.has(t))) return null;
+  // Tên dịch vụ ở slot "dịch vụ <tên>" tới nhãn tiền thật là
+  // tên Bản nháp kho nguyên văn (báo giá khách sửa chữa/tư vấn
+  // giá khách/kiểm định giá trị): token tên dịch vụ không
+  // thuộc vocab món hữu hình vẫn là tên thật, cổng ý thứ hai/
+  // va/ban-cho ở trên đã chặn ý thật ngoài slot. Tên món
+  // thường token lạ vẫn không chuẩn hóa như cũ.
+  const isServiceNameSlot = /^dich vu\b/.test(plain(name));
+  if (nameKnown && !isServiceNameSlot
+    && nameCheckToks.some((t) => !IMPORT_NAME_VOCAB.has(t) && !catalogVocab.has(t))) return null;
   const parts = ["nhập kho", name];
+  // Màu là thuộc tính món, đứng trước SL: để sau "số lượng" thì
+  // parser cắt tên ở nhãn SL, mất màu rồi cộng tồn lặng vào SKU
+  // màu khác (ốp 13 Pro Max màu đen từng vào OP-IP13PRM).
+  if (color) parts.push(`màu ${color}`);
   if (qty != null) parts.push(`số lượng ${qty}`);
   if (sku) parts.push(`mã ${sku}`);
   if (imei) parts.push(`imei ${imei}`);
-  if (color) parts.push(`màu ${color}`);
   if (cost != null) parts.push(`vốn ${cost}d`);
   if (price != null) parts.push(`giá bán ${price}d`);
   return { canonical: parts.filter(Boolean).join(" ") };
@@ -9670,11 +11501,483 @@ function ticketPreviewAnswer(
   return `${head}${lines}\nChưa lưu phiếu chính, chưa ghi sổ / chưa trừ kho — anh kiểm rồi xác nhận trong app chính mới lưu/xuất kho/ghi quỹ.`;
 }
 
+/** Chuẩn hóa cách ghi SL/model thường về dạng parser/residual đã
+ * nhận, một chỗ ở đầu câu lệnh mọi intent (nhập/bán/hỏi/phiếu):
+ * "pin XS ×2" -> x2, "SL: x2" -> SL 2, "hai viên pin XS" -> hai
+ * pin XS, "pin XS hai viên" -> pin XS x2, "pin 11 thường" -> pin
+ * 11 (bản base, không nuốt Pro/Max/Plus khi ghi kèm). Chỉ đổi
+ * slot SL/model rõ vị trí, không đổi tên món/chữ tự do khác. */
+function canonicalizeQtyAndBaseModel(raw: string): string {
+  // Tiền thập phân/nhóm nghìn phẩy (1,8 triệu/1,800,000đ) không
+  // phải dấu ngăn SL/segment: chuẩn hóa dấu phẩy trong số tiền
+  // trước mọi luật SL, phẩy ngăn câu giữ nguyên.
+  raw = raw
+    .replace(/(?<![\d.,])(\d{1,3}(?:,\d{3}){2,})(?![\d.]|,\d)/g, (m) => m.replace(/,/g, "."))
+    .replace(/(?<![\d.,])(\d{1,3},\d{3})(?=\s*(?:đ|vnđ|vnd|đồng|dong)\b)/gi, (m) => m.replace(/,/g, "."))
+    .replace(/(\d),(\d{1,2})(?=\s*(?:triệu|trieu|nghìn|nghin|ngàn|ngan)\b|(?:tr|k)\b)/gi, "$1.$2");
+  // "từ" giới từ trước role/bên/nguồn/tên riêng NCC ("từ tổng
+  // đại lý Tuấn Anh", "từ Tuấn Anh") không phải SL "tư"=4:
+  // bảo vệ khỏi luật SL segment (từng đè SL 10 thành 4 lặng),
+  // khôi phục nguyên văn ở cuối hàm cho trích NCC xử lý.
+  raw = raw.replace(/(?<![\p{L}\d])(từ|tu)\s+(?=(?:tổng|tong|đại|dai|nhà|nha|bên|ben|nguồn|nguon|xưởng|xuong|người|nguoi|kênh|kenh|kho|đối|doi|đơn|don|công|cong|trung|chi|đầu|dau|mối|moi|chợ|cho|wholesaler|dealer|distributor|agency|supplier|vendor|partner)\b|[A-ZÀ-Ỹ])/giu, "$1\uE000 ");
+  const unitSrc = "(?:viên|vien|cái|cai|chiếc|chiec|tấm|tam|miếng|mieng|sợi|soi|hộp|hop|cây|cay|pcs|pc|pieces|piece)";
+  const nounSrc = "(?:pin|màn hình|man hinh|ốp lưng|op lung|ốp|op|cường lực|cuong luc|cáp|cap|dây|day|củ|cu|tai nghe|sạc|sac|sim|loa|camera|rung|mic|kính|kinh|iphone|ip|samsung|galaxy|xiaomi|redmi|poco|mi|zte|oppo|vivo|realme|huawei|honor|nokia|tecno|infinix|oneplus|pixel|motorola|nothing|iqoo|asus|sony|lg|htc|nubia|lenovo|meizu|itel|sharp|điện thoại|dien thoai|máy|may|dịch vụ|dich vu|vệ sinh|ve sinh|ép kính|ep kinh|thẻ|the|adapter|chuột|chuot|usb|xs|xsm|xr|se)";
+  const qtyWordSrc = diacriticInsensitiveSrc(QTY_WORD_RE);
+  const brandPrev = /^(?:poco|redmi|xiaomi|mi|zte|samsung|galaxy|oppo|vivo|realme|huawei|honor|nokia|tecno|infinix|oneplus|pixel|google|motorola|moto|nothing|iqoo|asus|sony|lg|htc|nubia|lenovo|meizu|itel|sharp|hmd|vsmart|bphone|note|reno|find|mate|magic|spark|hot|camon|narzo|nord|ace|edge|nova|pura|pova|aquos|blade|zenfone|xperia|fold|flip)$/;
+  const prevTokOf = (whole: string, offset: number) =>
+    plain(whole.slice(0, offset)).trim().split(/[\s,;:()[\]{}<>+\-–—−|¦‖•·‧⋅∙▪▫◦●○◉◎■□◆◇►▶▸»›«‹→⇒⟶⟹⟸⟺➜➤➔⮕✓✔★☆✦⁃‣⸱│┃║｜\/⁄∕╱⧵／＼_~～^*＊=＝#@&.!?…“”‘’"'`]+/).filter(Boolean).pop() || "";
+  // SL đơn vị cặp/đôi/tá/lố/chục trước danh từ món ("một cặp
+  // pin XS" = 2, "hai tá cáp" = 24) đổi thành số trần để khớp
+  // catalog đúng SKU — để nguyên "một cặp" từng dính tên món
+  // "một cặp pin XS" tự sinh trùng dù qty đọc đúng 2.
+  const pairMult = (u: string) => /^(?:cặp|cap|đôi|doi)$/i.test(u) ? 2
+    : /^(?:chục|chuc)$/i.test(u) ? 10 : 12;
+  const qtyVal = (q: string) => /^\d+$/.test(q) ? Number(q) : qtyWordValue(plain(q));
+  // SL trong ngoặc mọi dạng ("pin XS (x2)", "[x2]", "{SL: 2}",
+  // "<hai viên>", "(2 viên)", "(một cặp)", "(2)") là slot SL như
+  // xN trần: đổi về dạng chuẩn ngay đầu câu để khớp catalog đúng
+  // SKU thật + qty đúng mọi intent — để nguyên từng tạo nháp SKU
+  // tự sinh trùng "(x2)"/qty 1 lặng "[x2]". Ngoặc chứa chữ khác
+  // (zin/màu/tiền/năm) giữ nguyên; xN sau hãng/dòng con là token
+  // model ("pin POCO (X6)") giữ nguyên; SL âm trong ngoặc giữ
+  // nguyên cho cổng chặn. Số trần 3 số trong ngoặc (dung lượng/
+  // năm) không tự đọc thành SL — residual hỏi rõ, cấm lặng sai.
+  const pairSrc = "(?:cặp|cap|đôi|doi|tá|ta|lố|lo|chục|chuc)";
+  const bracketQtyVal = (content: string): number | null => {
+    const c = plain(content).replace(/\s+/g, " ").trim();
+    const unitPlain = "(?:vien|cai|chiec|tam|mieng|soi|pcs|pc|pieces|piece|bo|mon|cuc)";
+    const pairPlain = "(?:cap|doi|ta|lo|chuc)";
+    const withUnit = (q: string, u?: string) => {
+      const v = /^\d+$/.test(q) ? Number(q) : qtyWordValue(q);
+      if (v == null || v <= 0) return null;
+      return u && new RegExp(`^${pairPlain}$`).test(u) ? v * pairMult(u) : v;
+    };
+    let m = c.match(new RegExp(`^(?:sl|so luong|qty|quantity)(?: (?:nhap|mua)(?: kho| them| vao)?)?\\s*[:=]?\\s*(?:x\\s*)?(\\d{1,3}|${QTY_WORD_RE})(?:\\s*(${unitPlain}|${pairPlain}))?$`));
+    if (m) return withUnit(m[1], m[2]);
+    m = c.match(new RegExp(`^x\\s*(\\d{1,3})(?:\\s*(${unitPlain}|${pairPlain}))?$`))
+      || c.match(new RegExp(`^(\\d{1,3})\\s*x(?:\\s*(${unitPlain}|${pairPlain}))?$`));
+    if (m) return withUnit(m[1], m[2]);
+    m = c.match(new RegExp(`^(\\d{1,3}|${QTY_WORD_RE})\\s+(${unitPlain}|${pairPlain})$`));
+    if (m) return withUnit(m[1], m[2]);
+    if (/^(?:mot )?(?:cap|doi)$/.test(c)) return 2;
+    m = c.match(/^nua (ta|lo|chuc)$/);
+    if (m) return pairMult(m[1]) / 2;
+    m = c.match(new RegExp(`^(${QTY_WORD_RE})$`));
+    if (m) return withUnit(m[1]);
+    m = c.match(/^(\d{1,2})$/);
+    if (m) return withUnit(m[1]);
+    return null;
+  };
+  const bracketReplacement = (whole: string, offset: number, v: number) => {
+    const before = whole.slice(0, offset).trimEnd();
+    const prev = prevTokOf(whole, offset);
+    // Ngoặc SL đứng trước tên món/đầu segment -> số trần trước
+    // danh từ ("nhập kho (x2) pin XS" -> "nhập kho 2 pin XS");
+    // đứng sau món -> xN cuối segment ("pin XS (x2)" -> "pin XS x2").
+    if (!before || /[,;]$/.test(before)
+      || /^(?:nhap|kho|ban|them|kem|tang|bieu|lay|dua|cho|va|roi)$/.test(prev)) return `${v} `;
+    return ` x${v}`;
+  };
+  // SL 0 viết chữ "không" mọi vị trí rõ slot SL là SL 0 thật,
+  // chặn như "0 viên" (spec chặn SL 0/âm): "không viên pin XS"
+  // từng tạo nháp MỚI tự sinh trùng qty 1, "pin XS, không viên"/
+  // "SL: không" qty 1 lặng vì "không" không nằm trong số chữ.
+  // Chuẩn hóa về 0 + đơn vị/nhãn ngay đầu câu để cổng SL 0 cũ
+  // chặn rõ, không nuốt thành mặc định 1. Chỉ slot rõ (đơn vị
+  // đếm/cặp-tá sau không, nhãn SL + không) — "sạc không dây",
+  // phủ định thường không đụng.
+  // Cụm giá ĐƠN GIÁ mỗi/một/từng/1 + đơn vị đếm sau tiền ("vốn
+  // 210k một viên", "giá nhập 210k mỗi cái", "210k/một viên",
+  // "giá mỗi viên 210k") là đơn giá mỗi món, KHÔNG phải SL: để
+  // nguyên từng bị luật SL cuối segment đổi "một viên" thành x1
+  // đè SL đã ghi rõ đầu câu ("2 pin XS, giá nhập 210k một viên"
+  // qty 1 lặng tổng sai; "210k/viên" thì đúng). Chuẩn hóa về
+  // dạng "/đơn vị" đã qua mọi cổng. Chỉ khi sau đơn vị là cuối
+  // câu/dấu ngăn/nhãn tiền — "một viên pin XS" sau tiền là cụm
+  // SL + tên món, giữ nguyên cho cổng SL/xung đột xử lý.
+  const perUnitSrc = "(viên|vien|cái|cai|chiếc|chiec|món|mon|bộ|bo|tấm|tam|miếng|mieng|sợi|soi|dây|day|cây|cay|hộp|hop|con|máy|may)";
+  const moneyTokSrc = "(\\d+(?:[.,]\\d+)?\\s*(?:k|tr|triệu|trieu|nghìn|nghin|ngàn|ngan|đồng|dong|vnđ|vnd|đ|d)?)";
+  // Tiền CHỮ trăm/nghìn/triệu + đơn giá một/mỗi/từng + đơn vị
+  // ("vốn một trăm năm mươi nghìn một viên, bán hai trăm nghìn"
+  // vòng 23): moneyTokSrc chỉ nhận tiền số nên "một viên" bị
+  // luật SL cuối segment đổi x1 đè SL hai mươi/20 đầu câu lặng
+  // sai tồn. Cụm tiền chữ (kể cả đuôi lẻ "hai triệu năm") +
+  // một/mỗi/từng/1 + đơn vị mọi loại là đơn giá như tiền số.
+  const numWordSrc = "(?:một|mot|hai|ba|bốn|bon|tư|tu|năm|nam|lăm|lam|sáu|sau|bảy|bay|tám|tam|chín|chin|mười|mươi|muoi|trăm|tram|lẻ|le|linh)";
+  const moneyWordSrc = `((?:${numWordSrc}\\s+)+(?:nghìn|nghin|ngàn|ngan|triệu|trieu|tỷ|ty)(?:\\s+(?:rưỡi|ruoi))?(?:\\s+${numWordSrc})*)`;
+  const perUnitTail = "(?=\\s*(?:[,;]|$|\\s+(?:vốn|von|giá|gia|khách|khach|bán|ban|đầu|dau|trả|tra|thu|hẹn|hen|giảm|giam|tiền|tien|tổng|tong|công|cong)(?![\\p{L}\\d])))";
+  // Chuẩn hóa bỏ cụm đơn vị, giữ tiền trần sau nhãn vốn/giá:
+  // dạng "210k/viên" gốc cũng từng residual chặn oan token
+  // "210k/viên" malformed, trong khi tiền trần là slot vốn rõ.
+  const perUnitRaw = raw
+    .replace(new RegExp(`${moneyWordSrc}\\s*/\\s*(?:(?:một|mot|mỗi|moi|từng|tung|1)\\s+)?${perUnitSrc}${perUnitTail}`, "giu"), "$1")
+    .replace(new RegExp(`${moneyWordSrc}\\s+(?:một|mot|mỗi|moi|từng|tung|1)\\s+${perUnitSrc}${perUnitTail}`, "giu"), "$1")
+    .replace(new RegExp(`${moneyTokSrc}\\s*/\\s*(?:(?:một|mot|mỗi|moi|từng|tung|1)\\s+)?${perUnitSrc}${perUnitTail}`, "giu"), "$1")
+    .replace(new RegExp(`${moneyTokSrc}\\s+(?:một|mot|mỗi|moi|từng|tung|1)\\s+${perUnitSrc}${perUnitTail}`, "giu"), "$1")
+    .replace(new RegExp(`(?<![\\p{L}\\d])(?:mỗi|moi|từng|tung)\\s+${perUnitSrc}\\s+(vốn|von|giá|gia|giá khách|gia khach|giá bán|gia ban)\\s*[:=]?\\s*${moneyWordSrc}`, "giu"), "$2 $3")
+    .replace(new RegExp(`(?<![\\p{L}\\d])(?:mỗi|moi|từng|tung)\\s+${perUnitSrc}\\s*[:=]?\\s*${moneyWordSrc}`, "giu"), "$2")
+    .replace(new RegExp(`(?<![\\p{L}\\d])(?:mỗi|moi|từng|tung)\\s+${perUnitSrc}\\s+(vốn|von|giá|gia|giá khách|gia khach|giá bán|gia ban)\\s*[:=]?\\s*${moneyTokSrc}`, "giu"), "$2 $3")
+    .replace(new RegExp(`(?<![\\p{L}\\d])(?:mỗi|moi|từng|tung)\\s+${perUnitSrc}\\s*[:=]?\\s*${moneyTokSrc}`, "giu"), "$2");
+  const zeroQtyRaw = perUnitRaw
+    .replace(/\b(số lượng|so luong|sl|qty|quantity)(?:\s+(?:nhập(?:\s+(?:kho|thêm))?|nhap(?:\s+(?:kho|them))?|mua(?:\s+(?:vào|vao))?))?\s*[:=]?\s*(?:không|khong|ko)(?:\s+(?:có|co))?(?![\p{L}\d])/giu, "$1 0")
+    .replace(/(?<![\p{L}\d])(?:không|khong|ko|chẳng|chang|chả|cha)\s+(?:một|mot)\s+(viên|vien|cái|cai|chiếc|chiec|tấm|tam|miếng|mieng|sợi|soi|bộ|bo|món|mon|cục|cuc|pcs|pc|cặp|cap|đôi|doi|tá|ta|lố|lo|chục|chuc)\b/giu, "0 $1")
+    .replace(/(?<![\p{L}\d])(?:không|khong|ko|chẳng|chang|chả|cha)\s+(viên|vien|cái|cai|chiếc|chiec|tấm|tam|miếng|mieng|sợi|soi|bộ|bo|món|mon|cục|cuc|pcs|pc|cặp|cap|đôi|doi|tá|ta|lố|lo|chục|chuc)\b/giu, "0 $1");
+  let pre = zeroQtyRaw.replace(/[(\[{<（［｛〈《【〔〖〘〚❨❪❬❮❰]\s*([^()[\]{}<>（）［］｛｝〈〉《》【】〔〕〖〗〘〙〚〛❨❩❪❫❬❭❮❯❰❱]{1,40}?)\s*[)\]}>）］｝〉》】〕〗〙〛❩❫❭❯❱]/g,
+    (m, content, offset, whole) => {
+      const v = bracketQtyVal(content);
+      if (v == null) return m;
+      // xN/số trần sau hãng/dòng con là token model, không phải SL.
+      if (/^\s*(?:x\s*\d|\d{1,2}\s*$)/i.test(content) && brandPrev.test(prevTokOf(whole, offset))) return m;
+      return bracketReplacement(whole, offset, v);
+    });
+  // Ngoặc mở không đóng / đóng không mở quanh xN ("pin XS (x2,
+  // vốn", "pin XS x2), vốn") vẫn là slot SL, không dính tên món.
+  pre = pre
+    .replace(/[(\[{<（［｛〈《【〔〖〘〚❨❪❬❮❰]\s*(x\s*\d{1,3}|\d{1,3}\s*x)\s*(?=[,;]|$|\s+(?:vốn|von|giá|gia|khách|khach|trả|tra|thu|hẹn|hen|giảm|giam)(?![\p{L}\d]))/giu,
+      (m, q, offset, whole) => {
+        if (brandPrev.test(prevTokOf(whole, offset))) return m;
+        const v = Number(q.replace(/[^\d]/g, ""));
+        return bracketReplacement(whole, offset, v);
+      })
+    .replace(/(?<![\p{L}\d])x\s*(\d{1,3})\s*[)\]}>）］｝〉》】〕〗〙〛❩❫❭❯❱]/giu,
+      (m, n, offset, whole) => brandPrev.test(prevTokOf(whole, offset)) ? m : `x${n}`);
+  // Dấu gạch mọi dạng (-/–/—) quanh cụm SL số chữ/số mọi vị trí là
+  // dấu phân đoạn như dấu phẩy: "pin XS – hai viên" từng qty 1
+  // lặng (gạch + số thì đúng), "hai viên – pin XS" chặn oan "-",
+  // "pin XS–x2"/"pin XS-2 viên" tự sinh trùng. Chỉ đổi khi cụm
+  // SL rõ một phía; khoảng SL (2-3 viên, chưa có món trước gạch),
+  // SL âm ghi "-2 viên" (gạch cách trước dính số) và gạch trong
+  // SKU/model giữ nguyên cho cổng chặn/khớp catalog xử lý.
+  const itemContextBefore = (whole: string, offset: number) =>
+    /\b(pin|man hinh|op|cuong luc|cap|day|cu|tai nghe|sac|sim|loa|camera|rung|mic|kinh|iphone|ip|samsung|galaxy|xiaomi|redmi|poco|mi|zte|oppo|vivo|realme|huawei|honor|nokia|tecno|infinix|oneplus|pixel|motorola|nothing|iqoo|asus|sony|lg|htc|nubia|xs|xsm|xr|se|pro|max|plus|mini|ultra|fe|lite|air|fold|flip|turbo|prime|neo|promax|xsmax|proplus)\b/.test(plain(whole.slice(0, offset)));
+  // Dấu phân đoạn copy/dán MỌI dạng quanh cụm SL (vòng 9): ghi chú
+  // dán từ chat/Excel ngăn cụm bằng | • · / \ → » * + = _ ~ ^ # @ &
+  // . ! ? … ngoặc/nháy, không chỉ phẩy/gạch/hai chấm — "pin XS |
+  // hai viên" từng qty 1 lặng tổng sai, "hai viên | pin XS" chặn
+  // oan/tự sinh, dấu / chặn hỏi rõ thì đạt fail-safe nhưng các dấu
+  // còn lại lặng sai nên không đạt. Một lớp chung: cụm SL rõ (số
+  // chữ/số + đơn vị/cặp, xN/Nx, nhãn SL, số dính đơn vị, một cặp/
+  // nửa tá) ở mọi vị trí (trước/sau món, trước/sau tiền, đầu/cuối
+  // câu, dính dấu, hai phía dấu) đều chuẩn hóa về phẩy/space/xN
+  // như dấu phẩy để cổng SL cũ đọc đúng qty + SKU thật. Dấu mơ hồ
+  // thật giữ nguyên cho cổng chặn: + dính model (12 Pro+/6s+),
+  // chấm thập phân giá (210.500), khoảng/gạch SKU, = sau nhãn
+  // tiền/SL, #/@/& trước số trần (mã thứ tự/giá mỗi món), xN sau
+  // hãng là model (POCO | X6 nối space, không đọc SL 6).
+  const moneyLabelSrc = "(?:vốn|von|giá|gia|khách|khach|trả|tra|thu|hẹn|hen|giảm|giam|tiền|tien|tổng|tong|công|cong|bảo hành|bao hanh|bh)";
+  const qtyCoreSrc = `(?:${qtyWordSrc}|\\d{1,3})`;
+  const qtyClusterSrc = `(?:(?:sl|số lượng|so luong|qty|quantity)(?:\\s+(?:nhập(?:\\s+(?:kho|thêm))?|nhap(?:\\s+(?:kho|them))?|mua(?:\\s+(?:vào|vao))?))?\\s*[:=]?\\s*(?:x\\s*)?${qtyCoreSrc}(?:\\s*(?:${unitSrc}|${pairSrc})\\b|v\\b)?|x\\s*\\d{1,3}(?:\\s*(?:${unitSrc}|${pairSrc})\\b)?|\\d{1,3}\\s*x(?:\\s*(?:${unitSrc}|${pairSrc})\\b)?|${qtyCoreSrc}\\s+(?:${unitSrc}|${pairSrc})\\b|\\d{1,3}(?:${unitSrc})\\b|\\d{1,3}v\\b|(?:một|mot)\\s+(?:cặp|cap|đôi|doi)\\b|(?:nửa|nua)\\s+(?:tá|ta|lố|lo|chục|chuc)\\b)`;
+  const pureSepChars = "|¦‖•·‧⋅∙▪▫◦●○◉◎■□◆◇►▶▸»›«‹→⇒⟶⟹⟸⟺↦↪↩⤴⤵⇢⇾⟼⟻➜➤➢➣➥➦➧➨➔➙➚➛⮕✓✔★☆✦✧❖⁃‣⸱│┃║❘❙❚｜╎╏┆┇┊┋";
+  // Mũi tên/ký hiệu GHÉP mọi dạng quanh cụm SL là một dấu phân
+  // đoạn: =>/==>/->/-->/>>/<</>=/<=/=== đều là chuỗi ký tự trong
+  // lớp này lặp lại — vòng 9 thiếu ASCII < > nên "=>" chỉ ăn "="
+  // rồi kẹt ">" trước cụm SL, qty 1 lặng tổng sai.
+  const strongSepChars = ",:;<>\\-–—−/\\\\⁄∕╱⧵／＼_~～^*＊+＋=＝﹐﹑﹒﹔﹕﹖﹗﹠﹡﹢﹣﹤﹥﹦﹨﹩﹪﹫﹬﹭﹮﹯ﹰﹱﹲﹳﹴ﹵ﹶﹷﹸﹹﹺﹻﹼﹽﹾﹿ﹏﹋﹌⁓∿〰！＂＃＄％＆＇＊＋，－．／：；＜＝＞＠＾＿｀｜～";
+  const weakSepChars = "#@&“”‘’\"'`";
+  const sepSeqSrc = `(?:\\s*(?:[${pureSepChars}${strongSepChars}${weakSepChars}]|[.!?…]+)\\s*)+`;
+  const sepCoreOf = (sep: string) => sep.replace(/\s+/g, "");
+  const sepIsWeakOnly = (sep: string) => new RegExp(`^[${weakSepChars}]+$`).test(sepCoreOf(sep));
+  const labelPrev = /^(?:sl|luong|qty|quantity|von|gia|khach|tra|thu|hen|giam|tien|tong|sku|ma|cong)$/;
+  const sepBlocked = (sep: string, whole: string, offset: number) => {
+    const core = sepCoreOf(sep);
+    const prev = prevTokOf(whole, offset);
+    const before = whole.slice(0, offset);
+    // Dấu nối dính trong SKU/mã (PIN-IP13P, CAP-01, LOA-KHONG-CO,
+    // PIN*IP13P, CAP_01) không phải phân đoạn cụm SL: token trước
+    // viết hoa/số + dấu -_*/\\. dính hai phía giữ nguyên mã thật,
+    // không nối space phá SKU hay đọc đuôi mã thành SL trần.
+    const prevRawTok = (before.match(/[A-Za-z0-9]+$/) || [""])[0];
+    if (/^[-_*/\\.<>=]+$/.test(core) && !/^\s/.test(sep) && !/\s$/.test(sep)
+      && /^[A-Z0-9]{2,}$/.test(prevRawTok)
+      && /[A-Z0-9]/.test(whole[offset + sep.length] || "")) return true;
+    // + dính model là hậu tố Plus, không phải dấu phân đoạn.
+    if (/[+＋﹢]/.test(core) && /^[+＋﹢]/.test(sep)
+      && !/^(?:vien|cai|chiec|tam|mieng|soi|pcs|pc|cap|doi|ta|lo|chuc)$/.test(prev)
+      && qtyWordValue(prev) == null
+      && (/[a-z]/.test(prev) || itemContextBefore(whole, offset))) return true;
+    // Chấm giữa hai số là thập phân/nghìn của giá, không ngăn cụm.
+    if (/^\.+$/.test(core) && /\d$/.test(before.trimEnd())) return true;
+    // Hai chấm sau nhãn trường (Giá khách:/Mã kho:/Trạng thái:)
+    // là dấu nhãn mẫu cấu trúc, không phải phân đoạn cụm SL;
+    // cổng nhãn/hai chấm cũ xử lý (kho: hai viên vẫn đúng).
+    if (/[:：﹕]/.test(core)
+      && /^(?:kho|khach|goc|gia|trang|thai|nguon|ten|kien|yeu|cau|sdt|imei|thiet|bi|tien|cong|giam|von|sl|luong|qty|ma|sku|tong|tra|thu|hen)$/.test(prev)) return true;
+    // Gạch cách trước dính số sau là dấu âm ("vốn -50k", "SL -2
+    // viên", "pin XS -2 viên"), không phải phân đoạn; gạch sau
+    // nhãn tiền/SL cũng là âm. Gạch dính món ("pin XS-2 viên")
+    // vẫn là phân đoạn như vòng 7.
+    if (/[-–—−﹣－]/.test(core) && labelPrev.test(prev)) return true;
+    if (/[-–—−﹣－]/.test(core) && /^\s/.test(sep)
+      && /[-–—−﹣－]$/.test(sep) && /\d/.test(whole[offset + sep.length] || "")) return true;
+    // Gạch sau số trần là khoảng SL/model, cổng khác xử lý.
+    if (/[-–—−]/.test(core) && /^\d+$/.test(prev)
+      && !itemContextBefore(whole, offset)) return true;
+    return false;
+  };
+  // Mẫu phiếu cấu trúc THÔNG TIN PHIẾU giữ nguyên nhãn trường,
+  // lớp phân đoạn copy/dán chỉ cho câu lệnh tự do.
+  if (!/thong tin phieu/.test(plain(raw))) pre = pre
+    // Hãng/dòng con + dấu + model là một tên món ("pin POCO | X6",
+    // "pin • XS", "ốp • 12") nối space, không đọc model thành SL
+    // hay chặn oan segment model.
+    .replace(new RegExp(`(${sepSeqSrc})(?=(?:xs|xsm|xr|se|pro|max|plus|mini|ultra|fe|air|fold|flip|note|reno|find|magic|spark|hot|camon|narzo|nord|edge|nova|pura|pova|blade|zenfone|xperia|galaxy|pixel|[a-z]{1,3}\\d{1,3}[a-z]*|\\d{1,2})\\b)`, "giu"),
+      (m, sep, offset, whole) => {
+        const prev = prevTokOf(whole, offset);
+        const joinPrev = brandPrev.test(prev)
+          || /^(?:iphone|ip|pin|man|op|cuong|cap|day|cu|tai|sac|sim|loa|camera|rung|mic|kinh|may|galaxy|pixel)$/.test(prev);
+        return joinPrev && !sepBlocked(sep, whole, offset) ? " " : m;
+      })
+    // Cụm SL trước dấu + tên món sau dấu -> cụm SL dính tên món
+    // ("hai viên | pin XS", "SL 2 / pin XS", "một cặp • ốp 12"):
+    // để phẩy segment từng tạo nháp tự sinh "hai viên" qty đúng
+    // nhưng SKU trùng lặng.
+    .replace(new RegExp(`(?<![\\p{L}\\d])(${qtyClusterSrc})(${sepSeqSrc})(?=${nounSrc}\\b)`, "giu"),
+      (m, cluster, sep, offset, whole) =>
+        sepBlocked(sep, whole, offset + cluster.length) ? m : `${cluster} `)
+    .replace(new RegExp(`(?<![\\p{L}\\d])(${qtyWordSrc})(${sepSeqSrc})(?=${nounSrc}\\b)`, "giu"),
+      (m, q, sep, offset, whole) =>
+        sepBlocked(sep, whole, offset + q.length) ? m : `${q} `)
+    // Số trần trước dấu + tên món chỉ là SL khi trước số là động
+    // từ/đầu segment ("nhập kho 2 | pin XS", "2 * pin XS"); số
+    // model sau món ("pin 12 / pin XS") giữ nguyên chặn hỏi rõ.
+    .replace(new RegExp(`(?<![\\p{L}\\d])(\\d{1,3})(${sepSeqSrc})(?=${nounSrc}\\b)`, "giu"),
+      (m, q, sep, offset, whole) => {
+        const before = plain(whole.slice(0, offset)).trim();
+        const leadOk = !before || /[,;]$/.test(before)
+          || /\b(?:nhap kho|nhap|ban|them|kem|lay|dua|kho)$/.test(before);
+        return leadOk && !sepBlocked(sep, whole, offset + q.length) ? `${q} ` : m;
+      })
+    // Động từ/nhãn trước dấu + cụm SL/tên món -> space dính câu
+    // ("nhập kho | hai viên pin XS", "SL | hai viên", "kho / 2
+    // pin XS"); món trước dấu + cụm SL -> phẩy segment (luật SL
+    // cuối segment đổi xN đúng qty, cấm qty 1 lặng).
+    .replace(new RegExp(`(${sepSeqSrc})(?=${qtyClusterSrc}\\b)`, "giu"),
+      (m, sep, offset, whole) => {
+        if (sepBlocked(sep, whole, offset)) return m;
+        const prev = prevTokOf(whole, offset);
+        const before = plain(whole.slice(0, offset)).trim();
+        if (labelPrev.test(prev) && /^(?:sl|luong|qty|quantity)$/.test(prev)) return " ";
+        if (!before || /[,;]$/.test(before)
+          || /\b(?:nhap kho|nhap|ban|them|kem|lay|dua|kho)$/.test(before)) return " ";
+        return ", ";
+      })
+    .replace(new RegExp(`(${sepSeqSrc})(?=(?:${qtyCoreSrc}\\s+)?${nounSrc}\\b)`, "giu"),
+      (m, sep, offset, whole) => {
+        if (sepBlocked(sep, whole, offset)) return m;
+        const before = plain(whole.slice(0, offset)).trim();
+        return !before || /[,;]$/.test(before)
+          || /\b(?:nhap kho|nhap|ban|them|kem|lay|dua|kho)$/.test(before) ? " " : m;
+      })
+    // Cụm SL/số trần trước dấu + tiền/cuối câu -> phẩy segment
+    // ("pin XS hai viên | vốn 210k", "hai viên / 210k", "pin XS
+    // hai • vốn") để dấu phía sau cụm không chặn oan.
+    .replace(new RegExp(`(?<![\\p{L}\\d])(${qtyClusterSrc}|${qtyCoreSrc})(${sepSeqSrc})(?=\\d+(?:[.,]\\d+)?\\s*(?:k|tr|triệu|trieu|đ|d|vnd|vnđ)\\b)`, "giu"),
+      (m, cluster, sep, offset, whole) =>
+        sepBlocked(sep, whole, offset + cluster.length) ? m : `${cluster} `)
+    .replace(new RegExp(`(?<![\\p{L}\\d])(${qtyClusterSrc}|${qtyCoreSrc})(${sepSeqSrc})(?=${moneyLabelSrc}\\b|\\d+(?:[.,]\\d+)?\\s*(?:k|tr|triệu|trieu|đ|d|vnd|vnđ)\\b|[,;]|$)`, "giu"),
+      (m, cluster, sep, offset, whole) =>
+        sepBlocked(sep, whole, offset + cluster.length) ? m : `${cluster}, `)
+    // Dấu trước nhãn tiền/tiền trần sau món/cụm SL -> phẩy segment
+    // ("pin XS | vốn 210k", "pin XS / 210k, hai viên"); dấu sau
+    // nhãn tiền là xấp xỉ/bằng ("vốn ~210k", "vốn = 210k") nối
+    // space, không cắt nhãn khỏi số tiền.
+    .replace(new RegExp(`(${sepSeqSrc})(?=${moneyLabelSrc}\\b)`, "giu"),
+      (m, sep, offset, whole) => {
+        if (sepBlocked(sep, whole, offset)) return m;
+        const before = plain(whole.slice(0, offset)).trim();
+        return !before || /[,;]$/.test(before) ? " " : ", ";
+      })
+    .replace(new RegExp(`(${sepSeqSrc})(?=\\d+(?:[.,]\\d+)?\\s*(?:k|tr|triệu|trieu|đ|d|vnd|vnđ)\\b)`, "giu"),
+      (m, sep, offset, whole) => {
+        if (sepBlocked(sep, whole, offset)) return m;
+        const prev = prevTokOf(whole, offset);
+        if (labelPrev.test(prev)) return " ";
+        return itemContextBefore(whole, offset) ? " " : m;
+      })
+    // Dấu trước SL trần cuối segment -> xN rõ ("pin XS | hai",
+    // "pin XS / 2, vốn", "pin XS *2", "ốp 12 • hai, trả đủ"),
+    // chỉ khi trước dấu đã có món/động từ; #/@/& trước số trần
+    // mơ hồ mã thứ tự/giá mỗi món giữ nguyên chặn hỏi rõ.
+    .replace(new RegExp(`(${sepSeqSrc})(${qtyCoreSrc})(?=\\s*(?:[,;]|$|\\s+(?:${moneyLabelSrc})(?![\\p{L}\\d])))`, "giu"),
+      (m, sep, q, offset, whole) => {
+        if (sepBlocked(sep, whole, offset) || (sepIsWeakOnly(sep) && /^\d/.test(q))) return m;
+        const prev = prevTokOf(whole, offset);
+        if (/^(?:sl|luong|qty|quantity)$/.test(prev)) return ` ${q}`;
+        if (labelPrev.test(prev) || /^\d+$/.test(prev)) return m;
+        const before = plain(whole.slice(0, offset)).trim();
+        const leadOk = !before || /[,;]$/.test(before)
+          || /\b(?:nhap kho|nhap|ban|them|kem|lay|dua|kho)$/.test(before);
+        if (!leadOk && !itemContextBefore(whole, offset)) return m;
+        const v = qtyVal(q);
+        if (v == null || v <= 0) return m;
+        return leadOk && !itemContextBefore(whole, offset) ? ` ${q}` : ` x${v}`;
+      })
+    // Dấu đầu câu trước động từ/món/cụm SL là bullet copy/dán bỏ
+    // qua; dấu cuối câu sau món/cụm SL/tiền bỏ qua (trừ + model).
+    .replace(new RegExp(`^\\s*${sepSeqSrc}(?=(?:nhập|nhap|bán|ban|thêm|them|${nounSrc}|${qtyClusterSrc})\\b)`, "iu"), "")
+    .replace(new RegExp(`(${sepSeqSrc})\\s*$`, "iu"),
+      (m, sep, offset, whole) => {
+        if (sepBlocked(sep, whole, offset)) return m;
+        // Dấu dính cuối token là hậu tố model/dấu thật (ip6s+,
+        // 12 Pro+), chỉ bỏ dấu cách khoảng hoặc glyph phân đoạn.
+        const core = sepCoreOf(sep);
+        const pureOrSentence = new RegExp(`^[${pureSepChars}.!?…]+$`).test(core);
+        return /^\s/.test(sep) || pureOrSentence ? "" : m;
+      })
+    // Glyph phân đoạn thuần còn lại giữa các segment là dấu phẩy
+    // segment như copy/dán ("pin XS • zin • hai viên" segment lạ
+    // vẫn residual chặn, không lặng sai); gộp phẩy lặp.
+    .replace(new RegExp(`\\s*[${pureSepChars}]+\\s*`, "g"), ", ")
+    .replace(/\s*[,;]\s*(?:[,;]\s*)+/g, ", ")
+    .replace(/^\s*[,;]\s*/, "")
+    .replace(/\s+([,;])/g, "$1");
+  pre = pre
+    // Cụm SL trước gạch + tên món sau gạch -> cụm SL dính tên món.
+    .replace(new RegExp(`(?<![\\p{L}\\d])(${qtyWordSrc}|\\d{1,3})\\s+(${unitSrc}|${pairSrc})\\s*[-–—]\\s*(?=${nounSrc}\\b)`, "giu"), "$1 $2 ")
+    .replace(new RegExp(`(?<![\\p{L}\\d])(\\d{1,3})(${unitSrc})\\s*[-–—]\\s*(?=${nounSrc}\\b)`, "giu"), "$1 $2 ")
+    .replace(new RegExp(`(?<![\\p{L}\\d])(${qtyWordSrc})\\s+[-–—]\\s+(?=${nounSrc}\\b)`, "giu"), "$1 ")
+    // Gạch trước cụm SL + tên món -> bỏ gạch, SL dính tên món.
+    .replace(new RegExp(`\\s[-–—]\\s+(?=(?:${qtyWordSrc}|\\d{1,3})(?:\\s+(?:${unitSrc}|${pairSrc}))?\\s+${nounSrc}\\b)`, "giu"), " ")
+    // Gạch trước cụm SL cuối segment -> dấu phẩy, luật SL cuối
+    // segment dưới đổi thành xN đúng qty.
+    .replace(new RegExp(`\\s[-–—]\\s+(?=(?:${qtyWordSrc}|\\d{1,3})\\s+(?:${unitSrc}|${pairSrc})\\b)`, "giu"), ", ")
+    // Gạch trước số chữ dính sau gạch ("pin XS -hai viên").
+    .replace(new RegExp(`\\s[-–—](?=${qtyWordSrc}\\s+(?:${unitSrc}|${pairSrc})\\b)`, "giu"), ", ")
+    // Gạch trước SL trần cuối segment ("pin XS – hai, vốn",
+    // "pin XS – 2, vốn") -> xN rõ, chỉ khi trước gạch đã có món/
+    // model (tránh đọc phép trừ tiền thành SL).
+    .replace(new RegExp(`\\s[-–—]\\s+(${qtyWordSrc}|\\d{1,3})(?=\\s*(?:[,;]|$|\\s+(?:vốn|von|giá|gia|khách|khach|trả|tra|thu|hẹn|hen|giảm|giam|tiền|tien)(?![\\p{L}\\d])))`, "giu"),
+      (m, q, offset, whole) => {
+        if (!itemContextBefore(whole, offset)) return m;
+        const v = qtyVal(q);
+        return v != null && v > 0 ? ` x${v}` : m;
+      })
+    // Gạch dính món/model + cụm SL ("pin XS–hai viên", "pin
+    // XS-2 viên", "pin XS–x2"): dấu phân đoạn, không phải SKU
+    // mới/âm. Trước gạch là số trần không món (khoảng 2-3) giữ
+    // nguyên; xN sau hãng là model (POCO-X6) giữ nguyên.
+    .replace(new RegExp(`(?<=[\\p{L}\\d])[-–—]\\s*(?=(?:${qtyWordSrc}|\\d{1,3})\\s+(?:${unitSrc}|${pairSrc})\\b)`, "giu"),
+      (m, offset, whole) => {
+        const prev = prevTokOf(whole, offset);
+        return /[a-z]/.test(prev) || itemContextBefore(whole, offset) ? ", " : m;
+      })
+    .replace(/(?<=[\p{L}\d])[-–—]\s*(?=x\s*\d)/giu,
+      (m, offset, whole) => brandPrev.test(prevTokOf(whole, offset)) ? m : ", ");
+  // Dấu hai chấm ngăn cụm SL như gạch/chấm phẩy/phẩy mọi vị trí:
+  // "pin XS: hai viên" và "pin XS: 2 viên" từng qty 1 lặng tổng
+  // sai, trong khi "; hai viên"/gạch mọi dạng đều đúng. Chỉ đổi
+  // khi một phía là cụm SL rõ (số chữ/số + đơn vị/cặp, xN, nhãn
+  // SL, số trần cuối segment sau món); hai chấm của nhãn
+  // "SL: 2"/"vốn: 210k" giữ nguyên cho cổng nhãn/tiền xử lý.
+  const colonLabelPrev = /^(?:sl|luong|qty|quantity|von|gia|khach|tra|thu|hen|giam|tien|tong|sku|ma)$/;
+  pre = pre
+    // Cụm SL trước hai chấm + tên món sau -> SL dính tên món.
+    .replace(new RegExp(`(?<![\\p{L}\\d])(${qtyWordSrc}|\\d{1,3})\\s+(${unitSrc}|${pairSrc})\\s*:\\s*(?=${nounSrc}\\b)`, "giu"), "$1 $2 ")
+    .replace(new RegExp(`(?<![\\p{L}\\d])(\\d{1,3})(${unitSrc})\\s*:\\s*(?=${nounSrc}\\b)`, "giu"), "$1 $2 ")
+    .replace(new RegExp(`(?<![\\p{L}\\d])(${qtyWordSrc})\\s*:\\s*(?=${nounSrc}\\b)`, "giu"), "$1 ")
+    // Hai chấm trước cụm SL + tên món -> bỏ hai chấm, SL dính món
+    // ("nhập kho: hai viên pin XS", "kho: 2 pin XS").
+    .replace(new RegExp(`\\s*:\\s*(?=(?:${qtyWordSrc}|\\d{1,3})(?:\\s+(?:${unitSrc}|${pairSrc}))?\\s+${nounSrc}\\b)`, "giu"),
+      (m, offset, whole) => colonLabelPrev.test(prevTokOf(whole, offset)) ? m : " ")
+    // Hai chấm trước cụm SL cuối segment -> dấu phẩy, luật SL
+    // cuối segment dưới đổi thành xN đúng qty ("pin XS: hai viên,
+    // vốn", "pin XS:2 cái", "ốp 12: một cặp, vốn").
+    .replace(new RegExp(`\\s*:\\s*(?=(?:${qtyWordSrc}|\\d{1,3})\\s+(?:${unitSrc}|${pairSrc})\\b)`, "giu"),
+      (m, offset, whole) => colonLabelPrev.test(prevTokOf(whole, offset)) ? m : ", ")
+    // Hai chấm trước xN/nhãn SL ("pin XS: x2", "pin XS: SL hai").
+    .replace(/\s*:\s*(?=(?:x\s*\d|sl\b|số lượng|so luong|qty\b|quantity\b))/giu,
+      (m, offset, whole) => colonLabelPrev.test(prevTokOf(whole, offset))
+        || brandPrev.test(prevTokOf(whole, offset)) ? m : ", ")
+    // Hai chấm trước SL trần cuối segment ("pin XS: hai, vốn",
+    // "pin XS: 2, vốn") -> xN rõ, chỉ khi trước hai chấm đã có
+    // món/model và không phải nhãn/giờ (số trần trước hai chấm).
+    .replace(new RegExp(`\\s*:\\s*(${qtyWordSrc}|\\d{1,3})(?=\\s*(?:[,;]|$|\\s+(?:vốn|von|giá|gia|khách|khach|trả|tra|thu|hẹn|hen|giảm|giam|tiền|tien)(?![\\p{L}\\d])))`, "giu"),
+      (m, q, offset, whole) => {
+        const prev = prevTokOf(whole, offset);
+        if (colonLabelPrev.test(prev) || /^\d+$/.test(prev)
+          || !itemContextBefore(whole, offset)) return m;
+        const v = qtyVal(q);
+        return v != null && v > 0 ? ` x${v}` : m;
+      });
+  let out = pre
+    .replace(new RegExp(`(?<![\\p{L}\\d])(nửa|nua)\\s+(chục|chuc|tá|ta|lố|lo)\\s+(?=${nounSrc}\\b)`, "giu"),
+      (_m, _h, u) => `${pairMult(u) / 2} `)
+    .replace(new RegExp(`(?<![\\p{L}\\d])(${qtyWordSrc}|\\d{1,3})\\s+(cặp|cap|đôi|doi|tá|ta|lố|lo|chục|chuc)\\s+(?=${nounSrc}\\b)`, "giu"),
+      (m, q, u) => { const v = qtyVal(q); return v != null && v > 0 ? `${v * pairMult(u)} ` : m; })
+    .replace(new RegExp(`(?<![\\p{L}\\d])(cặp|cap|đôi|doi)\\s+(?=${nounSrc}\\b)`, "giu"), "2 ")
+    // Nhãn SL + cặp/tá ("SL một cặp", "số lượng nhập 2 cặp").
+    .replace(new RegExp(`\\b(số lượng|so luong|sl|qty|quantity)(?:\\s+(?:nhập(?:\\s+(?:kho|thêm))?|nhap(?:\\s+(?:kho|them))?|mua(?:\\s+(?:vào|vao))?))?\\s*[:=]?\\s*(${qtyWordSrc}|\\d{1,3})\\s+(cặp|cap|đôi|doi|tá|ta|lố|lo|chục|chuc)\\b`, "giu"),
+      (m, lab, q, u) => { const v = qtyVal(q); return v != null && v > 0 ? `${lab} ${v * pairMult(u)}` : m; })
+    // Dấu gạch ngăn cách quanh cụm SL ("pin XS - 2 viên", "2 viên
+    // - pin XS", "pin XS – SL 2", "pin XS — x2") là dấu phân đoạn
+    // như dấu phẩy, không phải dấu trừ/lựa chọn residual "-".
+    // Chỉ đổi khi một phía là cụm SL rõ; gạch trong SKU/model/
+    // khoảng SL (2-3) giữ nguyên để cổng khác xử lý.
+    .replace(new RegExp(`\\s[-–—]\\s+(?=(?:\\d{1,3}\\s*${unitSrc}\\b|x\\s*\\d|sl\\b|số lượng|so luong|qty\\b|quantity\\b))`, "giu"), ", ")
+    .replace(new RegExp(`(\\d{1,3}\\s*${unitSrc})\\s[-–—]\\s+(?=${nounSrc}\\b)`, "giu"), "$1, ")
+    .replace(/(\d)\s*[×✕✖]\s*(?=[\p{L}])/gu, "$1x ")
+    .replace(/[×✕✖]\s*(\d{1,3})\b/g, "x$1")
+    // Nhãn SL mọi dạng: có/không hai chấm, xN, số dính đơn vị,
+    // kèm đơn vị đếm ("SL 2 viên", "SL: x2 viên", "số lượng hai
+    // viên", "SL 2v") -> "SL 2"/"SL hai": đơn vị là slot SL, không
+    // dính vào tên món ("pin XS viên" tự sinh trùng từng lọt vì
+    // nhãn ăn số mà để lại "viên").
+    .replace(new RegExp(`\\b(số lượng|so luong|sl|qty|quantity)(?:\\s+(?:nhập(?:\\s+(?:kho|thêm))?|nhap(?:\\s+(?:kho|them))?|mua(?:\\s+(?:vào|vao))?))?\\s*[:=]?\\s*[x×]?\\s*(\\d{1,3})(?:\\s*${unitSrc}\\b|v\\b)?`, "giu"), "$1 $2")
+    .replace(new RegExp(`\\b(số lượng|so luong|sl|qty|quantity)(?:\\s+(?:nhập(?:\\s+(?:kho|thêm))?|nhap(?:\\s+(?:kho|them))?|mua(?:\\s+(?:vào|vao))?))?\\s*[:=]?\\s*[x×]?\\s*(${qtyWordSrc})(?:\\s+${unitSrc}\\b)?`, "giu"), "$1 $2")
+    // xN kèm đơn vị ("pin XS x2 viên", "x2 cái pin XS", "pin XS
+    // x2viên") là SL: bỏ đơn vị giữ xN. xN sau hãng/dòng con là
+    // token model ("pin POCO X6 viên") — chỉ bỏ đơn vị, giữ model,
+    // không đọc thành SL 6.
+    .replace(new RegExp(`(?<![\\p{L}\\d])x\\s*(\\d{1,3})(?:\\s+${unitSrc}\\b|${unitSrc}\\b|v\\b)`, "giu"),
+      (m, n, offset, whole) => brandPrev.test(prevTokOf(whole, offset)) ? `X${n}` : `x${n}`)
+    // Số dính đơn vị đầy đủ ("2viên pin XS", "pin XS 2cái") tách
+    // thành số + đơn vị để luật vị trí dưới xử lý như dạng tách.
+    .replace(new RegExp(`(?<![\\p{L}\\d])(\\d{1,3})(${unitSrc})\\b`, "giu"), "$1 $2")
+    // Số dính đơn vị tắt "2v" (= 2 viên) ở vị trí SL rõ: trước
+    // danh từ món/model, sau model, hoặc segment riêng — "2v pin
+    // XS", "pin XS 2v, vốn", "pin XS, 2v, vốn" đều qty 2. Điện áp
+    // thật ("củ sạc 5v") không ở các vị trí này nên giữ nguyên.
+    .replace(new RegExp(`(?<![\\p{L}\\d])(\\d{1,3})v\\s+(?=${nounSrc}\\b)`, "giu"), "$1 viên ")
+    .replace(/(?<![\p{L}\d])(\d{1,3})v(?=\s*(?:[,;]|$|\s+(?:vốn|von|giá|gia|khách|khach|trả|tra|thu|hẹn|hen|giảm|giam)(?![\p{L}\d])))/giu,
+      (m, n, offset, whole) => {
+        const prev = prevTokOf(whole, offset);
+        return /^(?:xs|xsm|xr|se|pro|max|plus|mini|ultra|fe|lite|air|fold|flip|turbo|prime|neo|promax|xsmax|proplus)$/.test(prev) || /\d/.test(prev)
+          || /[,;]\s*$/.test(whole.slice(0, offset)) ? `${n} viên` : m;
+      });
+  out = out
+    .replace(new RegExp(`(?<![\\p{L}\\d])(${qtyWordSrc}|\\d{1,3})\\s+${unitSrc}\\s+(?=${nounSrc}\\b)`, "giu"), "$1 ")
+    // SL chữ/số + đơn vị đứng sau món/model cuối segment: "pin XS
+    // hai viên, vốn..." -> "pin XS x2, vốn...".
+    .replace(new RegExp(`(?:,\\s*)?(?<![\\p{L}\\d])(${qtyWordSrc}|\\d{1,3})\\s+${unitSrc}(?=\\s*(?:[,;]|$|\\s+(?:vốn|von|giá|gia|khách|khach|trả|tra|thu|hẹn|hen|giảm|giam)(?![\\p{L}\\d])))`, "giu"),
+      (m, qty, offset, whole) => {
+        const before = plain(whole.slice(Math.max(0, offset - 40), offset));
+        if (!/\b(pin|man hinh|op|cuong luc|cap|day|cu|tai nghe|sac|sim|loa|camera|iphone|samsung|galaxy|xiaomi|redmi|poco|mi|zte|oppo|vivo|realme|xs|xsm|xr|se|\d)\b/.test(before)) return m;
+        const v = /^\d+$/.test(qty) ? Number(qty) : qtyWordValue(plain(qty));
+        return v != null && v > 0 ? ` x${v}` : m;
+      })
+    // Cặp/tá đứng sau món cuối segment ("pin XS một cặp, vốn")
+    // là SL x2/x12 như đơn vị đếm thường.
+    .replace(new RegExp(`(?:,\\s*)?(?<![\\p{L}\\d])(${qtyWordSrc}|\\d{1,3})\\s+(cặp|cap|đôi|doi|tá|ta|lố|lo|chục|chuc)(?=\\s*(?:[,;]|$|\\s+(?:vốn|von|giá|gia|khách|khach|trả|tra|thu|hẹn|hen|giảm|giam)(?![\\p{L}\\d])))`, "giu"),
+      (m, q, u, offset, whole) => {
+        const before = plain(whole.slice(Math.max(0, offset - 40), offset));
+        // "vốn lô <tiền> một lô" là hậu tố tổng tiền lô, không
+        // phải SL một lố x6 — tiền/nhãn tổng đứng trước thì giữ.
+        if (/\b(?:von|tong|tien|gia)\b[^,;]*\d/.test(before)) return m;
+        if (!/\b(pin|man hinh|op|cuong luc|cap|day|cu|tai nghe|sac|sim|loa|camera|iphone|samsung|galaxy|xiaomi|redmi|poco|mi|zte|oppo|vivo|realme|xs|xsm|xr|se|\d)\b/.test(before)) return m;
+        const v = qtyVal(q);
+        return v != null && v > 0 ? ` x${v * pairMult(u)}` : m;
+      })
+    // Model thường = bản base; theo sau Pro/Max/Plus/Ultra là ghi
+    // mâu thuẫn, giữ nguyên để chặn hỏi rõ.
+    .replace(/\b(\d{1,2}|[a-zA-Z]\d{1,3}|xs|xr|se)\s+(thường|thuong)\b(?!\s+(?:pro|max|plus|mini|ultra)\b)/gi, "$1");
+  return out.replace(/\uE000/g, "");
+}
+
 export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { forceIntent?: RobotForceIntent }): RobotResult {
   const rawOriginal = stripRobotInvisibles(String(input || "")).trim();
   // Tiền tố Nghiệp vụ:/Lệnh:/Yêu cầu:/Nội dung: (có/không dấu, lặp
   // lớp) bỏ qua trước mọi phân tích + residual gate.
-  const raw = stripRobotCommandPrefix(rawOriginal);
+  const raw = canonicalizeQtyAndBaseModel(stripRobotCommandPrefix(rawOriginal));
   if (!raw) {
     return {
       intent: "unknown", ok: false, draft: null, navigate: null, robotSourceText: rawOriginal,
@@ -9701,6 +12004,16 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
       answer: `Anh bấm "Chọn file Excel" (.xlsx/.xls/.csv) ngay dưới ô lệnh — Robot quét file, hiện bản xem trước kiểm tra từng dòng (trùng SKU cộng tồn, tồn 0 loại, giá 0 cảnh báo). ${EXCEL_SAFETY_TEXT}`,
       warnings: [] };
   }
+  // Lặp tính chất nhãn giá mọi thứ tự (lẻ/bán lẻ/niêm yết/cố
+  // định/chốt/cuối lặp trong một nhãn) là câu lỗi gõ/trùng ý:
+  // chặn hỏi rõ, không tạo nháp, không lặng nuốt khối thừa —
+  // nhãn đúng một lần mọi hoán vị giữ nguyên ở parser dưới.
+  if (hasRepeatedPriceQual(plain(raw))) {
+    return { intent: IMPORT_SIGNAL_RE.test(plain(raw)) ? "import" : "unknown",
+      ok: false, draft: null, navigate: null, robotSourceText: rawOriginal,
+      answer: "Chưa rõ nhãn giá bị lặp tính chất — chặn hỏi rõ, chưa tạo nháp. Anh ghi lại nhãn giá mỗi tính chất một lần (VD: giá lẻ niêm yết chốt cuối mỗi viên 300k).",
+      warnings: ["Chưa rõ nhãn giá bị lặp tính chất — chặn hỏi rõ, chưa tạo nháp."] };
+  }
   let rawCmd = raw;
   // Hỏi tồn một món cụ thể kèm đuôi "sắp hết chưa/còn không" vẫn là
   // tra cứu món đó, không phải báo cáo sắp hết toàn kho.
@@ -9718,6 +12031,84 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
       .replace(/\b(pin|màn hình|man hinh|kính lưng|kinh lung|lưng|lung|loa|mic|camera|chân sạc|chan sac)\s+trong kho\b/gi, "$1")
       .replace(/\b(thay\s+(?:pin|màn hình|man hinh|kính lưng|kinh lung|lưng|lung|loa|mic|camera|chân sạc|chan sac)(?:\s+(?:ngoài kho|ngoai kho))?)\s+(\d[\d.,]*\s*(?:trieu|tr|k|dong|vnd|đ)(?![a-z0-9]))/gi, "$1 khách $2");
   }
+  // Nhà cung cấp trong câu lệnh (demo Random Command): chỉ lấy
+  // đúng tên anh ghi, không tự thêm/thay nhà cung cấp khác và
+  // không chặn nháp vì cụm NCC. Bản nháp kho/validator chung
+  // hiện chưa có trường nhà cung cấp nên Robot ghi rõ trong
+  // answer là chưa lưu NCC — không lặng bỏ, không bịa đã lưu.
+  // "nợ nhà cung cấp" là ý nợ, không trích.
+  let supplierName = "";
+  // Mapping core vòng 58 cho câu lệnh: khung nguồn rõ + tên riêng
+  // trần là recognized (ghi nhận chưa lưu); cụm chủ thể/địa điểm
+  // lạ là unknown — hỏi ánh xạ thủ công, không trích tên người từ
+  // cụm chủ thể, không whitelist đồng nghĩa chủ thể. Nợ trong lệnh
+  // nhập kho chặn hỏi rõ bất kể chủ thể là ai.
+  if (IMPORT_SIGNAL_RE.test(plain(rawCmd))
+    && !/^\s*(?:ban|tao phieu|lap phieu|ghi thu|ghi chi|hoi|tra may)\b/.test(plain(rawCmd))
+    && /\b(?:con no|no|thieu tien)\b/
+      .test(plain(rawCmd).replace(/\bkhong (?:con )?no\b/g, " "))) {
+    return { intent: "import", ok: false, draft: null, navigate: null, robotSourceText: raw,
+      answer: "Chưa rõ phần nợ nhà cung cấp — chặn hỏi rõ, chưa tạo nháp. Nhập kho không tự ghi nợ nhà cung cấp; anh tách lệnh nhập kho riêng.",
+      warnings: ["Chưa rõ phần nợ nhà cung cấp — chặn hỏi rõ, chưa tạo nháp."] };
+  }
+  if (IMPORT_SIGNAL_RE.test(plain(rawCmd))
+    && !/^\s*(?:ban|tao phieu|lap phieu|ghi thu|ghi chi|hoi|tra may)\b/.test(plain(rawCmd))) {
+    const supStop = "(?=\\s*(?:[:;,.]|$)|\\s+(?:nhập kho|nhap kho|đầu vào|dau vao|đầu ra|dau ra|giá vào|gia vao|giá ra|gia ra|vốn|von|giá vốn|gia von|giá gốc|gia goc|giá bán|gia ban|giá khách|gia khach|bán ra|ban ra|mỗi|moi|số lượng|so luong|sl\\b|\\d))";
+    const phrase = "([^,;.]{1,60}?)";
+    const frames: Array<{ re: RegExp; explicitRole?: boolean }> = [
+      { re: new RegExp(`(?:^|[,;.]\\s*|\\s+)(?:lấy|lay|nhập|nhap|mua|đặt|dat)\\s+(?:hàng|hang)\\s+(?:bên|ben|từ|tu|của|cua|ở|qua|tại)\\s+(?:(?:nguồn cung ứng|nguon cung ung|bên nguồn hàng|ben nguon hang|nguồn hàng|nguon hang|bên nguồn|ben nguon|nguồn|nguon|bên|ben)\\s+){0,2}${phrase}(?:\\s+(?:giao|cung cấp|cung cap|gửi|gui)(?:\\s+(?:hàng|hang))?)?${supStop}`, "i") },
+      { re: new RegExp(`(?:^|[,;.]\\s*|\\s+)(?:mua|lấy|lay|nhập|nhap|đặt|dat)(?:\\s+hàng|\\s+hang)?\\s+(?:thông qua|thong qua|từ|tu|của|cua|bên|ben|ở|qua|tại)\\s+(?:(?:nguồn cung ứng|nguon cung ung|bên nguồn hàng|ben nguon hang|nguồn hàng|nguon hang|hàng nguồn|hang nguon|bên nguồn|ben nguon|nguồn|nguon|bên|ben)\\s+){0,2}${phrase}(?:\\s+(?:giao|cung cấp|cung cap|gửi|gui)(?:\\s+(?:hàng|hang))?)?${supStop}`, "i") },
+      { re: new RegExp(`(?:^|[,;.]\\s*|\\s+)(?:nguồn hàng|nguon hang|hàng nguồn|hang nguon|nguồn|nguon)\\s*(?:là|la|:|=)?\\s*(?:(?:từ|tu|của|cua|bên|ben)\\s+)?${phrase}(?:\\s+(?:giao|cung cấp|cung cap|gửi|gui)(?:\\s+(?:hàng|hang))?)?${supStop}`, "i") },
+      { re: new RegExp(`(?:^|[,;.]\\s*|\\s+)(?:hàng|hang)\\s+(?:(?:lấy|lay|nhập|nhap|mua|đặt|dat)\\s+)?(?:của|cua|từ|tu|bên|ben|ở|qua|tại|do)\\s+(?:(?:nguồn cung ứng|nguon cung ung|bên nguồn hàng|ben nguon hang|nguồn hàng|nguon hang|bên nguồn|ben nguon|nguồn|nguon|bên|ben)\\s+){0,2}${phrase}(?:\\s+(?:giao|cung cấp|cung cap|gửi|gui)(?:\\s+(?:hàng|hang))?)?${supStop}`, "i") },
+      { re: new RegExp(`(?:^|[,;.]\\s*|\\s+)do\\s+(?:bên|ben\\s+)?${phrase}\\s+(?:giao|cung cấp|cung cap|gửi|gui)(?:\\s+(?:hàng|hang))?${supStop}`, "i") },
+      { re: new RegExp(`(?:^|[,;.]\\s*|\\s+)(?:giao|cung cấp|cung cap|gửi|gui)\\s+(?:bởi|boi)\\s+(?:bên|ben\\s+)?${phrase}${supStop}`, "i") },
+      { re: new RegExp(`(?:^|[,;.]\\s*|\\s+)(?:của|cua|từ|tu)\\s+(?:bên|ben)\\s+(?:(?:nguồn hàng|nguon hang|nguồn|nguon)\\s+)?${phrase}(?:\\s+(?:giao|cung cấp|cung cap|gửi|gui)(?:\\s+(?:hàng|hang))?)?${supStop}`, "i") },
+      { re: new RegExp(`(?:^|[,;.]\\s*|\\s+)(?:bên|ben)\\s+${phrase}\\s+(?:giao|cung cấp|cung cap)(?:\\s+(?:hàng|hang))?${supStop}`, "i") },
+      { re: new RegExp(`(?:^|[,;.]\\s*|\\s+)(?:(?:từ|tu|của|cua|bên|ben)\\s+)?(?:tổng đại lý|tong dai ly|đại lý phân phối|dai ly phan phoi|nhà phân phối|nha phan phoi|nhà bán sỉ|nha ban si|nhà bán lẻ|nha ban le|nhà bán buôn|nha ban buon|kênh phân phối|kenh phan phoi|nguồn cung cấp|nguon cung cap|đối tác cung cấp|doi tac cung cap|đối tác|doi tac|đầu mối|dau moi|partner|kho tổng|kho tong|tổng kho|tong kho|đại lý|dai ly|xưởng|xuong|nhà sản xuất|nha san xuat|hãng sản xuất|hang san xuat|nhà máy|nha may|cơ sở sản xuất|co so san xuat|hộ kinh doanh|ho kinh doanh|cửa hàng bán buôn|cua hang ban buon|tiệm bán sỉ|tiem ban si|wholesaler|dealer|distributor|agency)\\s+${phrase}(?:\\s+(?:giao|cung cấp|cung cap|gửi|gui)(?:\\s+(?:hàng|hang))?)?${supStop}`, "i") },
+      { re: new RegExp(`(?:^|[,;.]\\s*|\\s+)(?:từ|tu|của|cua|ở|qua|tại)\\s+${phrase}(?:\\s+(?:giao|cung cấp|cung cap|gửi|gui)(?:\\s+(?:hàng|hang))?)?${supStop}`, "i") },
+      { re: new RegExp(`(?:^|[,;.]\\s*|\\s+)(?:bên|ben)\\s+${phrase}(?:\\s+(?:giao|cung cấp|cung cap|gửi|gui)(?:\\s+(?:hàng|hang))?)?${supStop}`, "i") },
+      { re: new RegExp(`(?:^|[,;.]\\s*|\\s+)(?:nhà cung cấp|nha cung cap|ncc|supplier|vendor|nguồn cung|nguon cung)\\s*(?:là|la|:|=)?\\s*${phrase}(?:\\s+(?:giao|cung cấp|cung cap|gửi|gui)(?:\\s+(?:hàng|hang))?)?${supStop}`, "i"), explicitRole: true },
+      { re: new RegExp(`(?:^|[,;.]\\s*)([A-ZÀ-Ỹ][\\p{L}0-9]*(?:\\s+[A-ZÀ-Ỹ][\\p{L}0-9]*){0,3})\\s+(?:giao|cung cấp|cung cap)(?:\\s+(?:hàng|hang))?${supStop}`, "iu") },
+    ];
+    for (const frame of frames) {
+      const m = rawCmd.match(frame.re);
+      if (!m) continue;
+      const rawName = (m[1] || "").trim().replace(/\s+/g, " ")
+        .replace(/^(?:bên|ben|phía|phia)\s+/i, "");
+      const plainName = plain(rawName);
+      // Khung dính món/tiền/kho của tiệm: không phải cụm NCC, để
+      // cổng fail-safe phía sau xử lý như cũ.
+      if (!rawName
+        || /^(?:kho|trong kho|kho minh|kho cua minh|minh|toi|shop|tiem|khach|khach hang|ben minh|ben khach)$/.test(plainName)
+        || /^(?:minh|em|anh|chi|toi|shop|tiem) (?:vua|moi|da) (?:ve|nhap|lay|mua)\b/.test(plainName)
+        || /^(?:nha|nha cung|nguon|ben)$/.test(plainName)
+        || /^(?:cung ung|cung cap) /.test(plainName) && /nguon/.test(plain(rawCmd.slice(0, (m.index ?? 0) + 30)))
+        || /^(?:vi|vi dien tu|momo|zalo|ngan hang|the|tien mat|chuyen khoan)\b/.test(plainName)
+        || /\b(?:von|gia|nhap kho|pin|man hinh|op lung|cap sac|day sac|cu sac|sim|loa|camera|iphone|samsung|cuong luc|tai nghe)\b/.test(plainName)
+        || /\d+\s*(?:k|tr|trieu|nghin)\b/.test(plainName)) {
+        continue;
+      }
+      const classified = classifySubjectPhrase(rawName);
+      if (classified.state === "unknown") {
+        if (!ctx.isAdmin) {
+          return { intent: "import", ok: false, draft: null, navigate: null, robotSourceText: raw,
+            answer: "Nhập kho chỉ ADMIN — SALES không nhập/sửa kho, không xem giá gốc. Chưa tạo nháp.",
+            warnings: ["Nhập kho chỉ ADMIN — SALES không nhập/sửa kho."] };
+        }
+        return { intent: "import", ok: false, draft: null, navigate: null, robotSourceText: raw,
+          answer: classified.question || "Cụm chủ thể chưa rõ — anh ánh xạ thủ công rồi gửi lại lệnh. Chưa tạo nháp.",
+          warnings: [classified.question || "Cụm chủ thể chưa rõ — chưa tạo nháp."] };
+      }
+      supplierName = frame.explicitRole && /^ncc\b/i.test(rawCmd.slice(m.index ?? 0).trimStart().replace(/^[,;.\s]+/, ""))
+        && !/^ncc\b/i.test(classified.name) ? `NCC ${classified.name}` : classified.name;
+      rawCmd = rawCmd.replace(m[0], " ").replace(/\s+/g, " ").replace(/^[\s,;:.]+|[\s,;:.]+$/g, "").trim();
+      break;
+    }
+  }
+  const withSupplierNote = (r: RobotResult): RobotResult =>
+    supplierName && r.intent === "import" && r.draft
+      ? { ...r, answer: `${r.answer} Nhà cung cấp anh ghi: ${supplierName} — Robot chỉ ghi nhận tên anh cung cấp, chưa lưu nhà cung cấp vào kho và không tự thêm nhà cung cấp khác.` }
+      : r;
   // Nhập kho tự nhiên: chuẩn hóa rồi parse câu chuẩn (residual gate
   // trên câu chuẩn). Thiếu trường cốt lõi thì hỏi đúng trường thiếu,
   // không chặn chung, không tạo nháp rác.
@@ -9729,16 +12120,18 @@ export function parseRobotCommand(input: string, ctx: RobotContext, opts?: { for
     return {
       intent: "import", ok: false, draft: null, navigate: null, robotSourceText: raw,
       answer: `Thiếu ${norm.missing.join(", ")} — anh bổ sung rồi Robot điền nháp nhập kho. VD: "nhập kho 5 dây sạc vốn 60k giá bán 150k".`,
-      warnings: [],
+      warnings: norm.missing.some((m) => /tổng vốn cả lô/.test(m))
+        ? ["Tổng vốn cả lô chưa chia rõ theo số lượng (hoặc lệch vốn/món đã ghi) — Robot chặn, anh ghi rõ vốn/món hoặc tổng vốn chia hết theo SL, không nhân đôi vốn lặng."]
+        : [],
     };
   }
   if (norm && "canonical" in norm) {
     const result = parseRobotCommandInner(norm.canonical, ctx, opts);
     const gated = residualGate(norm.canonical, ctx, result);
-    return { ...gated, robotSourceText: raw };
+    return withSupplierNote({ ...gated, robotSourceText: raw });
   }
   const result = parseRobotCommandInner(rawCmd, ctx, opts);
-  return { ...residualGate(rawCmd, ctx, result), robotSourceText: rawOriginal };
+  return withSupplierNote({ ...residualGate(rawCmd, ctx, result), robotSourceText: rawOriginal });
 }
 
 function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { forceIntent?: RobotForceIntent }): RobotResult {
@@ -10014,6 +12407,16 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     const politeSeq = prefixToks.length > 0 && prefixToks.every((t) => POLITE.has(t))
       && prefixToks.every((t, i) => t !== "da" || i === 0 || /^(?:oi|vang)$/.test(prefixToks[i - 1] ?? ""));
     const queryLead = /\b(?:hoi|doanh thu|bao cao|bao nhieu|con khong|sap het|cong no|bao hanh|thong bao|tien do)\b/.test(prefix)
+      // V44: nhãn báo cáo F "lời/lãi bán hàng tháng này, tiền
+      // vào két..." là truy vấn, "bán hàng" danh từ không phải
+      // động từ bán sau khung lạ.
+      || /^(?:loi|lai|loi nhuan)$/.test(prefix)
+      || /\b(?:tien|thu) vao ket\b/.test(prefix)
+      // V45: "tháng 11 tiền thu/năm nay tiền thu" kỳ đứng trước
+      // tiền thu là truy vấn báo cáo nhãn F, không phải khung lạ
+      // trước động từ thu (chỉ verb thu, "tháng này bán..." vẫn
+      // là nghiệp vụ/ý hai chặn như cũ).
+      || (verb === "thu" && /^(?:thang|nam)\b/.test(prefix) && /\b(?:tien|da)$/.test(prefix))
       || /\bbao nhieu\b/.test(frameScan)
       // Hỏi giá/tồn mở đầu "giá <món/dịch vụ>..." (kể cả không dấu,
       // không "bao nhiêu") là truy vấn, không phải nháp — trừ giả
@@ -10111,7 +12514,7 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       || (force && force !== "AUTO");
     const strongMarker = /\b(?:mo phong|dien tap|minh hoa|demo|gia lap|thu nghiem|tap duot|ban thu|dong gia|huy (?:bo )?lenh|bo lenh|dinh chi|dinh lai|tam ngung|ngung tay|dung voi|chua voi|dung co voi|cho da|doi chut|cho mot chut|lat nua hay|mai hay|tu tu hay|de sau hay|hoan lai)\b/.exec(markerScan);
     const khoanM = /\bkhoan\b(?!\s+(?:tien|vay|chi|thu|no|phi|dau|cuoi|nay|do|tren|duoi|ngan|dai)\b)/.exec(markerScan);
-    const khoanIsPause = khoanM && !/\b(?:mot|cac|so|tong|tung|moi|chuyen|tien)\s+$/.test(markerScan.slice(0, khoanM.index));
+    const khoanIsPause = khoanM && !/\b(?:mot|cac|so|tong|tung|moi|chuyen|tien|tai)\s+$/.test(markerScan.slice(0, khoanM.index));
     if (hasDraftVerb && (strongMarker || khoanIsPause)) {
       return {
         ...base,
@@ -10137,6 +12540,11 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
   {
     let scan = guideScan
       .replace(/\b(?:ghi chu|luu y|chu thich)\b.*$/, " ")
+      // "giá lẻ cố định bán khách lẻ" (vòng 48): cố định là tính
+      // chất nhãn giá + đuôi bán khách, không phải "định bán" ý
+      // định chưa chốt — che đúng cụm nhãn, "định bán máy" thật
+      // vẫn chặn ở uncertain21 dưới.
+      .replace(/\bco dinh ban (?:cho )?(?:khach|nguoi)\b/g, "xmon khach")
       .replace(/\bban nhanh\b/g, "pos")
       .replace(/\bgia ban\b/g, "gia")
       .replace(/\bnhat ban\b/g, "nhat")
@@ -10240,17 +12648,17 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       const qtyAt = (i: number): { value: number; len: number } | null => {
         if (i < 0 || i >= toks.length) return null;
         if (/^\d{1,3}$/.test(toks[i])) return { value: Number(toks[i]), len: 1 };
-        const three = toks.slice(i, i + 3).join(" ");
-        const v3 = qtyWordValue(three);
-        if (v3 != null && toks[i + 1] === "muoi") return { value: v3, len: 3 };
-        const two = toks.slice(i, i + 2).join(" ");
-        const v2 = qtyWordValue(two);
-        if (v2 != null && (toks[i] === "muoi" || toks[i + 1] === "muoi")) return { value: v2, len: 2 };
-        const v1 = qtyWordValue(toks[i]);
-        return v1 != null ? { value: v1, len: 1 } : null;
+        // Số chữ trăm/nghìn quanh máy cũng là SL máy >1 ("một
+        // trăm con iPhone 11" không lặng nhập 1 máy): cụm dài
+        // nhất cấu trúc chặt như mọi vị trí SL.
+        for (let len = 7; len >= 1; len--) {
+          const v = qtyWordValue(toks.slice(i, i + len).join(" "));
+          if (v != null) return { value: v, len };
+        }
+        return null;
       };
       const qtyEndingAt = (end: number): { value: number; start: number } | null => {
-        for (const len of [3, 2, 1]) {
+        for (const len of [7, 6, 5, 4, 3, 2, 1]) {
           const q = qtyAt(end - len);
           if (q && q.len === len) return { value: q.value, start: end - len };
         }
@@ -10367,7 +12775,79 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
   // Khớp catalog thắng phân loại (vòng 3): chữ nghiệp vụ trong tên
   // món đã có (ứng/chuyển/thu/giá/bán...) che trước mọi cổng tín
   // hiệu/đa ý/thu nợ — động từ thật ngoài tên món vẫn chặn như cũ.
-  const pMasked = maskCatalogTriggers(dataset, p);
+  // Tên dịch vụ trong slot "dịch vụ thay/sửa <linh kiện>" là tên
+  // món Bản nháp kho/bán dịch vụ, không phải ý tạo phiếu thứ hai:
+  // "Nhập kho 1 dịch vụ thay lưng, vốn 0, giá khách 250k" từng
+  // chặn nhiều ý vì thay + lưng khớp PART_TYPES, trong khi Excel/
+  // form dịch vụ thay lưng vốn 0 hợp lệ. Che đúng động từ ngay
+  // sau "dịch vụ"; thay/sửa ngoài slot dịch vụ vẫn là ý phiếu.
+  // Tên dịch vụ trong slot "dịch vụ <tên>" là tên món Bản nháp
+  // kho/bán dịch vụ mọi họ (thay lưng, khôi phục dữ liệu, cài
+  // đặt ứng dụng, cập nhật phần mềm, kiểm tra máy...): chữ trong
+  // tên (ứng = ứng tiền, cài đặt = màn Hệ thống, kiểm tra = hỏi
+  // số liệu) không phải ý nghiệp vụ thứ hai. Che tối đa 5 token
+  // tên sau "dich vu", dừng trước nhãn tiền/dấu ngăn/nối từ/động
+  // từ ý thứ hai — ý thật ngoài slot dịch vụ vẫn chặn như cũ.
+  const maskServiceSlot = (s: string) => {
+    const STOP = new Set("von goc gia khach ck tien hen giam bot va roi ban nhap tao lap ghi mo kem tang".split(" "));
+    const STOP_PHRASE: Record<string, string> = {
+      chuyen: "khoan", con: "no", dong: "thoi", cung: "luc",
+      song: "song", ngoai: "ra", them: "nua",
+    };
+    const STOP_BEFORE = new Set("tra thu dua gui nhan chi cho lay".split(" "));
+    const STOP_NEXT = new Set("tien no khach du het cho ve lai anh chi em co chu bac".split(" "));
+    const takeName = (toks: string[], firstVerbOk: boolean) => {
+      let n = 0;
+      while (n < Math.min(8, toks.length)) {
+        const t = toks[n];
+        // Chữ nhãn tiền trong tên dịch vụ (báo giá khách/tư
+        // vấn giá khách/định giá vốn lưu động) chỉ dừng slot
+        // khi thành nhãn tiền thật + số tiền ngay sau; giá/
+        // khách/vốn/gốc/tiền/bán + chữ thường là token tên.
+        if (["gia", "khach", "von", "goc", "tien", "ban", "hen", "giam"].includes(t)) {
+          const nx = toks[n + 1] || "";
+          const nx2 = toks[n + 2] || "";
+          const moneyNext = /^-?\d/.test(nx)
+            || (["khach", "ban", "von", "goc", "nhap", "mua", "si", "le"].includes(nx) && /^-?\d/.test(nx2));
+          if (moneyNext) break;
+          n++; continue;
+        }
+        // "gia hạn" (gia = extend, không phải nhãn giá) và "mở
+        // rộng" (mở không phải mở màn) trong tên dịch vụ bảo
+        // hành là token tên món, không dừng slot ở "gia"/"mo"
+        // từng làm "dịch vụ gia hạn bảo hành" bị residual chặn
+        // và "dịch vụ bảo hành mở rộng" bị đọc thành mở màn.
+        if ((t === "gia" && toks[n + 1] === "han")
+          || (t === "mo" && toks[n + 1] === "rong")) { n += 2; continue; }
+        if (n === 0 && firstVerbOk && ["mo", "tao", "lap", "ghi"].includes(t)) { n++; continue; }
+        if (STOP.has(t)) break;
+        if (STOP_PHRASE[t] && toks[n + 1] === STOP_PHRASE[t]) break;
+        if (STOP_BEFORE.has(t) && STOP_NEXT.has(toks[n + 1] || "")) break;
+        n++;
+      }
+      return n;
+    };
+    let out = s.replace(/\bdich vu((?:\s+[a-z0-9]+){1,9})/g, (m, rest: string) => {
+      const toks = rest.trim().split(/\s+/);
+      const n = takeName(toks, true);
+      if (!n) return m;
+      const tail = toks.slice(n).join(" ");
+      return `dich vu xmon${tail ? ` ${tail}` : ""}`;
+    });
+    if (isServiceImportName(out)) {
+      out = out.replace(
+        /^((?:nhap|them)(?:\s+(?:kho|hang|them))?\s+(?:(?:\d{1,3}|mot|hai|ba|bon|nam)\s+)?)((?:[a-z0-9]+\s*){1,6})/,
+        (m, head: string, rest: string) => {
+          const toks = rest.trim().split(/\s+/);
+          const n = takeName(toks, true);
+          if (!n) return m;
+          const tail = toks.slice(n).join(" ");
+          return `${head}xmon${tail ? ` ${tail}` : ""}`;
+        });
+    }
+    return out;
+  };
+  const pMasked = maskServiceSlot(maskCatalogTriggers(dataset, p));
   const debtPhrase = isDebtCollectionPhrase(pMasked);
 
   // Đa ý: chặn tách lệnh mọi cặp nghiệp vụ (phiếu+nhập/ghi chi/thu nợ,
@@ -10376,11 +12856,27 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
   // thu tiền -> guide ở dưới, chữ thay pin/bán trong đó không tính ý
   // tạo phiếu/bán riêng; chỉ ý tạo/bán/nhập/ghi chi rõ ràng đi kèm
   // thu tiền mới là đa ý.
-  const pNoGiaBan = p.replace(/gia ban/g, " ").replace(/ban nhanh/g, "pos")
+  const pNoGiaBan = maskServiceSlot(p)
+    // Nhãn "đơn giá bán lẻ niêm yết bán cho người mua cuối"
+    // (vòng 48): che trọn nhãn + đuôi bán cho khách/người mua
+    // TRƯỚC khi cắt "gia ban", không thì "ban" ở đuôi thành ý
+    // bán thứ hai chặn nhiều ý oan; nhãn lặp thật đã chặn ở
+    // hasRepeatedPriceQual trước cổng này.
+    .replace(/\b(?:don )?gia ban (?:le )?(?:(?:co dinh|niem yet|chot|cuoi cung|sau cung|cuoi) )*(?:(?:ban|danh) )?(?:cho |toi tay |den tay |toi |den )?(?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?))\b/g, " gia khach ")
+    .replace(/gia ban/g, " ").replace(/ban nhanh/g, "pos")
     // "giá nhập/phí nhập/ngày nhập/nhập khẩu" là nhãn giá/thuộc tính,
     // không phải động từ nhập thứ hai gây chặn đa ý oan (checker V13:
     // nhập kho ... giá nhập 320k từng chặn nhiều ý).
-    .replace(/\b(?:don gia|gia von|gia goc|gia thanh|gia mua|gia si|chi phi|von thanh|von mua|goc thanh)(?: (?:nhap kho|nhap|mua vao|mua|thanh|si)){0,2}\b/g, " gia von ")
+    // Nhãn đơn giá một/mỗi/từng + đơn vị, đơn giá nhập kho/bán
+    // ra, thành tiền lô/tiền nhập cả lô (vòng 28) là slot tiền
+    // nhập, không phải động từ mua/bán/nhập thứ hai đa ý oan —
+    // che đúng cụm nhãn, ý thật ngoài cụm (rồi bán/thu nợ) vẫn
+    // chặn đa ý như cũ.
+    .replace(/\b(?:(?:don )?gia (?:von|goc|nhap|mua)|von|goc|dau vao|gia vao|gia si|chi phi)\s+(?:cho\s+)?(?:mot|moi|tung|1)\s+(?:don vi|vien|cai|chiec|mon|bo|tam|mieng|soi|day|cay|hop|con|may|cuc)\b/g, " gia von ")
+    .replace(/\b(?:(?:don )?gia (?:khach|ban)(?: cho khach(?: le)?| le(?: cho khach(?: le)?)?)?|(?:don )?gia le ban cho khach(?: le)?|don gia cho khach(?: le)?|gia cho khach(?: le)?|ban (?:ra |le )?cho khach(?: le)?|dau ra|gia ra|ban ra|ban le|(?:(?:don )?gia (?:le |ban (?:ra |le )?)?(?:toi|den) (?:tay )?(?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?))|ban (?:ra |le )?(?:toi|den) tay (?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?))|(?:toi|den) tay (?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?)))|(?:don )?gia (?:ban )?(?:(?:ban le|le|co dinh|niem yet|chot|cuoi cung|sau cung|cuoi)(?: (?:ban le|le|co dinh|niem yet|chot|cuoi cung|sau cung|cuoi)){0,5})(?: (?:(?:ban|danh) )?(?:cho |toi tay |den tay |toi |den )?(?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?)))?|(?:tien )?(?:khach(?: hang| mua)? le|nguoi mua (?:le|cuoi)|nguoi dung cuoi) (?:phai )?(?:tra|thanh toan)(?: tien)?)\s+(?:cho\s+)?(?:mot|moi|tung|1)\s+(?:don vi|vien|cai|chiec|mon|bo|tam|mieng|soi|day|cay|hop|con|may|cuc)\b/g, " gia khach ")
+    .replace(/\b(?:don gia (?:von|goc|nhap|mua)(?: vao| kho)?|gia (?:von|goc|nhap|mua)(?: don vi| kho| vao)?|von don vi|don gia|gia von|gia goc|gia thanh|gia mua|gia si|chi phi|von thanh|von mua|goc thanh)(?: (?:nhap kho|nhap|mua vao|mua|thanh|si)){0,2}\b/g, " gia von ")
+    .replace(/\b(?:(?:don )?gia (?:ban )?(?:(?:ban le|le|co dinh|niem yet|chot|cuoi cung|sau cung|cuoi)(?: (?:ban le|le|co dinh|niem yet|chot|cuoi cung|sau cung|cuoi)){0,5})(?: (?:(?:ban|danh) )?(?:cho |toi tay |den tay |toi |den )?(?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?)))?|(?:tien )?(?:khach(?: hang| mua)? le|nguoi mua (?:le|cuoi)|nguoi dung cuoi) (?:phai )?(?:tra|thanh toan)(?: tien)?|don gia (?:khach|ban)(?: hang| ra(?: cho khach(?: le)?)?| le(?: cho khach(?: le)?)?| cho khach(?: le)?)?|gia (?:khach|ban)(?: hang| don vi| ra(?: cho khach(?: le)?)?| le(?: cho khach(?: le)?)?| cho khach(?: le)?)?|(?:don )?gia le ban cho khach(?: le)?|ban (?:ra |le )?cho khach(?: le)?|don gia cho khach(?: le)?|gia cho khach(?: le)?|gia le cho khach(?: le)?|don gia le cho khach le|(?:(?:don )?gia (?:le |ban (?:ra |le )?)?(?:toi|den) (?:tay )?(?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?))|ban (?:ra |le )?(?:toi|den) tay (?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?))|(?:toi|den) tay (?:khach(?: hang)?(?: mua)?(?: le)?|nguoi (?:tieu dung(?: cuoi)?|mua(?: (?:le|cuoi))?|dung(?: cuoi)?))))\b/g, " gia khach ")
+    .replace(/\b(?:tong|tien|gia|von|goc|nhap|mua|cong|thanh)(?:\s+(?:tien|gia|von|goc|nhap|mua|cong|thanh|hang|kho))*\s+(?:ca\s+)?(?:(?:lo|dot|chuyen|lan)(?:\s+(?:hang|nhap))?(?:\s+nay)?|hang\s+(?:lo|dot|chuyen|lan)(?:\s+nay)?)\b/g, " gia von ")
     .replace(/\b(?:gia|phi|ngay|lan|don|phieu|von|goc)(?: thanh| mua)? nhap\b/g, " gia von ")
     .replace(/\btong (?:tien )?nhap(?: kho)?\b/g, "tong von")
     .replace(/\btien (?:nhap kho|nhap|mua vao|mua|von|goc)\b/g, " gia von ")
@@ -10424,6 +12920,11 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     const after2 = (afterToks[1] || "").replace(/[^a-z]/g, "");
     return !["nhat", "chi", "anh", "em", "co", "chu", "bac", "khach", "ten", "nha", "nguoi", "ben"].includes(before)
       && !["le", "si", "buon", "nay"].includes(after)
+      // V44: "doanh thu/lời/lãi/tiền bán hàng tháng này" — bán
+      // hàng là danh từ trong nhãn báo cáo, không phải ý bán
+      // thứ hai chặn nhiều ý oan; "bán hàng tháng này" đứng một
+      // mình vẫn là động từ bán chính.
+      && !(after === "hang" && ["thu", "loi", "lai", "nhuan", "tien"].includes(before))
       // V37: "ban X giam 400k ban thao/tong tra du" — ban thao/
       // tong o duoi sau dong tu ban chinh la bo ngu lo/ton cua
       // cung mot y ban (slot giam o cong residual), khong phai
@@ -10485,7 +12986,7 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
   const repeatedCash = (pMasked.match(/\bghi (?:thu|chi)\b/g) ?? []).length >= 2
     || /(?:ghi\s+)?(?:chi|thu)\b[^.;,\n]*[,;\n]\s*(?:ghi\s+)?(?:thu|chi)\b/.test(pMasked)
     || /(?:ghi\s+)?(chi|thu)\b[^.;]*\b(?:va|roi|dong thoi|cung luc|song song|ngoai ra|them nua|ben canh do|tiep theo|sau do|xong)\s+(?:ghi\s+)?(thu|chi)\b/.test(pMasked)
-    || new RegExp(`(?:ghi\\s+)?(?:chi|thu)\\b[^.;]*\\b${MULTI_CONN_PLAIN}\\s+(?:ghi\\s+)?(?:thu|chi|tien)\\b`).test(pMasked);
+    || new RegExp(`(?:ghi\\s+)?(?:chi|thu)\\b[^.;]*\\b${MULTI_CONN_PLAIN}\\s+(?:ghi\\s+)?(?:thu|chi|tien)(?![\\p{L}\\d])`).test(pMasked);
   // Mở hai màn trong một lệnh ("mở Kho và mở Sổ quỹ", "mở Kho và
   // Sổ quỹ") chặn tách, không lặng mở một màn (checker V4). "Khách
   // & Công nợ" là một màn, không tính hai.
@@ -10618,19 +13119,33 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     return guideTo("Kho hàng", "/(tabs)/inventory",
       "Robot không tự sửa giá/tồn — anh tự mở đúng món trong Kho hàng để sửa, tránh lệch giá vốn/tồn.", true);
   }
-  if (/\b(sao luu du lieu|khoi phuc du lieu|khoi phuc|backup du lieu)\b/.test(p)) {
+  // Dịch vụ khôi phục/sao lưu/chuyển dữ liệu KHÁCH ghi rõ chữ
+  // "dịch vụ" + vốn/giá khách là món dịch vụ Bản nháp kho như
+  // Excel/form (nghiệp vụ thật của tiệm), không phải lệnh khôi
+  // phục hệ thống: vòng 10 "Nhập kho 1 dịch vụ khôi phục dữ
+  // liệu, vốn 0, giá khách 300k" bị guide Sao lưu chặn oan.
+  // Lệnh khôi phục/sao lưu hệ thống thật (không slot dịch vụ)
+  // vẫn chặn an toàn như cũ.
+  const serviceDataSlot = (/\bdich vu\b/.test(p) && /\b(?:nhap|ban|them)\b/.test(p))
+    || isServiceImportName(p);
+  if (!serviceDataSlot && /\b(sao luu du lieu|khoi phuc du lieu|khoi phuc|backup du lieu)\b/.test(p)) {
     return guideTo("Sao lưu", "/(tabs)/backup",
       "Robot không tự sao lưu/khôi phục dữ liệu — anh tự vào Sao lưu cầm file .hqbak rồi xác nhận tại đó.", true);
   }
-  if (/\bdang xuat\b|\bdoi mat khau\b/.test(p)
-    || (/\bdoi (ma )?pin\b/.test(p) && !detectModel(text) && anyMoney(p) == null)) {
+  if (!serviceDataSlot && (/\bdang xuat\b|\bdoi mat khau\b/.test(p)
+    || (/\bdoi (ma )?pin\b/.test(p) && !detectModel(text) && anyMoney(p) == null))) {
     return guideTo("Hệ thống", "/(tabs)/system",
       "Robot không tự đăng xuất/đổi PIN/mật khẩu — anh tự vào Hệ thống/Tài khoản để xác nhận.");
   }
-  if (/\b(them khach|tao khach|them tai khoan|tao tai khoan)\b/.test(p)) {
+  if (!serviceDataSlot && /\b(them khach|tao khach|them tai khoan|tao tai khoan)\b/.test(p)) {
     const isAccount = /tai khoan/.test(p);
     return guideTo(isAccount ? "Tài khoản" : "Khách & Công nợ", isAccount ? "/(tabs)/accounts" : "/(tabs)/customers",
       "Robot không tự tạo khách/tài khoản riêng — khách sinh từ đơn/phiếu thật, tài khoản anh tự tạo trong màn Tài khoản.", isAccount);
+  }
+
+  if (!serviceDataSlot && /^(?:mo|be|pha|go) khoa\b|^unlock\b/.test(p)) {
+    return guideTo("Hệ thống", "/(tabs)/system",
+      "Robot không tự mở khóa máy/hệ thống — anh tự kiểm tra máy khách rồi xác nhận tại Hệ thống. Muốn thêm dịch vụ mở khóa vào danh mục, anh gõ \"Nhập kho 1 dịch vụ mở khóa máy, vốn 0, giá khách ...\" để Robot điền Bản nháp kho.");
   }
 
   // Điều hướng mạnh (mở/đi tới/chuyển + tên màn) thắng truy vấn:
@@ -10713,12 +13228,18 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
   // không trả món cùng họ khác. Giá gốc/lãi chỉ khi showCost (ADMIN
   // không chế độ quầy); SALES/quầy hỏi giá gốc bị chặn, không lộ số.
   const asksCost = /gia goc|gia von|\bvon\b|\blai\b|loi nhuan/.test(pMasked)
-    && !/doanh thu|bao cao|so quy|thang|hom nay/.test(pMasked);
+    && !/doanh thu|bao cao|so quy|thang|hom nay|quy|tuan|hom qua/.test(pMasked);
   if ((/(\b(hoi|gia|ton|con bao nhieu|bao nhieu)\b|con (may|hang)? ?khong|con khong)/.test(p) || asksCost)
     && !/\bban\b/.test(pSignal)
     && !/\b(tao|lap|nhap|thay|sua|ghi thu|ghi chi)\b/.test(pMasked) && !/^(chi|thu)\b/.test(pMasked)
     && !(/^them\b/.test(p) && /\b(von|goc|gia ban|gia khach)\b/.test(pMasked))
     && !/doanh thu|cong no|con no|khach no|dang sua|cho lay|tien do|bao hanh|thong bao/.test(pMasked)
+    // Báo cáo kỳ đảo vị trí (vòng 46: "tháng 11 thu bao nhiêu"
+    // bị cổng hỏi giá nuốt thành giá model 11 vì bao nhiêu +
+    // số tháng trùng model): kỳ + thu/lời/lãi + bao nhiêu/trần
+    // và thu/lời + kỳ + bao nhiêu là báo cáo nhãn F ở cổng
+    // dưới, không phải hỏi giá món.
+    && !/\b(?:thang|nam|hom nay|quy|tuan|hom qua|hom kia|ngay mai)\b[^.;]{0,24}\b(?:thu(?: tien)?|loi|lai)(?: duoc)? (?:bao nhieu|the nao|ra sao)\b|\b(?:thang|nam|hom nay|quy|tuan|hom qua|hom kia|ngay mai)\b[^.;]{0,24}\b(?:thu|loi|lai)\s*$|\b(?:thu|tien thu|da thu|loi|lai|doanh thu)\b[^.;]{0,24}\b(?:thang|nam|hom nay|quy|tuan|hom qua|hom kia|ngay mai)\b[^.;]{0,16}\bbao nhieu\b/.test(p)
     // Hỏi tồn mặt hàng cụ thể (pin iPhone 13 Pro) trả đúng món đó,
     // không rơi báo cáo sắp hết/hết hàng chung; chỉ câu hỏi chung
     // "món nào sắp hết/báo cáo tồn thấp" mới đi nhánh cảnh báo kho.
@@ -10754,6 +13275,16 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
           ? `, lãi gộp/món ${formatVnd(item.price - item.cost)}` : "";
         return `${item.name} (${item.sku}): ${priceText}${costText}${profitText}, ${stockText}, vị trí Kho hàng`;
       };
+      // Subset thiếu số đời/series/hậu tố (hỏi ROG Phone, kho
+      // ROG Phone 9): liệt kê ứng viên + chặn rõ, không trả giá
+      // SKU có số như đã khớp đúng model.
+      if (!hit.fullQuery && !hit.exactName) {
+        return {
+          ...base, intent: /ton|con bao nhieu/.test(p) ? "query-stock" : "query-price", ok: false,
+          answer: `Chưa rõ model/số đời anh hỏi — ứng viên gần trong kho:\n${cands.map((c) => `• ${line(c.product)}`).join("\n")}. Anh ghi rõ số đời/model hoặc SKU để Robot báo đúng món, không tự đoán.`,
+          warnings: ["Chưa rõ model/số đời — Robot liệt kê ứng viên, chưa báo giá/tồn của một SKU cụ thể."],
+        };
+      }
       return {
         ...base, intent: /ton|con bao nhieu/.test(p) ? "query-stock" : "query-price", ok: true,
         answer: cands.length > 1
@@ -10795,8 +13326,38 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       answer: `Công nợ điện thoại + phiếu: ${formatVnd(total)}${rows.length ? ` (${rows.map((r) => `${r.customerName} còn nợ ${formatVnd(r.amount)}`).join("; ")})` : ""}. Phụ kiện/cường lực/SIM/dịch vụ không phát sinh công nợ.`,
     };
   }
-  if (/doanh thu|tien da thu|da thu that|bao cao|so quy|\blai\b|loi nhuan|so du quy|quy con bao nhieu|tien quy|hom nay thu|thu hom nay/.test(p)
-    && !/\b(ban|tao phieu|lap phieu|thay|nhap)\b/.test(p.replace(/\bban nay\b/g, " "))) {
+  // Đầu vào nhãn F anh chốt (vòng 44): gõ đúng nhãn mới "lời
+  // tháng này/tiền vào két tháng này/lời ròng sau chi tháng
+  // này" từng unknown trong khi doanh thu/lợi nhuận tháng này
+  // trả đúng báo cáo tháng làm việc/tiền vào két. Họ hỏi lời/
+  // lãi/lợi nhuận/thu/doanh thu + kỳ (tháng/năm/hôm nay/theo
+  // tháng làm việc/tiền-thu vào két/lời-lãi ròng sau chi) đều
+  // vào cùng báo cáo, số clone khớp Dashboard/Sổ quỹ, SALES
+  // vẫn khóa vốn/lời ở cổng dưới. Vòng 45: họ "thu/tiền thu/đã
+  // thu/thu vào/tiền vào + tháng/năm/hôm nay" và "tháng/năm +
+  // đã thu/tiền thu/thu được" ("thu tháng này/tiền thu tháng
+  // này/đã thu tháng này/thu năm nay") từng unknown trong khi
+  // thu vào két/lời năm nay đã đúng — cùng báo cáo nhãn F, số
+  // clone khớp, SALES khóa; "thu nợ" là nghiệp vụ nợ, không
+  // vào báo cáo; ý hai (bán/tạo phiếu/nhập) chặn ở cổng dưới.
+  // Vòng 46: đảo vị trí kỳ đứng trước + thu/lời/lãi trần hoặc
+  // + bao nhiêu ("tháng này thu bao nhiêu/năm nay lời bao
+  // nhiêu/tháng 11 thu/hôm nay lời bao nhiêu") từng unknown
+  // trong khi thu/lời + kỳ và kỳ + đã thu/tiền thu/thu được
+  // đã đúng — cùng báo cáo nhãn F số clone, SALES khóa vốn/
+  // lời, thu nợ/ý hai vẫn chặn. Chỉ thu/lời/lãi trần cuối câu
+  // hoặc kèm bao nhiêu/thế nào mới vào, "tháng này thu tiền
+  // khách Lan 200k" nghiệp vụ ghi thu không bị nuốt.
+  // Vòng 47: kỳ lân cận quý/tuần/hôm qua (kỳ trước + thu/lời +
+  // bao nhiêu/trần, thu/lời/tiền thu/đã thu + kỳ) từng unknown
+  // rỗng trong khi tháng/năm/hôm nay đã đúng — cùng báo cáo nhãn
+  // F số clone: quý cộng 3 tháng làm việc, tuần đúng mode tuần
+  // Dashboard/Sổ quỹ (Thứ 2–CN cắt gọn trong tháng), hôm qua
+  // tiền vào két đúng ngày; SALES khóa vốn/lời, thu nợ/ý hai/ghi
+  // thu tiền khách có số tiền vẫn chặn/không vào báo cáo.
+  if (/doanh thu|tien da thu|da thu that|bao cao|so quy|\blai\b|loi nhuan|so du quy|quy con bao nhieu|tien quy|hom nay thu|thu hom nay|(?:tien|thu|da thu) vao ket|loi rong|\bloi\b[^.;]{0,24}\b(?:thang|nam|hom nay|quy|tuan|hom qua|hom kia|ngay mai|rong|sau chi)\b|(?:doanh thu|loi|lai|loi nhuan|da thu|tien thu) theo thang lam viec|\b(?:thu|tien thu|da thu|thu vao|tien vao)\b[^.;]{0,24}\b(?:thang|nam|hom nay|quy|tuan|hom qua|hom kia|ngay mai|vao ket|theo thang lam viec)\b|\b(?:thang|nam|quy|tuan|hom qua|hom kia|ngay mai)\b[^.;]{0,24}\b(?:da thu|tien thu|thu duoc|thu vao)\b|\b(?:thang|nam|hom nay|quy|tuan|hom qua|hom kia|ngay mai)\b[^.;]{0,24}\b(?:thu(?: tien)?|loi|lai)(?: duoc)? (?:bao nhieu|the nao|ra sao)\b|\b(?:thang|nam|hom nay|quy|tuan|hom qua|hom kia|ngay mai)\b[^.;]{0,24}\b(?:thu|loi|lai)\s*$/.test(p)
+    && !/\bthu no\b/.test(p)
+    && !/\b(ban|tao phieu|lap phieu|thay|nhap)\b/.test(p.replace(/\bban (?:nay|hang)\b/g, " "))) {
     if (!isAdmin) return { ...base, intent: "query-report", warnings: ["Doanh thu/Sổ quỹ/báo cáo tiền chỉ ADMIN — SALES không xem vốn/lời/doanh thu."] };
     const isReport = /bao cao|so quy/.test(p);
     // Kỳ mơ hồ MỌI phrasing (checker V12+V13): dạo này/gần đây/lúc
@@ -10819,7 +13380,7 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     if (ambiguousPeriod) {
       return {
         ...base, intent: isReport ? "query-report" : "query-revenue",
-        warnings: ["Kỳ mơ hồ trong câu (dạo này/gần đây/mới đây/vừa rồi/bữa giờ/đợt này/kỳ này/lâu nay/mấy hôm nay...) chưa xác định rõ kỳ — Robot không trả số kỳ đang chọn hay hôm nay thay. Anh ghi kỳ rõ (VD doanh thu tháng này, tháng 11/2026, 3 tháng gần đây, cả năm) hoặc xem Đối soát toàn quanh năm trong app."],
+        warnings: ["Kỳ mơ hồ trong câu (dạo này/gần đây/mới đây/vừa rồi/bữa giờ/đợt này/kỳ này/lâu nay/mấy hôm nay...) chưa xác định rõ kỳ — Robot không trả số kỳ đang chọn hay hôm nay thay. Anh ghi kỳ rõ (VD doanh thu tháng này, tháng 11/2026, 3 tháng gần đây, toàn năm) hoặc xem Đối soát toàn quanh năm trong app."],
       };
     }
     // Hôm nay: tiền thu/chi thật trong Sổ quỹ đúng ngày hôm nay,
@@ -10831,7 +13392,7 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       const chi = rows.filter((c) => c.kind === "chi").reduce((sum, c) => sum + c.amount, 0);
       return {
         ...base, intent: "query-revenue", ok: true,
-        answer: `Hôm nay (${today.slice(8, 10)}/${today.slice(5, 7)}/${today.slice(0, 4)}) Sổ quỹ thu thật: thu ${formatVnd(thu)}, chi ${formatVnd(chi)}, ròng ${formatVnd(thu - chi)}. Robot chỉ đọc, không ghi quỹ.`,
+        answer: `Hôm nay (${today.slice(8, 10)}/${today.slice(5, 7)}/${today.slice(0, 4)}) Sổ quỹ tiền vào két: thu ${formatVnd(thu)}, chi ${formatVnd(chi)}, ròng ${formatVnd(thu - chi)}. Robot chỉ đọc, không ghi quỹ.`,
       };
     }
     // Kỳ ghi rõ trong câu (tháng trước/tháng này/tháng 11/tháng
@@ -10839,9 +13400,30 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     // số kỳ đang chọn (checker audit 28/12). Kỳ Robot không tính
     // được (quý/tuần/tháng không hợp lệ) nói rõ không hỗ trợ.
     if (/\btuan\b/.test(p)) {
+      // Tuần đúng mode tuần Dashboard/Sổ quỹ (vòng 47): Thứ 2–CN
+      // cắt gọn trong tháng chứa ngày đích, số clone khớp từng
+      // đồng computeDashboardSummary/computeCashbookSummary cùng
+      // kỳ tuần — không trả tháng/kỳ đang chọn thay. Tuần này/
+      // trước/rồi/vừa rồi/sau/tới/sắp tới đều tính đúng tuần.
+      const weekOffset = /\btuan (?:truoc|roi|vua roi|vua qua|qua)\b/.test(p) ? -7
+        : /\btuan (?:sau|toi|sap toi|ke tiep|ke)\b/.test(p) ? 7 : 0;
+      const wd = new Date(`${todayYmd()}T00:00:00Z`);
+      wd.setUTCDate(wd.getUTCDate() + weekOffset);
+      const targetYmd = wd.toISOString().slice(0, 10);
+      const wy = Number(targetYmd.slice(0, 4));
+      const wm = Number(targetYmd.slice(5, 7));
+      const wr = currentWeekOfMonth(wy, wm, targetYmd);
+      if (!wr) {
+        return { ...base, intent: "query-revenue", warnings: ["Kỳ tuần chưa rõ — anh ghi tuần này/tuần trước rõ, Robot không trả số tháng/kỳ đang chọn thay."] };
+      }
+      const wPeriod: PeriodFilter = { year: wy, month: wm, mode: "week", weekStart: wr.start, weekEnd: wr.end };
+      const wDash = computeDashboardSummary(dataset.products, dataset.orders, dataset.tickets, dataset.cash, wPeriod);
+      const wCb = computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, wPeriod, "collect");
+      const wLabel = weekOffset < 0 ? "Tuần trước" : weekOffset > 0 ? "Tuần sau" : "Tuần này";
+      const wProfit = showCostOf(ctx) ? `, lời ròng sau chi ${formatVnd(wDash.netProfit)}` : "";
       return {
-        ...base, intent: "query-revenue",
-        warnings: ["Robot chưa hỗ trợ doanh thu theo tuần — anh hỏi theo tháng (VD doanh thu tháng 11), quý, khoảng tháng hoặc cả năm, hoặc xem Đối soát toàn quanh năm trong app."],
+        ...base, intent: isReport ? "query-report" : "query-revenue", ok: true,
+        answer: `${wLabel} (${wr.label}/${wy}): doanh thu theo tháng làm việc ${formatVnd(wDash.realizedRevenue)}, đã thu theo tháng làm việc ${formatVnd(wDash.cashCollectedNet)}${wProfit}, công nợ ${formatVnd(wDash.debtTotal)}; Sổ quỹ tiền vào két thu ${formatVnd(wCb.thu)}, chi ${formatVnd(wCb.chiCash)}, số dư cuối kỳ ${formatVnd(wCb.endBalance)}. Robot chỉ đọc, không ghi quỹ.`,
       };
     }
     const relDayM = p.match(/\b(\d{1,2}|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi)\s+ngay\s+(truoc|sau|toi|nua|qua)\b/);
@@ -10860,7 +13442,7 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       const chi = rows.filter((c) => c.kind === "chi").reduce((sum, c) => sum + c.amount, 0);
       return {
         ...base, intent: "query-revenue", ok: true,
-        answer: `${dayLabel} (${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}) Sổ quỹ thu thật: thu ${formatVnd(thu)}, chi ${formatVnd(chi)}, ròng ${formatVnd(thu - chi)}. Robot chỉ đọc, không ghi quỹ.`,
+        answer: `${dayLabel} (${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}) Sổ quỹ tiền vào két: thu ${formatVnd(thu)}, chi ${formatVnd(chi)}, ròng ${formatVnd(thu - chi)}. Robot chỉ đọc, không ghi quỹ.`,
       };
     }
     const dateRangeM = p.match(/(?:tu\s+)?(?:ngay\s+)?(\d{1,2})\/(\d{1,2})\/(\d{4})\s*(?:den|toi|-)\s*(?:ngay\s+)?(\d{1,2})\/(\d{1,2})\/(\d{4})/);
@@ -10902,7 +13484,7 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       const fmtD = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}`;
       return {
         ...base, intent: "query-revenue", ok: true,
-        answer: `${dateRangeM || partialRangeM ? `Từ ngày ${fmtD(from)} đến ngày ${fmtD(to)}` : `Ngày ${fmtD(from)}`} Sổ quỹ thu thật: thu ${formatVnd(thu)}, chi ${formatVnd(chi)}, ròng ${formatVnd(thu - chi)}. Doanh thu thực hiện/lãi Robot tính theo tháng/khoảng tháng. Robot chỉ đọc, không ghi quỹ.`,
+        answer: `${dateRangeM || partialRangeM ? `Từ ngày ${fmtD(from)} đến ngày ${fmtD(to)}` : `Ngày ${fmtD(from)}`} Sổ quỹ tiền vào két: thu ${formatVnd(thu)}, chi ${formatVnd(chi)}, ròng ${formatVnd(thu - chi)}. Doanh thu/lời theo tháng làm việc Robot tính theo tháng/khoảng tháng. Robot chỉ đọc, không ghi quỹ.`,
       };
     }
     const todayYear = Number(todayYmd().slice(0, 4));
@@ -10912,7 +13494,7 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       : { year: ctx.period.year, month: ctx.period.month };
     let period: PeriodFilter = ctx.period;
     let periodLabel = ctx.period.month === "all"
-      ? `Kỳ đang chọn (cả năm ${ctx.period.year})`
+      ? `Kỳ đang chọn (toàn năm ${ctx.period.year})`
       : `Kỳ đang chọn (${String(ctx.period.month).padStart(2, "0")}/${ctx.period.year})`;
     const monthYear = p.match(/\bthang\s*(\d{1,2})\s*(?:\/|-|\s+nam\s*)(\d{4})\b/);
     const bareMonthYear = p.match(/(?<![\d/.-])(\d{1,2})\s*[/.-]\s*(20\d{2})\b/);
@@ -10939,10 +13521,10 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
         rev += d.realizedRevenue; collected += d.cashCollectedNet; profit += d.netProfit;
         thu += c.thu; chi += c.chiCash; endBalance = c.endBalance; debt = d.debtTotal;
       }
-      const profitText = showCostOf(ctx) ? `, lãi ròng ${formatVnd(profit)}` : "";
+      const profitText = showCostOf(ctx) ? `, lời ròng sau chi ${formatVnd(profit)}` : "";
       return {
         ...base, intent: isReport ? "query-report" : "query-revenue", ok: true,
-        answer: `${label}: doanh thu thực hiện ${formatVnd(rev)}, đã thu thật ${formatVnd(collected)}${profitText}, công nợ ${formatVnd(debt)}; Sổ quỹ thu thật thu ${formatVnd(thu)}, chi ${formatVnd(chi)}, số dư cuối kỳ ${formatVnd(endBalance)}. Robot chỉ đọc, không ghi quỹ.`,
+        answer: `${label}: doanh thu theo tháng làm việc ${formatVnd(rev)}, đã thu theo tháng làm việc ${formatVnd(collected)}${profitText}, công nợ ${formatVnd(debt)}; Sổ quỹ tiền vào két thu ${formatVnd(thu)}, chi ${formatVnd(chi)}, số dư cuối kỳ ${formatVnd(endBalance)}. Robot chỉ đọc, không ghi quỹ.`,
       };
     };
     const monthMentions = p.match(/\bthang\s*(?:\d{1,2}|muoi mot|muoi hai|muoi|mot|hai|ba|bon|tu|nam|sau|bay|tam|chin|gieng|chap)\b/g) ?? [];
@@ -10987,28 +13569,117 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       return rangeAnswer(y, fromM, y, toM,
         `${n} tháng ${side === "dau" ? "đầu" : "cuối"} năm ${y} (${ymLabel(y, fromM)}–${ymLabel(y, toM)})`);
     }
+    // Nửa năm này/trước/sau/ngoái (vòng 48: "nửa năm này thu
+    // bao nhiêu" unknown rỗng trong khi quý/tuần/hôm qua/6
+    // tháng đầu năm đã đúng): nửa năm này là nửa năm chứa tháng
+    // hiện tại (01–06 hoặc 07–12), nửa năm trước/sau là nửa kề
+    // trước/sau, nửa năm ngoái là cùng nửa của năm ngoái — cộng
+    // đúng 6 tháng làm việc qua rangeAnswer như quý, nhãn F
+    // tháng làm việc/tiền vào két số clone, SALES khóa ở cổng
+    // trên, thu nợ/ý hai chặn như cũ. Nửa năm qua/gần đây giữ
+    // khoảng 6 tháng lăn ở nhánh trên.
+    const halfYearM = p.match(/\bnua nam (nay|ngoai|truoc|sau|toi|ke tiep|ke|sap toi)\b/);
+    if (halfYearM) {
+      const curHalf = todayYear * 2 + (todayMonth > 6 ? 1 : 0);
+      const halfIdx = halfYearM[1] === "nay" ? curHalf
+        : halfYearM[1] === "ngoai" ? curHalf - 2
+        : halfYearM[1] === "truoc" ? curHalf - 1 : curHalf + 1;
+      const hy = Math.floor(halfIdx / 2);
+      const hFrom = halfIdx % 2 === 0 ? 1 : 7;
+      const hLabel = halfYearM[1] === "nay" ? "Nửa năm này"
+        : halfYearM[1] === "ngoai" ? "Nửa năm ngoái"
+        : halfYearM[1] === "truoc" ? "Nửa năm trước" : "Nửa năm sau";
+      return rangeAnswer(hy, hFrom, hy, hFrom + 5,
+        `${hLabel} (${ymLabel(hy, hFrom)}–${ymLabel(hy, hFrom + 5)})`);
+    }
     // Kỳ "nửa năm/nửa tháng" trần (vòng 19): chưa rõ nửa đầu/cuối
     // hay khoảng nào — báo rõ, tuyệt đối không trả cả năm/cả tháng
-    // lặng. Nửa đầu/cuối năm + nửa năm qua/trước/sau đã tính đúng
-    // khoảng/kỳ ở nhánh trên/dưới nên không chặn oan.
+    // lặng. Nửa đầu/cuối năm + nửa năm này/trước/sau/ngoái/qua đã
+    // tính đúng khoảng ở nhánh trên nên không chặn oan.
     if (/\bnua\s+(?:nam|thang)\b/.test(p)
       && !/\bnua\s+(?:dau|cuoi)\s+nam\b/.test(p)
-      && !/\bnua\s+nam\s+(?:qua|gan day|gan nhat|truoc|sau|toi|nua)\b/.test(p)) {
+      && !/\bnua\s+nam\s+(?:qua|gan day|gan nhat|truoc|sau|toi|nua|nay|ngoai)\b/.test(p)) {
       return {
         ...base, intent: "query-revenue",
-        warnings: ["Kỳ nửa năm/nửa tháng chưa rõ nửa đầu hay nửa cuối — Robot không trả số cả năm/cả tháng thay. Anh ghi rõ (VD doanh thu 6 tháng đầu năm nay, nửa cuối năm nay, tháng 11/2026) hoặc xem Đối soát toàn quanh năm trong app."],
+        warnings: ["Kỳ nửa năm/nửa tháng chưa rõ nửa đầu hay nửa cuối — Robot không trả số toàn năm/cả tháng thay. Anh ghi rõ (VD doanh thu nửa năm này, 6 tháng đầu năm nay, nửa cuối năm nay, tháng 11/2026) hoặc xem Đối soát toàn quanh năm trong app."],
       };
+    }
+    const quyRaw = /quý/i.test(text) || !/quỹ/i.test(text);
+    // Kỳ ghép quý (vòng 49: "hai quý cuối năm thu bao nhiêu"
+    // unknown rỗng trong khi nửa năm/6 tháng cuối năm đã đúng):
+    // (một|hai|ba|bốn|1-4) quý đầu/cuối năm (nay/ngoái/sau/năm
+    // ghi rõ) cộng đúng các quý lịch đó qua rangeAnswer như quý
+    // đơn/nửa năm, nhãn F tháng làm việc/tiền vào két số clone,
+    // SALES khóa lời ở rangeAnswer, thu nợ/ý hai chặn ở cổng
+    // trên. Quý đầu/cuối năm là quý 1/4 của năm đó; quý X đến
+    // quý Y cộng khoảng quý; hai quý gần nhất/gần đây/qua chưa
+    // rõ quý lịch hay lăn thì chặn rõ, không trả kỳ đang chọn.
+    const quyGhepM = p.match(/\b(mot|hai|ba|bon|tu|[1-4])\s+quy\s+(dau|cuoi)\s+nam\s*(nay|ngoai|truoc|sau|toi|20\d{2})?\b/)
+      || p.match(/\bquy\s+(dau|cuoi)\s+nam\s*(nay|ngoai|truoc|sau|toi|20\d{2})?\b/);
+    if (quyRaw && quyGhepM) {
+      const hasCount = quyGhepM.length === 4;
+      const nQ = hasCount ? ({ mot: 1, hai: 2, ba: 3, bon: 4, tu: 4 } as Record<string, number>)[quyGhepM[1]] ?? Number(quyGhepM[1]) : 1;
+      const sideQ = hasCount ? quyGhepM[2] : quyGhepM[1];
+      const yearQ = hasCount ? quyGhepM[3] : quyGhepM[2];
+      const qy2 = yearQ && /^20\d{2}$/.test(yearQ) ? Number(yearQ)
+        : yearQ === "ngoai" || yearQ === "truoc" ? todayYear - 1
+        : yearQ === "sau" || yearQ === "toi" ? todayYear + 1
+        : yearOnly ? Number(yearOnly[1]) : todayYear;
+      const fromQ = sideQ === "dau" ? 1 : 5 - nQ;
+      const toQ = sideQ === "dau" ? nQ : 4;
+      const nLabel = ["Một", "Hai", "Ba", "Bốn"][nQ - 1];
+      return rangeAnswer(qy2, (fromQ - 1) * 3 + 1, qy2, toQ * 3,
+        `${nLabel} quý ${sideQ === "dau" ? "đầu" : "cuối"} năm ${qy2} (${ymLabel(qy2, (fromQ - 1) * 3 + 1)}–${ymLabel(qy2, toQ * 3)})`);
+    }
+    const quyRangeM = quyRaw ? p.match(/\bquy\s*([1-4])\s*(?:den|toi|-|va)\s*(?:quy\s*)?([1-4])\b/) : null;
+    if (quyRangeM) {
+      const q1 = Number(quyRangeM[1]), q2 = Number(quyRangeM[2]);
+      const qy3 = yearOnly ? Number(yearOnly[1])
+        : /\bnam ngoai\b|\bnam truoc\b/.test(p) ? todayYear - 1
+        : /\bnam sau\b|\bnam toi\b/.test(p) ? todayYear + 1 : todayYear;
+      if (q1 > q2) {
+        return { ...base, intent: "query-revenue", warnings: ["Khoảng quý không hợp lệ (quý đầu lớn hơn quý cuối) — anh ghi khoảng quý rõ (VD quý 3 đến quý 4), Robot không trả số kỳ khác thay."] };
+      }
+      return rangeAnswer(qy3, (q1 - 1) * 3 + 1, qy3, q2 * 3,
+        `Quý ${q1} đến quý ${q2} năm ${qy3} (${ymLabel(qy3, (q1 - 1) * 3 + 1)}–${ymLabel(qy3, q2 * 3)})`);
+    }
+    if (quyRaw && /\b(?:mot|hai|ba|bon|tu|[1-4])\s+quy\s+(?:gan nhat|gan day|qua|vua qua|vua roi|toi|ke tiep|sap toi)\b/.test(p)) {
+      return { ...base, intent: "query-revenue", warnings: ["Kỳ mấy quý gần nhất/tới chưa rõ quý lịch nào — anh ghi rõ (VD hai quý cuối năm, quý 3 đến quý 4, nửa năm này), Robot không trả số kỳ đang chọn thay."] };
     }
     // Quý mọi cách ghi (quý 2/II/Q2/quý này/trước/sau/tới/qua/vừa
     // rồi) báo chưa hỗ trợ rõ, tuyệt đối không lặng trả Kỳ đang
     // chọn (checker V5). "Quỹ" có dấu (số dư quỹ) không phải quý:
     // chỉ chặn khi nguyên văn không ghi quỹ hoặc ghi rõ quý.
-    const quyRaw = /quý/i.test(text) || !/quỹ/i.test(text);
     if (quyRaw && (/\bquy\s*(?:[1-4]|i{1,3}|iv|nay|truoc|sau|toi|qua|vua qua|vua roi|roi|gan day|gan nhat|sap toi|ke tiep|ke|dau|cuoi|giua)\b|\b(?:dau|cuoi|giua)\s+quy\b|\bq[1-4]\b/.test(p))) {
-      return {
-        ...base, intent: "query-revenue",
-        warnings: ["Robot chưa hỗ trợ doanh thu theo quý — anh hỏi theo tháng (VD doanh thu tháng 11), khoảng tháng (từ tháng 10 đến tháng 12) hoặc cả năm, hoặc xem Đối soát toàn quanh năm trong app."],
-      };
+      // Quý tính đúng 3 tháng làm việc (vòng 47, nhất quán
+      // Dashboard/Sổ quỹ cộng từng tháng như khoảng tháng): quý
+      // này/trước/qua/vừa rồi/sau/tới/sắp tới/kế/1-4/I-IV/Q1-4
+      // (+ năm ghi rõ/năm ngoái/năm sau) ra số clone nhãn F; đầu/
+      // cuối/giữa quý, quý gần đây/gần nhất chưa rõ quý nào thì
+      // chặn rõ tiếng Việt, không trả kỳ đang chọn thay.
+      if (/\b(?:dau|cuoi|giua)\s+quy\b|\bquy\s+(?:dau|cuoi|giua|gan day|gan nhat)\b/.test(p)) {
+        return {
+          ...base, intent: "query-revenue",
+          warnings: ["Kỳ đầu/cuối/giữa quý hoặc quý gần đây chưa rõ quý nào — anh ghi quý rõ (VD quý này, quý trước, quý 4/2026), Robot không trả số kỳ đang chọn thay."],
+        };
+      }
+      const quyNumM = p.match(/\bquy\s*([1-4])\b/) || p.match(/\bq([1-4])\b/);
+      const quyRomanM = quyNumM ? null : p.match(/\bquy\s+(iv|i{1,3})\b/);
+      const quyYear = yearOnly ? Number(yearOnly[1])
+        : /\bnam ngoai\b|\bnam truoc\b/.test(p) ? todayYear - 1
+        : /\bnam sau\b|\bnam toi\b/.test(p) ? todayYear + 1 : basePeriod.year;
+      let quyIdx: number;
+      if (quyNumM) quyIdx = quyYear * 4 + (Number(quyNumM[1]) - 1);
+      else if (quyRomanM) quyIdx = quyYear * 4 + ({ i: 0, ii: 1, iii: 2, iv: 3 } as Record<string, number>)[quyRomanM[1]];
+      else {
+        const curQ = Math.floor((todayMonth - 1) / 3);
+        const qOff = /\bquy\s+(?:truoc|qua|vua qua|vua roi|roi)\b/.test(p) ? -1
+          : /\bquy\s+(?:sau|toi|sap toi|ke tiep|ke)\b/.test(p) ? 1 : 0;
+        quyIdx = todayYear * 4 + curQ + qOff;
+      }
+      const qy = Math.floor(quyIdx / 4);
+      const qn = (quyIdx % 4) + 1;
+      return rangeAnswer(qy, (qn - 1) * 3 + 1, qy, qn * 3, `Quý ${qn}/${qy}`);
     }
     // MM/YY năm 2 số (11/26, tháng 11-25, 02/26) là tháng/năm
     // 20YY đúng kỳ, không lặng Kỳ đang chọn (checker V5). Tháng
@@ -11140,16 +13811,16 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
         return { ...base, intent: "query-revenue", warnings: [`${n} năm không hợp lệ — Robot không trả số kỳ khác thay.`] };
       }
       period = { year: todayYear + (back ? -n : n), month: "all" };
-      periodLabel = `${n} năm ${back ? "trước" : "sau"} (${period.year}, cả năm)`;
+      periodLabel = `${n} năm ${back ? "trước" : "sau"} (${period.year}, toàn năm)`;
     } else if (/\bnam kia\b/.test(p) && !monthOnly && !wordMonthM) {
       period = { year: todayYear - 2, month: "all" };
-      periodLabel = `Năm kia (${todayYear - 2}, cả năm)`;
+      periodLabel = `Năm kia (${todayYear - 2}, toàn năm)`;
     } else if (yearNuaCount("truoc|ngoai") && !monthOnly && !wordMonthM) {
       period = { year: todayYear - 1 - yearNuaCount("truoc|ngoai"), month: "all" };
-      periodLabel = `Năm trước ${"nữa ".repeat(yearNuaCount("truoc|ngoai")).trim()} (${period.year}, cả năm)`;
+      periodLabel = `Năm trước ${"nữa ".repeat(yearNuaCount("truoc|ngoai")).trim()} (${period.year}, toàn năm)`;
     } else if (yearNuaCount("sau|toi") && !monthOnly && !wordMonthM) {
       period = { year: todayYear + 1 + yearNuaCount("sau|toi"), month: "all" };
-      periodLabel = `Năm sau ${"nữa ".repeat(yearNuaCount("sau|toi")).trim()} (${period.year}, cả năm)`;
+      periodLabel = `Năm sau ${"nữa ".repeat(yearNuaCount("sau|toi")).trim()} (${period.year}, toàn năm)`;
     } else if (isThangSau) {
       period = basePeriod.month === 12
         ? { year: basePeriod.year + 1, month: 1 }
@@ -11193,17 +13864,17 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       periodLabel = `Tháng ${String(m).padStart(2, "0")}/${y}`;
     } else if (/\bnam\s+(?:sau|toi|ke tiep|ke(?!\s+truoc)|sap toi|tiep theo|lien sau|ke sau)\b/.test(p)) {
       period = { year: todayYear + 1, month: "all" };
-      periodLabel = `Năm sau (${todayYear + 1}, cả năm)`;
+      periodLabel = `Năm sau (${todayYear + 1}, toàn năm)`;
     } else if (/nam ngoai|\bnam\s+(?:truoc|qua|vua roi|vua qua|lien truoc|ke truoc|roi)\b/.test(p)) {
       period = { year: todayYear - 1, month: "all" };
-      periodLabel = `Năm ngoái (${todayYear - 1}, cả năm)`;
+      periodLabel = `Năm ngoái (${todayYear - 1}, toàn năm)`;
     } else if (/nam nay|ca nam|toan nam|trong nam/.test(p)) {
       period = { year: todayYear, month: "all" };
-      periodLabel = `Năm nay (${todayYear}, cả năm)`;
+      periodLabel = `Năm nay (${todayYear}, toàn năm)`;
     } else if (yearOnly || year2) {
       const y = yearOnly ? Number(yearOnly[1]) : year2!;
       period = { year: y, month: "all" };
-      periodLabel = `Năm ${y} (cả năm)`;
+      periodLabel = `Năm ${y} (toàn năm)`;
     }
     if (periodLabel.startsWith("Kỳ đang chọn") && !/ky dang chon/.test(p)
       && (/\b(?:thang|nam|hom|ngay|tuan|quy)\b[^.;]{0,24}\b(?:truoc|sau|toi|qua|nua|kia|lien|tiep|ke tiep|sap toi|gan nhat|gan day)\b/.test(p)
@@ -11217,12 +13888,12 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     // gian lạ còn sót sau khi bỏ từ truy vấn/danh mục/kỳ rõ) báo rõ
     // chưa xác định kỳ, không trả kỳ đang chọn lặng.
     if (periodLabel.startsWith("Kỳ đang chọn") && !/ky dang chon/.test(p)) {
-      const KNOWN_PERIOD_WORDS = new Set(("doanh thu lai loi nhuan bao cao so quy so du quy tien da thu that thuc hien rong tong hop cua hang tiem ban hang dien thoai sua chua phu kien phieu don hang khach cong no may dich vu cuong luc sim pin linh kien op lung thang nam hom ngay tuan quy nay truoc sau toi qua ke tiep lien sau lien truoc sap toi gan nhat gan day vua roi vua qua ca toan trong dau cuoi giua nua va voi cung ca roi them").split(" "));
+      const KNOWN_PERIOD_WORDS = new Set(("doanh thu lai loi nhuan bao cao so quy so du quy tien da thu that thuc hien rong tong hop cua hang tiem ban hang dien thoai sua chua phu kien phieu don hang khach cong no may dich vu cuong luc sim pin linh kien op lung thang nam hom ngay tuan quy nay truoc sau toi qua ke tiep lien sau lien truoc sap toi gan nhat gan day vua roi vua qua ca toan trong dau cuoi giua nua va voi cung ca roi them loi vao ket lam viec theo chi").split(" "));
       const leftover = p.split(" ").filter((t) => t && !KNOWN_PERIOD_WORDS.has(t) && !/^\d+$/.test(t));
       if (leftover.length) {
         return {
           ...base, intent: isReport ? "query-report" : "query-revenue",
-          warnings: [`Kỳ trong câu ("${leftover.join(" ")}") chưa xác định rõ kỳ — Robot không trả số kỳ đang chọn thay. Anh ghi kỳ rõ (VD doanh thu tháng này, tháng 11/2026, 3 tháng gần đây, cả năm) hoặc xem Đối soát toàn quanh năm trong app.`],
+          warnings: [`Kỳ trong câu ("${leftover.join(" ")}") chưa xác định rõ kỳ — Robot không trả số kỳ đang chọn thay. Anh ghi kỳ rõ (VD doanh thu tháng này, tháng 11/2026, 3 tháng gần đây, toàn năm) hoặc xem Đối soát toàn quanh năm trong app.`],
         };
       }
     }
@@ -11232,10 +13903,10 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       : [];
     const cb = computeCashbookSummary(dataset.orders, dataset.tickets, dataset.cash, period, "collect");
     // Chế độ quầy: doanh thu/đã thu/công nợ hiện, lãi ròng ẩn.
-    const profitText = showCostOf(ctx) ? `, lãi ròng ${formatVnd(dash.netProfit)}` : "";
+    const profitText = showCostOf(ctx) ? `, lời ròng sau chi ${formatVnd(dash.netProfit)}` : "";
     return {
       ...base, intent: isReport ? "query-report" : "query-revenue", ok: true, warnings: formatWarnings,
-      answer: `${periodLabel}: doanh thu thực hiện ${formatVnd(dash.realizedRevenue)}, đã thu thật ${formatVnd(dash.cashCollectedNet)}${profitText}, công nợ ${formatVnd(dash.debtTotal)}; Sổ quỹ thu thật thu ${formatVnd(cb.thu)}, chi ${formatVnd(cb.chiCash)}, số dư cuối kỳ ${formatVnd(cb.endBalance)}. Robot chỉ đọc, không ghi quỹ.`,
+      answer: `${periodLabel}: doanh thu theo tháng làm việc ${formatVnd(dash.realizedRevenue)}, đã thu theo tháng làm việc ${formatVnd(dash.cashCollectedNet)}${profitText}, công nợ ${formatVnd(dash.debtTotal)}; Sổ quỹ tiền vào két thu ${formatVnd(cb.thu)}, chi ${formatVnd(cb.chiCash)}, số dư cuối kỳ ${formatVnd(cb.endBalance)}. Robot chỉ đọc, không ghi quỹ.`,
     };
   }
   if (/tien do phieu|phieu.*(xong|den dau|the nao)|trang thai phieu/.test(p)
@@ -11284,7 +13955,12 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
   // "thêm hàng/cường lực + vốn/gốc/giá" là nhập; "thêm vào giỏ" là bán.
   if (/\bnhap\b/.test(pSignal) || (/^them\b/.test(p) && /\b(von|goc|gia ban|gia khach)\b/.test(p) && !/vao gio/.test(p))) {
     if (!isAdmin) return { ...base, intent: "import", warnings: ["Nhập kho chỉ ADMIN — SALES không nhập/sửa kho."] };
-    if (/ve sinh|dich vu/.test(p)) return { ...base, intent: "import", warnings: ["Dịch vụ không đưa vào giỏ nhập kho hữu hình."] };
+    // Dịch vụ nhập qua Bản nháp kho như Excel/form Kho (checker
+    // §4.4): giá gốc 0 là vốn thật hợp lệ, không cộng tồn hữu hình,
+    // xác nhận ở Kho tổng mới cập nhật danh mục/giá. Không còn chặn
+    // chữ cũ "giỏ nhập kho hữu hình".
+    const serviceImport = /\b(dich vu|ve sinh|ep kinh|cai phan mem|backup)\b/.test(p)
+      || isServiceImportName(p);
     // Họ phụ kiện/linh kiện thắng model máy: "nhập ốp lưng iPhone 13"
     // là phụ kiện, không phải máy iPhone thiếu IMEI.
     const accessoryFamily = /den pin|tui chong nuoc|but cam ung|dong ho|thuoc do|so tay|kinh lup|op lung|bao da|vi da|de sac|tui xach|tui chong soc|balo|khay dung|gio dung|ke dung|thung dung|tui dung|tay cam|gia treo|moc treo|vong deo|bao tay|gang tay|mu bao hiem|binh giu nhiet|ly giu nhiet|hop dung|bao dung|tui deo|chan de|\b(?:kep|gay|khay)\b|day deo|moc khoa|mieng dan|tam dan|loa bluetooth|loa mini|the nho|\busb\b|adapter|sac khong day|chuot|day sac|cap sac|tai nghe|cu sac|bo sac|sac du phong|phu kien/.test(p);
@@ -11294,14 +13970,72 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     const rawName = clean(text
       .replace(/^(nhập kho|nhap kho|nhập thêm|nhap them|nhập|nhap|thêm hàng|them hang|thêm|them)\s+/i, "")
       .replace(/^(điện thoại|dien thoai|linh kiện|linh kien|phụ kiện|phu kien)\s+/i, "")
-      .split(/[,;]|\s+lấy về\s+|\s+lay ve\s+|\s+chi ra\s+|\s+mua về\s+|\s+mua ve\s+|\s+bỏ ra\s+|\s+bo ra\s+|\s+nhập về\s+|\s+nhap ve\s+|\s+lấy vào\s+|\s+lay vao\s+|\s+đơn giá\s+|\s+don gia\s+|\s+giá vốn\s+|\s+gia von\s+|\s+chi phí\s+|\s+chi phi\s+|\s+mã\s+|\s+ma\s+|\s+số lượng\s+|\s+so luong\s+|\s+vốn\s+|\s+von\s+|\s+giá\s+|\s+gia\s+|\s+gốc\s+|\s+goc\s+|\s+khách\s+|\s+khach\s+|\s+tiền\s+|\s+tien\s+|\s+imei\s+/i)[0]
+      .split(/[,;]|\s+lấy về\s+|\s+lay ve\s+|\s+chi ra\s+|\s+mua về\s+|\s+mua ve\s+|\s+bỏ ra\s+|\s+bo ra\s+|\s+nhập về\s+|\s+nhap ve\s+|\s+lấy vào\s+|\s+lay vao\s+|\s+(?:đơn giá|don gia|giá vốn|gia von|chi phí|chi phi)\s+(?=-?\d|(?:vốn|von|gốc|goc|nhập|nhap|mua)\s+-?\d|(?:đơn vị|don vi)\s+-?\d|một\b|mot\b|hai\b|ba\b|bốn\b|bon\b|năm\b|nam\b|sáu\b|sau\b|bảy\b|bay\b|tám\b|tam\b|chín\b|chin\b|mười\b|muoi\b)|\s+(?:mã|ma)\s+(?=[A-Za-z]{2,}-|\d)|\s+số lượng\s+|\s+so luong\s+|\s+(?:vốn|von)\s+(?=-?\d|(?:nhập|nhap|mua)\s+-?\d|một\b|mot\b|hai\b|ba\b|bốn\b|bon\b|năm\b|nam\b|sáu\b|sau\b|bảy\b|bay\b|tám\b|tam\b|chín\b|chin\b|mười\b|muoi\b)|\s+(?:giá|gia)\s+(?=-?\d|(?:khách|khach|bán|ban|vốn|von|gốc|goc|nhập|nhap|mua|sỉ|si|lẻ|le)(?:\s+(?:sỉ|si|lẻ|le|nhập|nhap|mua|vào|vao))?\s+-?\d)|\s+gốc\s+(?=\d)|\s+goc\s+(?=\d)|\s+khách\s+(?=\d)|\s+khach\s+(?=\d)|\s+(?:tiền|tien)\s+(?=\d|(?:vốn|von|gốc|goc)\s+-?\d)|\s+imei\s+/i)[0]
       .replace(/^-?\d+(?:[.,]\d+)?\s+/, "")
       .replace(/\s+(?:sl|so luong|số lượng)\s*[:\-]?\s*-?\d+(?:[.,]\d+)?$/i, "")
-      .replace(/\s+x\s*-?\d+(?:[.,]\d+)?$/i, ""));
+      // xN cuối tên sau hãng/dòng con/series là token model
+      // ("pin POCO X6", "pin Vivo X43"), không cắt như SL xN —
+      // cắt từng làm nháp rớt model thành "pin POCO" tự sinh trùng.
+      .replace(/\s+x\s*-?\d+(?:[.,]\d+)?$/i, (m, offset, whole) => {
+        const prevTok = plain(whole.slice(0, offset)).trim().split(/\s+/).pop() || "";
+        // Model toàn chữ là series (Find/Flip/Mix...) mà món thật
+        // trong kho mang đúng token đó và xN không thuộc món:
+        // xN là SL sau món, cắt khỏi tên — giữ nguyên từng làm
+        // "pin Oppo Find x2" không khớp SKU đã có, tự sinh trùng.
+        const qtyN = Number((m.match(/\d+/) || ["0"])[0]);
+        // Họ mã món xN (dây X89 đã có, dây X99 chưa có): xN cuối
+        // tên là mã phân biệt, không cắt như SL.
+        const codeFamily = dataset.products.some((prod) => {
+          const prodToks = plain(`${prod.name} ${prod.model} ${prod.sku}`).split(/[^a-z0-9]+/).filter(Boolean);
+          return prodToks.includes(prevTok) && prodToks.some((t) => /^x\d+$/.test(t) && t !== `x${qtyN}`);
+        });
+        if (codeFamily) return m;
+        if (qtyN > 0 && catalogQtyXEvidence(dataset, plain(whole), plain(whole.slice(0, offset)).length + 1, qtyN)) return "";
+        return /^(?:poco|redmi|xiaomi|mi|zte|samsung|galaxy|oppo|vivo|realme|huawei|honor|nokia|tecno|infinix|oneplus|pixel|google|motorola|moto|nothing|iqoo|asus|sony|lg|htc|nubia|lenovo|meizu|itel|sharp|hmd|vsmart|bphone|note|reno|find|mate|magic|spark|hot|camon|narzo|nord|ace|edge|nova|pura|pova|aquos|blade|zenfone|xperia|fold|flip|phantom|focus|axon|pop|lucky|pulse|civi|mix|smart|neo|razr)$/.test(prevTok) ? m : "";
+      }));
     // Số cuối là số lượng ("dây sạc 5") thì bỏ, là model ("iPhone 13",
     // "thẻ nhớ 64") thì giữ để khớp đúng món đã có.
+    // Số cuối là model ("pin 11", "màn 12", "rung 12") thì giữ —
+    // cắt số từng làm "pin 11" khớp mọi pin. Chỉ cắt khi số cuối
+    // là SL trần sau tên món không model ("dây sạc 5").
+    // Số cuối sau token model chữ ngắn (Nord CE 4, GT 6, Pulse
+    // 2) hoặc khi cả cụm tên khớp token một món catalog thật là
+    // model, không phải SL trần — cắt từng làm tên rớt số
+    // "pin OnePlus Nord CE" tự sinh SKU trùng.
+    const rawPlainToks = plain(rawName).split(/[^a-z0-9]+/).filter(Boolean);
+    const trailingPrevTok = rawPlainToks[rawPlainToks.length - 2] || "";
+    // Số cuối sau series model (Focus 2/Flip 2/Phantom... +
+    // số) hoặc khi SL đã ghi rõ ở vị trí khác (nhập kho 2 pin
+    // Nubia Focus 2) là số đời model, không phải SL trần —
+    // cắt từng làm tên nháp mới rớt số thành "pin Nubia
+    // Focus". Danh từ món/màu + số vẫn là SL trần như cũ.
+    const trailingSeriesNum = rawPlainToks.length >= 3
+      && /^(?:phantom|focus|flip|fold|note|reno|find|mate|magic|spark|hot|camon|narzo|nord|ace|edge|nova|pura|pova|aquos|blade|zenfone|xperia|legion|pulse|civi|mix|smart|neo|razr|axon|pop|lucky|zero|joy|live|active|star|aris|velvet|wing|desire|butterfly|turbo|power|play|stylus|slim|fusion|open|gt)$/.test(trailingPrevTok);
+    const explicitQtyElsewhere = /^(?:nhap|them)(?:\s+(?:kho|hang|them))?\s+\d{1,4}\b/.test(p)
+      || /\b(?:sl|so luong|qty)\s*[:=]?\s*\d{1,4}\b/.test(p)
+      || /\bx\d{1,4}\b/.test(p);
+    const trailingQtyExplicitNum = explicitQtyElsewhere
+      && /^[a-z]{3,}$/.test(trailingPrevTok)
+      && !/^(?:day|cap|cu|sac|op|pin|man|loa|sim|tai|nghe|kinh|bao|tui|den|moc|khay|lung|luc|hinh|den|trang|xanh|do|vang|hong|tim|xam|bac|nau|kem|nhanh|bluetooth)$/.test(trailingPrevTok);
+    const trailingModelNum = /\s+\d{1,3}$/.test(rawName) && (trailingSeriesNum || trailingQtyExplicitNum ||
+      /^[a-z]{1,3}$/.test(rawPlainToks[rawPlainToks.length - 2] || "")
+        && rawPlainToks.length >= 3
+        && !/^(?:day|cap|cu|sac|op|pin|man|loa|sim|tai|nghe|kinh|bao|tui|den|moc|khay)$/.test(rawPlainToks[rawPlainToks.length - 2])
+      || dataset.products.some((prod) => {
+        const prodToks = new Set([
+          ...plain(`${prod.name} ${prod.model} ${prod.brand} ${prod.sku}`).split(/[^a-z0-9]+/).filter(Boolean),
+          ...deriveBrandModel(prod).tokens,
+        ]);
+        return rawPlainToks.every((t) => prodToks.has(t)
+          || ["pin", "man", "hinh", "op", "lung", "cuong", "luc", "cap", "day", "cu", "sac", "tai", "nghe", "loa", "camera", "sim", "linh", "kien", "phu", "dich", "vu"].includes(t));
+      }));
     const rawNameClean0 = /\s+\d{1,3}$/.test(rawName)
-      && !/(iphone|ip|galaxy|samsung|xiaomi|redmi|oppo|vivo|realme|nho|usb)\s+\d{1,3}$/i.test(rawName)
+      && !trailingModelNum
+      && !/(iphone|ip|galaxy|samsung|xiaomi|redmi|oppo|vivo|realme|nho|usb|pin|man|loa|camera|rung|face|sim|op|cuong luc)\s+\d{1,3}$/i.test(rawName)
+      // Danh từ có dấu + số model ("ốp lưng 11", "màn hình 12",
+      // "cường lực 13") giữ số — cắt từng làm ốp 11 khớp mọi ốp.
+      && !/\b(pin|man hinh|man|op lung|op|cuong luc|loa|camera|rung|face id|chan sac|kinh lung|sim|iphone|ip|samsung|galaxy|xiaomi|redmi|oppo|vivo|realme|huawei|honor|nokia|pixel|tecno|infinix|oneplus|google|motorola|moto|nothing|iqoo|poco|mi|zte|asus|sony|lg|htc|nubia|cmf|smart|note|neo|phone|reno|find|mate|magic|spark|hot|camon|narzo|zenfone|xperia|nord|ace|edge|nova|pura|pova|aquos|blade|fold|flip|zero|joy|live|active|star|mix|air)\s+\d{1,3}$/.test(plain(rawName))
+      && modelVariantKeys(rawName).length === 0
       ? rawName.replace(/\s+\d{1,3}$/, "") : rawName;
     // KHỚP CATALOG THẮNG PHÂN LOẠI ĐIỆN THOẠI (vòng 3): món đã có
     // khớp câu lệnh (cụm tên nguyên văn/tiền tố tên, hoặc khớp đủ
@@ -11312,8 +14046,15 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     // trần: ứng viên phải có token tên phân biệt (không phải hãng/
     // model/số) xuất hiện trong câu ("nhập iPhone 12" không thành
     // cảm ứng iPhone 12), và model ghi trong câu không lệch model món.
+    // Nhập dịch vụ rõ ("dịch vụ thay lưng/sửa main/vệ sinh loa"):
+    // ứng viên đã có chỉ là dịch vụ cùng tên — danh từ linh kiện/
+    // phụ kiện trong tên dịch vụ (lưng/loa/pin) không cướp SKU ốp/
+    // loa/pin đã có rồi cộng tồn lặng vào món hữu hình.
+    const explicitService = /\bdich vu\b/.test(p) || isServiceImportName(p);
     const importSpans = catalogSpansIn(dataset, p)
-      .filter((x) => !isPhoneKind(x.product.kind) && !x.product.imei && x.product.kind !== "dich_vu");
+      .filter((x) => !isPhoneKind(x.product.kind) && !x.product.imei
+        && (explicitService ? x.product.kind === "dich_vu"
+          : serviceImport || x.product.kind !== "dich_vu"));
     const importSpan = importSpans[0] ?? null;
     const rawNameClean = (/^\d+$/.test(rawNameClean0) ? "" : rawNameClean0)
       || (importSpan ? importSpan.product.name : "");
@@ -11325,15 +14066,25 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     const cmdModelKeys = modelVariantKeys(rawNameClean || text);
     const modelOk = (prod: Product) => {
       if (!cmdModelKeys.length) return true;
-      const keys = [...modelVariantKeys(prod.model), ...modelVariantKeys(prod.name)];
-      return !keys.length || keys.some((k) => cmdModelKeys.includes(k));
+      const keys = [...modelVariantKeys(prod.model), ...modelVariantKeys(prod.name),
+        ...modelVariantKeys(`${prod.name} ${prod.model} ${prod.sku}`)];
+      const exactSe = exactSeKeys(cmdModelKeys);
+      if (exactSe.length) return keys.some((k) => exactSe.includes(k));
+      // Dòng con tự đứng/hậu tố + (Pixel 9 Pro, Realme 12 Pro+,
+      // iPhone Air): khóa tên trần không đủ, đối chiếu model đầy
+      // đủ như cổng catalog — thiếu hậu tố (POCO M6 vs M6 Pro)
+      // là lệch model, không nhập lặng vào bản Pro.
+      return keys.some((k) => cmdModelKeys.includes(k))
+        || productMatchesModel(prod, detectModel(rawNameClean || text));
     };
     interface ImportCand { product: Product; score: number; exactName: boolean }
     const importCandMap = new Map<string, ImportCand>();
     if (rawNameClean) {
       for (const c of displayCandidates(dataset, rawNameClean)) {
         if (!(c.exactName || c.fullQuery) || isPhoneKind(c.product.kind)
-          || c.product.kind === "dich_vu" || !hasHeadToken(c.product) || !modelOk(c.product)) continue;
+          || (explicitService ? c.product.kind !== "dich_vu"
+            : !serviceImport && c.product.kind === "dich_vu")
+          || !hasHeadToken(c.product) || !modelOk(c.product)) continue;
         importCandMap.set(c.product.id, { product: c.product, score: c.score, exactName: c.exactName });
       }
     }
@@ -11351,7 +14102,7 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
           break;
         }
       }
-      const EXTRA_OK = new Set(("iphone ip samsung galaxy xiaomi redmi oppo vivo realme huawei honor oneplus nokia tecno infinix asus sony google pixel motorola nothing iqoo poco sharp lg htc zte nubia redmagic lenovo meizu itel vsmart bphone apple pro max plus ultra mini fe lite se fold flip note reno find mate magic spark hot camon narzo zenfone xperia nord ace edge nova pura pova aquos blade gb tb mah wh mm cm inch hz w v a kg g ml l cai chiec vien tam mieng soi bo hop con linh kien phu dien thoai may trong ngoai kho").split(" "));
+      const EXTRA_OK = new Set(("iphone ip samsung galaxy xiaomi redmi oppo vivo realme huawei honor oneplus nokia tecno infinix asus sony google pixel motorola nothing iqoo poco sharp lg htc zte nubia redmagic lenovo meizu itel vsmart bphone apple pro max plus ultra mini fe lite se fold flip note reno find mate magic spark hot camon narzo zenfone xperia nord ace edge nova pura pova aquos blade phantom focus axon pop lucky pulse civi mix smart neo razr gb tb mah wh mm cm inch hz w v a kg g ml l cai chiec vien tam mieng soi bo hop con linh kien phu dien thoai may trong ngoai kho").split(" "));
       const prodToks = new Set(catalogSpanTokens(`${span.product.name} ${span.product.model}`));
       if (extraToks.some((t) => (!EXTRA_OK.has(t) && !/\d/.test(t))
         || (/\d/.test(t) && !prodToks.has(t)))) continue;
@@ -11365,29 +14116,123 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       }
     }
     const importCands = [...importCandMap.values()].sort((a, b) => b.score - a.score);
-    const isPhone = !importCands.length && !accessoryFamily && !partFamily
+    // Tên dịch vụ chứa điện thoại/hãng máy (báo giá sửa chữa
+    // điện thoại, vệ sinh iPhone) là dịch vụ Bản nháp kho,
+    // không phải nhập máy thiếu IMEI.
+    const isPhone = !explicitService && !importCands.length && !accessoryFamily && !partFamily
       && !/\bpin\b|cuong luc|\bsim\b/.test(p)
       && (/dien thoai|iphone|samsung|xiaomi|redmi|oppo|vivo|realme|huawei|honor|oneplus|nokia|tecno|infinix|asus|sony|google|pixel|motorola|nothing|iqoo|poco|sharp|lg|htc|zte|nubia|redmagic|lenovo|meizu|itel|vsmart|bphone/.test(p)
         || Boolean(importWarehouseModel && isPhoneKind(importWarehouseModel.product.kind))
         || imeiIn(text).length === 15);
     const sku = rawSkuIn(text);
-    const COST_LABELS = ["tien nhap kho", "tien mua vao", "tien nhap", "tien mua", "tien von", "tien goc", "don gia thanh nhap", "gia thanh nhap", "gia thanh mua vao", "gia thanh", "gia mua vao", "don gia mua", "chi phi mua vao", "chi phi nhap kho", "von mua vao", "von thanh nhap", "gia von mua", "gia nhap kho", "gia mua si", "gia si nhap", "don gia nhap", "gia von nhap", "chi phi nhap", "gia goc nhap", "von nhap", "goc nhap", "lay ve", "chi ra", "mua ve", "bo ra", "nhap ve", "lay vao", "chi tien mua", "tien lay ve", "gia lay ve", "von lay ve", "don gia", "gia von", "von", "gia goc", "goc", "gia nhap", "gia mua", "gia si"];
-    const malformedImport = hasMalformedMoney(p, [...COST_LABELS, "gia ban", "gia khach"]);
-    const price = malformedImport ? null : moneyIn(p, ["gia ban", "gia khach"]);
+    // Nhãn đơn giá một/mỗi/từng + đơn vị + đơn giá nhập kho/bán
+    // ra sinh cùng cấu trúc normalize (vòng 28) cho parser trong
+    // khi câu không qua chuẩn hóa — nhãn dài đứng trước nhãn cụt.
+    const { cost: COST_LABELS, price: PRICE_LABELS } = parserLabelTablesCache ?? (parserLabelTablesCache = (() => {
+      const unitPriceLabels = (bases: string[]) => bases.flatMap((base) =>
+        ["mot", "moi", "tung", "1"].flatMap((q) =>
+          ["don vi", "vien", "cai", "chiec", "mon", "bo", "tam", "mieng", "soi", "day", "cay", "hop", "con", "may", "cuc"]
+            .map((u) => `${base} ${q} ${u}`)));
+      const COST_LABELS = [
+        ...unitPriceLabels(["gia von", "gia goc", "gia nhap", "gia mua", "don gia von", "don gia goc", "don gia nhap", "don gia mua", "von", "goc", "dau vao", "gia vao", "von cho", "goc cho", "gia von cho", "gia goc cho", "gia nhap cho", "gia mua cho", "dau vao cho"]),
+        "don gia nhap kho", "don gia mua vao", "don gia nhap vao", "don gia von vao", "don gia goc vao", "gia mua don vi", "gia nhap vao", "tien nhap vao", "don gia von", "don gia goc", "gia von don vi", "gia goc don vi", "gia nhap don vi", "von don vi", "tien nhap kho", "tien mua vao", "tien nhap", "tien mua", "tien von", "tien goc", "don gia thanh nhap", "gia thanh nhap", "gia thanh mua vao", "gia thanh", "gia mua vao", "don gia mua", "chi phi mua vao", "chi phi nhap kho", "von mua vao", "von thanh nhap", "gia von mua", "gia nhap kho", "gia mua si", "gia si nhap", "don gia nhap", "gia von nhap", "chi phi nhap", "gia goc nhap", "von nhap", "goc nhap", "lay ve", "chi ra", "mua ve", "bo ra", "nhap ve", "lay vao", "chi tien mua", "tien lay ve", "gia lay ve", "von lay ve", "don gia", "gia von", "von", "gia goc", "goc", "gia nhap", "gia mua", "gia si"];
+      // Họ nhãn vòng 34 cho parser trong (câu không qua chuẩn
+      // hóa): tới/đến tay người dùng cuối/người mua lẻ/khách mua
+      // lẻ, giá cuối/cuối cùng/chốt/niêm yết (cho) khách lẻ,
+      // khách lẻ (phải) trả — sinh đủ tổ hợp, nhãn dài trước.
+      const PRICE_WHO_34 = ["khach", "khach le", "khach hang", "khach hang le", "khach mua",
+        "khach mua le", "nguoi mua", "nguoi mua le", "nguoi mua cuoi", "nguoi dung", "nguoi dung cuoi"];
+      const PRICE_LABELS_34 = [
+        // Vòng 35: "giá đến/tới người mua cuối" không "tay" (chỉ đầu
+        // nhãn giá), sau cùng/cố định/bán chốt/niêm yết bán lẻ,
+        // khách lẻ thanh toán — cùng họ vòng 34, nhãn dài trước.
+        ...["don gia", "gia", "gia le", "gia ban", "gia ban ra", "gia ban le", "ban", "ban ra", "ban le", ""]
+          .flatMap((head) => (head.includes("gia")
+            ? ["toi tay", "den tay", "toi", "den"] : ["toi tay", "den tay"]).flatMap((dir) =>
+            PRICE_WHO_34.map((who) => `${head} ${dir} ${who}`.trim()))),
+        ...["don gia", "gia", "gia ban", "don gia ban"].flatMap((head) =>
+          // Vòng 38: mọi thứ tự bán lẻ × cố định/niêm yết/
+          // chốt × cuối cùng/sau cùng/cuối như bảng normalize.
+          (() => {
+            const quals: string[] = [];
+            // Vòng 39: lẻ trần cùng họ bán lẻ mọi thứ tự.
+            for (const R of ["ban le", "le"]) {
+              for (const b of ["co dinh", "chot", "niem yet"]) {
+                for (const f of ["cuoi", "cuoi cung", "sau cung"]) {
+                  quals.push(`${R} ${b} ${f}`, `${R} ${f} ${b}`, `${b} ${R} ${f}`,
+                    `${b} ${f} ${R}`, `${f} ${R} ${b}`, `${f} ${b} ${R}`,
+                    `${b} ${f}`, `${f} ${b}`);
+                }
+                quals.push(b, `${R} ${b}`, `${b} ${R}`);
+              }
+              for (const f of ["cuoi", "cuoi cung", "sau cung"]) {
+                quals.push(f, `${R} ${f}`, `${f} ${R}`);
+              }
+            }
+            return quals;
+          })().flatMap((qual) => [
+            `${head} ${qual}`,
+            ...PRICE_WHO_34.flatMap((who) => [`${head} ${qual} ${who}`, `${head} ${qual} cho ${who}`]),
+          ])),
+        ...["khach le", "khach hang le", "khach mua le", "nguoi mua le", "nguoi mua cuoi", "nguoi dung cuoi"]
+          .flatMap((who) => ["", "tien "].flatMap((head) =>
+            ["tra", "phai tra", "thanh toan", "phai thanh toan"].flatMap((v) => [v, `${v} tien`]).map((verb) => `${head}${who} ${verb}`))),
+      ].sort((a, b) => b.length - a.length);
+      const PRICE_LABELS = [
+        ...unitPriceLabels(PRICE_LABELS_34), ...PRICE_LABELS_34,
+        ...unitPriceLabels(["gia toi tay khach", "gia toi tay khach le", "don gia toi tay khach", "don gia toi tay khach le", "gia toi tay nguoi mua", "don gia toi tay nguoi mua", "gia den tay khach", "gia den tay khach le", "don gia den tay khach", "don gia den tay khach le", "gia den tay nguoi mua", "don gia den tay nguoi mua", "gia le toi tay khach", "gia le toi tay khach le", "gia ban toi tay khach", "gia ban toi tay khach le", "gia ban ra toi tay khach le", "gia toi tay khach hang", "gia den tay khach hang", "ban toi tay khach", "ban toi tay khach le", "ban ra toi tay khach le", "toi tay khach", "toi tay khach le", "toi tay nguoi mua", "den tay khach", "den tay khach le", "den tay nguoi mua", "gia ban", "gia khach", "don gia ban", "don gia khach", "dau ra", "gia ra", "ban ra", "ban le", "gia ban cho khach", "ban cho khach", "gia cho khach", "don gia cho khach", "gia cho khach le", "don gia cho khach le", "don gia le cho khach le", "gia khach le", "don gia khach le", "gia ban le", "don gia ban le", "gia ban le cho khach", "don gia ban le cho khach", "gia le cho khach", "ban le cho khach", "gia ban cho khach le", "ban cho khach le", "ban ra cho khach", "ban ra cho khach le", "ban le cho khach le", "gia le ban cho khach", "don gia le ban cho khach", "gia le ban cho khach le", "gia ban le cho khach le", "gia le cho khach le", "gia ban ra cho khach le", "ban ra cho", "ban le cho", "dau ra cho", "gia ra cho"]),
+        "gia toi tay khach", "gia toi tay khach le", "don gia toi tay khach", "don gia toi tay khach le", "gia toi tay nguoi mua", "don gia toi tay nguoi mua", "gia den tay khach", "gia den tay khach le", "don gia den tay khach", "don gia den tay khach le", "gia den tay nguoi mua", "don gia den tay nguoi mua", "gia le toi tay khach", "gia le toi tay khach le", "gia ban toi tay khach", "gia ban toi tay khach le", "gia ban ra toi tay khach le", "gia toi tay khach hang", "gia den tay khach hang", "ban toi tay khach", "ban toi tay khach le", "ban ra toi tay khach le", "toi tay khach", "toi tay khach le", "toi tay nguoi mua", "den tay khach", "den tay khach le", "den tay nguoi mua", "don gia ban le cho khach", "gia ban le cho khach", "gia le cho khach", "ban le cho khach", "gia ban cho khach le",
+        "ban cho khach le", "ban ra cho khach", "ban ra cho khach le", "ban le cho khach le",
+        "gia le ban cho khach", "don gia le ban cho khach", "gia le ban cho khach le",
+        "don gia le ban cho khach le", "gia ban le cho khach le", "don gia ban le cho khach le",
+        "gia le cho khach le", "gia ban ra cho khach", "gia ban ra cho khach le", "ban cho khach",
+        "don gia ban ra", "don gia ban le", "gia ban ra", "gia ban le",
+        "don gia khach hang", "don gia ban hang", "gia khach hang", "gia ban hang", "don gia cho khach le", "gia cho khach le", "don gia le cho khach le", "don gia cho khach", "gia ban cho khach", "gia cho khach", "gia khach le", "don gia khach le", "don gia khach", "don gia ban", "gia khach don vi", "gia ban don vi", "gia ban", "gia khach"];
+    return { cost: COST_LABELS, price: PRICE_LABELS }; })());
+    // Vòng 42: nhãn giá nhiều tính chất mọi thứ tự qua matcher
+    // cấu trúc chung (câu không qua chuẩn hóa vẫn đúng giá
+    // khách, tiền hỏng sau nhãn vẫn chặn như nhãn bảng).
+    const qualPrice42 = priceQualMoneyIn(p);
+    const malformedImport = qualPrice42.malformed
+      || hasMalformedMoney(p, [...COST_LABELS, ...PRICE_LABELS]);
+    const price = malformedImport ? null : (qualPrice42.value ?? moneyIn(p, PRICE_LABELS));
     const qty = qtyIn(p, text, dataset);
     // TIỀN LÔ (vòng 3): "tổng vốn/tổng tiền vốn/tổng giá vốn/tổng
     // nhập/cả lô/tất cả/vốn X cả hai-cả lô-tất cả" là TỔNG tiền cả
     // lô, vốn/món = tổng / SL — cấm lặng nhân đôi thành vốn/món.
     // Tổng không chia hết theo SL thì chặn hỏi rõ, không đoán.
+    const batchScopes31 = ["lo", "dot", "chuyen", "lan"].flatMap((base) =>
+      [[], ["ca"]].flatMap((ca) => [[], ["hang"], ["nhap"]].flatMap((mid) =>
+        [[], ["nay"]].filter((nay) => ca.length || mid.length || nay.length)
+          .map((nay) => [...ca, base, ...mid, ...nay].join(" "))))
+        .concat([`hang ${base}`, `hang ${base} nay`, `ca hang ${base}`, `ca hang ${base} nay`]));
+    const batchTotalLabels = ["tong tien", "tong", "tien", "gia", "thanh tien", "tong thanh tien", "von", "goc", ""]
+      .flatMap((head) => batchScopes31
+        .flatMap((scope) => [`${head} ${scope}`.trim(), `${head} hang ${scope}`.trim(),
+          ...["von", "goc", "nhap", "mua"].map((role) => `${head} ${role} ${scope}`.trim())]))
+      .concat(["tong von lo hang", "tong von ca dot nhap", "tong von ca dot", "von lo hang", "von ca dot nhap", "von ca dot", "tien hang ca dot", "tien hang ca dot nhap"])
+      .sort((a, b) => b.length - a.length);
     const totalCostLabel = malformedImport ? null : moneyIn(p, [
+      ...batchTotalLabels,
+      // Thành tiền lô/tiền nhập cả lô cùng họ tiền lô (vòng 28).
+      "tong thanh tien lo", "tong thanh tien ca lo", "thanh tien nhap ca lo", "thanh tien mua ca lo",
+      "thanh tien von ca lo", "thanh tien goc ca lo", "thanh tien nhap lo", "thanh tien mua lo",
+      "thanh tien von lo", "thanh tien goc lo", "thanh tien ca lo", "thanh tien lo",
+      "thanh gia ca lo", "thanh gia lo",
+      "tien nhap ca lo", "tien mua ca lo", "tien von ca lo", "tien goc ca lo",
+      "gia nhap ca lo", "gia mua ca lo", "gia von ca lo", "gia goc ca lo",
+      "tong gia nhap lo", "tong gia mua lo", "gia nhap lo", "gia mua lo", "gia lo", "tien nhap lo", "tien mua lo", "tong tien von lo", "tong von lo", "tong gia von lo", "tong gia goc lo",
+      "tong tien nhap lo", "tong nhap lo", "tong tien mua lo", "tong mua lo",
+      "tong lo von", "tien von lo", "von lo", "gia von lo", "gia goc lo", "tong lo",
       "tong tien von", "tong von", "tong gia von", "tong gia goc", "tong tien nhap kho",
       "tong tien nhap", "tong nhap kho", "tong nhap", "tong cong von", "tong tien mua", "tong mua",
       "tong cong", "tong tien", "tong gia", "ca lo von", "von ca lo", "tong",
+      "tong tien hang ca lo", "tong tien hang lo", "thanh tien nhap kho ca lo", "thanh tien nhap kho lo", "tien hang ca lo", "tien hang lo", "tien hang nhap kho ca lo", "thanh tien hang ca lo", "tong thanh tien hang ca lo", "tien nhap kho ca lo", "tien nhap kho lo", "gia nhap kho ca lo", "tong tien lo", "tien lo", "tong ca lo", "tong von ca lo", "tien ca lo", "gia ca lo",
     ]);
     const totalCostSuffix = (() => {
       if (malformedImport) return null;
       const m = p.match(/\b(?:von|goc|gia von|gia goc)\s*[:\-]?\s*(-?\d[\d.,]*\s*(?:trieu|tr|k|dong|vnd|d)?)\s+(?:ca hai|ca ba|ca bon|ca nam|ca lo|tat ca|ca \d+|cho ca lo|cho tat ca)\b/)
-        || p.match(/(-?\d[\d.,]*\s*(?:trieu|tr|k|dong|vnd|d))\s+(?:ca lo|tat ca|cho ca lo|cho tat ca)\b/);
+        || p.match(/(-?\d[\d.,]*\s*(?:trieu|tr|k|dong|vnd|d))\s+(?:(?:cho )?(?:ca )?(?:(?:lo|dot|chuyen|lan)(?: (?:hang|nhap))?(?: nay)?|hang (?:lo|dot|chuyen|lan)(?: nay)?)|tat ca|cho tat ca)\b/);
       return m ? parseMoneyToken(m[1].replace(/\s/g, "")) : null;
     })();
     const totalCost = totalCostLabel ?? totalCostSuffix;
@@ -11409,7 +14254,9 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     }
     const imei = imeiIn(text);
     const model = bestModelIn(dataset, text);
-    const kind: ProductKind = isPhone
+    const kind: ProductKind = explicitService || (serviceImport && !accessoryFamily)
+      ? "dich_vu"
+      : isPhone
       ? (/iphone/.test(p) ? "may_iphone" : "may_android")
       : partFamily ? "linh_kien"
       : accessoryFamily ? "phu_kien"
@@ -11430,11 +14277,22 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     // liệt kê chọn đúng SKU, không tự chọn lặng/tạo SKU mới.
     let existing = findBySku(dataset, sku);
     let ambiguousImport: Product[] = [];
-    const resolveImportExisting = (q: string): Product | null => {
-      const cands = displayCandidates(dataset, q)
-        .filter((c) => (c.exactName || c.fullQuery)
-          && !isPhoneKind(c.product.kind) && c.product.kind !== "dich_vu");
-      if (!cands.length) return null;
+    const resolveImportExisting = (q: string, allowSubsetAmbiguous = false): Product | null => {
+      const allCands = displayCandidates(dataset, q)
+        .filter((c) => !isPhoneKind(c.product.kind)
+          && (explicitService ? c.product.kind === "dich_vu"
+            : serviceImport || c.product.kind !== "dich_vu"));
+      const cands = allCands.filter((c) => c.exactName || c.fullQuery);
+      if (!cands.length) {
+        // Nhiều món cùng khớp đủ token câu ghi nhưng thừa số đời/
+        // series/hậu tố (Galaxy Z Fold vs Fold5/Fold6, pin pro
+        // max vs nhiều đời): mơ hồ thật, liệt kê ứng viên chọn
+        // đúng SKU, không tạo nháp mới lặng/tự chọn một đời.
+        if (allowSubsetAmbiguous && allCands.length > 1) {
+          ambiguousImport = allCands.map((c) => c.product);
+        }
+        return null;
+      }
       if (cands.length === 1) return cands[0].product;
       const top = cands[0];
       if (top.exactName && top.score - cands[1].score >= 5) return top.product;
@@ -11452,7 +14310,7 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       }
     }
     if (!existing && !ambiguousImport.length && !sku && !isPhone && rawNameClean) {
-      existing = resolveImportExisting(rawNameClean);
+      existing = resolveImportExisting(rawNameClean, true);
     }
     // FAIL-SAFE nhãn tiền nhập lạ CẤU TRÚC (vòng 19+20): tên còn
     // dính cụm giao dịch chưa nhận diện ("đèn pin X xuất [tiền 90k]",
@@ -11495,15 +14353,24 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     // trả/nợ nhà cung cấp...). Nợ/chưa trả NCC cảnh báo rõ mọi ca.
     const importClauseDirty = !existing
       && /\b(?:thanh toan|qua vi|quet the|chua tra|chua thanh toan|no nha cung cap|con no|tra gop|thanh toan sau)\b/.test(plain(rawNameClean));
-    const supplierDebt21 = /\b(?:no|con no|chua tra|chua thanh toan|thieu)\b[^.;]{0,24}\b(?:nha cung cap|ncc|xuong|dai ly|nha ban|nguoi ban)\b|\b(?:chua tra tien|chua thanh toan)\b/.test(p);
+    const supplierDebt21 = /\b(?:no|con no|chua tra|chua thanh toan|thieu)\b[^.;]{0,24}\b(?:nha cung cap|ncc|xuong|dai ly|nha ban|nguoi ban|(?:nha|hang|cong ty|xuong|don vi|ben|co so|ho|cua hang|tiem|chi nhanh|showroom|sieu thi|trung tam|quay|van phong|kho hang|kho) (?:san xuat|che tao|kinh doanh|ban buon|ban si|ban le|dien may|dai dien|phan phoi|nhap khau)|chi nhanh|showroom|sieu thi|warehouse|branch|depot|supermarket)\b|\b(?:chua tra tien|chua thanh toan)\b/.test(p);
     const warnings: string[] = [];
     if (supplierDebt21) warnings.push("Nhập kho còn nợ/chưa trả tiền nhà cung cấp — Robot chỉ điền nháp nhập kho, không ghi công nợ nhà cung cấp vào Sổ quỹ; anh theo dõi khoản nợ này riêng và xác nhận trước khi lưu.");
     if (importClauseDirty) warnings.push("Tên món nhập còn dính nhãn giao dịch chưa nhận diện (thanh toán/qua ví/quẹt thẻ/chưa trả) và không khớp món đã có — Robot chặn xác nhận, anh ghi lại tên món sạch kèm vốn, không tạo món trùng tên bẩn.");
     if (nameQtyRac) warnings.push("Số lượng nhập chưa xác định (mấy/vài/ít/khoảng) — Robot chặn, anh ghi số lượng nguyên rõ ràng, không tạo món tên chứa số lượng ước lượng.");
     if (!sku && !existing) warnings.push("Chưa có mã SKU — Kho tự sinh mã khi lưu, kiểm lại trước khi lưu.");
     if (existing) warnings.push(`Món đã có trong kho (${existing.sku}) — nhập thêm vào món này, không tạo món/SKU trùng.`);
+    // SKU đã có mà kho chưa đặt giá bán (pin tên ngắn tồn 0): nhập
+    // tồn chỉ cần SL + vốn, thiếu giá bán chỉ cảnh báo nhẹ, không
+    // chặn/đỏ, không tự bịa giá.
+    if (existing && price == null && existing.price <= 0) {
+      warnings.push(IMPORT_PRICE_WARNING);
+    }
     if (malformedImport) warnings.push("Số tiền vốn/giá bán ghi sai hậu tố (vd 60kxyz) — Robot chặn, anh ghi lại số tiền.");
     if (totalCostBad) warnings.push("Tổng vốn cả lô chưa chia rõ theo số lượng (hoặc lệch vốn/món đã ghi) — Robot chặn, anh ghi rõ vốn/món hoặc tổng vốn chia hết theo SL, không nhân đôi vốn lặng.");
+    else if ((existing?.kind ?? kind) === "dich_vu") {
+      warnings.push("Dịch vụ vào Bản nháp kho ở Kho tổng — giá gốc 0 hợp lệ, không cộng tồn, xác nhận mới cập nhật danh mục/giá.");
+    }
     else if (cost == null || cost <= 0) warnings.push("Thiếu giá vốn — chưa nhập kho.");
     const effectivePrice = price ?? (existing && existing.price > 0 ? existing.price : null);
     if (effectivePrice != null && cost != null && effectivePrice < cost) {
@@ -11514,7 +14381,9 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
     if (qtyZero) warnings.push("Số lượng 0 không hợp lệ — anh ghi số lượng nhập lớn hơn 0.");
     // Thiếu SL/giá bán: hỏi bổ sung đúng trường, vẫn điền nháp form
     // Kho để anh điền nốt (không chặn chung, không tự ghi kho/tiền).
-    const hasQtyExplicit = /\b(?:sl|so luong)\b|\bx\d+\b|\b\d+\s*(?:cai|chiec|vien|cuc|bo|hop|may|con|tam|mieng|soi)\b|^(?:nhap|them)(?:\s+(?:kho|hang|them|phu kien|linh kien|dien thoai))?\s+\d{1,4}\b/.test(p);
+    const hasQtyExplicit = /\b(?:sl|so luong)\b|\bx\d+\b|\b\d+x\b|\b\d+\s*(?:cai|chiec|vien|cuc|bo|hop|may|con|tam|mieng|soi)\b|^(?:nhap|them)(?:\s+(?:kho|hang|them|phu kien|linh kien|dien thoai))?\s+\d{1,4}\b/.test(p)
+      || new RegExp(`\\b(?:${QTY_WORD_RE})\\s+(?:vien|cai|chiec|tam|mieng|soi|bo|mon)\\b`).test(p)
+      || new RegExp(`^(?:nhap|them)(?:\\s+(?:kho|hang|them))?\\s+(?:${QTY_WORD_RE})\\b`).test(p);
     if (!isPhone && !qtyZero && !hasQtyExplicit) warnings.push("Chưa ghi số lượng — đang để 1, anh bổ sung SL nếu nhập nhiều hơn.");
     if (!existing && price == null) warnings.push("Chưa ghi giá bán — anh bổ sung giá bán trước khi lưu.");
     if (isPhone && imei.length !== 15) warnings.push("Nhập điện thoại thiếu IMEI 15 số.");
@@ -11535,20 +14404,47 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
       };
     }
     const draftKind = existing?.kind ?? kind;
+    // Bản nháp kho qua validator DÙNG CHUNG với Excel + form Kho:
+    // bảng 9 cột xanh/vàng/đỏ, giá vốn mới khác giá đang lưu thì
+    // cảnh báo kiểm tra, thiếu giá khách vàng vẫn nhập được.
+    const preview = validateImportRow({
+      // Anh ghi rõ mã SKU kèm tên thì validator chung xét cả lệch
+      // tên/biến thể clone/zin với SKU thật ("pin XS clone mã
+      // PIN-IPXS" từng preview tên "XS" nên cộng tồn lặng). Khớp
+      // catalog theo tên/đồng nghĩa thì name là tên thật, tên gốc
+      // chỉ đối chiếu biến thể (variantName) — không đỏ oan phím
+      // nguồn/nút nguồn, anten/ăng ten, cụm tiền cả lô.
+      name: existing && sku && rawNameClean ? rawNameClean : name,
+      variantName: existing && rawNameClean ? rawNameClean : undefined,
+      kind: draftKind, sku: existing?.sku ?? sku, imei,
+      existingId: existing?.id ?? null, importQty: qty, cost, price,
+      skuAutoGenerate: !existing,
+    }, dataset.products);
+    for (const w of preview.warnings) {
+      if (!warnings.includes(w)) warnings.push(w);
+    }
+    const draftCost = draftKind === "dich_vu" ? (cost ?? 0) : cost;
     const draft: RobotDraft = {
       type: "import", kind: draftKind, name, sku: existing?.sku ?? sku,
       model: existing?.model || model,
-      imei, color: clean((text.match(/(?:màu|mau)\s*[:\-]?\s*([^,;]+)/i) || [])[1] || ""),
-      brand: existing?.brand ?? "", qty, cost, price, existingProductId: existing?.id ?? null,
+      imei, color: clean((text.match(/(?:màu|mau)\s*[:\-]?\s*([A-Za-zÀ-ỹ]+(?:\s+[A-Za-zÀ-ỹ]+){0,2}?)(?=\s+(?:vốn|von|giá|gia|gốc|goc|khách|khach|số lượng|so luong|mã|ma|imei)\b|[,;]|$)/i) || [])[1] || ""),
+      brand: existing?.brand ?? "", qty, cost: draftCost, price, existingProductId: existing?.id ?? null,
+      preview,
     };
-    const ok = cost != null && cost > 0 && Boolean(name) && !qtyZero && !malformedImport && !nameQtyRac && !importClauseDirty
+    // Preview đỏ (lệch tên/biến thể/nhóm, SL/giá sai) là chặn xác
+    // nhận như Excel/form Kho, không ok lặng; lỗi đỏ hiện rõ.
+    for (const e of preview.errors) {
+      if (!warnings.includes(e)) warnings.push(e);
+    }
+    const ok = (draftKind === "dich_vu" ? cost == null || cost >= 0 : cost != null && cost > 0) && Boolean(name) && !qtyZero && !malformedImport && !nameQtyRac && !importClauseDirty
+      && preview.checkStatus !== "red"
       && (!isPhone || imei.length === 15);
     return {
       ...base, intent: "import", ok, draft, warnings,
       // Chế độ quầy: preview không hiện vốn anh tự gõ trên màn quầy.
       answer: !name
         ? "Thiếu tên món/máy nhập kho — anh bổ sung tên món rồi Robot điền nháp. Chưa tăng tồn — chờ xác nhận."
-        : `Nháp nhập ${isPhone ? "điện thoại" : draftKind === "cuong_luc" ? "cường lực" : draftKind === "sim" ? "SIM" : draftKind === "phu_kien" ? "phụ kiện" : draftKind === "pin" ? "pin" : "linh kiện"} ${name}${draft.sku ? ` (${draft.sku})` : " (chưa có SKU, Kho tự sinh khi lưu)"}${existing ? `, tồn hiện tại ${existing.qty}` : ""} × ${qty}${showCostOf(ctx) ? `, giá vốn/món ${cost == null ? "chưa ghi" : formatVnd(cost)}${cost != null && qty > 0 ? `, tổng tiền nhập ${formatVnd(cost * qty)}` : ""}` : ""}${price != null ? `, giá bán ${formatVnd(price)}` : existing ? `, giá bán ${formatVnd(existing.price)}` : ""}${existing ? " — nhập thêm vào SKU đã có, không tạo SKU trùng" : ""}. Chưa tăng tồn — chờ xác nhận lưu ở form Kho. Chưa ghi sổ / chưa trừ kho.`,
+        : `${IMPORT_DRAFT_LABEL}: ${name} · SKU ${draft.sku || "chưa có, Kho tự sinh khi lưu"} · nhập ${qty}${showCostOf(ctx) ? ` · vốn ${draftCost == null ? "chưa ghi" : `${formatVnd(draftCost)}/món`}${draftCost != null && qty > 0 ? ` · tổng tiền nhập ${formatVnd(draftCost * qty)}` : ""}` : ""} · tồn hiện tại ${preview.currentQty} · tồn sau nhập ${preview.afterQty} · giá khách ${preview.price != null && preview.price > 0 ? formatVnd(preview.price) : "chưa có"}${existing ? " · nhập thêm vào SKU đã có, không tạo SKU trùng" : ""} · chưa tăng tồn. Chưa tăng tồn — chờ anh bấm Xác nhận nhập kho ở Kho tổng. Chưa ghi sổ / chưa trừ kho, không đưa vào Giỏ thanh toán.`,
     };
   }
 
@@ -11872,7 +14768,7 @@ function parseRobotCommandInner(input: string, ctx: RobotContext, opts?: { force
         total: product?.price ?? total ?? 0, paid, debt, dueDate: dueDateIn(text), discount,
         items: mixItems, serviceLines: mixServices,
       },
-      answer: `Nháp bán ${product?.name ?? model ?? "điện thoại"}${product?.sku ? ` (${product.sku})` : ""} ${formatVnd(effectiveTotal)}${discount > 0 ? `, giảm ${formatVnd(discount)}, còn thu ${formatVnd(due)}` : ""}${mixTotal > 0 ? ` + phụ kiện/dịch vụ ${formatVnd(mixTotal)} thu đủ` : ""}, ${debt === 0 && paid > 0 ? `đã thu thật ${formatVnd(paid)}` : `trả trước/đã thu thật ${formatVnd(paid)}`}, còn phải thu (còn nợ) ${formatVnd(debt)}${dueDateIn(text) ? `, hẹn trả ${dueDateIn(text)} (ngày hẹn không phải ngày thu)` : ""}. Chưa ghi sổ / chưa trừ kho — thanh toán/ghi nợ xác nhận tại giỏ mới ghi quỹ, phần còn nợ chưa trả không ghi Sổ quỹ.`,
+      answer: `Nháp bán ${product?.name ?? model ?? "điện thoại"}${product?.sku ? ` (${product.sku})` : ""} ${formatVnd(effectiveTotal)}${discount > 0 ? `, giảm ${formatVnd(discount)}, còn thu ${formatVnd(due)}` : ""}${mixTotal > 0 ? ` + phụ kiện/dịch vụ ${formatVnd(mixTotal)} thu đủ` : ""}, ${debt === 0 && paid > 0 ? `đã thu ${formatVnd(paid)}` : `trả trước/đã thu ${formatVnd(paid)}`}, còn phải thu (còn nợ) ${formatVnd(debt)}${dueDateIn(text) ? `, hẹn trả ${dueDateIn(text)} (ngày hẹn không phải ngày thu)` : ""}. Chưa ghi sổ / chưa trừ kho — thanh toán/ghi nợ xác nhận tại giỏ mới ghi quỹ, phần còn nợ chưa trả không ghi Sổ quỹ.`,
     };
   }
 
@@ -12255,7 +15151,9 @@ function discountPercentIn(p: string): number | null {
   return discountClausesIn(p).find((c) => c.pct != null)?.pct ?? null;
 }
 function moneyIn(p: string, labels: string[]): number | null {
+  const pNorm = p.replace(/\s+/g, " ");
   for (const label of labels) {
+    if (!pNorm.includes(label)) continue;
     const re = new RegExp(`\\b${label.replace(/ /g, "\\s+")}\\b\\s*[:\\-]?\\s*`, "g");
     for (const m of p.matchAll(re)) {
       const rest = p.slice(m.index + m[0].length);
@@ -12280,7 +15178,9 @@ function moneyIn(p: string, labels: string[]): number | null {
 /** Nhãn tiền có số dính hậu tố lạ (giá 11500k5, vốn 60kxyz): tiền hỏng,
  * chặn xác nhận thay vì rơi về giá kho/anyMoney cứu thành số khác. */
 function hasMalformedMoney(p: string, labels: string[]): boolean {
+  const pNorm = p.replace(/\s+/g, " ");
   for (const label of labels) {
+    if (!pNorm.includes(label)) continue;
     const re = new RegExp(`\\b${label.replace(/ /g, "\\s+")}\\b\\s*[:\\-]?\\s*`, "g");
     for (const m of p.matchAll(re)) {
       const rest = p.slice(m.index + m[0].length);
@@ -12301,14 +15201,6 @@ function hasMalformedMoney(p: string, labels: string[]): boolean {
 // (loại thu-chi/danh mục/model/SKU/linh kiện/ngày hẹn) để mọi biến thể
 // chữ chen/token lạ/số viết chữ/script lạ không có đường lọt passcode/
 // SĐT/IMEI/tiền/tên khách/ghi chú.
-export function stripRobotInvisibles(text: unknown): string {
-  return String(text ?? "")
-    .normalize("NFKC")
-    .replace(/\u2212/g, "-")
-    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
-    .replace(/[\u200B-\u200D\u2060\uFEFF\u00AD\u180E\u034F\u061C\u115F\u1160\u17B4\u17B5\u2800\uFFA0\uFFF0-\uFFF8\u{E0000}-\u{E0FFF}]/gu, "")
-    .replace(/[\uE100\uE101]/g, "");
-}
 
 /**
  * Ghi nhanh + ghi chú thu/chi KHÔNG còn lưu nguyên văn tự do (sửa tận
@@ -12964,6 +15856,6 @@ export function buildRobotQuickReport(ctx: RobotContext): string {
   const dash = computeDashboardSummary(dataset.products, dataset.orders, dataset.tickets, dataset.cash, ctx.period);
   const low = lowStockItems(dataset.products).length;
   // Chế độ quầy (ADMIN + showCost=false): ẩn lãi ròng như Dashboard.
-  const profitText = showCostOf(ctx) ? `, lãi ròng ${formatVnd(dash.netProfit)}` : "";
-  return `Báo cáo nhanh kỳ đang chọn: doanh thu thực hiện ${formatVnd(dash.realizedRevenue)}, đã thu thật ${formatVnd(dash.cashCollectedNet)}${profitText}, công nợ ${formatVnd(dash.debtTotal)}, phiếu đang mở ${open}, chờ lấy ${waiting}, sắp hết ${low} mặt hàng, yêu cầu khách chờ ${botWaiting}.`;
+  const profitText = showCostOf(ctx) ? `, lời ròng sau chi ${formatVnd(dash.netProfit)}` : "";
+  return `Báo cáo nhanh kỳ đang chọn: doanh thu theo tháng làm việc ${formatVnd(dash.realizedRevenue)}, đã thu theo tháng làm việc ${formatVnd(dash.cashCollectedNet)}${profitText}, công nợ ${formatVnd(dash.debtTotal)}, phiếu đang mở ${open}, chờ lấy ${waiting}, sắp hết ${low} mặt hàng, yêu cầu khách chờ ${botWaiting}.`;
 }

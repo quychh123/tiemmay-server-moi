@@ -81,7 +81,7 @@ describe("Liquid Glass — áo Demo 8 scope Dashboard, không rò", () => {
     expect(DASH).not.toContain("Đang mở");
     expect(DASH).not.toContain("SchemeColors.light");
   });
-  it("giữ showCost: Lãi ròng/Giá vốn chỉ khi showCost, route lối tắt cũ nguyên", () => {
+  it("giữ showCost: Lời ròng/Giá vốn chỉ khi showCost, route lối tắt cũ nguyên", () => {
     expect(DASH).toContain("showCost");
     expect(DASH).toContain("dash.grossProfit");
     expect(DASH).toContain("dash.grossProfit"); // demo 5.0 bỏ panel giá vốn khỏi Tổng quan

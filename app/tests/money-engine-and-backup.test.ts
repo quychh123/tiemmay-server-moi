@@ -357,7 +357,7 @@ describe("Tiệm Máy — Lõi tính tiền mới (Single Source of Truth)", () 
     // Ca anh chủ báo trên VC12: nợ 200k (phiếu trả 1 phần, tháng trước) chỉ
     // hiện theo 1 tháng mặc định, chuyển tháng là mất; đơn tháng trước có nợ
     // cũng không hiện khi xem tháng hiện tại. Luật mới (anh chốt 07/12):
-    // nợ hiện tất cả các tháng, thay luật cũ "Còn nợ lọc theo tháng gốc".
+    // nợ hiện tất cả các tháng, thay luật cũ "Còn nợ lọc theo tháng làm việc".
     const tickets: RepairTicket[] = [
       {
         id: "tk-nov",
@@ -430,7 +430,7 @@ describe("Tiệm Máy — Lõi tính tiền mới (Single Source of Truth)", () 
     // Tổng nợ toàn thời gian: phiếu 200k + đơn T11 600k + đơn T12 300k = 1.100k
     expect(computeDebtSummary(orders, tickets, cash).totalDebt).toBe(1_100_000);
     // V7 (09/12): nợ khách hiện đủ mọi tháng — computeDebtSummary không lọc
-    // nợ theo tháng gốc nữa (trước đây T12 chỉ còn 300k — cơ chế lỗi cũ).
+    // nợ theo tháng làm việc nữa (trước đây T12 chỉ còn 300k — cơ chế lỗi cũ).
     expect(computeDebtSummary(orders, tickets, cash, { year: 2026, month: 12 }).totalDebt).toBe(1_100_000);
 
     // Dashboard phải hiện cùng 1 tổng nợ ở mọi kỳ

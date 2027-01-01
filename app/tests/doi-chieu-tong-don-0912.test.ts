@@ -355,7 +355,7 @@ describe("Đối chiếu liên màn — cùng dataset, số phải khớp nhau",
     const { orders, tickets, cash } = dataset();
     const dash = computeDashboardSummary(mkProduct(), orders, tickets, cash, DEC);
     const cb = computeCashbookSummary(orders, tickets, cash, DEC, "collect");
-    // Doanh thu thực hiện T12: B 150k + F 550k (đơn sống tính đủ tổng) + N 1.7M (phiếu đã trả).
+    // Doanh thu theo tháng làm việc T12: B 150k + F 550k (đơn sống tính đủ tổng) + N 1.7M (phiếu đã trả).
     expect(dash.realizedRevenue).toBe(2_400_000);
     // Tiền thực giữ T12: B 150k + C 1.7M + D 1.2M + E 0 (P6 kẹp 0) + F 200k + N 1.5M.
     expect(dash.cashCollectedNet).toBe(4_750_000);

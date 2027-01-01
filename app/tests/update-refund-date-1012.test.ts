@@ -27,6 +27,7 @@ import {
   computeCashbookSummary,
   computeOrderPaymentState,
   summarizeOrderPayment,
+  todayYmd,
   ymdVN,
 } from "../shared/money-engine";
 import { stripTestRecords } from "./strip-test-records";
@@ -48,7 +49,15 @@ const TAG = "TEST-REFDATE-1012";
 let n = 0;
 const reqId = (p: string) => `${p}-${Date.now()}-${++n}`;
 
-/** Đơn hoàn đủ với refundDate SAI 01/12; refundedAt = hôm nay (ngày hoàn thật). */
+// Vòng 51 động hóa fixture ngày: ngày sai cùng tháng/năm với
+// hôm nay (Sài Gòn), khác ngày thật — ngày 1 thì ghi sai ngày 2,
+// còn lại ghi sai ngày 1. Sổ quỹ tháng/toàn năm không lệch như cũ.
+const TODAY51 = todayYmd();
+const WRONG51 = `${TODAY51.slice(0, 8)}${TODAY51.slice(8) === "01" ? "02" : "01"}`;
+const Y51 = Number(TODAY51.slice(0, 4)), M51 = Number(TODAY51.slice(5, 7));
+const OTHER51 = `${TODAY51.slice(0, 8)}${TODAY51.slice(8) === "15" ? "16" : "15"}`;
+
+/** Đơn hoàn đủ với refundDate SAI (WRONG51); refundedAt = hôm nay (ngày hoàn thật). */
 async function seedWrongDateOrder() {
   const prod = await upsertProduct({ name: `${TAG}-PK`, kind: "phu_kien", cost: 30_000, price: 100_000, qty: 5 });
   const co = await checkoutOrder({
@@ -56,7 +65,7 @@ async function seedWrongDateOrder() {
     items: [{ productId: prod.product.id, qty: 1 }],
     method: "tien_mat",
     paidAmount: 100_000,
-    date: "2026-12-01",
+    date: WRONG51,
   });
   const orderId = co.order.id;
   await cancelOrder({ orderId, reason: "Hủy theo yêu cầu" });
@@ -64,24 +73,24 @@ async function seedWrongDateOrder() {
     orderId,
     amount: 100_000,
     method: "tien_mat",
-    date: "2026-12-01",
+    date: WRONG51,
     reason: `Hoàn đơn ${co.order.ref}`,
   });
   const order = rf.order;
   expect(order.status).toBe("refunded");
-  expect(order.refundDate).toBe("2026-12-01");
+  expect(order.refundDate).toBe(WRONG51);
   expect(order.refundAmount).toBe(100_000);
   const cashRow = (await loadStoreState()).cash.find((c) => c.id === order.refundCashId);
   expect(cashRow).toBeDefined();
   expect(cashRow!.kind).toBe("chi");
-  expect(cashRow!.date).toBe("2026-12-01");
+  expect(cashRow!.date).toBe(WRONG51);
   const trueDate = ymdVN(order.refundedAt)!;
-  expect(trueDate).not.toBe("2026-12-01");
+  expect(trueDate).not.toBe(WRONG51);
   return { orderId, cashRowId: cashRow!.id, trueDate, productId: prod.product.id };
 }
 
 describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
-  it("sửa 01/12 → ngày hoàn thật: cả 2 trường ngày đổi, số tiền/trạng thái/event không đổi, sổ quỹ không lệch", async () => {
+  it("sửa ngày sai → ngày hoàn thật: cả 2 trường ngày đổi, số tiền/trạng thái/event không đổi, sổ quỹ không lệch", async () => {
     const { orderId, cashRowId, trueDate, productId } = await seedWrongDateOrder();
     try {
       const before = await loadStoreState();
@@ -89,8 +98,8 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
       const journalBefore = buildJournalEntries(before.orders, before.tickets, before.cash);
       const thuBefore = journalBefore.reduce((s, e) => s + e.thu, 0);
       const chiBefore = journalBefore.reduce((s, e) => s + e.chi, 0);
-      const cbDecBefore = computeCashbookSummary(before.orders, before.tickets, before.cash, { year: 2026, month: 12 });
-      const cbAllBefore = computeCashbookSummary(before.orders, before.tickets, before.cash, { year: 2026, month: "all" });
+      const cbDecBefore = computeCashbookSummary(before.orders, before.tickets, before.cash, { year: Y51, month: M51 });
+      const cbAllBefore = computeCashbookSummary(before.orders, before.tickets, before.cash, { year: Y51, month: "all" });
       const summaryBefore = summarizeOrderPayment(orderBefore, before.cash);
 
       const res = await updateOrderRefundDate({
@@ -98,7 +107,7 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
         cashRowId,
         newRefundDate: trueDate,
         expectedRev: orderBefore.rev,
-        reason: "Sửa ngày hoàn 01/12 → ngày hoàn thật (theo refundedAt)",
+        reason: "Sửa ngày hoàn sai → ngày hoàn thật (theo refundedAt)",
         requestId: reqId("fix"),
         actorId: "91",
       });
@@ -109,7 +118,7 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
       expect(rowAfter.date).toBe(trueDate);
       // 2) Trường cấm không đổi: originDate, amount, status, refundAmount,
       // refundCashId, refundedAt, totalCollected (paidTotal hiển thị).
-      expect(res.order.date).toBe("2026-12-01");
+      expect(res.order.date).toBe(WRONG51);
       expect(res.order.total).toBe(100_000);
       expect(res.order.status).toBe("refunded");
       expect(res.order.refundAmount).toBe(100_000);
@@ -131,12 +140,12 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
       expect(res.checks.orderStatus).toBe("refunded");
       expect(res.checks.realizedRevenue).toBe(0);
       expect(res.checks.netCashHeld).toBe(0);
-      // 5) Sổ quỹ tính lại bằng code thật: tổng thu/chi/cuối kỳ Thg 12 + Cả năm không đổi.
+      // 5) Sổ quỹ tính lại bằng code thật: tổng thu/chi/cuối kỳ Thg 12 + Toàn năm không đổi.
       const journalAfter = buildJournalEntries(res.state.orders, res.state.tickets, res.state.cash);
       expect(journalAfter.reduce((s, e) => s + e.thu, 0)).toBe(thuBefore);
       expect(journalAfter.reduce((s, e) => s + e.chi, 0)).toBe(chiBefore);
-      const cbDecAfter = computeCashbookSummary(res.state.orders, res.state.tickets, res.state.cash, { year: 2026, month: 12 });
-      const cbAllAfter = computeCashbookSummary(res.state.orders, res.state.tickets, res.state.cash, { year: 2026, month: "all" });
+      const cbDecAfter = computeCashbookSummary(res.state.orders, res.state.tickets, res.state.cash, { year: Y51, month: M51 });
+      const cbAllAfter = computeCashbookSummary(res.state.orders, res.state.tickets, res.state.cash, { year: Y51, month: "all" });
       expect(cbDecAfter.thu).toBe(cbDecBefore.thu);
       expect(cbDecAfter.chiCash).toBe(cbDecBefore.chiCash);
       expect(cbDecAfter.endBalance).toBe(cbDecBefore.endBalance);
@@ -148,8 +157,8 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
       expect(computeOrderPaymentState(res.order, res.state.cash).realizedRevenue).toBe(0);
       // 6) Audit đủ 6 trường, lưu trong tomb (đọc lại từ state đã lưu).
       const audit = res.audit;
-      expect(audit.oldRefundDate).toBe("2026-12-01");
-      expect(audit.oldCashDate).toBe("2026-12-01");
+      expect(audit.oldRefundDate).toBe(WRONG51);
+      expect(audit.oldCashDate).toBe(WRONG51);
       expect(audit.newRefundDate).toBe(trueDate);
       expect(typeof audit.reason).toBe("string");
       expect(audit.reason.length).toBeGreaterThan(0);
@@ -163,7 +172,7 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
       expect(audit.snapshotBeforeId).not.toBe(audit.snapshotAfterId);
       const reloaded = await loadStoreState();
       const storedAudit = JSON.parse(String(reloaded.tomb?.[`audit_refund_date:${orderId}:${audit.requestId}`] ?? "null"));
-      expect(storedAudit?.oldRefundDate).toBe("2026-12-01");
+      expect(storedAudit?.oldRefundDate).toBe(WRONG51);
       expect(storedAudit?.newRefundDate).toBe(trueDate);
       expect(storedAudit?.actorId).toBe("91");
       // Snapshot trước/sau đều liệt kê được.
@@ -189,7 +198,7 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
         }),
       ).rejects.toMatchObject({ code: "FORBIDDEN" });
       // SALES bị chặn ở cổng quyền → ngày chưa đổi.
-      expect((await loadStoreState()).orders.find((o) => o.id === orderId)?.refundDate).toBe("2026-12-01");
+      expect((await loadStoreState()).orders.find((o) => o.id === orderId)?.refundDate).toBe(WRONG51);
 
       const admin = appRouter.createCaller(ADMIN_CTX);
       const before = (await loadStoreState()).orders.find((o) => o.id === orderId)!;
@@ -227,7 +236,7 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
         }),
       ).rejects.toMatchObject({ code: "CONFLICT" });
       const after = (await loadStoreState()).orders.find((o) => o.id === orderId)!;
-      expect(after.refundDate).toBe("2026-12-01");
+      expect(after.refundDate).toBe(WRONG51);
       expect(after.rev).toBe(before.rev);
     } finally {
       await stripTestRecords({ orderIds: [orderId], productIds: [productId] });
@@ -269,7 +278,7 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
         }),
       ).rejects.toMatchObject({ code: "CONFLICT" });
       // Dòng chi hoàn thật vẫn chưa đổi sau 2 lần từ chối.
-      expect((await loadStoreState()).cash.find((c) => c.id === cashRowId)?.date).toBe("2026-12-01");
+      expect((await loadStoreState()).cash.find((c) => c.id === cashRowId)?.date).toBe(WRONG51);
       // Dọn dòng chi tay (không gắn đơn/phiếu nên xóa tay được).
       const { deleteManualCashEntry } = await import("../server/tiemmay-store");
       await deleteManualCashEntry(manualRow.id);
@@ -286,7 +295,7 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
         updateOrderRefundDate({
           orderId,
           cashRowId,
-          newRefundDate: "2026-12-02",
+          newRefundDate: OTHER51,
           reason: "ngày sai khác",
           requestId: reqId("wrong-date"),
           actorId: "91",
@@ -327,7 +336,7 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
       items: [{ productId: prod.product.id, qty: 1 }],
       method: "tien_mat",
       paidAmount: 100_000,
-      date: "2026-12-01",
+      date: WRONG51,
     });
     try {
       const st = await loadStoreState();
@@ -336,7 +345,7 @@ describe("update-refund-date-1012: mutation ADMIN sửa ngày hoàn", () => {
         updateOrderRefundDate({
           orderId: co.order.id,
           cashRowId: thuRow.id,
-          newRefundDate: "2026-12-05",
+          newRefundDate: WRONG51,
           reason: "đơn chưa hoàn",
           requestId: reqId("not-refunded"),
           actorId: "91",

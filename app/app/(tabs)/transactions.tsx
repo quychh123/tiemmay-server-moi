@@ -194,7 +194,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
   // orders.tsx periodLabel.
   const periodLabel =
     period.month === "all"
-      ? `Cả năm ${period.year}`
+      ? `Toàn năm ${period.year}`
       : period.mode === "week" && period.weekStart && period.weekEnd
         ? `${formatDisplayDate(period.weekStart)} – ${formatDisplayDate(period.weekEnd)}`
         : `Tháng ${period.month}/${period.year}`;
@@ -385,7 +385,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
             <Text testID="transactions-cash-count" style={[styles.hubCount, isWide && styles.hubCountWide, { color: V45.greenL }]}>
               {hub?.cashCount ?? 0} dòng
             </Text>
-            <Text style={[styles.hubText, { color: V45.muted }]}>Thu, chi, hoàn tiền và hai chế độ ngày lọc</Text>
+            <Text style={[styles.hubText, { color: V45.muted }]}>Thu, chi, hoàn tiền · Tiền vào két / Theo tháng làm việc</Text>
           </Pressable>
         ) : null}
       </View>
@@ -401,7 +401,7 @@ function TransactionsHubSummary({ showCashbook, phone = false }: { showCashbook:
           {kpiCard("Thu gộp sổ quỹ (kỳ lọc)", formatVnd(cashSummary.thu), V45.greenL, "transactions-cash-thu")}
           {kpiCard("Chi + hoàn sổ quỹ", formatVnd(cashSummary.chiCash), "#FF8FB4", "transactions-cash-chi")}
           {kpiCard("Chi tiền lẻ", formatVnd(cashSummary.chiTienLe), "#FF8FB4", "transactions-chi-tien-le")}
-          {kpiCard(cashbookMode === "collect" ? "Cuối kỳ (két thật)" : "Cuối kỳ theo ngày gốc", formatVnd(cashSummary.endBalance), V45.text, "transactions-cash-end")}
+          {kpiCard(cashbookMode === "collect" ? "Cuối kỳ (tiền vào két)" : "Cuối kỳ tháng làm việc", formatVnd(cashSummary.endBalance), V45.text, "transactions-cash-end")}
         </View>
       ) : null}
 

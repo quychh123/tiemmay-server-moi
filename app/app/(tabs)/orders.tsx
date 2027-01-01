@@ -612,7 +612,7 @@ export default function OrdersScreen() {
   // lọc kỳ, cùng số Dashboard/Sổ quỹ/Khách nợ), không theo bộ lọc.
   const periodLabel =
     period.month === "all"
-      ? `Cả năm ${period.year}`
+      ? `Toàn năm ${period.year}`
       : period.mode === "week" && period.weekStart && period.weekEnd
         ? `${formatDisplayDate(period.weekStart)} – ${formatDisplayDate(period.weekEnd)}`
         : `Tháng ${period.month}/${period.year}`;
@@ -2030,7 +2030,7 @@ export default function OrdersScreen() {
               label="Số tiền hoàn kèm (không bắt buộc)"
               value={returnRefund}
               onChangeValue={setReturnRefund}
-              helperText="Tối đa bằng số tiền tiệm đang giữ. Hoàn gắn hàng trả không trừ thêm vào doanh thu thực hiện."
+              helperText="Tối đa bằng số tiền tiệm đang giữ. Hoàn gắn hàng trả không trừ thêm vào doanh thu theo tháng làm việc."
             />
             {returnRefund > 0 ? (
               <View style={styles.twoCol}>
@@ -2103,7 +2103,7 @@ export default function OrdersScreen() {
       <ConfirmModal
         visible={Boolean(deleteTarget)}
         title={`Xóa hẳn đơn ${deleteTarget?.ref || ""}?`}
-        message={`Thao tác này sẽ xóa hẳn đơn và mọi dòng sổ quỹ của đơn (không khôi phục được), hoàn lại tồn kho, và gỡ link phiếu liên kết (phiếu sống tiếp). Chỉ dùng cho đơn ghi nhầm — tiền đã thu thật thì dùng Hủy đơn + Hoàn tiền thay vì xóa.`}
+        message={`Thao tác này sẽ xóa hẳn đơn và mọi dòng sổ quỹ của đơn (không khôi phục được), hoàn lại tồn kho, và gỡ link phiếu liên kết (phiếu sống tiếp). Chỉ dùng cho đơn ghi nhầm — tiền đã thu thì dùng Hủy đơn + Hoàn tiền thay vì xóa.`}
         confirmLabel="Xóa hẳn đơn"
         busy={syncing}
         onCancel={() => setDeleteTarget(null)}

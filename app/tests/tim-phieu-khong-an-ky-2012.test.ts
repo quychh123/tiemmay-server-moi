@@ -83,7 +83,7 @@ describe("tìm phiếu không bị ẩn theo kỳ 20/12", () => {
     expect(ids(filterRepairTickets(ALL, WEEK_DEC, "O Sen", "all"))).toContain("t-osen");
   });
 
-  it("R1 kỳ cả năm 2025 / tháng khác tìm “O Sen” vẫn hiện phiếu 30/11/2026", () => {
+  it("R1 kỳ toàn năm 2025 / tháng khác tìm “O Sen” vẫn hiện phiếu 30/11/2026", () => {
     expect(ids(filterRepairTickets(ALL, { year: 2025, month: "all" }, "O Sen", "all"))).toContain("t-osen");
     expect(ids(filterRepairTickets(ALL, { year: 2027, month: 1 }, "  O Sen  ", "all"))).toContain("t-osen");
   });

@@ -22,7 +22,7 @@ describe("Dashboard ô tiền gọn, nút đổi kỳ chạm 48", () => {
     expect(DASH).toMatch(/midValue: \{[^}]*fontSize: 24/);
     expect(DASH).toMatch(/debtValue: \{[^}]*fontSize: 21/);
     expect(DASH).toContain("Số dư quỹ {formatVndRoundedDisplay(cashbook.allTimeBalance)} · ≈100đ");
-    expect(DASH).toContain("Doanh thu thực hiện {formatVndRoundedDisplay(dash.realizedRevenue)} · chưa trừ chi vận hành · ≈100đ"); // 30/12 nhãn lãi gross rõ
+    expect(DASH).toContain("Doanh thu theo tháng làm việc {formatVndRoundedDisplay(dash.realizedRevenue)} · chưa trừ chi vận hành · ≈100đ"); // 30/12 nhãn lãi gross rõ
     expect(DASH).not.toContain("Tiền khách đã trả thật trong kỳ, đã trừ hoàn tiền");
     expect(DASH).not.toContain("Phụ kiện + dịch vụ thu đủ 100% nên không có nợ");
   });

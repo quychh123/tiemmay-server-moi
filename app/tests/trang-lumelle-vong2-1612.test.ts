@@ -16,7 +16,7 @@ describe("Trang Lumelle vong 2 (checker NO-GO)", () => {
   });
   it("N2 Tong quan gon demo: hero Da thu giu rong, KPI demo, chart cot, di nhanh 4, khong Dang mo", () => {
     const s = read("components/dashboard-android.tsx");
-    for (const x of ["1 · Đã thu thật", "2 · Lợi nhuận thực hiện", "Còn nợ", "3 · Phiếu đang sửa", "4 · Tồn kho sắp hết", "Thu 7 ngày gần nhất", "Việc cần làm", "Bán chạy nhất", "barPill"]) expect(s).toContain(x);
+    for (const x of ["1 · Đã thu theo tháng làm việc", "2 · Lời theo tháng làm việc", "Còn nợ", "3 · Phiếu đang sửa", "4 · Tồn kho sắp hết", "Thu 7 ngày gần nhất", "Việc cần làm", "Bán chạy nhất", "barPill"]) expect(s).toContain(x);
     expect(s).not.toContain("Đang mở");
     expect(read("app/(tabs)/_layout.tsx")).not.toContain("<AndroidPeriodBar />");
     expect(read("components/android-shell.tsx")).not.toContain("android-chip-khach-no");

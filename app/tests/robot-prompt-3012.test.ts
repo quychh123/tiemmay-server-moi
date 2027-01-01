@@ -75,7 +75,7 @@ describe("13 câu bắt buộc prompt Robot 30/12", () => {
     expect(r.answer).toContain("PIN-IP13PM");
     expect(r.answer).toContain("650.000");
     expect(r.answer).toMatch(/Chưa tăng tồn/);
-    expect(robotResultState(r).label).toContain("Đã nhận diện");
+    expect(robotResultState(r).label).toContain("Cần kiểm tra"); // vòng58 thiếu Giá khách vàng
     expect(snap()).toBe(before);
   });
 

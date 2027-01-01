@@ -71,7 +71,7 @@ import {
 import { parseRobotCommand, robotResultState } from "../features/ai-bot/robot-intent";
 
 // Sửa gộp 30/12 (anh chốt 4 họ lỗi rà soát tuần 27/12):
-// 1) Dashboard Lợi nhuận thực hiện Android=Windows=grossProfit, chi/lãi ròng nhãn riêng.
+// 1) Dashboard Lời theo tháng làm việc Android=Windows=grossProfit, chi/lời ròng nhãn riêng.
 // 2) DB/server lỗi lúc mở app không xóa phiên oan.
 // 3) .hqbak mang ảnh SKU + nháp Bot; backup cũ thiếu trường khôi phục an toàn.
 // 4) SALES không xóa nợ/lịch sử/dữ liệu gốc; ADMIN vẫn làm đúng quy trình.
@@ -164,7 +164,7 @@ function dataset(patch: Partial<StoreDataset> = {}): StoreDataset {
   };
 }
 
-describe("1) Dashboard lợi nhuận thực hiện = gross, chi/lãi ròng nhãn riêng", () => {
+describe("1) Dashboard lợi nhuận thực hiện = gross, chi/lời ròng nhãn riêng", () => {
   it("số: doanh thu 1.700.000, gross 870.000, chi vận hành 120.000, net 750.000, breakdown=doanh thu", () => {
     const order: Order = {
       id: "o-3012", ref: "DH3012", date: "2026-12-10", createdAt: Date.UTC(2026, 11, 10),
@@ -187,17 +187,17 @@ describe("1) Dashboard lợi nhuận thực hiện = gross, chi/lãi ròng nhãn
     expect(dash.revenueBreakdown.device + dash.revenueBreakdown.repair + dash.revenueBreakdown.accessory).toBe(1_700_000);
   });
 
-  it("UI Windows dùng grossProfit (không netProfit) dưới nhãn Lợi nhuận thực hiện; cả hai nền tảng hiện chi + lãi ròng nhãn riêng; breakdown ghi doanh thu", () => {
+  it("UI Windows dùng grossProfit (không netProfit) dưới nhãn Lời theo tháng làm việc; cả hai nền tảng hiện chi + lời ròng nhãn riêng; breakdown ghi doanh thu", () => {
     const web = read("components/dashboard-web.tsx");
     const android = read("components/dashboard-android.tsx");
     expect(web).toContain("dash?.grossProfit");
     expect(web).not.toContain("value={dash?.netProfit");
-    expect(web).toContain("Doanh thu thực hiện theo nhóm");
+    expect(web).toContain("Doanh thu theo tháng làm việc theo nhóm");
     expect(web).toContain("Chi vận hành");
-    expect(web).toContain("Lãi ròng sau chi");
+    expect(web).toContain("Lời ròng sau chi");
     expect(android).toContain("dash.grossProfit");
     expect(android).toContain("Chi vận hành");
-    expect(android).toContain("Lãi ròng sau chi");
+    expect(android).toContain("Lời ròng sau chi");
   });
 });
 

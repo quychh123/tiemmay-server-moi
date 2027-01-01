@@ -40,10 +40,10 @@ function CountMoney({ value, active, reduced, style, testID }: { value: number; 
 }
 
 /**
- * Dashboard Windows V45 (anh chốt áp 25/12): lưới tím Đã thu thật /
+ * Dashboard Windows V45 (anh chốt áp 25/12): lưới tím Đã thu theo tháng làm việc /
  * xanh dương Lợi nhuận / xanh lá Phiếu / Việc cần làm / cam Còn nợ
  * donut / Tồn sắp hết / Reports. Số thật DashboardSummary + dataset,
- * tháng gốc, lãi tỷ lệ đã thu; không số/% mẫu demo.
+ * tháng làm việc, lời tỷ lệ đã thu; không số/% mẫu demo.
  */
 export function DashboardWeb({ dash, loading }: DashboardWebProps) {
   const colors = useColors();
@@ -103,7 +103,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
       }, "");
   const breakdown = dash?.revenueBreakdown;
   const srcMax = Math.max(1, breakdown?.device ?? 0, breakdown?.repair ?? 0, breakdown?.accessory ?? 0);
-  const periodLabel = period.month === "all" ? `cả năm ${period.year}` : `tháng ${period.month}/${period.year}`;
+  const periodLabel = period.month === "all" ? `toàn năm ${period.year}` : `tháng ${period.month}/${period.year}`;
 
   const [riseActive, setRiseActive] = React.useState(false);
   useFocusEffect(React.useCallback(() => { setRiseActive(true); return () => setRiseActive(false); }, []));
@@ -144,9 +144,9 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
             <View testID="windows-hero-kpis" style={styles.row}>
               <StaggerRise index={0} active={riseActive} motion={WIN_RISE_MOTION} testID="dashboard-rise-kpi-0" style={{ flex: 5, minWidth: 340 }}>
                 <View style={[styles.card, styles.cardPurple, { height: "100%" }]}>
-                  <Text style={styles.cardTitleLight}>Đã thu thật ›</Text>
+                  <Text style={styles.cardTitleLight}>Đã thu theo tháng làm việc ›</Text>
                   <CountMoney testID="dashboard-cash-collected" value={dash?.cashCollectedNet ?? 0} active={riseActive} reduced={reducedMotion} style={styles.big} />
-                  <Text style={styles.subPurple}>Tháng gốc · ≈ làm tròn hiển thị</Text>
+                  <Text style={styles.subPurple}>Theo tháng làm việc · ≈ làm tròn hiển thị</Text>
                   {chartCols.length ? (
                     <Svg viewBox="0 0 520 118" style={{ width: "100%", height: winH <= 960 ? 64 : 82, marginTop: 6 }} preserveAspectRatio="none">
                       <Defs><LinearGradient id="v45-g-purple" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.32} /><Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} /></LinearGradient></Defs>
@@ -159,27 +159,27 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
               </StaggerRise>
               <StaggerRise index={1} active={riseActive} motion={WIN_RISE_MOTION} testID="dashboard-rise-kpi-1" style={{ flex: 4, minWidth: 300 }}>
                 <View style={[styles.card, styles.cardBlue, { height: "100%" }]}>
-                  <Text style={[styles.cardTitleLight, { color: "#173A56" }]}>Lợi nhuận thực hiện ›</Text>
-                  {/* 30/12 anh chốt: Lợi nhuận thực hiện = doanh thu thực hiện
+                  <Text style={[styles.cardTitleLight, { color: "#173A56" }]}>Lời theo tháng làm việc ›</Text>
+                  {/* 30/12 anh chốt: Lời theo tháng làm việc = doanh thu theo tháng làm việc
                       − giá vốn (grossProfit), cùng định nghĩa Android, KHÔNG
-                      trừ chi vận hành trong cùng nhãn. Chi + lãi ròng hiện
+                      trừ chi vận hành trong cùng nhãn. Chi + lời ròng hiện
                       nhãn riêng ở dưới. */}
                   {showCost
                     ? <CountMoney testID="dashboard-gross-profit" value={dash?.grossProfit ?? 0} active={riseActive} reduced={reducedMotion} style={[styles.big, { color: "#173A56" }]} />
                     : <Text testID="dashboard-gross-profit" style={[styles.big, { color: "#173A56" }]}>—</Text>}
-                  <Text style={[styles.sub, { color: "#3D6486" }]}>Theo tỷ lệ đã thu thật · chưa trừ chi vận hành</Text>
+                  <Text style={[styles.sub, { color: "#3D6486" }]}>Theo tỷ lệ tiền đã thu · chưa trừ chi vận hành</Text>
                   {showCost ? (
                     <Text testID="dashboard-net-profit" style={[styles.sub, { color: "#3D6486", marginTop: 2 }]}>
-                      Chi vận hành {money(dash?.expenses)} · Lãi ròng sau chi {money(dash?.netProfit)}
+                      Chi vận hành {money(dash?.expenses)} · Lời ròng sau chi {money(dash?.netProfit)}
                     </Text>
                   ) : null}
-                  <Text style={[styles.sub, { color: "#3D6486", marginTop: 10, fontWeight: "700" }]}>Doanh thu thực hiện theo nhóm</Text>
+                  <Text style={[styles.sub, { color: "#3D6486", marginTop: 10, fontWeight: "700" }]}>Doanh thu theo tháng làm việc theo nhóm</Text>
                   <View style={{ marginTop: 2, gap: 2 }}>
                     {bar("Điện thoại", breakdown?.device ?? 0, srcMax, "#173A56", "rgba(23,58,86,0.16)", "#173A56", money(breakdown?.device))}
                     {bar("Sửa chữa", breakdown?.repair ?? 0, srcMax, "#2F7FC4", "rgba(23,58,86,0.16)", "#173A56", money(breakdown?.repair))}
                     {bar("Phụ kiện", breakdown?.accessory ?? 0, srcMax, "#5B9BD5", "rgba(23,58,86,0.16)", "#173A56", money(breakdown?.accessory))}
                   </View>
-                  <Text testID="dashboard-realized-revenue" style={[styles.sub, { color: "#3D6486", marginTop: 8 }]}>Doanh thu thực hiện {money(dash?.realizedRevenue)}</Text>
+                  <Text testID="dashboard-realized-revenue" style={[styles.sub, { color: "#3D6486", marginTop: 8 }]}>Doanh thu theo tháng làm việc {money(dash?.realizedRevenue)}</Text>
                   <Text testID="dashboard-realized-kpi" style={{ height: 0, opacity: 0 }}>{money(dash?.realizedRevenue)}</Text>
                 </View>
               </StaggerRise>
@@ -299,10 +299,10 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                 </View>
                 <View style={styles.kpiRow}>
                   {[
-                    { label: "Tổng thu thật", value: money(dash?.cashCollectedNet), sub: "tháng gốc" },
+                    { label: "Tổng đã thu", value: money(dash?.cashCollectedNet), sub: "theo tháng làm việc" },
                     { label: "Số đơn", value: String(dash?.orderCount ?? 0), sub: "đơn + phiếu đã kết sổ" },
                     { label: "Trung bình / đơn", value: money((dash?.orderCount ?? 0) > 0 ? Math.round((dash?.cashCollectedNet ?? 0) / (dash?.orderCount ?? 1)) : 0), sub: "tổng thu ÷ số đơn" },
-                    { label: "Tỷ lệ thu đủ", value: `${String(collectedPct).replace(".", ",")}%`, sub: "đã thu ÷ doanh thu thực hiện" },
+                    { label: "Tỷ lệ thu đủ", value: `${String(collectedPct).replace(".", ",")}%`, sub: "đã thu ÷ doanh thu tháng làm việc" },
                     { label: "Phiếu sửa", value: String(dash?.repairCount ?? 0), sub: "phiếu trong kỳ" },
                   ].map((k) => (
                     <View key={k.label} style={styles.kpi}>
@@ -315,7 +315,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                 {chartCols.length === 0 ? <Text style={styles.empty}>Chưa có dữ liệu biểu đồ trong kỳ.</Text> : (
                   <View testID="dashboard-chart" style={{ flexDirection: "row", flexWrap: "wrap", gap: 22, marginTop: 10, alignItems: "flex-end" }}>
                     <View style={{ flexGrow: 1, flexBasis: 420, minWidth: 280 }}>
-                      <Text style={styles.mutedSmall}>Đã thu theo ngày</Text>
+                      <Text style={styles.mutedSmall}>Đã thu theo ngày làm việc</Text>
                       <Svg viewBox="0 0 520 118" style={{ width: "100%", height: 92, marginTop: 4 }} preserveAspectRatio="none">
                         <Defs><LinearGradient id="v45-g-pink" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor="#EC2C6D" stopOpacity={0.42} /><Stop offset="1" stopColor="#EC2C6D" stopOpacity={0} /></LinearGradient></Defs>
                         <Path d={`${smoothPath} L520,118 L0,118 Z`} fill="url(#v45-g-pink)" />
@@ -324,7 +324,7 @@ export function DashboardWeb({ dash, loading }: DashboardWebProps) {
                       <View style={styles.axisRow}>{chartCols.map((c, i) => <Text key={i} style={styles.axisText} numberOfLines={1}>{c.label}</Text>)}</View>
                     </View>
                     <View style={{ minWidth: 300 }}>
-                      <Text style={[styles.mutedSmall, { fontWeight: "700", marginBottom: 6 }]}>Doanh thu thực hiện theo nhóm</Text>
+                      <Text style={[styles.mutedSmall, { fontWeight: "700", marginBottom: 6 }]}>Doanh thu theo tháng làm việc theo nhóm</Text>
                     <View testID="windows-source-bars" style={{ flexDirection: "row", alignItems: "flex-end", gap: 16, minWidth: 300 }}>
                       {[
                         { label: "Điện thoại", value: breakdown?.device ?? 0, color: "#F2760A" },

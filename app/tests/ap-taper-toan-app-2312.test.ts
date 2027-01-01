@@ -11,7 +11,7 @@ describe("ap Taper toan app Android 23/12", () => {
   });
   it("dashboard thu tu 1-5 demo, 1 glow, taper inset, con no chi phieu/dien thoai", () => {
     const d = read("components/dashboard-android.tsx");
-    const idx = ["1 · Đã thu thật","2 · Lợi nhuận thực hiện","3 · Phiếu đang sửa","4 · Tồn kho sắp hết","5 · Việc cần làm"].map((x) => d.indexOf(x));
+    const idx = ["1 · Đã thu theo tháng làm việc","2 · Lời theo tháng làm việc","3 · Phiếu đang sửa","4 · Tồn kho sắp hết","5 · Việc cần làm"].map((x) => d.indexOf(x));
     expect(idx.every((v) => v > 0)).toBe(true);
     expect([...idx].sort((a,b)=>a-b)).toEqual(idx);
     expect((d.match(/dashboard-glow-line/g) || []).length).toBe(1);

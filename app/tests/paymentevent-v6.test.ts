@@ -308,7 +308,7 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     expect(computeOrderPaymentState(b, []).debtAmount).toBe(3_000_000);
   });
 
-  it("đợt 3 — Dashboard lọc theo kỳ theo THÁNG THU THẬT (làm lại D1, bỏ luật tháng gốc đợt 2)", () => {
+  it("đợt 3 — Dashboard lọc theo kỳ theo THÁNG THU THẬT (làm lại D1, bỏ luật tháng làm việc đợt 2)", () => {
     // Đơn T11 4,5tr thu 2tr ngày 15/11 + phiếu T11 1,5tr (trả máy 20/11, chưa
     // link đơn, không dòng cash riêng) + đơn T12 6tr thu 3tr ngày 09/12.
     // Tháng thu thật = tháng của PaymentEvent đầu tiên (đơn) / collectYmd
@@ -348,7 +348,7 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     expect(totalsDec.orderCount).toBe(1);
     expect(totalsDec.repairCount).toBe(0);
     // Kỳ T11: đơn T11 4,5tr + phiếu T11 1,5tr; cash = 2tr đơn + 1,5tr phiếu
-    // (phiếu suy paidTotal = giá phiếu, ghi vào tháng gốc của dòng phái sinh).
+    // (phiếu suy paidTotal = giá phiếu, ghi vào tháng làm việc của dòng phái sinh).
     const totalsNov = computeRealizedRevenueTotals([novOrder, decOrder], [novTicket], cash, nov);
     expect(totalsNov.realizedRevenue).toBe(6_000_000);
     expect(totalsNov.cashCollectedNet).toBe(3_500_000);
@@ -380,7 +380,7 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     expect(dashNov.revenue).toBe(3_500_000);
   });
 
-  it("luật 15/12 — đơn thu 2 tháng: realized + cash gán tháng gốc đơn", () => {
+  it("luật 15/12 — đơn thu 2 tháng: realized + cash gán tháng làm việc đơn", () => {
     const TS_NOV15 = 1794700800000;
     const TS_DEC09 = 1796774400000;
     const o = mkOrder({
@@ -427,11 +427,11 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     expect(tAll.orderCount).toBe(1);
   });
 
-  it("đợt 4 (A) — đơn legacy đã thu đủ không ngày thu → cash + realized về tháng gốc (3 đơn T11 clone thật)", () => {
+  it("đợt 4 (A) — đơn legacy đã thu đủ không ngày thu → cash + realized về tháng làm việc (3 đơn T11 clone thật)", () => {
     // Đúng 3 đơn legacy trên dữ liệu clone rev 39 (checker đợt 3 §2.4):
     // HQ-1794818006099 330k 16/11, HQ-1794713627431 70k 15/11,
     // HQ-1793860754087 120k 05/11 — đều status paid, 0 PaymentEvent,
-    // 0 dòng cash. Tiền đã thu thật rồi, chỉ thiếu ngày thu → tháng gốc
+    // 0 dòng cash. Tiền đã thu thật rồi, chỉ thiếu ngày thu → tháng làm việc
     // (T11/2026) là proxy, khớp fallback năm gốc của kỳ "all".
     const legacy = [
       mkOrder({ id: "HQ-1794818006099", ref: "DH-L1", date: "2026-11-16", createdAt: 1794787200000, total: 330_000, status: "paid", paymentEvents: [] }),
@@ -527,7 +527,7 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     expect(sumRepairs).toBe(tAll.repairCount - 1); // phiếu nợ chỉ đếm ở "all"
   });
 
-  it("luật 15/12 — hoàn tiền tháng sau: realized NET + cash gán tháng gốc", () => {
+  it("luật 15/12 — hoàn tiền tháng sau: realized NET + cash gán tháng làm việc", () => {
     const TS_NOV15 = 1794700800000;
     const TS_DEC09 = 1796774400000;
     const o = mkOrder({
@@ -556,7 +556,7 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     expect(tNov.cashCollectedNet + tDec.cashCollectedNet).toBe(tAll.cashCollectedNet);
   });
 
-  it("luật 15/12 — vượt thu rồi hoàn sau: cash kẹp trần gán tháng gốc, tổng = normalized", () => {
+  it("luật 15/12 — vượt thu rồi hoàn sau: cash kẹp trần gán tháng làm việc, tổng = normalized", () => {
     const TS_NOV15 = 1794700800000;
     const TS_DEC09 = 1796774400000;
     const o = mkOrder({
@@ -573,7 +573,7 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     ];
     const nov = { year: 2026, month: 11 as const };
     const dec = { year: 2026, month: 12 as const };
-    // Gán tháng gốc: thu 5tr kẹp trần 4,5tr, hoàn 1tr ăn phần vượt trước
+    // Gán tháng làm việc: thu 5tr kẹp trần 4,5tr, hoàn 1tr ăn phần vượt trước
     // → cash T11 = 4tr, T12 = 0.
     const tNov = computeRealizedRevenueTotals([o], [], cash, nov);
     expect(tNov.cashCollectedNet).toBe(4_000_000);
@@ -586,7 +586,7 @@ describe("v6 — dashboard / sổ quỹ khớp nhau", () => {
     expect(tNov.cashCollectedNet + tDec.cashCollectedNet).toBe(tAll.cashCollectedNet);
   });
 
-  it("luật 15/12 — phiếu thu 2 tháng: realized + cash gán tháng gốc phiếu", () => {
+  it("luật 15/12 — phiếu thu 2 tháng: realized + cash gán tháng làm việc phiếu", () => {
     const t = mkTicket({ id: "t_2m", date: "2026-11-20", returnDate: "2026-11-20", price: 1_500_000 });
     const cash: CashEntry[] = [
       { id: "ct1", kind: "thu", amount: 1_000_000, method: "tien_mat", note: "", date: "2026-11-20", ticketId: "t_2m", createdAt: 1794700800000 },

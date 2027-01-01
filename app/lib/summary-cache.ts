@@ -2,7 +2,7 @@ import type { PeriodFilter, StoreDataset } from "@/shared/money-engine";
 
 /**
  * Cache summary theo (dataset, kỳ, chế độ) — fix lag kỳ 18/12.
- * Anh chuyển Tháng/Tuần/Cả năm qua lại: mỗi lần đổi kỳ trước đây tính lại
+ * Anh chuyển Tháng/Tuần/Toàn năm qua lại: mỗi lần đổi kỳ trước đây tính lại
  * computeOperatingFlowSummary + Sổ quỹ 2 mode + Giao dịch hub + Đối chiếu
  * trên JS thread, lens đứng im ~0,5s (probe throttle 4x). Hàm compute là
  * thuần (cùng dataset + cùng kỳ = cùng số) nên cache theo identity của

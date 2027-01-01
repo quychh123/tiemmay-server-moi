@@ -88,9 +88,9 @@ describe("Vua 3: Kho 4 the tron + chip Dien thoai/Dich vu tron mep", () => {
 describe("Vua 4: So quy phone gon 4 so + (i) + chip loc Thu/Chi/Hoan", () => {
   it("card phone chi Thu that/Chi that/Hoan/So du, khong Loi/Can no/cong thuc", () => {
     const card = section(CASH, 'testID="cashbook-main-card"', "})()}");
-    expect(card).toContain("Thu thật trong kỳ");
-    expect(card).toContain("Chi thật trong kỳ");
-    expect(card).toContain("Hoàn tiền thật");
+    expect(card).toContain("Tiền vào két trong kỳ");
+    expect(card).toContain("Chi trong kỳ");
+    expect(card).toContain("Hoàn tiền trong kỳ");
     expect(card).toContain("SỐ DƯ HIỆN TẠI (làm tròn 100đ)");
     expect(card).not.toContain("LỜI RÒNG");
     expect(card).not.toContain("CÒN NỢ");
@@ -98,10 +98,11 @@ describe("Vua 4: So quy phone gon 4 so + (i) + chip loc Thu/Chi/Hoan", () => {
     expect(card).toContain('testID="cashbook-info-open"');
   });
   it("giai thich + Loi/Can no chinh xac trong (i); chip loc phone khoi phuc", () => {
-    const info = section(CASH, 'testID="cashbook-info-sheet"', "Sheet Đối soát kỳ");
-    expect(info).toContain("Số dư cuối kỳ = Đầu kỳ + Thu thật − Chi thật − Hoàn tiền thật");
-    expect(info).toContain("Lợi nhuận thực hiện (số chính xác)"); // 30/12 nhãn lãi rõ gross/chi/ròng
-    expect(info).toContain("Lãi ròng sau chi");
+    const info = section(CASH, 'testID="cashbook-info-sheet"', "Sheet Đối soát");
+    expect(info).toContain("Số dư cuối kỳ = Đầu kỳ + Tiền vào két − Chi − Hoàn tiền");
+    expect(info).toContain("Lời tiền vào két");
+    expect(info).toContain("Lời theo tháng làm việc");
+    expect(info).toContain("Lời ròng sau chi");
     expect(info).toContain("Còn nợ toàn thời gian (số chính xác)");
     expect(CASH).toContain("cashbook-filter-${chip.key}");
     expect(CASH).toContain("`Thu (${thuCount})`");

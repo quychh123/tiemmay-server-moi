@@ -41,7 +41,7 @@ describe("Áp V45 Windows 25/12, Android giữ nguyên", () => {
     expect(SHELL).toContain("reduced");
   });
   it("dashboard lưới V45 số thật, không số mẫu demo", () => {
-    for (const x of ["Đã thu thật", "Lợi nhuận thực hiện", "Phiếu đang sửa", "Việc cần làm",
+    for (const x of ["Đã thu theo tháng làm việc", "Lời theo tháng làm việc", "Phiếu đang sửa", "Việc cần làm",
       "Còn nợ", "Tồn kho sắp hết", "Báo cáo kỳ này", "dashboard-cash-collected", "dashboard-debt"])
       expect(DASH).toContain(x);
     expect(DASH).not.toContain("128.450.000");
@@ -105,6 +105,6 @@ describe("Áp V45 Windows 25/12, Android giữ nguyên", () => {
   });
   it("Bán nhanh Tiền mặt sáng sẵn cả Windows, stamp Android giữ 1249", () => {
     expect(SALES).toContain('useState<PaymentMethod | null>("tien_mat")');
-    expect(UPDATES).toContain('APP_CODE_VERSION = "2026.12.30.1107"');
+    expect(UPDATES).toContain('APP_CODE_VERSION = "2027.01.01.1834"');
   });
 });

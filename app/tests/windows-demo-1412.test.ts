@@ -130,7 +130,7 @@ describe("Windows demo mới — khóa bố cục, gỡ bố cục cũ", () => {
   const backup = read("../app/(tabs)/backup.tsx");
 
   it("khung Vitrea top pill 7 mục + lọc kỳ, năm từ availableFilterYears (2026+)", () => {
-    for (const label of ["windows-sidebar", "windows-nav-lens", "windows-topbar", "Đổi kỳ", "Cả năm", "Tất cả tuần", "Chủ tiệm"]) {
+    for (const label of ["windows-sidebar", "windows-nav-lens", "windows-topbar", "Đổi kỳ", "Toàn năm", "Tất cả tuần", "Chủ tiệm"]) {
       expect(shell).toContain(label);
     }
     expect(shell).toContain("availableFilterYears");

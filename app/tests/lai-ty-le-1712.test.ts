@@ -74,7 +74,7 @@ describe("lai-ty-le-1712 — phân bổ lãi theo tỷ lệ tiền đã thu th�
     expect(tl.cumulativeProfit).toBe(84_210);
     expect(tl.lines[0].cost).toBe(3_915_790);
     expect(expectedProfitWhenPaidInFull(tl, st.debtAmount)).toBe(120_000);
-    // Liên màn: Dashboard tháng gốc = Sổ quỹ 2 chế độ = lũy kế thẻ đơn.
+    // Liên màn: Dashboard tháng làm việc = Sổ quỹ 2 chế độ = lũy kế thẻ đơn.
     expect(computeDashboardSummary([], [order], [], cash, DEC).netProfit).toBe(84_210);
     for (const mode of ["collect", "order"] as const) {
       expect(computeCashbookSummary([order], [], cash, DEC, mode).profitNet).toBe(84_210);
@@ -94,7 +94,7 @@ describe("lai-ty-le-1712 — phân bổ lãi theo tỷ lệ tiền đã thu th�
     expect(tlFull.cumulativeProfit).toBe(120_000);
     expect(tlFull.lines.reduce((s, l) => s + l.cost, 0)).toBe(5_580_000);
     // Thu nốt tháng 1: Dashboard/Sổ quỹ Theo đơn gốc vẫn chốt T12 đủ 120k;
-    // Thu thật T12 = 84.210, T1 = 35.790 (so giữa các kỳ phải khác nhau).
+    // Tiền vào két T12 = 84.210, T1 = 35.790 (so giữa các kỳ phải khác nhau).
     expect(computeDashboardSummary([], [orderFull], [], cashFull, DEC).netProfit).toBe(120_000);
     expect(computeCashbookSummary([orderFull], [], cashFull, DEC, "order").profitNet).toBe(120_000);
     expect(computeCashbookSummary([orderFull], [], cashFull, DEC, "collect").profitNet).toBe(84_210);
@@ -398,7 +398,7 @@ describe("lai-ty-le-1712 vòng 2 — hoàn/thu lại chéo nhánh phiếu↔đơ
   it("ca checker 1: hoàn ticketId 500k → thu lại qua phiếu 500k: lãi 800.000đ, nợ 0", () => {
     const cash = [thuOrder, chiT("c-chi-t", 500_000, 11), reT("c-re-t", 500_000, 12)];
     const journal = expectFull([linkedOrder()], [linkedTicket()], cash, 800_000, 1_500_000);
-    // Từng dòng đúng tỷ lệ theo thời gian (Sổ quỹ Thu thật tách kỳ đúng):
+    // Từng dòng đúng tỷ lệ theo thời gian (Sổ quỹ Tiền vào két tách kỳ đúng):
     expect(journal.find((e) => e.cashEntryId === "c-chi-t")?.profit).toBe(-266_667);
     expect(journal.find((e) => e.cashEntryId === "c-re-t")?.profit).toBe(266_667);
     // Trước khi thu lại: lãi lũy kế 533.333đ, nợ 500.000đ mọi màn.

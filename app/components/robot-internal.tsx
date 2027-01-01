@@ -29,6 +29,8 @@ import {
 } from "@/features/ai-bot/robot-intent";
 import { setRobotPendingAction } from "@/features/ai-bot/robot-draft-store";
 import { RobotExcelImport } from "@/components/robot-excel-import";
+import { ImportPreviewTable } from "@/components/import-preview-table";
+import { IMPORT_DRAFT_LABEL } from "@/lib/import-validator";
 
 const MEMORY_KEY = "tiemmay.robot.memory.v1";
 const NOTES_KEY = "tiemmay.robot.quick-notes.v1";
@@ -884,11 +886,27 @@ export function RobotInternal() {
                         }}>{st.key === "sure" ? "●" : st.key === "check" ? "◐" : "○"} {st.label} — {st.detail}</Text>
                       ); })()}
                       {preview.answer ? <Text style={{ color: ink, fontSize: 12, lineHeight: 17 }}>{preview.answer}</Text> : null}
+                      {preview.draft?.type === "import" ? (
+                        <>
+                          <Text testID="robot-import-draft-label" style={{ color: ink, fontSize: 12, fontWeight: "900" }}>
+                            {IMPORT_DRAFT_LABEL} — chưa tăng tồn, không đưa vào Giỏ thanh toán
+                          </Text>
+                          <ImportPreviewTable rows={[preview.draft.preview]} ink={ink} muted={muted} line={line} />
+                        </>
+                      ) : null}
                       {(preview.draft || preview.navigate || !preview.answer ? [...new Set(preview.warnings)].filter((w) => w !== preview.answer) : []).map((w) => (
-                        <Text key={w} style={{ color: wide ? "#FDA4AF" : "#C2493E", fontSize: 12, lineHeight: 16 }}>⚠ {w}</Text>
+                        <Text key={w} style={{
+                          color: preview.draft?.type === "import" && preview.draft.preview.checkStatus !== "red"
+                            ? "#D97706" : wide ? "#FDA4AF" : "#C2493E",
+                          fontSize: 12, lineHeight: 16,
+                        }}>⚠ {w}</Text>
                       ))}
                       {preview.draft || preview.navigate ? (
-                        <Text style={{ color: muted, fontSize: 11 }}>Chưa ghi sổ / chưa trừ kho — Thực hiện mới điền form/đưa giỏ, xác nhận trong app chính mới ghi thật.</Text>
+                        <Text style={{ color: muted, fontSize: 11 }}>
+                          {preview.draft?.type === "import"
+                            ? "Chưa tăng tồn — Thực hiện mở Bản nháp kho ở Kho tổng, anh bấm Xác nhận nhập kho mới cập nhật tồn. Không tạo đơn bán/công nợ/thanh toán/sổ quỹ."
+                            : "Chưa ghi sổ / chưa trừ kho — Thực hiện mới điền form/đưa giỏ, xác nhận trong app chính mới ghi thật."}
+                        </Text>
                       ) : null}
                       </>)}
                     </View>

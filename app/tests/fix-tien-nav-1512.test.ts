@@ -257,7 +257,7 @@ describe("2 — hoàn tiền một phần trừ lãi tỷ lệ (Dashboard + Sổ
     expect(all.reconciled).toBe(true);
   });
 
-  it("Sổ quỹ Thu thật: hoàn trừ lãi tháng hoàn; Theo đơn gốc: trừ lãi tháng gốc", () => {
+  it("Sổ quỹ Tiền vào két: hoàn trừ lãi tháng hoàn; Theo đơn gốc: trừ lãi tháng làm việc", () => {
     const collectNov = computeCashbookSummary([order], [], cash, NOV, "collect");
     const collectDec = computeCashbookSummary([order], [], cash, DEC, "collect");
     expect(collectNov.profitGross).toBe(1_400_000);
@@ -269,11 +269,11 @@ describe("2 — hoàn tiền một phần trừ lãi tỷ lệ (Dashboard + Sổ
     expect(orderNov.profitGross).toBe(1_050_000);
     expect(orderNov.profitNet).toBe(1_050_000);
     expect(orderDec.profitGross).toBe(0);
-    // So giữa các kỳ: lãi tháng gốc ≠ lãi thu thật tháng 11 (hoàn gán gốc).
+    // So giữa các kỳ: lãi tháng làm việc ≠ lãi thu thật tháng 11 (hoàn gán gốc).
     expect(orderNov.profitGross).not.toBe(collectNov.profitGross);
   });
 
-  it("Dashboard tháng gốc: lãi gộp/ròng đã trừ hoàn, Đã thu ròng 1,5tr", () => {
+  it("Dashboard tháng làm việc: lãi gộp/ròng đã trừ hoàn, Đã thu ròng 1,5tr", () => {
     const dashNov = computeDashboardSummary([], [order], [], cash, NOV);
     expect(dashNov.grossProfit).toBe(1_050_000);
     expect(dashNov.netProfit).toBe(1_050_000);
@@ -477,7 +477,7 @@ describe("5 — vòng sửa NO-GO checker: chi hoàn gắn phiếu/đơn link + 
     expect(dashNov.cashCollectedNet).toBe(1_000_000); // không phải 1.500.000 gộp
     expect(dashNov.grossProfit).toBe(533_333);
     const dashDec = computeDashboardSummary([], [linkedOrder()], [linkedTicket()], cash, DEC);
-    expect(dashDec.cashCollectedNet).toBe(0); // gán tháng gốc phiếu/đơn T11
+    expect(dashDec.cashCollectedNet).toBe(0); // gán tháng làm việc phiếu/đơn T11
     expect(dashDec.grossProfit).toBe(0);
     const cb = computeCashbookSummary([linkedOrder()], [linkedTicket()], cash, { year: 2026, month: "all" }, "order");
     expect(cb.profitGross).toBe(dashNov.grossProfit);
@@ -615,7 +615,7 @@ describe("6 — vòng sửa NO-GO 2: Đã thu ròng khớp két/lãi ở hình d
     const cbOrder = computeCashbookSummary([], [ticket], cash, { year: 2026, month: "all" }, "order");
     expect(cbOrder.allTimeBalance).toBe(dashNov.cashCollectedNet);
     expect(cbOrder.profitGross).toBe(dashNov.grossProfit);
-    // Sổ quỹ Thu thật: thu legacy suy ra tháng gốc, hoàn tháng hoàn thật.
+    // Sổ quỹ Tiền vào két: thu legacy suy ra tháng làm việc, hoàn tháng hoàn thật.
     const cbNov = computeCashbookSummary([], [ticket], cash, NOV, "collect");
     expect(cbNov.thu).toBe(1_500_000);
     expect(cbNov.profitGross).toBe(800_000);

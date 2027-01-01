@@ -13,6 +13,12 @@ import {
   parseExcelGrid, planExcelImport, EXCEL_SAFETY_TEXT,
   type ExcelGrid, type ExcelImportPlanItem, type ExcelPreview,
 } from "@/features/ai-bot/excel-import";
+import { ImportPreviewTable } from "@/components/import-preview-table";
+import { IMPORT_DRAFT_LABEL } from "@/lib/import-validator";
+import {
+  MAPPING_FIELD_KEYS, MAPPING_FIELD_LABELS, type ManualMappingField,
+} from "@/lib/robot-inventory-mapping-core";
+import { recordImportHistory } from "@/lib/import-history";
 
 type Props = {
   products: readonly Product[];
@@ -37,6 +43,7 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
   const [confirming, setConfirming] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [resultText, setResultText] = useState("");
+  const [manualMapping, setManualMapping] = useState<Record<number, ManualMappingField>>({});
   const lastFileRef = useRef<{ name: string; bytes: Uint8Array } | null>(null);
 
   const rows = useMemo(
@@ -48,7 +55,8 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
     setBusy(true); setError(""); setResultText(""); setConfirming(false);
     try {
       const parsed = await parseExcelGrid(name, bytes);
-      const next = buildExcelPreview(parsed, products);
+      setManualMapping({});
+      const next = buildExcelPreview(parsed, products, {});
       setGrid(parsed);
       setEditedLines([]);
       setPreview(next);
@@ -87,7 +95,8 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
       const parsed = parseCsvGrid(pasteText);
       setGrid(parsed);
       setEditedLines([]);
-      setPreview(buildExcelPreview(parsed, products));
+      setManualMapping({});
+      setPreview(buildExcelPreview(parsed, products, {}));
       setFileName("Nội dung CSV đã dán");
     } catch (e) {
       setPreview(null);
@@ -128,7 +137,7 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
     try {
       const nextGrid = editExcelGridCell(grid, preview, line, field, value);
       setGrid(nextGrid);
-      setPreview(buildExcelPreview(nextGrid, products));
+      setPreview(buildExcelPreview(nextGrid, products, manualMapping));
       setEditedLines((prev) => (prev.includes(line) ? prev : [...prev, line]));
       setConfirming(false);
     } catch (e) {
@@ -136,8 +145,21 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
     }
   };
 
+  const chooseMapping = (index: number, field: ManualMappingField) => {
+    if (!grid) return;
+    const next = { ...manualMapping, [index]: field };
+    setManualMapping(next);
+    setConfirming(false);
+    try {
+      setPreview(buildExcelPreview(grid, products, next));
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Chưa ánh xạ được cột — kho chưa thay đổi.");
+    }
+  };
+
   const cancel = () => {
-    setPreview(null); setGrid(null); setEditedLines([]); setFileName(""); setError(""); setConfirming(false); setResultText("");
+    setPreview(null); setGrid(null); setEditedLines([]); setFileName(""); setError(""); setConfirming(false); setResultText(""); setManualMapping({});
     lastFileRef.current = null;
     notify("info", "Đã hủy nhập kho Excel — kho không thay đổi.");
   };
@@ -145,7 +167,7 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
   const confirmImport = async () => {
     if (!preview || busy) return;
     const plan = planExcelImport(preview, products, { updatePrice, editedLines });
-    if (!plan.length) { notify("error", "Không có dòng hợp lệ để nhập — anh sửa giá ngay trong preview từng dòng lỗi."); return; }
+    if (!plan.length) { notify("error", "Không có dòng hợp lệ để nhập — anh sửa giá ngay trong preview từng dòng cảnh báo/lỗi."); return; }
     setBusy(true);
     let done = 0, qty = 0;
     const failed: string[] = [];
@@ -155,17 +177,21 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
         done++;
         const row = preview.rows.find((r) => r.sku === item.sku && r.status === "valid");
         if (row && row.kind !== "cuong_luc" && row.kind !== "sim" && row.kind !== "dich_vu") qty += row.importQty;
+        await recordImportHistory({
+          at: Date.now(), source: "excel", sku: item.sku, name: item.name,
+          qty: row?.importQty ?? item.qty, cost: item.cost, price: item.price,
+        });
       } catch (e) {
         failed.push(`${item.sku}: ${e instanceof Error ? e.message : "lỗi lưu"}`);
       }
     }
     setBusy(false);
     setConfirming(false);
-    const skipped = preview.summary.errorRows + preview.summary.skippedRows;
-    const text = `Đã nhập ${done} mã, tổng ${qty} sản phẩm vào kho. Bỏ qua ${skipped} dòng lỗi/tồn 0${failed.length ? `; lỗi lưu: ${failed.join("; ")}` : ""}. Không tạo đơn, không ghi Sổ quỹ, không công nợ.`;
+    const skipped = preview.summary.errorRows;
+    const text = `Đã nhập ${done} mã, tổng ${qty} sản phẩm vào kho. Bỏ qua ${skipped} dòng lỗi${failed.length ? `; lỗi lưu: ${failed.join("; ")}` : ""}. Không tạo đơn, không ghi Sổ quỹ, không công nợ.`;
     setResultText(text);
     notify(failed.length ? "error" : "success", text);
-    if (!failed.length) { setPreview(null); setGrid(null); setEditedLines([]); }
+    if (!failed.length) { setPreview(null); setGrid(null); setEditedLines([]); setManualMapping({}); }
   };
 
   const chip = (label: string, onPress: () => void, testID: string, active = false) => (
@@ -178,7 +204,7 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
 
   return (
     <View testID="robot-excel-import" style={[styles.box, { backgroundColor: cardSoft, borderColor: line }]}>
-      <Text style={{ color: ink, fontSize: 13, fontWeight: "900" }}>Nhập kho từ file Excel</Text>
+      <Text style={{ color: ink, fontSize: 13, fontWeight: "900" }}>{IMPORT_DRAFT_LABEL} — file Excel</Text>
       <Text style={{ color: muted, fontSize: 11, lineHeight: 16 }}>{EXCEL_SAFETY_TEXT}</Text>
       {!isAdmin ? (
         <Text testID="robot-excel-sales-block" style={{ color: "#C2493E", fontSize: 12, fontWeight: "800" }}>
@@ -213,35 +239,57 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
       {preview ? (
         <View testID="robot-excel-preview" style={{ gap: 6 }}>
           <Text style={{ color: ink, fontSize: 12, fontWeight: "800", lineHeight: 17 }}>
-            {`Bản xem trước ${fileName}: ${preview.summary.totalRows} dòng · hợp lệ ${preview.summary.validRows} · lỗi ${preview.summary.errorRows} · tồn 0 loại ${preview.summary.skippedRows} · mã mới ${preview.summary.newSkus} · mã đã có cộng tồn ${preview.summary.existingSkus} · tổng nhập ${preview.summary.totalQty} · tổng vốn nhập ${formatVnd(preview.summary.totalCost)}`}
+            {`Bản xem trước ${fileName}: ${preview.summary.totalRows} dòng · hợp lệ ${preview.summary.validRows} · cảnh báo ${preview.summary.warningRows} · lỗi ${preview.summary.errorRows} · mã mới ${preview.summary.newSkus} · mã đã có cộng tồn ${preview.summary.existingSkus} · tổng nhập ${preview.summary.totalQty} · tổng vốn nhập ${formatVnd(preview.summary.totalCost)}`}
           </Text>
           <Text style={{ color: muted, fontSize: 11, lineHeight: 16 }}>
             {`Cột đã ánh xạ: ${preview.mapping.map((m) => `${m.header} → ${m.field}`).join(" · ")}`}
           </Text>
-          {rows.map((r) => {
-            const needCost = r.status !== "skipped" && (r.cost == null || r.cost <= 0 || r.costFromExisting);
-            const needPrice = r.status !== "skipped" && (r.price == null || r.price <= 0 || r.priceFromExisting);
-            return (
-              <View key={`${r.line}-${r.sku}`} style={{ gap: 4 }}>
-                <Text testID={`robot-excel-row-${r.line}`}
-                  style={{ color: r.status === "valid" ? ink : "#C2493E", fontSize: 11, lineHeight: 16 }}>
-                  {`Dòng ${r.line} · ${r.name || "(thiếu tên)"} · Nhóm ${r.group || "—"} · IMEI/SKU ${r.sku || "(thiếu)"} · Tồn hiện tại ${r.currentQty} · Số lượng nhập ${r.importQty} · Tồn sau nhập ${r.afterQty} · Giá gốc ${r.cost == null ? "—" : formatVnd(r.cost)} · Giá khách ${r.price == null ? "—" : formatVnd(r.price)} · ${r.status === "valid" ? (r.isNew ? "Mã mới — sẽ tạo" : "Đã có — cộng tồn") : r.status === "skipped" ? "Bỏ qua" : "Lỗi — không nhập"}${r.issues.length ? ` · ${r.issues.join(" ")}` : ""}`}
-                </Text>
-                {needCost || needPrice ? (
+          {preview.mappingCore.questions.length ? (
+            <View testID="robot-excel-mapping-questions" style={{ gap: 8 }}>
+              <Text style={{ color: ink, fontSize: 12, fontWeight: "900", lineHeight: 17 }}>
+                Cần anh chọn ánh xạ cột — Robot không tự đoán/bỏ lặng, chưa ghi kho:
+              </Text>
+              {preview.mappingCore.questions.map((q) => (
+                <View key={`map-${q.index}-${q.header}`} testID={`robot-excel-mapping-q-${q.index}`} style={{ gap: 6 }}>
+                  <Text style={{ color: ink, fontSize: 12, lineHeight: 17 }}>{q.question}</Text>
                   <View style={styles.row}>
-                    {needCost ? (
-                      <TextInput testID={`robot-excel-edit-cost-${r.line}`} keyboardType="numeric"
-                        placeholder={`Sửa giá gốc dòng ${r.line} (vd 325000)`} placeholderTextColor={muted}
-                        onChangeText={(v) => editCell(r.line, "cost", v)}
-                        style={[styles.editInput, { color: ink, borderColor: line }]} />
-                    ) : null}
-                    {needPrice ? (
-                      <TextInput testID={`robot-excel-edit-price-${r.line}`} keyboardType="numeric"
-                        placeholder={`Sửa giá khách dòng ${r.line} (vd 650000)`} placeholderTextColor={muted}
-                        onChangeText={(v) => editCell(r.line, "price", v)}
-                        style={[styles.editInput, { color: ink, borderColor: line }]} />
-                    ) : null}
+                    {(q.candidates?.length && q.state === "ambiguous" && q.candidates.length > 1
+                      ? [...q.candidates, "ignore" as ManualMappingField]
+                      : [...MAPPING_FIELD_KEYS, "ignore" as ManualMappingField]
+                    ).map((f) => chip(
+                      MAPPING_FIELD_LABELS[f],
+                      () => chooseMapping(q.index, f),
+                      `robot-excel-map-${q.index}-${f}`,
+                      manualMapping[q.index] === f,
+                    ))}
                   </View>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          <ImportPreviewTable
+            rows={rows.map((r) => ({ ...r, errors: r.errors, warnings: r.warnings, info: r.info }))}
+            ink={ink} muted={muted} line={line}
+          />
+          {rows.map((r) => {
+            // Dịch vụ giá gốc 0 là vốn thật hợp lệ — không đòi sửa
+            // giá gốc như hàng hóa thường thiếu giá gốc.
+            const needCost = r.kind !== "dich_vu" && (r.cost == null || r.cost <= 0 || r.costFromExisting);
+            const needPrice = r.price == null || r.price <= 0 || r.priceFromExisting;
+            if (!needCost && !needPrice) return null;
+            return (
+              <View key={`edit-${r.line}-${r.sku}`} style={styles.row}>
+                {needCost ? (
+                  <TextInput testID={`robot-excel-edit-cost-${r.line}`} keyboardType="numeric"
+                    placeholder={`Giá gốc dòng ${r.line} (vd 325000)`} placeholderTextColor={muted}
+                    onChangeText={(v) => editCell(r.line, "cost", v)}
+                    style={[styles.editInput, { color: ink, borderColor: line }]} />
+                ) : null}
+                {needPrice ? (
+                  <TextInput testID={`robot-excel-edit-price-${r.line}`} keyboardType="numeric"
+                    placeholder={`Giá khách dòng ${r.line} (vd 650000)`} placeholderTextColor={muted}
+                    onChangeText={(v) => editCell(r.line, "price", v)}
+                    style={[styles.editInput, { color: ink, borderColor: line }]} />
                 ) : null}
               </View>
             );
@@ -259,8 +307,16 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
           ) : (
             <View style={styles.row}>
               <Pressable testID="robot-excel-confirm-open" accessibilityRole="button" accessibilityLabel="Xác nhận nhập kho"
-                onPress={() => setConfirming(true)}
-                style={[styles.confirmBtn, { backgroundColor: preview.summary.validRows ? "#2563EB" : "#8A93A3" }]}>
+                disabled={preview.mappingCore.blocking || !preview.summary.validRows}
+                accessibilityState={{ disabled: preview.mappingCore.blocking || !preview.summary.validRows }}
+                onPress={() => {
+                  if (preview.mappingCore.blocking) {
+                    notify("error", "Còn cột chưa ánh xạ/mơ hồ — anh chọn trường cho từng cột ở phần hỏi ánh xạ trước, kho chưa thay đổi.");
+                    return;
+                  }
+                  setConfirming(true);
+                }}
+                style={[styles.confirmBtn, { backgroundColor: preview.summary.validRows && !preview.mappingCore.blocking ? "#2563EB" : "#8A93A3" }]}>
                 <Text style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 12 }}>Xác nhận nhập kho</Text>
               </Pressable>
             </View>
@@ -276,6 +332,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" },
   chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 7 },
   paste: { borderWidth: 1, borderRadius: 10, padding: 8, minHeight: 72, fontSize: 12, textAlignVertical: "top" },
-  editInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 6, fontSize: 12, minWidth: 170 },
+  editInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, fontSize: 12, flexGrow: 1, flexBasis: 220, minWidth: 220 },
   confirmBtn: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
 });

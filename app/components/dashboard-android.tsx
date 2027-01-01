@@ -157,7 +157,7 @@ export function DashboardAndroid({
     // stagger replay moi lan quay lai tab. Chi bat 1 lan dau.
   }, []));
   const router = useRouter();
-  // Chế độ quầy: ô Lãi ròng gate bằng showCost, tắt thì Thu tiền mặt.
+  // Chế độ quầy: ô Lời ròng gate bằng showCost, tắt thì Thu tiền mặt.
   const showCost = useShowCost();
   const reducedMotion = useThemeContextOptional()?.reducedMotion ?? false;
   const ready = !loading && dash && cashbook;
@@ -222,7 +222,7 @@ export function DashboardAndroid({
     { label: "Bán nhanh", icon: "bolt", cardBg: C.panel, route: "/(tabs)/sales" },
     { label: "Tạo phiếu", icon: "wrench", cardBg: C.panel, route: "/(tabs)/repairs?tao=1" },
     { label: "Khách nợ", icon: "people", cardBg: C.panel, route: "/(tabs)/customers", badge: debtRows.length },
-    { label: "Đối soát kỳ", icon: "check", cardBg: C.panel, route: "/(tabs)/cashbook?doisoat=1" },
+    { label: "Đối soát toàn năm", icon: "check", cardBg: C.panel, route: "/(tabs)/cashbook?doisoat=1" },
   ];
 
   const chartCols = dash ? last7ChartBuckets(dash.chart, period, today) : [];
@@ -252,7 +252,7 @@ export function DashboardAndroid({
         {/* Thẻ Kỳ dữ liệu chung ở khung Android (seg Tháng/Tuần lens). */}
         <Rise active={staggerActive} index={0} reducedMotion={reducedMotion}>
           <Text style={styles.h1}>Tổng quan</Text>
-          <Text style={styles.headerSub}>Xin chào anh · {period.month === "all" ? `Cả năm ${period.year}` : period.mode === "week" ? "Tuần đang chọn" : `Tháng ${period.month}/${period.year}`}</Text>
+          <Text style={styles.headerSub}>Xin chào anh · {period.month === "all" ? `Toàn năm ${period.year}` : period.mode === "week" ? "Tuần đang chọn" : `Tháng ${period.month}/${period.year}`}</Text>
           {/* Glow DUY NHAT dau Dashboard (Obsidian 10%): duong glacier
               #4F86B0 + cham trang, khong glow noi khac tren man nay. */}
           <Svg testID="dashboard-glow-line" width="100%" height={12} viewBox="0 0 380 12" preserveAspectRatio="none" style={{ marginTop: 6 }}>
@@ -275,11 +275,11 @@ export function DashboardAndroid({
               options={[
                 { key: "month", label: "Tháng", testID: "dashboard-period-month" },
                 { key: "week", label: "Tuần", testID: "dashboard-period-week" },
-                { key: "year", label: "Cả năm", testID: "dashboard-period-year" },
+                { key: "year", label: "Toàn năm", testID: "dashboard-period-year" },
               ]}
             />
             <Pressable testID="dashboard-period-open" accessibilityRole="button" accessibilityLabel="Đổi kỳ dữ liệu" onPress={() => setPeriodOpen((v) => !v)} style={{ alignSelf: "flex-end", minHeight: 48, justifyContent: "center", paddingHorizontal: 4 }}>
-              <Text style={{ color: C.muted, fontSize: 12, fontWeight: "700" }}>{period.month === "all" ? `Cả năm ${period.year}` : `Tháng ${period.month}/${period.year}`} ›</Text>
+              <Text style={{ color: C.muted, fontSize: 12, fontWeight: "700" }}>{period.month === "all" ? `Toàn năm ${period.year}` : `Tháng ${period.month}/${period.year}`} ›</Text>
             </Pressable>
             {periodOpen ? <PeriodBar variant="liquid" /> : null}
           </View>
@@ -301,8 +301,8 @@ export function DashboardAndroid({
               <View>
                 <View testID="liquid-hero" style={[styles.taperCard, styles.taper0]}>
                   <View style={styles.heroHeadRow}>
-                    <Text style={styles.heroLabel} numberOfLines={1}>1 · Đã thu thật</Text>
-                    <Text style={[styles.chip, styles.chipMint]} numberOfLines={1}>Tiền đã về tiệm</Text>
+                    <Text style={styles.heroLabel} numberOfLines={1}>1 · Đã thu theo tháng làm việc</Text>
+                    
                   </View>
                   <CountUp value={dash.cashCollectedNet} format={formatVndRoundedDisplay} reducedMotion={reducedMotion} style={styles.heroValue} />
                   <Text style={styles.cardMeta}>{progressPct} doanh thu · Số dư quỹ {formatVndRoundedDisplay(cashbook.allTimeBalance)} · ≈100đ</Text>
@@ -310,12 +310,12 @@ export function DashboardAndroid({
                 {showCost ? (
                   <View testID="dashboard-profit" style={[styles.taperCard, styles.taper1]}>
                     <View style={styles.heroHeadRow}>
-                      <Text style={styles.heroLabel} numberOfLines={1}>2 · Lợi nhuận thực hiện</Text>
+                      <Text style={styles.heroLabel} numberOfLines={1}>2 · Lời theo tháng làm việc</Text>
                       <Text style={styles.chip} numberOfLines={1}>Chỉ ADMIN</Text>
                     </View>
                     <CountUp value={dash.grossProfit} format={formatVndRoundedDisplay} reducedMotion={reducedMotion} style={styles.midValue} />
-                    <Text style={styles.cardMeta}>Doanh thu thực hiện {formatVndRoundedDisplay(dash.realizedRevenue)} · chưa trừ chi vận hành · ≈100đ</Text>
-                    <Text testID="dashboard-net-profit" style={styles.cardMeta}>Chi vận hành {formatVndRoundedDisplay(dash.expenses)} · Lãi ròng sau chi {formatVndRoundedDisplay(dash.netProfit)}</Text>
+                    <Text style={styles.cardMeta}>Doanh thu theo tháng làm việc {formatVndRoundedDisplay(dash.realizedRevenue)} · chưa trừ chi vận hành · ≈100đ</Text>
+                    <Text testID="dashboard-net-profit" style={styles.cardMeta}>Chi vận hành {formatVndRoundedDisplay(dash.expenses)} · Lời ròng sau chi {formatVndRoundedDisplay(dash.netProfit)}</Text>
                   </View>
                 ) : null}
                 {dash.debtTotal > 0 ? (
@@ -403,7 +403,7 @@ export function DashboardAndroid({
                     <Text style={styles.cardTitle} numberOfLines={1}>
                       {chartIsYear ? "Thu 7 tháng gần nhất" : "Thu 7 ngày gần nhất"}
                     </Text>
-                    <Text style={styles.cardSub}>{chartIsYear ? "Thu gộp theo tháng gốc · chưa trừ hoàn" : "Thu gộp theo ngày gốc · chưa trừ hoàn"}</Text>
+                    <Text style={styles.cardSub}>{chartIsYear ? "Thu gộp theo tháng làm việc · chưa trừ hoàn" : "Thu gộp theo ngày làm việc · chưa trừ hoàn"}</Text>
                   </View>
                   <Text style={styles.chartBadge} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                     {formatVnd(chartTotal)}
@@ -441,7 +441,7 @@ export function DashboardAndroid({
                           </View>
                         ) : null}
                       </View>
-                      <Text style={styles.actionLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                      <Text style={styles.actionLabel} numberOfLines={2}>
                         {a.label}
                       </Text>
                     </Pressable>
@@ -614,7 +614,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#C2493E", alignItems: "center", justifyContent: "center", paddingHorizontal: 4,
   },
   actionBadgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "600" },
-  actionLabel: { color: C.text, fontSize: 12, fontWeight: "600", textAlign: "center" },
+  actionLabel: { color: C.text, fontSize: 12, lineHeight: 15, minHeight: 30, fontWeight: "600", textAlign: "center" },
   groupTitle: {
     flexDirection: "row", justifyContent: "space-between", alignItems: "center",
     marginTop: 6, marginHorizontal: 2,

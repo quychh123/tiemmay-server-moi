@@ -15,7 +15,7 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
 
   it("hero kính vàng gradient bo24 padding16, số 35 đếm lên, Đã thu/còn, progress animate", () => {
     expect(DASH).toContain('testID="liquid-hero"');
-    expect(DASH).toContain("2 · Lợi nhuận thực hiện");
+    expect(DASH).toContain("2 · Lời theo tháng làm việc");
     expect(DASH).toContain("dash.realizedRevenue");
     expect(DASH).toContain("borderRadius: 14"); // hero Obsidian
     expect(DASH).toContain("padding: 16");
@@ -30,7 +30,7 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
   it("KPI 2x2 demo trắng; lãi gate showCost", () => {
     expect(DASH).toContain("borderRadius: 18"); // card Obsidian
     expect(DASH).toContain("fontSize: 26");
-    for (const label of ["2 · Lợi nhuận thực hiện", "Còn nợ", "3 · Phiếu đang sửa", "4 · Tồn kho sắp hết"]) {
+    for (const label of ["2 · Lời theo tháng làm việc", "Còn nợ", "3 · Phiếu đang sửa", "4 · Tồn kho sắp hết"]) {
       expect(DASH).toContain(label);
     }
     expect(DASH).toContain("showCost");
@@ -46,7 +46,7 @@ describe("Tổng quan Android 5.0 (anh chốt demo 15/12)", () => {
 
   it("đi nhanh 4 demo trắng, route thật", () => {
     expect(DASH).toContain("dashboard-shortcut-");
-    for (const label of ["Bán nhanh", "Tạo phiếu", "Khách nợ", "Đối soát kỳ"]) {
+    for (const label of ["Bán nhanh", "Tạo phiếu", "Khách nợ", "Đối soát toàn năm"]) {
       expect(DASH).toContain(label);
     }
     for (const r of ["/(tabs)/sales", "/(tabs)/repairs?tao=1", "/(tabs)/customers", "/(tabs)/cashbook?doisoat=1"]) {

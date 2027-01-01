@@ -41,7 +41,7 @@ describe("Sửa lag Windows đợt 2 16/12", () => {
   });
 
   it("KPI/chart/bar hiện số cuối ngay (tĩnh)", () => {
-    expect(DASH).toContain("Đã thu thật");
+    expect(DASH).toContain("Đã thu theo tháng làm việc");
     expect(DASH).toContain("{k.value}");
   });
 

@@ -172,14 +172,22 @@ describe("Robot nội bộ — bán hàng", () => {
 });
 
 describe("Robot nội bộ — nhập kho + thu/chi nháp", () => {
-  it("nhập điện thoại/linh kiện/phụ kiện là nháp, thiếu vốn bị chặn, dịch vụ không nhập kho", () => {
+  it("nhập điện thoại/linh kiện/phụ kiện là nháp, thiếu vốn bị chặn, dịch vụ vào Bản nháp kho không cộng tồn", () => {
     const phone = parse("nhập điện thoại iPhone 13 imei 353456789012388 vốn 9tr giá bán 11tr5");
     expect(phone.intent).toBe("import");
     expect(phone.ok).toBe(true);
     expect(parse("nhập linh kiện màn hình iPhone 13 mã LK-MAN13 vốn 1tr2").ok).toBe(true);
     expect(parse("nhập phụ kiện dây sạc mã CAP-TEST số lượng 10 vốn 60k").draft?.type).toBe("import");
     expect(parse("nhập phụ kiện dây sạc").ok).toBe(false);
-    expect(parse("nhập dịch vụ vệ sinh máy vốn 50k").warnings.join(" ")).toContain("không đưa vào giỏ nhập kho");
+    // Vòng 2 checker §4.4: dịch vụ nhập qua Bản nháp kho như
+    // Excel/form, giá gốc 0 hợp lệ, không cộng tồn, không chữ cũ
+    // "giỏ nhập kho hữu hình".
+    const svc = parse("nhập dịch vụ vệ sinh máy vốn 50k");
+    expect(svc.ok).toBe(true);
+    expect(svc.draft?.type).toBe("import");
+    expect(svc.warnings.join(" ")).toContain("Bản nháp kho");
+    expect(svc.warnings.join(" ")).toContain("không cộng tồn");
+    expect(svc.warnings.join(" ")).not.toContain("giỏ nhập kho");
     expect(parse("nhập phụ kiện dây sạc vốn 60k", sales).ok).toBe(false);
   });
 
@@ -199,7 +207,7 @@ describe("Robot nội bộ — hỏi đáp + điều hướng + an toàn", () =>
     expect(parse("hỏi giá cường lực iPhone 13").answer).toContain("90.000đ");
     expect(parse("tồn pin iPhone 13 Pro còn bao nhiêu").answer).toContain("còn 2");
     expect(parse("công nợ").answer).toContain("Công nợ điện thoại + phiếu");
-    expect(parse("doanh thu và tiền đã thu thật").answer).toContain("đã thu thật");
+    expect(parse("doanh thu và tiền đã thu thật").answer).toContain("đã thu theo tháng làm việc");
     expect(parse("tiến độ phiếu sdt 0984847573").answer).toContain("Đã sửa xong");
     expect(parse("báo cáo sổ quỹ").intent).toBe("query-report");
     expect(parse("sắp hết hàng").answer).toContain("Tai nghe test còn 1");
@@ -214,7 +222,7 @@ describe("Robot nội bộ — hỏi đáp + điều hướng + an toàn", () =>
     expect(parse("doanh thu", sales).ok).toBe(false);
     expect(parse("báo cáo sổ quỹ", sales).ok).toBe(false);
     expect(buildRobotQuickReport(sales)).not.toContain("lãi");
-    expect(buildRobotQuickReport(admin)).toContain("lãi ròng");
+    expect(buildRobotQuickReport(admin)).toContain("lời ròng");
   });
 
   it("điều hướng đủ màn, SALES chặn màn ADMIN", () => {
@@ -658,11 +666,12 @@ describe("Robot checker cuối 28/12 — hồi quy FULL", () => {
     expect(r.draft.ticket.model).toBe("");
     expect(r.ok).toBe(false);
     expect(r.draft.ticket.parts[0].name).toBe("Màn hình");
-    expect(JSON.stringify(buildRobotMemoryEntry(r, "model: 550 000"))).not.toContain("550");
+    expect(JSON.stringify({ ...buildRobotMemoryEntry(r, "model: 550 000"), at: 0 })).not.toContain("550");
     const r2 = parse("tạo phiếu model: 550 000 thay màn hình khách 550k");
     if (r2.draft?.type !== "ticket") throw new Error("không phải nháp phiếu");
     expect(r2.draft.ticket.model).toBe("");
-    expect(JSON.stringify(buildRobotMemoryEntry(r2, ""))).not.toMatch(/550|000/);
+    // at: cố định để không phụ thuộc timestamp (Date.now có thể chứa "000"/"550").
+    expect(JSON.stringify({ ...buildRobotMemoryEntry(r2, ""), at: 0 })).not.toMatch(/550|000/);
   });
 
   it("(1) migrate/append dựng lại template, không tin intent/text/entities cũ", () => {

@@ -354,8 +354,8 @@ export default function BackupScreen() {
                   Kiểm toán tài chính tệp sao lưu (Năm {preview.incomingFinancials.year}):
                 </Text>
                 <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 12 }}>
-                  Doanh thu: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.revenue)}</Text> · Lợi nhuận thực hiện:{" "}
-                  <Text style={{ color: colors.success, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.grossProfit)}</Text> · Lãi ròng sau chi:{" "}
+                  Doanh thu theo tháng làm việc: <Text style={{ color: colors.foreground, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.revenue)}</Text> · Lời theo tháng làm việc:{" "}
+                  <Text style={{ color: colors.success, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.grossProfit)}</Text> · Lời ròng sau chi:{" "}
                   <Text style={{ color: colors.success, fontWeight: "700" }}>{formatVnd(preview.incomingFinancials.netProfit)}</Text>
                 </Text>
                 <Text style={{ color: isPhone ? "#5F646E" : colors.muted, fontSize: 12 }}>

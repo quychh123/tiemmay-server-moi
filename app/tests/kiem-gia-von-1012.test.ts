@@ -94,14 +94,14 @@ describe("kiểm giá vốn tỷ lệ 17/12 — ca 60/40 (đơn 4.500.000đ, v�
     expect(entries[0].cost).toBe(1_800_000);
     expect(entries[0].profit).toBe(900_000);
 
-    // Chuỗi Dashboard T12: Thu thực tế → Giá vốn → Lãi gộp → Chi phí → Lãi ròng.
+    // Chuỗi Dashboard T12: Thu thực tế → Giá vốn → Lãi gộp → Chi phí → Lời ròng.
     const dash = computeDashboardSummary([], [order], [], cash, DEC);
     expect(dash.revenue).toBe(2_700_000); // Thu thực tế
     expect(dash.costOfGoods).toBe(1_800_000); // Giá vốn tỷ lệ phần đã thu
     expect(dash.grossProfit).toBe(900_000); // Lãi gộp tỷ lệ
     expect(dash.expenses).toBe(0); // Chi phí
-    expect(dash.grossProfit).toBe(900_000); // Lãi ròng tỷ lệ
-    expect(dash.realizedRevenue).toBe(4_500_000); // Doanh thu thực hiện vẫn đủ 4,5M
+    expect(dash.grossProfit).toBe(900_000); // Lời ròng tỷ lệ
+    expect(dash.realizedRevenue).toBe(4_500_000); // Doanh thu theo tháng làm việc vẫn đủ 4,5M
     expect(dash.debtTotal).toBe(1_800_000); // Công nợ chưa thu toàn thời gian
 
     // Sổ quỹ T12 (mode collect): dòng thu 2,7M; số dư 2,7M; vốn 1,8M; lời 900k.
@@ -140,7 +140,7 @@ describe("kiểm giá vốn tỷ lệ 17/12 — ca 60/40 (đơn 4.500.000đ, v�
     expect(entries.reduce((s, e) => s + (e.cost ?? 0), 0)).toBe(3_000_000);
     expect(entries.reduce((s, e) => s + (e.profit ?? 0), 0)).toBe(1_500_000); // tổng lãi cuối
 
-    // Chuỗi Dashboard T12 bước 2: Thu 4,5M → Vốn 3M → Lãi gộp 1,5M → Chi 0 → Lãi ròng 1,5M.
+    // Chuỗi Dashboard T12 bước 2: Thu 4,5M → Vốn 3M → Lãi gộp 1,5M → Chi 0 → Lời ròng 1,5M.
     const dash = computeDashboardSummary([], [order], [], cash, DEC);
     expect(dash.revenue).toBe(4_500_000);
     expect(dash.costOfGoods).toBe(3_000_000);
