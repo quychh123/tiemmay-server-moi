@@ -20,7 +20,7 @@
 export const TIEMMAY_APP_MANIFEST = {
   app: "tiemmay",
   // Stamp = APP_CODE_VERSION của bản build mới (xem app/lib/app-updates.ts).
-  version: "2027.01.01.1834",
+  version: "2027.01.02.1511",
   // Stamp JS hiện tại — nguồn duy nhất để bản WEB (Windows web-OTA) so
   // "bản đang chạy" với "bản mới trên server" (12/12, Windows Web/PWA OTA).
   // `version` ở trên là version APK (đóng băng ở VC16 cho đợt JS-only) nên
@@ -30,13 +30,13 @@ export const TIEMMAY_APP_MANIFEST = {
   // bundle web mới đã lên Render) — trước lúc đó web vẫn báo đúng "mới
   // nhất" vì bundle đang chạy cũng là bản cũ. Thiếu jsVersion thì app web
   // KHÔNG được báo "mới nhất" giả mà phải throw (xem checkWebJsVersion).
-  jsVersion: "2027.01.01.1834",
+  jsVersion: "2027.01.02.1511",
   display: "1.0.0 (VC19)",
   versionCode: 19,
   url: "https://expo.dev/artifacts/eas/qUDbuboln3D23sETmWyAdC4Kmcl-zOFrbaPcIvWBESE.apk",
   size: 55029110,
   sha256: "968ee4aee13dbaa086b027d1f41b314ee2667c167f89728cd8e9c73041c03c33",
-  notes: "Ban 2027.01.01.1834 - Robot nhap kho/Excel mapping core + phuong an A + nhan thang lam viec/tien vao ket + sap xep Linh kien (01/01): cot/cum la unknown hoi anh xa thu cong, ambiguous hoi chon, khong suy luan chu the/whitelist, khong dao Gia goc/Gia khach; thieu Gia khach vang van nhap (SKU cu giu gia, ma moi de trong), cot gia co trong file chua nhan dien do chan anh xa thu cong khong lang lay gia cu, thieu cot that SKU cu lay gia hien tai; chan Gia goc/SL/hang/SKU khong duy nhat; Ban nhap kho 9 cot chi xac nhan moi tang ton, khong Gio thanh toan/thu chi/don/no/so quy. ADMIN-only nhap kho/Excel/gia goc, SALES khong thay von. Qua OTA (APK VC19). Bot rieng Android giu nguyen.",
+  notes: "Ban 2027.01.02.1511 - Robot thay the HTML ROOTFIX-OUTSIDE mot implementation duy nhat + so sanh ma zip (khong chep zip rut gon ha cap): chon file Excel SAF Android/Windows, Excel tu tim header that sau dong tieu de, thuong hieu pin moi model khong sinh SKU trung/canh bao khong lap, phieu linh kien ngoai kho moi loai Ngoai kho Cho mua linh kien gia tay, SL mo ho chan hoi ro, Ban nhap kho 9 cot thieu Gia khach vang van nhap, cot la hoi anh xa khong dao gia, ADMIN/SALES von-loi khoa. Qua OTA (APK VC19). Bot rieng Android giu nguyen.",
   // Bản Windows (Setup.exe) — dãy versionCode RIÊNG với Android ở trên
   // (VC16 Android vs VC24 Windows là 2 dãy số khác nhau; app Windows so
   // windowsVersionCode với VC vỏ đã cài, Android không dùng 4 trường này).
