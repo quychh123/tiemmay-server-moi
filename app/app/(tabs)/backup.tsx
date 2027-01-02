@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
 import { OBSIDIAN } from "@/lib/obsidian";
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Platform,
   ScrollView,
@@ -22,6 +22,11 @@ import { useColors } from "@/hooks/use-colors";
 import { SchemeColors } from "@/constants/theme";
 import { useStoreData } from "@/lib/store-provider";
 import { exportBackupNative } from "@/lib/backup-export";
+import {
+  BACKUP_PICK_ACCEPT, BACKUP_PICK_EXTENSIONS, listSafFiles, loadSafModule,
+  readSafFileText, recallPickDirectory, rememberPickDirectory,
+  type PickedFileEntry,
+} from "@/lib/pick-file";
 import { toVietnameseErrorMessage } from "@/lib/error-message";
 import { trpc } from "@/lib/trpc";
 import type { BackupReconciliationPreview } from "@/shared/backup-codec";
@@ -53,7 +58,20 @@ export default function BackupScreen() {
   const [replacePhrase, setReplacePhrase] = useState("");
   const [confirmApplyOpen, setConfirmApplyOpen] = useState(false);
   const [confirmSnapId, setConfirmSnapId] = useState<string | null>(null);
+  const [safFiles, setSafFiles] = useState<PickedFileEntry[] | null>(null);
+  const [pickingFile, setPickingFile] = useState(false);
   const webFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Hủy hộp chọn tệp web: báo nhẹ, nội dung hiện tại giữ nguyên
+  // (sự kiện cancel của input file, gắn qua ref vì JSX types cũ).
+  useEffect(() => {
+    const el = webFileInputRef.current;
+    if (!el) return;
+    const onCancel = () => notify("info", "Anh đã hủy chọn tệp — nội dung hiện tại giữ nguyên.");
+    el.addEventListener("cancel", onCancel);
+    return () => el.removeEventListener("cancel", onCancel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const exportMut = trpc.tiemmay.exportBackup.useMutation();
   const previewMut = trpc.tiemmay.previewBackup.useMutation();
@@ -111,17 +129,70 @@ export default function BackupScreen() {
     }
   }
 
+  // Đọc xong chỉ nạp text vào đúng luồng preview hiện có — không đổi
+  // luật khôi phục/snapshot, chưa khôi phục gì ở bước chọn tệp.
+  function acceptPickedBackupText(name: string, text: string) {
+    setSelectedFileName(name);
+    setRawBackupText(text);
+    setPreview(null);
+    notify("info", `Đã đọc tệp ${name}. Nhập mật khẩu (nếu là .hqbak) rồi bấm "Giải mã & Đối chiếu".`);
+  }
+
   function handleWebFilePick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setSelectedFileName(file.name);
     const reader = new FileReader();
-    reader.onload = () => {
-      setRawBackupText(String(reader.result || ""));
-      setPreview(null);
-      notify("info", `Đã đọc tệp ${file.name}. Nhập mật khẩu (nếu là .hqbak) rồi bấm "Giải mã & Đối chiếu".`);
-    };
+    reader.onload = () => acceptPickedBackupText(file.name, String(reader.result || ""));
+    reader.onerror = () => notify("error", `Chưa đọc được tệp ${file.name} — anh chọn lại tệp, dữ liệu hiện tại chưa thay đổi.`);
     reader.readAsText(file, "utf-8");
+  }
+
+  // Android SAF (expo-file-system/legacy đã có trong APK, helper
+  // lib/pick-file.ts): chọn thư mục hệ thống → liệt kê .hqbak/.json
+  // → bấm tệp đọc text. Hủy/không có tệp chỉ báo nhẹ, nội dung dán/
+  // preview hiện tại giữ nguyên.
+  async function pickNativeBackup(forcePick: boolean) {
+    if (pickingFile) return;
+    setPickingFile(true);
+    try {
+      const mod = await loadSafModule();
+      if (!mod) {
+        notify("error", "Máy này chưa mở được bộ chọn thư mục Android — anh dán nội dung tệp sao lưu vào ô dưới, dữ liệu hiện tại chưa thay đổi.");
+        return;
+      }
+      const result = await listSafFiles(mod, BACKUP_PICK_EXTENSIONS, {
+        directoryUri: recallPickDirectory("backup"),
+        forcePick,
+      });
+      if (result.status === "cancelled") {
+        notify("info", "Anh đã hủy chọn thư mục — nội dung hiện tại giữ nguyên.");
+        return;
+      }
+      if (result.status === "error") { notify("error", result.message); return; }
+      rememberPickDirectory("backup", result.directoryUri);
+      setSafFiles(result.files);
+      if (result.status === "empty") {
+        notify("info", "Thư mục này không có tệp .hqbak/.json — anh bấm Chọn thư mục khác.");
+      }
+    } finally {
+      setPickingFile(false);
+    }
+  }
+
+  async function chooseSafBackup(entry: PickedFileEntry) {
+    if (pickingFile) return;
+    setPickingFile(true);
+    try {
+      const mod = await loadSafModule();
+      if (!mod) throw new Error("Máy này chưa đọc được tệp Android — anh dán nội dung tệp sao lưu vào ô dưới.");
+      const text = await readSafFileText(mod, entry);
+      setSafFiles(null);
+      acceptPickedBackupText(entry.name, text);
+    } catch (err) {
+      notify("error", err instanceof Error ? err.message : "Chưa đọc được tệp sao lưu — dữ liệu hiện tại chưa thay đổi.");
+    } finally {
+      setPickingFile(false);
+    }
   }
 
   async function handlePreview() {
@@ -263,13 +334,19 @@ export default function BackupScreen() {
             <View style={styles.filePickerRow}>
               <input
                 ref={webFileInputRef}
+                data-testid="backup-file-input"
                 type="file"
-                accept=".hqbak,.json,application/json"
+                accept={BACKUP_PICK_ACCEPT}
                 onChange={handleWebFilePick}
                 style={{ display: "none" }}
               />
               <Pressable
-                onPress={() => webFileInputRef.current?.click()}
+                testID="backup-pick-file"
+                onPress={() => {
+                  // Reset value để chọn lại đúng tệp cũ vẫn phát change.
+                  if (webFileInputRef.current) webFileInputRef.current.value = "";
+                  webFileInputRef.current?.click();
+                }}
                 style={[styles.pickBtn, { backgroundColor: isPhone ? "#0A7AFF" : "#7C3AED", ...(isPhone ? { borderRadius: 999, paddingVertical: 13 } : { backgroundImage: V45_PRIMARY_GRADIENT, borderRadius: 999 } as never) }]}
               >
                 {isPhone ? <SquircleIcon name="plus" size={28} /> : <V45Icon name="upload" size={16} color="#FFFFFF" />}
@@ -283,7 +360,54 @@ export default function BackupScreen() {
                 </Text>
               ) : null}
             </View>
-          ) : null}
+          ) : (
+            <View style={{ gap: 8 }}>
+              <View style={styles.filePickerRow}>
+                <Pressable
+                  testID="backup-pick-file"
+                  disabled={pickingFile}
+                  onPress={() => void pickNativeBackup(false)}
+                  style={[styles.pickBtn, { backgroundColor: "#0A7AFF", borderRadius: 999, paddingVertical: 13, opacity: pickingFile ? 0.65 : 1 }]}
+                >
+                  <SquircleIcon name="plus" size={28} />
+                  <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
+                    {pickingFile ? "Đang mở thư mục…" : "Chọn tệp .hqbak / .json từ thư mục"}
+                  </Text>
+                </Pressable>
+                {selectedFileName ? (
+                  <Text style={{ color: colors.success, fontSize: 12, fontWeight: "700" }}>
+                    ✓ {selectedFileName}
+                  </Text>
+                ) : null}
+              </View>
+              {safFiles ? (
+                <View testID="backup-file-list" style={{ gap: 6 }}>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>
+                    {safFiles.length ? "Anh bấm tệp sao lưu trong thư mục đã chọn — chỉ nạp để đối chiếu, chưa khôi phục:" : "Thư mục đã chọn chưa có tệp .hqbak/.json."}
+                  </Text>
+                  {safFiles.map((f, i) => (
+                    <Pressable key={f.uri} testID={`backup-file-${i}`} disabled={pickingFile}
+                      onPress={() => void chooseSafBackup(f)}
+                      style={[styles.outlineBtn, { borderColor: "rgba(110,155,200,0.45)", borderRadius: 999, backgroundColor: "#FFFFFF", alignItems: "flex-start", paddingHorizontal: 16 }]}>
+                      <Text style={{ color: colors.foreground, fontWeight: "700", fontSize: 13 }}>{f.name}</Text>
+                    </Pressable>
+                  ))}
+                  <View style={styles.filePickerRow}>
+                    <Pressable testID="backup-pick-other-dir" disabled={pickingFile}
+                      onPress={() => void pickNativeBackup(true)}
+                      style={[styles.outlineBtn, { borderColor: "rgba(110,155,200,0.45)", borderRadius: 999, backgroundColor: "#FFFFFF" }]}>
+                      <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 13 }}>Chọn thư mục khác</Text>
+                    </Pressable>
+                    <Pressable testID="backup-file-list-close" disabled={pickingFile}
+                      onPress={() => setSafFiles(null)}
+                      style={[styles.outlineBtn, { borderColor: "rgba(110,155,200,0.45)", borderRadius: 999, backgroundColor: "#FFFFFF" }]}>
+                      <Text style={{ color: colors.foreground, fontWeight: "800", fontSize: 13 }}>Đóng danh sách</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          )}
 
           <TextInput onFocus={() => setFocusedField("f1")} onBlur={() => setFocusedField("")}
             value={rawBackupText}

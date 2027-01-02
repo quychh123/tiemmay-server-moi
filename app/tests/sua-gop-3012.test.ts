@@ -451,10 +451,15 @@ describe("4) Phân quyền SALES không xóa nợ/lịch sử, ADMIN vẫn làm 
     expect(parseRobotCommand("nhập kho vốn 60k", ctx2).answer).toContain("Thiếu tên món/máy");
     const missCost = parseRobotCommand("nhập kho 5 dây sạc", ctx2);
     expect(missCost.warnings.join(" ")).toContain("Thiếu giá vốn");
+    // 01/01/2027 anh chốt bỏ cảnh báo thừa: không ghi SL thì nháp
+    // ghi rõ nhập 1; thiếu Giá khách chỉ vàng "Thiếu giá khách —
+    // vẫn có thể nhập kho" một lần, không "Chưa ghi giá bán".
     const missQty = parseRobotCommand("nhập kho dây sạc vốn 60k", ctx2);
-    expect(missQty.warnings.join(" ")).toContain("Chưa ghi số lượng");
+    expect(missQty.warnings.join(" ")).not.toContain("Chưa ghi số lượng");
+    expect(missQty.answer).toContain("nhập 1");
     const missPrice = parseRobotCommand("nhập ốp lưng iPhone 13 10 cái vốn 30k", ctx2);
-    expect(missPrice.warnings.join(" ")).toContain("Chưa ghi giá bán");
+    expect(missPrice.warnings.join(" ")).not.toContain("Chưa ghi giá bán");
+    expect(missPrice.warnings.join(" ")).toContain("Thiếu giá khách");
     const missImei = parseRobotCommand("nhập kho iPhone 14 vốn 12tr bán 14tr", ctx2);
     expect(missImei.ok).toBe(false);
     expect(missImei.warnings.join(" ")).toContain("thiếu IMEI");

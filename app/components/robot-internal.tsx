@@ -160,6 +160,10 @@ export function RobotInternal() {
   // về; Thực hiện/Hỏi luôn parse lại câu hiện tại nên không hành động
   // theo preview cũ.
   const [previewStale, setPreviewStale] = useState(false);
+  // Nguồn linh kiện anh chọn một chạm ngay trong preview phiếu
+  // (Chưa chọn nguồn → Trong/Ngoài kho), áp vào nháp khi Thực
+  // hiện; gõ lại câu lệnh thì xóa lựa chọn cũ (01/01/2027).
+  const [partSourceChoice, setPartSourceChoice] = useState<Record<string, "trong kho" | "ngoài kho">>({});
   const [log, setLog] = useState<string[]>([]);
   const [history, setHistory] = useState<RobotMemoryEntry[]>([]);
   const [notes, setNotes] = useState<RobotMemoryEntry[]>([]);
@@ -582,6 +586,7 @@ export function RobotInternal() {
     setTab("command");
     if (!v.trim()) { setPreview(null); setPreviewStale(false); }
     else setPreviewStale(true);
+    setPartSourceChoice({});
     setCommand(v);
   };
   const changeForce = (f: RobotForceIntent) => {
@@ -612,10 +617,21 @@ export function RobotInternal() {
       return;
     }
     executingRef.current = true;
+    const applyPartSourceChoice = (r: RobotResult): RobotResult => {
+      if (r.draft?.type !== "ticket" || !Object.keys(partSourceChoice).length) return r;
+      const parts = r.draft.ticket.parts.map((part, i) => {
+        const choice = partSourceChoice[`${i}:${part.name}`];
+        if (!choice || part.where === "trong kho") return part;
+        return choice === "ngoài kho"
+          ? { ...part, where: "ngoài kho" as const, productId: null, sku: "", stock: null, status: "Ngoài kho — chờ mua linh kiện" }
+          : part;
+      });
+      return { ...r, draft: { ...r.draft, ticket: { ...r.draft.ticket, parts } } };
+    };
     if (executingTimerRef.current) clearTimeout(executingTimerRef.current);
     executingTimerRef.current = setTimeout(() => { executingRef.current = false; }, 700);
     let result: RobotResult;
-    try { result = parseRobotCommand(runCommand, ctx, { forceIntent: runForce }); }
+    try { result = applyPartSourceChoice(parseRobotCommand(runCommand, ctx, { forceIntent: runForce })); }
     catch { notify("error", "Robot gặp lỗi khi đọc câu lệnh — app chính vẫn thao tác thủ công được."); return; }
 
     // Bộ nhớ + nhật ký chỉ lưu cấu trúc intent/thực thể, không nguyên văn.
@@ -894,13 +910,38 @@ export function RobotInternal() {
                           <ImportPreviewTable rows={[preview.draft.preview]} ink={ink} muted={muted} line={line} />
                         </>
                       ) : null}
-                      {(preview.draft || preview.navigate || !preview.answer ? [...new Set(preview.warnings)].filter((w) => w !== preview.answer) : []).map((w) => (
+                      {(preview.draft || preview.navigate || !preview.answer ? [...new Set(preview.warnings)].filter((w) => w !== preview.answer
+                        // Cảnh báo/lỗi đã hiện trong bảng Bản nháp kho
+                        // phía trên thì không lặp lại ở danh sách dưới
+                        // (01/01/2027: SKU tự sinh hiện 2 lần).
+                        && !(preview.draft?.type === "import"
+                          && [...preview.draft.preview.warnings, ...preview.draft.preview.errors].includes(w))) : []).map((w) => (
                         <Text key={w} style={{
                           color: preview.draft?.type === "import" && preview.draft.preview.checkStatus !== "red"
                             ? "#D97706" : wide ? "#FDA4AF" : "#C2493E",
                           fontSize: 12, lineHeight: 16,
                         }}>⚠ {w}</Text>
                       ))}
+                      {preview.draft?.type === "ticket" ? preview.draft.ticket.parts.map((part, i) => (
+                        part.where === "chờ khớp mã kho" ? (
+                          <View key={`${i}:${part.name}`} testID={`robot-ticket-part-${i + 1}-source`}
+                            style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                            <Text style={{ color: ink, fontSize: 11, fontWeight: "800" }}>
+                              {part.name}: Chưa chọn nguồn
+                            </Text>
+                            {(["trong kho", "ngoài kho"] as const).map((src) => (
+                              <Pressable key={src} testID={`robot-ticket-part-${i + 1}-source-${src === "trong kho" ? "in" : "out"}`}
+                                accessibilityRole="button" accessibilityLabel={`${part.name} nguồn ${src}`}
+                                onPress={() => { resetDuplicateGuard(); setPartSourceChoice((prev) => ({ ...prev, [`${i}:${part.name}`]: src })); }}
+                                style={[styles.chip, { backgroundColor: partSourceChoice[`${i}:${part.name}`] === src ? accent : card, borderColor: line }]}>
+                                <Text style={{ color: partSourceChoice[`${i}:${part.name}`] === src ? "#FFFFFF" : ink, fontSize: 11, fontWeight: "700" }}>
+                                  {src === "trong kho" ? "Trong kho" : "Ngoài kho — chờ mua"}
+                                </Text>
+                              </Pressable>
+                            ))}
+                          </View>
+                        ) : null
+                      )) : null}
                       {preview.draft || preview.navigate ? (
                         <Text style={{ color: muted, fontSize: 11 }}>
                           {preview.draft?.type === "import"
@@ -1109,7 +1150,7 @@ export function RobotInternal() {
                               ? "Nguồn: Trong kho — Robot khớp mã/giá/tồn kho thật, chưa xuất kho."
                               : part.source === "ngoài kho"
                                 ? "Nguồn: Ngoài kho — mua ngoài, anh tự ghi Giá gốc/Giá khách, không trừ tồn kho."
-                                : "Nguồn: Chưa chọn — chọn Trong kho hoặc Ngoài kho trước khi xác nhận tạo phiếu chính."}
+                                : "Nguồn: Chưa chọn — kho có món khớp thì Trong kho, không có thì Ngoài kho · chờ mua; bấm chip để chốt một chạm."}
                           </Text>
                           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                             {([
@@ -1141,7 +1182,9 @@ export function RobotInternal() {
                           ) : (part.name.trim() || part.request.trim() || part.sku.trim()) && part.source !== "ngoài kho" ? (
                             <Text testID={`robot-tpl-part-${i + 1}-match`}
                               style={{ color: wide ? "#FCD34D" : "#B45309", fontSize: 11, fontWeight: "700", lineHeight: 15 }}>
-                              Chưa khớp kho — kiểm thiết bị/tên linh kiện, hoặc chọn Ngoài kho nếu mua ngoài. Chưa xuất kho/ghi tiền.
+                              {part.source === "trong kho"
+                                ? "Chưa chọn nguồn — mã kho chưa khớp, chọn lại mã hoặc bấm Ngoài kho (chờ mua linh kiện). Chưa xuất kho/ghi tiền."
+                                : "Chưa có trong kho — khi xác nhận sẽ là Ngoài kho · chờ mua linh kiện, điền Giá gốc/Giá khách tay; hoặc chọn Trong kho + mã nếu kho có món này."}
                             </Text>
                           ) : null}
                         </View>

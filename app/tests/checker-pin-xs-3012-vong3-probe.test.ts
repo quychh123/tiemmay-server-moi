@@ -195,10 +195,15 @@ describe("checker v3: Excel nhóm/cột/giá/tên/SKU/IMEI biến thể", () => 
     expect(low.rows[0].status).toBe("valid");
     expect(low.rows[0].warnings.join(" ")).toMatch(/thấp hơn giá gốc/);
   });
-  it("dòng trống giữa file bỏ qua; hàng tiêu đề sau dòng tựa đề throw rõ chưa nhập gì", () => {
+  it("dòng trống giữa file bỏ qua; dòng tựa đề trên header thật được bỏ qua (luật mới 01/01/2027)", () => {
     const pv = buildExcelPreview([H, ["XS", "Pin", "PIN-IPXS", 2, 210000, ""], ["", "", "", "", "", ""], ["13 prm", "Pin", "PIN-IP13PRM", 1, 325000, 650000]], products);
     expect(pv.summary).toMatchObject({ totalRows: 2, validRows: 2, errorRows: 0 });
-    expect(buildExcelPreview([["BẢNG GIÁ NHẬP KHO", "", "", "", "", ""], H, ["XS", "Pin", "PIN-IPXS", 2, 210000, ""]], products).mappingCore.blocking).toBe(true);
+    // Anh chốt 01/01/2027 (file Danh-muc-pin-v2): dòng tiêu đề phía
+    // trên header thật bị bỏ qua, không còn blocking/throw.
+    const titled = buildExcelPreview([["BẢNG GIÁ NHẬP KHO", "", "", "", "", ""], H, ["XS", "Pin", "PIN-IPXS", 2, 210000, ""]], products);
+    expect(titled.mappingCore.blocking).toBe(false);
+    expect(titled.summary).toMatchObject({ totalRows: 1, validRows: 1 });
+    expect(titled.skippedTitleLines).toEqual(["BẢNG GIÁ NHẬP KHO"]);
   });
 });
 

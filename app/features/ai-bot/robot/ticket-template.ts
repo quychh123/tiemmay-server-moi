@@ -1,5 +1,7 @@
-// Tách từ robot-intent.ts (bước 2 tái cấu trúc, không đổi logic).
-// Phiếu mẫu tiếp nhận: dựng văn bản mẫu, tính tổng/giá, bật/tắt từng phần.
+// Tab Phiếu tiếp nhận (UI giữ nguyên): dựng văn bản mẫu, tính
+// tổng/giá, bật/tắt từng phần. Parser câu lệnh là implementation
+// HTML ROOTFIX duy nhất ở robot-intent.ts; mẫu phiếu chỉ là
+// định dạng trường rõ ràng anh điền, đọc thẳng từng nhãn.
 import type { RobotResult } from "../robot-intent";
 import { plain, stripRobotInvisibles, parseMoneyToken, clean } from "./text";
 
@@ -149,7 +151,7 @@ export function robotResultState(result: RobotResult): {
   if (!result.draft && result.navigate && result.ok) {
     return { key: "sure", label: "Đã nhận diện", detail: "Preview/điều hướng — chưa ghi sổ / chưa trừ kho." };
   }
-  const serious = /thiếu|chưa có giá|chưa ghi|chưa chọn|hết hàng|vượt|âm|lỗ|chặn|không hợp lệ|sai hậu tố|mâu thuẫn/i.test(warnText);
+  const serious = /thiếu|chưa rõ phương thức|chưa có giá|vẫn có thể nhập kho|chưa ghi|chưa chọn|hết hàng|vượt|âm|lỗ|chặn|không hợp lệ|sai hậu tố|mâu thuẫn/i.test(warnText);
   if (result.ok && !serious) {
     return {
       key: "sure",

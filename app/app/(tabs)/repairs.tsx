@@ -590,7 +590,7 @@ export default function RepairsScreen() {
       machine.warrantyMonths = t.warrantyMonths;
       machine.warrantyTest7 = t.warrantyTest7;
       machine.parts = t.parts.flatMap((x, i) =>
-        Array.from({ length: Math.max(1, Math.min(99, x.qty || 1)) }, (_unused, q) => ({
+        Array.from({ length: Math.max(1, x.qty || 1) }, (_unused, q) => ({
           localKey: `robot_part_${action.id}_${i}_${q}`,
           src: x.where === "trong kho" ? "kho" as const
             : x.where === "chờ khớp mã kho" ? "cho_khop" as const : "ngoai" as const,

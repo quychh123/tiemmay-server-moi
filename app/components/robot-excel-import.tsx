@@ -1,9 +1,12 @@
 // Khu vực nhập kho Excel trong panel Robot (prompt 30/12 bổ sung).
 // Chọn file: web/Windows dùng input file của trình duyệt; Android
-// APK VC19 chưa có module chọn file native nên KHÔNG hard-import
-// qua OTA — fallback dán nội dung CSV + báo rõ. Preview chưa ghi
-// kho; chỉ bấm Xác nhận nhập kho (hộp thoại 2 bước) mới gọi
-// upsertProduct của app chính từng mã hợp lệ. Không quỹ/đơn/nợ.
+// dùng StorageAccessFramework của expo-file-system/legacy ĐÃ có
+// trong APK VC19 (lib/pick-file.ts, dynamic import có guard, không
+// native module mới qua OTA): chọn thư mục hệ thống → liệt kê file
+// .xlsx/.xls/.csv → bấm file đọc base64 → scan preview. Dán CSV giữ
+// làm dự phòng phụ. Preview chưa ghi kho; chỉ bấm Xác nhận nhập
+// kho (hộp thoại 2 bước) mới gọi upsertProduct của app chính từng
+// mã hợp lệ. Không quỹ/đơn/nợ.
 import React, { useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import { GlassPressable as Pressable } from "@/components/liquid-glass";
@@ -19,6 +22,11 @@ import {
   MAPPING_FIELD_KEYS, MAPPING_FIELD_LABELS, type ManualMappingField,
 } from "@/lib/robot-inventory-mapping-core";
 import { recordImportHistory } from "@/lib/import-history";
+import {
+  EXCEL_PICK_ACCEPT, EXCEL_PICK_EXTENSIONS, listSafFiles, loadSafModule,
+  pickWebFile, readSafFileBytes, recallPickDirectory, rememberPickDirectory,
+  type PickedFileEntry,
+} from "@/lib/pick-file";
 
 type Props = {
   products: readonly Product[];
@@ -44,6 +52,10 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
   const [pasteText, setPasteText] = useState("");
   const [resultText, setResultText] = useState("");
   const [manualMapping, setManualMapping] = useState<Record<number, ManualMappingField>>({});
+  // Danh sách file Android (SAF) + ghi chú nhẹ khi hủy/không có file:
+  // không phải lỗi đỏ, không mất nháp/preview hiện tại.
+  const [safFiles, setSafFiles] = useState<PickedFileEntry[] | null>(null);
+  const [pickNote, setPickNote] = useState("");
   const lastFileRef = useRef<{ name: string; bytes: Uint8Array } | null>(null);
 
   const rows = useMemo(
@@ -68,23 +80,66 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
     } finally { setBusy(false); }
   };
 
-  const pickFile = () => {
+  // Android: mở bộ chọn thư mục hệ thống (SAF) rồi liệt kê file
+  // Excel trong thư mục; thư mục đã chọn trong phiên liệt kê nhanh,
+  // vẫn có nút chọn thư mục khác. Hủy/không cấp quyền chỉ ghi chú
+  // nhẹ, giữ nguyên nháp/preview. Chưa ghi kho ở bước chọn file.
+  const pickNative = async (forcePick: boolean) => {
+    setBusy(true); setPickNote("");
+    try {
+      const mod = await loadSafModule();
+      if (!mod) {
+        setError("Máy này chưa mở được bộ chọn thư mục Android — anh dán nội dung CSV vào ô dưới rồi bấm Quét nội dung dán, hoặc chọn file trên Windows/web. Kho chưa thay đổi.");
+        return;
+      }
+      const result = await listSafFiles(mod, EXCEL_PICK_EXTENSIONS, {
+        directoryUri: recallPickDirectory("excel"),
+        forcePick,
+      });
+      if (result.status === "cancelled") {
+        setPickNote("Anh đã hủy chọn thư mục — bản nháp/preview hiện tại giữ nguyên, kho chưa thay đổi.");
+        return;
+      }
+      if (result.status === "error") { setError(result.message); return; }
+      rememberPickDirectory("excel", result.directoryUri);
+      setSafFiles(result.files);
+      if (result.status === "empty") {
+        setPickNote("Thư mục này không có file .xlsx/.xls/.csv — anh bấm Chọn thư mục khác, hoặc dán nội dung CSV ở ô dưới. Kho chưa thay đổi.");
+      }
+    } finally { setBusy(false); }
+  };
+
+  const chooseSafFile = async (entry: PickedFileEntry) => {
+    setBusy(true); setPickNote("");
+    try {
+      const mod = await loadSafModule();
+      if (!mod) {
+        setError("Máy này chưa đọc được file Android — anh dán nội dung CSV ở ô dưới. Kho chưa thay đổi.");
+        return;
+      }
+      const bytes = await readSafFileBytes(mod, entry);
+      setSafFiles(null);
+      await scan(entry.name, bytes);
+    } catch (e) {
+      // Đọc lỗi: giữ danh sách để anh chọn file khác, kho không đổi.
+      setError(e instanceof Error ? e.message : "Chưa đọc được file — kho chưa thay đổi.");
+    } finally { setBusy(false); }
+  };
+
+  const pickFile = async () => {
     if (!isAdmin) { notify("error", "Nhập kho từ Excel chỉ ADMIN — SALES không nhập/sửa kho."); return; }
     if (Platform.OS !== "web" || typeof document === "undefined") {
-      setError("Android APK hiện tại chưa có bộ chọn file native (không thêm qua OTA để tránh crash). Anh dán nội dung CSV vào ô dưới rồi bấm Quét nội dung dán, hoặc chọn file trên Windows/web.");
+      await pickNative(false);
       return;
     }
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".xlsx,.xls,.csv";
-    input.setAttribute("data-testid", "robot-excel-file-input");
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      await scan(file.name, bytes);
-    };
-    input.click();
+    const file = await pickWebFile({ accept: EXCEL_PICK_ACCEPT, testId: "robot-excel-file-input" });
+    if (!file) {
+      setPickNote("Anh đã hủy chọn file — bản nháp/preview hiện tại giữ nguyên, kho chưa thay đổi.");
+      return;
+    }
+    setPickNote("");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    await scan(file.name, bytes);
   };
 
   const scanPaste = async () => {
@@ -160,6 +215,7 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
 
   const cancel = () => {
     setPreview(null); setGrid(null); setEditedLines([]); setFileName(""); setError(""); setConfirming(false); setResultText(""); setManualMapping({});
+    setSafFiles(null); setPickNote("");
     lastFileRef.current = null;
     notify("info", "Đã hủy nhập kho Excel — kho không thay đổi.");
   };
@@ -233,7 +289,29 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
           <View style={styles.row}>{chip("Quét nội dung dán", () => void scanPaste(), "robot-excel-scan-paste")}</View>
         </View>
       ) : null}
+      {safFiles ? (
+        <View testID="robot-excel-file-list" style={{ gap: 6 }}>
+          <Text style={{ color: ink, fontSize: 12, fontWeight: "800", lineHeight: 17 }}>
+            {safFiles.length
+              ? "Anh bấm file Excel trong thư mục đã chọn — Robot chỉ xem trước, chưa ghi kho:"
+              : "Thư mục đã chọn chưa có file Excel."}
+          </Text>
+          {safFiles.map((f, i) => (
+            <Pressable key={f.uri} testID={`robot-excel-file-${i}`} accessibilityRole="button"
+              accessibilityLabel={`Chọn file ${f.name}`} disabled={busy}
+              onPress={() => void chooseSafFile(f)}
+              style={[styles.fileRow, { borderColor: line, backgroundColor: cardSoft }]}>
+              <Text style={{ color: ink, fontSize: 12, fontWeight: "700", lineHeight: 17 }}>{f.name}</Text>
+            </Pressable>
+          ))}
+          <View style={styles.row}>
+            {chip("Chọn thư mục khác", () => void pickNative(true), "robot-excel-pick-other-dir")}
+            {chip("Đóng danh sách", () => { setSafFiles(null); setPickNote(""); }, "robot-excel-file-list-close")}
+          </View>
+        </View>
+      ) : null}
       {busy ? <Text style={{ color: muted, fontSize: 12 }}>Robot đang quét file…</Text> : null}
+      {pickNote ? <Text testID="robot-excel-pick-note" style={{ color: muted, fontSize: 12, lineHeight: 17 }}>{pickNote}</Text> : null}
       {error ? <Text testID="robot-excel-error" style={{ color: "#C2493E", fontSize: 12, lineHeight: 17 }}>⚠ {error}</Text> : null}
       {resultText ? <Text testID="robot-excel-result" style={{ color: ink, fontSize: 12, lineHeight: 17 }}>{resultText}</Text> : null}
       {preview ? (
@@ -241,6 +319,11 @@ export function RobotExcelImport({ products, isAdmin, ink, muted, line, cardSoft
           <Text style={{ color: ink, fontSize: 12, fontWeight: "800", lineHeight: 17 }}>
             {`Bản xem trước ${fileName}: ${preview.summary.totalRows} dòng · hợp lệ ${preview.summary.validRows} · cảnh báo ${preview.summary.warningRows} · lỗi ${preview.summary.errorRows} · mã mới ${preview.summary.newSkus} · mã đã có cộng tồn ${preview.summary.existingSkus} · tổng nhập ${preview.summary.totalQty} · tổng vốn nhập ${formatVnd(preview.summary.totalCost)}`}
           </Text>
+          {preview.skippedTitleLines?.length ? (
+            <Text testID="robot-excel-title-note" style={{ color: muted, fontSize: 11, lineHeight: 16 }}>
+              {`Đã bỏ qua ${preview.skippedTitleLines.length} dòng tiêu đề phía trên (${preview.skippedTitleLines.join(" · ")}) — dòng tiêu đề cột thật ở dòng ${preview.headerLine}.`}
+            </Text>
+          ) : null}
           <Text style={{ color: muted, fontSize: 11, lineHeight: 16 }}>
             {`Cột đã ánh xạ: ${preview.mapping.map((m) => `${m.header} → ${m.field}`).join(" · ")}`}
           </Text>
@@ -334,4 +417,5 @@ const styles = StyleSheet.create({
   paste: { borderWidth: 1, borderRadius: 10, padding: 8, minHeight: 72, fontSize: 12, textAlignVertical: "top" },
   editInput: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, fontSize: 12, flexGrow: 1, flexBasis: 220, minWidth: 220 },
   confirmBtn: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
+  fileRow: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, minHeight: 44, justifyContent: "center" },
 });

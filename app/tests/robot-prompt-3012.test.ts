@@ -101,7 +101,7 @@ describe("13 câu bắt buộc prompt Robot 30/12", () => {
     expect(r.answer + r.warnings.join(" ")).toContain("Thiếu");
   });
 
-  it("4 phiếu Hùng Vivo X43 màn gốc 250k khách 550k: chưa khớp mã kho, không tự ngoài kho", () => {
+  it("4 phiếu Hùng Vivo X43 màn gốc 250k khách 550k: Ngoài kho chờ mua (luật mới 01/01/2027 + demo ROOTFIX)", () => {
     const before = snap();
     const cmd = "Tạo phiếu cho anh Hùng, SĐT 0984847573, IMEI 948483838448584, máy Vivo X43, thay màn hình gốc 250k khách 550k.";
     const r = parse(cmd); logLine(4, cmd, r);
@@ -112,11 +112,11 @@ describe("13 câu bắt buộc prompt Robot 30/12", () => {
     expect(r.draft.ticket.imei).toBe("948483838448584");
     expect(r.draft.ticket.model).toBe("Vivo X43");
     expect(r.draft.ticket.parts).toHaveLength(1);
-    expect(r.draft.ticket.parts[0].where).toBe("chờ khớp mã kho");
+    expect(r.draft.ticket.parts[0].where).toBe("ngoài kho");
     expect(r.draft.ticket.parts[0].cost).toBe(250000);
     expect(r.draft.ticket.parts[0].sale).toBe(550000);
     expect(r.draft.total).toBe(550000);
-    expect(r.answer + r.warnings.join(" ")).toMatch(/Chưa khớp mã kho/);
+    expect(r.answer + r.warnings.join(" ")).toMatch(/Ngoài kho · Chờ mua linh kiện/);
     expect(snap()).toBe(before);
   });
 
@@ -134,7 +134,7 @@ describe("13 câu bắt buộc prompt Robot 30/12", () => {
     expect(pin).toBeTruthy();
     expect(pin?.where).not.toBe("ngoài kho");
     expect(r.answer).toMatch(/Chờ mua linh kiện/);
-    expect(r.answer).toMatch(/Chờ xác nhận xuất kho|Chưa khớp mã kho/);
+    expect(r.answer).toMatch(/Chờ xác nhận xuất kho|Chưa chọn nguồn/); // nhãn mới 01/01/2027
     expect(r.answer).toMatch(/Chưa ghi sổ|chưa trừ kho/i);
   });
 
