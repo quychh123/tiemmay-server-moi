@@ -1,7 +1,7 @@
 {
-  "jsVersion": "2027.01.01.1834",
-  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2027.01.01.1834.zip",
-  "sha256": "72a9bac6f647a19e24932ef3641f85151286886c0bf8864842683ea6ccb342f6",
-  "size": 1613709,
-  "notes": "Ban 2027.01.01.1834 - Robot nhap kho mapping core phuong an A + nhan thang lam viec/tien vao ket + sort Linh kien: cot la hoi anh xa, khong dao gia, thieu Gia khach vang van nhap, cot gia chua nhan dien do chan. Qua OTA."
+  "jsVersion": "2027.01.02.1511",
+  "url": "https://raw.githubusercontent.com/quychh123/tiemmay-server-moi/main/windows-ota/tiemmay-web-2027.01.02.1511.zip",
+  "sha256": "4840a8ecb2caeb0d349b9e217b4f2eafa4a78066b8f7c80d56860c753c1ccfcb",
+  "size": 1481152,
+  "notes": "Ban 2027.01.02.1511 - Robot thay the HTML ROOTFIX mot implementation + so sanh ma zip khong chep zip ha cap: chon file Excel SAF/Windows, header that sau dong tieu de, thuong hieu pin khong SKU trung, phieu ngoai kho moi loai, SL mo ho chan, Ban nhap kho 9 cot vang thieu Gia khach. Qua OTA."
 }
